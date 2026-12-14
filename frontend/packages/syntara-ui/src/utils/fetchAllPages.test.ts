@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { fetchAllPages, MAX_ITEMS, MAX_PAGE_SIZE, MAX_PAGES } from './fetchAllPages'
+import { fetchAllPages, fetchAllPagesWithCompleteness, MAX_ITEMS, MAX_PAGE_SIZE, MAX_PAGES } from './fetchAllPages'
 
 describe('fetchAllPages', () => {
   it('fetches a single page when no next cursor', async () => {
@@ -115,6 +115,58 @@ describe('fetchAllPages', () => {
     expect(result).toHaveLength(MAX_ITEMS)
     expect(fetchPage).toHaveBeenCalledTimes(2)
     expect(warnSpy).toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
+
+  it('reports incomplete when the item cap truncates a page', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const resources = Array.from({ length: MAX_ITEMS + 1 }, (_, index) => ({ id: String(index) }))
+    const fetchPage = vi.fn().mockResolvedValue({ data: { resources, next: 'more' } })
+
+    const result = await fetchAllPagesWithCompleteness(fetchPage)
+
+    expect(result).toEqual({ items: resources.slice(0, MAX_ITEMS), isComplete: false })
+    expect(fetchPage).toHaveBeenCalledOnce()
+    warnSpy.mockRestore()
+  })
+
+  it('reports incomplete when the page cap stops pagination', async () => {
+    let pageIndex = 0
+    const fetchPage = vi.fn().mockImplementation(() => {
+      const currentPage = pageIndex
+      pageIndex += 1
+      return Promise.resolve({
+        data: { resources: [{ id: String(currentPage) }], next: `cursor-${pageIndex}` },
+      })
+    })
+
+    const result = await fetchAllPagesWithCompleteness(fetchPage)
+
+    expect(result).toEqual({
+      items: Array.from({ length: MAX_PAGES }, (_, index) => ({ id: String(index) })),
+      isComplete: false,
+    })
+    expect(fetchPage).toHaveBeenCalledTimes(MAX_PAGES)
+  })
+
+  it('reports complete when the final page exactly fills the item cap', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchPage = vi.fn().mockImplementation((cursor: string | undefined) => {
+      const pageIndex = cursor ? Number(cursor) : 0
+      const resources = Array.from({ length: MAX_PAGE_SIZE }, (_, index) => ({
+        id: String(pageIndex * MAX_PAGE_SIZE + index),
+      }))
+      const next = pageIndex < MAX_PAGES - 1 ? String(pageIndex + 1) : null
+      return Promise.resolve({ data: { resources, next } })
+    })
+
+    const result = await fetchAllPagesWithCompleteness(fetchPage)
+
+    expect(result).toEqual({
+      items: Array.from({ length: MAX_ITEMS }, (_, index) => ({ id: String(index) })),
+      isComplete: true,
+    })
+    expect(fetchPage).toHaveBeenCalledTimes(MAX_PAGES)
     warnSpy.mockRestore()
   })
 })

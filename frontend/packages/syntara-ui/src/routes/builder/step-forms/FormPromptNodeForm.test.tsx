@@ -9,12 +9,14 @@ import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { FORM_PREVIEW_INCOMPLETE_TOOLTIP } from '../../../forms/isFormDefinitionReadyForPreview'
 
 import { FormPromptNodeForm } from './FormPromptNodeForm'
+import { projectResponderEligibility } from './responderEligibilityQueries'
 import { FORM_PROMPT_FALLBACK_ENABLE_LINK, FORM_PROMPT_FALLBACK_ENABLED_HELPER } from './shared/stepFieldHelpText'
+import { renderWithHeader } from './test-utils/renderWithHeader'
+import type { UseResponderEligibilityResult } from './useResponderEligibility'
 /** PatternFly 6 Tabs: `aria-controls` panel ids are not resolvable in happy-dom (see TriggerStepForm.test.tsx). */
 const axeOptionsPatternFlyTabs = {
   rules: { 'aria-valid-attr-value': { enabled: false } },
 } as const
-import { renderWithHeader } from './test-utils/renderWithHeader'
 
 const FORM_PROMPT_FORM_ID = 'form-prompt-step-form'
 const defaultFormDefinition = createEmptyFormDefinition()
@@ -24,7 +26,7 @@ const { mockWorkflowProjectId } = vi.hoisted(() => {
   return { mockWorkflowProjectId }
 })
 
-const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups } = vi.hoisted(() => ({
+const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups, mockUseResponderEligibility } = vi.hoisted(() => ({
   mockUseFormPromptSubmitUsers: vi.fn(() => ({
     users: [
       { id: 'user-1', username: 'responder1' },
@@ -43,6 +45,16 @@ const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups } = vi.hoisted
     isLoading: false,
     error: null,
   })),
+  mockUseResponderEligibility: vi.fn<() => UseResponderEligibilityResult>(() => ({
+    userLookupStatus: 'ready',
+    groupLookupStatus: 'ready',
+    userIsFetching: false,
+    groupIsFetching: false,
+    eligibility: {
+      eligibleUsernames: new Set(['responder1', 'responder2']),
+      knownGroupNames: new Set(['operators', 'admins']),
+    },
+  })),
 }))
 
 vi.mock('./useFormPromptSubmitUsers', () => ({
@@ -51,6 +63,14 @@ vi.mock('./useFormPromptSubmitUsers', () => ({
 
 vi.mock('./useApprovalDecideGroups', () => ({
   useApprovalDecideGroups: mockUseApprovalDecideGroups,
+}))
+
+vi.mock('./useResponderEligibility', () => ({
+  useResponderEligibility: mockUseResponderEligibility,
+}))
+
+vi.mock('../hooks/useWorkflowEngineDefaults', () => ({
+  useWorkflowEngineDefaults: () => ({ defaults: null, isLoading: false }),
 }))
 
 vi.mock('../../../stores/useWorkflowStore', () => ({
@@ -90,6 +110,16 @@ describe('FormPromptNodeForm', () => {
       isPermissionDenied: false,
       error: null,
       refetch: vi.fn(),
+    })
+    mockUseResponderEligibility.mockReturnValue({
+      userLookupStatus: 'ready',
+      groupLookupStatus: 'ready',
+      userIsFetching: false,
+      groupIsFetching: false,
+      eligibility: {
+        eligibleUsernames: new Set(['responder1', 'responder2']),
+        knownGroupNames: new Set(['operators', 'admins']),
+      },
     })
   })
 
@@ -210,6 +240,142 @@ describe('FormPromptNodeForm', () => {
       renderFormPrompt(<FormPromptNodeForm onSubmit={mockOnSubmit} projectId="test-project-123" />)
 
       expect(mockUseFormPromptSubmitUsers).toHaveBeenCalledWith('test-project-123')
+    })
+
+    it('shows summaries and an alert when every assigned responder is invalid', () => {
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'ready',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility: {
+          eligibleUsernames: new Set(),
+          knownGroupNames: new Set(),
+        },
+      })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['inactive-user', 'missing-user'],
+            responder_groups: ['missing-group'],
+          }}
+        />
+      )
+
+      expect(screen.getByText('No eligible responders')).toBeInTheDocument()
+      expect(screen.getByText('None of the configured responders can submit.')).toBeInTheDocument()
+      expect(screen.getByText('2 assigned users can no longer respond to this form.')).toBeInTheDocument()
+      expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
+      expect(screen.getByText("inactive-user (can't respond)")).toBeInTheDocument()
+      expect(screen.getByText("missing-user (can't respond)")).toBeInTheDocument()
+    })
+
+    it('shows unverified status and leaves users unmarked when who_can results are incomplete', () => {
+      const eligibility = projectResponderEligibility({ items: [], isComplete: false }, { items: [], isComplete: true })
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'incomplete',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility,
+      })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['unknown-user'],
+          }}
+        />
+      )
+
+      expect(screen.getByText("Responder status couldn't be verified")).toBeInTheDocument()
+      expect(screen.getByText('Unconfirmed responders are left unmarked.')).toBeInTheDocument()
+      expect(screen.getByText('unknown-user')).toBeInTheDocument()
+      expect(screen.queryByText('unknown-user (removed)')).not.toBeInTheDocument()
+      expect(screen.queryByText("unknown-user (can't respond)")).not.toBeInTheDocument()
+    })
+
+    it('shows a confirmed removed group when the user eligibility lookup is incomplete', () => {
+      const eligibility = projectResponderEligibility({ items: [], isComplete: false }, { items: [], isComplete: true })
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'incomplete',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility,
+      })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_groups: ['deleted-group'],
+          }}
+        />
+      )
+
+      expect(screen.getByText('deleted-group (removed)')).toBeInTheDocument()
+      expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
+      expect(screen.queryByText("Responder status couldn't be verified")).not.toBeInTheDocument()
+    })
+
+    it('shows a confirmed ineligible user when the group directory lookup is incomplete', () => {
+      const eligibility = projectResponderEligibility({ items: [], isComplete: true }, { items: [], isComplete: false })
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'ready',
+        groupLookupStatus: 'incomplete',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility,
+      })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['no-submit-user'],
+          }}
+        />
+      )
+
+      expect(screen.getByText("no-submit-user (can't respond)")).toBeInTheDocument()
+      expect(screen.getByText('1 assigned user can no longer respond to this form.')).toBeInTheDocument()
+      expect(screen.queryByText("Responder status couldn't be verified")).not.toBeInTheDocument()
+    })
+
+    it('keeps an existing group chip normal and explains that member eligibility is unverified', () => {
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['missing-user'],
+            responder_groups: ['operators'],
+          }}
+        />
+      )
+
+      expect(screen.queryByText('No eligible responders')).not.toBeInTheDocument()
+      expect(screen.getByText('operators')).toBeInTheDocument()
+      expect(screen.queryByText('operators (membership unverified)')).not.toBeInTheDocument()
+      expect(screen.getByText('Membership eligibility has not been verified for 1 existing group.')).toBeInTheDocument()
     })
 
     it('keeps preview control focusable with tooltip when the form definition is incomplete', async () => {
@@ -339,6 +505,34 @@ describe('FormPromptNodeForm', () => {
 
       const { container } = renderFormPrompt(<FormPromptNodeForm onSubmit={mockOnSubmit} projectId="some-project" />)
       expect(await screen.findByText('Dropdown unavailable')).toBeInTheDocument()
+      const results = await axe(container, axeOptionsPatternFlyTabs)
+      expect(results).toHaveNoViolations()
+    })
+
+    it('has no accessibility violations in the no-eligible-responders state', async () => {
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'ready',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility: {
+          eligibleUsernames: new Set(),
+          knownGroupNames: new Set(),
+        },
+      })
+
+      const { container } = renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['missing-user'],
+          }}
+        />
+      )
+      expect(await screen.findByText('No eligible responders')).toBeInTheDocument()
       const results = await axe(container, axeOptionsPatternFlyTabs)
       expect(results).toHaveNoViolations()
     })
