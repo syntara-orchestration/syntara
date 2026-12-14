@@ -2,9 +2,9 @@ import type { ExecutionsAPI } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { PaginationFooterProps } from '../../../components/table/PaginationFooter'
 import { FeatureFlagsProvider } from '../../../providers/feature-flags-provider'
 import { toFeatureFlagKey } from '../../../utils/feature-flags'
-import type { PaginationFooterProps } from '../../../components/table/PaginationFooter'
 
 import { BuilderSidePanels } from './BuilderSidePanels'
 
