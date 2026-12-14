@@ -46,7 +46,7 @@ describe('resolveDocUrl', () => {
         version: '2.5',
         config: { ...config, productBaseUrl: PRODUCT_BASE },
       })
-    ).toBe('https://example.invalid/docs/2.5/frontend/kafka-subscribe-builder/')
+    ).toBe('https://example.invalid/docs/2.5/__PLACEHOLDER__/kafka-subscribe-trigger')
   })
   it('returns community homepage in community mode', () => {
     expect(

@@ -26,6 +26,7 @@ describe('resolveStepDocKey', () => {
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_WEBHOOK, 'webhookTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_EDA, 'eventDrivenAnsibleTrigger'],
       [RegistryStepId.ACTION, RegistryStepId.ACTION_API, 'restApi'],
+      [RegistryStepId.ACTION, RegistryStepId.ACTION_KAFKA, 'kafkaPublish'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONDITION, 'conditional'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONVERGE, 'converge'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_LOOP, 'loop'],
@@ -156,6 +157,7 @@ describe('resolveStepDocKey', () => {
 
     it.each([
       [ExecutorTypeEnum.HTTP_REQUEST, 'restApi'],
+      [ExecutorTypeEnum.KAFKA_PUBLISH, 'kafkaPublish'],
       [ExecutorTypeEnum.AGENTIC, 'taskAgent'],
       [ExecutorTypeEnum.AAP_JOB_TEMPLATE, 'launchAapJobTemplate'],
       [ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE, 'launchAapWorkflowTemplate'],
