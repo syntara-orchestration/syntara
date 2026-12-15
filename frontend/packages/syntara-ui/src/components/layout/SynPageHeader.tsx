@@ -110,7 +110,7 @@ function renderTitleRegion(props: SynPageHeaderProps): ReactNode {
           <DocLinkButton href={docLink} />
         </FlexItem>
       )}
-      {isRenderableSlot(projectSelector) && <FlexItem>{projectSelector}</FlexItem>}
+      {isRenderableSlot(projectSelector) && <FlexItem className={styles.projectSelector}>{projectSelector}</FlexItem>}
     </Flex>
   )
 }

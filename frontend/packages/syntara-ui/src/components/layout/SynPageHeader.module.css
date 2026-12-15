@@ -36,4 +36,17 @@
   .toolbarSpacer {
     display: none;
   }
+
+  /* Project selector is 300px fixed (PROJECT_SELECTOR_WIDTH); at 320 the header
+     is only ~240px wide. Let the selector take its own row and shrink to fit. */
+  .projectSelector {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .projectSelector :global(.pf-v6-c-menu-toggle) {
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100%;
+  }
 }
