@@ -1,4 +1,4 @@
-import { EdgeHandleEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, EdgeHandleEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
 import type { ActivityState } from '../../../../workflows/execution/types'
@@ -13,8 +13,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>()
@@ -34,8 +34,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>()
@@ -56,8 +56,8 @@ describe('ExecutionStateEnricher', () => {
       const activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
         metadata: { customProp: 'value' },
       } as unknown as Activity
       const edges: EdgeConnection[] = []
@@ -80,8 +80,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>([
@@ -400,8 +400,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-false',
         name: 'Task False',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = [
         { id: '1', source: 'cond-1', target: 'task-true', sourceHandle: 'true', targetHandle: 'target' },
@@ -442,8 +442,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-false',
         name: 'Task False',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = [
         { id: '1', source: 'cond-1', target: 'task-true', sourceHandle: 'true', targetHandle: 'target' },
@@ -489,8 +489,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-new',
         name: 'New Task',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = [
         { id: '1', source: 'task-1', target: 'task-new', sourceHandle: 'source', targetHandle: 'target' },
@@ -627,8 +627,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>()
@@ -713,8 +713,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>([
@@ -746,8 +746,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>()
@@ -769,8 +769,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>([
@@ -802,8 +802,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-2',
         name: 'Task 2',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>()
@@ -921,6 +921,120 @@ describe('ExecutionStateEnricher', () => {
       })
 
       expect(result).toBe('pending')
+    })
+
+    it('does not pass a form branch when only a shared target has started', () => {
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'form-1',
+          {
+            activityId: 'form-1',
+            status: 'completed',
+            outputData: { outcome: 'submitted' },
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-01T00:01:00Z', completedAt: null }],
+      ])
+      const activities: Activity[] = [
+        { id: 'form-1', type: ActivityTypeEnum.FORM_PROMPT, parameters: {} },
+        { id: 'form-2', type: ActivityTypeEnum.FORM_PROMPT, parameters: {} },
+      ]
+
+      const result = enricher.determineEdgeStatus({
+        edge: { source: 'form-2', target: 'task-1', sourceHandle: EdgeHandleEnum.SUBMITTED },
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges: [],
+      })
+
+      expect(result).toBe('pending')
+    })
+
+    it('marks only the configured form fallback port when a failed prompt continued', () => {
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'form-1',
+          {
+            activityId: 'form-1',
+            status: 'failed',
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-01T00:01:00Z', completedAt: null }],
+      ])
+      const activities: Activity[] = [
+        {
+          id: 'form-1',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: { fallback_decision: 'fallback' },
+          settings: { continue_on_failure: true },
+        },
+      ]
+      const edges: EdgeConnection[] = [
+        { id: 'submitted', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.SUBMITTED },
+        { id: 'fallback', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.FALLBACK },
+      ]
+
+      const submittedResult = enricher.determineEdgeStatus({
+        edge: edges[0],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+      const fallbackResult = enricher.determineEdgeStatus({
+        edge: edges[1],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+
+      expect(submittedResult).toBe('pending')
+      expect(fallbackResult).toBe('passed')
+    })
+
+    it('marks the submitted port from a form prompt outcome when both ports share a target', () => {
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'form-1',
+          {
+            activityId: 'form-1',
+            status: 'completed',
+            outputData: { outcome: 'submitted' },
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-01T00:01:00Z', completedAt: null }],
+      ])
+      const activities: Activity[] = [{ id: 'form-1', type: ActivityTypeEnum.FORM_PROMPT, parameters: {} }]
+      const edges: EdgeConnection[] = [
+        { id: 'submitted', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.SUBMITTED },
+        { id: 'fallback', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.FALLBACK },
+      ]
+
+      const submittedResult = enricher.determineEdgeStatus({
+        edge: edges[0],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+      const fallbackResult = enricher.determineEdgeStatus({
+        edge: edges[1],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+
+      expect(submittedResult).toBe('passed')
+      expect(fallbackResult).toBe('pending')
     })
 
     it('returns passed for branching edge when target has started', () => {

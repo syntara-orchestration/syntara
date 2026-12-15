@@ -81,7 +81,7 @@ describe('parseImportedDefinition', () => {
       name: 'My Workflow',
       description: 'A test workflow',
       unexpected_field: 'should not appear',
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
     }
 
     const { workflowDef } = parseImportedDefinition(definition)

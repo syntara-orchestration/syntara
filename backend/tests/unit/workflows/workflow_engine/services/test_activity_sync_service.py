@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 from uuid import UUID, uuid4
 
 import pytest
+from prometheus_client import CollectorRegistry
 from sqlalchemy import Select
 from temporalio.api.enums.v1 import EventType
 from temporalio.client import WorkflowExecutionStatus, WorkflowQueryRejectedError
@@ -16,6 +17,9 @@ from temporalio.exceptions import ApplicationError
 from temporalio.service import RPCError, RPCStatusCode
 
 from syntara.core.exceptions import SafeValueError
+from syntara.metrics.recorder import MetricsRecorder
+from syntara.metrics.types import ComponentLabel, MetricType
+from syntara.telemetry.events.workflow_error import RETRY_REASON_MAX_LENGTH
 from syntara.workflow_core.models import ActivityName, NodeType
 from syntara.workflow_runtime.engines.temporal.activities.internal import register_activity_monitoring
 from syntara.workflow_runtime.engines.temporal.services.activity_execution_sync import ActivityExecutionSyncMixin
@@ -402,6 +406,7 @@ class TestActivityEventProcessing:
         attempt: int = 1,
         failure_message: str | None = None,
         failure_type: str | None = None,
+        last_failure: Mock | None = None,
     ) -> Mock:
         """Create a mock Temporal history event."""
         event = Mock()
@@ -419,7 +424,7 @@ class TestActivityEventProcessing:
             attrs = Mock()
             attrs.scheduled_event_id = scheduled_event_id
             attrs.attempt = attempt
-            attrs.last_failure = None
+            attrs.last_failure = last_failure
             event.activity_task_started_event_attributes = attrs
 
         elif event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
@@ -604,6 +609,24 @@ class TestActivityEventProcessing:
         assert update["temporal_activity_id"] == "approval-node_iter_1_iter_0"
         assert update["loop_iteration_path"] == [1, 0]
 
+    def test_process_activity_scheduled_form_prompt_marks_routing_data_for_sync(self) -> None:
+        """Form prompt routing is persisted with the activity's recorded result."""
+        self.metadata.activity_definitions_map["prompt"] = {"id": "prompt", "type": NodeType.FORM_PROMPT}
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+            event_id=9,
+            activity_id="prompt_iter_1_iter_0",
+        )
+
+        self.service._process_activity_scheduled(event, self.metadata)
+
+        update = self.metadata.pending_activity_updates[9]
+        assert update["activity_id"] == "prompt"
+        assert update["_is_loop_iteration"] is True
+        assert update["_is_loop_control"] is False
+        assert update["_has_control_data"] is True
+        assert update["loop_iteration_path"] == [1, 0]
+
     def test_process_activity_scheduled_loop_type_iter_suffix_is_loop_control(self) -> None:
         """A LOOP-typed node with _iter_N suffix is still classified as loop control."""
         self.metadata.activity_definitions_map["loop-node"] = {"id": "loop-node", "type": NodeType.LOOP}
@@ -669,6 +692,108 @@ class TestActivityEventProcessing:
         assert self.metadata.pending_activity_updates[1]["retry_count"] == expected_retry_count
 
     @pytest.mark.parametrize(
+        "node_type",
+        [NodeType.APPROVAL, NodeType.FORM_PROMPT],
+    )
+    def test_process_activity_started_human_task_is_waiting(self, node_type: NodeType) -> None:
+        """Approval and form prompt activities enter WAITING when the task starts."""
+        activity_id = "human-task-node"
+        self.metadata.activity_definitions_map[activity_id] = {"id": activity_id, "type": node_type}
+        self.metadata.pending_activity_updates[1] = {
+            "activity_id": activity_id,
+            "status": ActivityStatus.PENDING,
+            "started_at": None,
+            "retry_count": 0,
+        }
+
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED,
+            event_id=2,
+            scheduled_event_id=1,
+            attempt=1,
+        )
+
+        self.service._process_activity_started(event, self.metadata)
+
+        assert self.metadata.pending_activity_updates[1]["status"] == ActivityStatus.WAITING
+        assert self.metadata.pending_activity_updates[1]["started_at"] is not None
+
+    def test_process_activity_started_skips_when_scheduled_update_missing(self) -> None:
+        """No-op when STARTED references a scheduled_event_id that was not tracked."""
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED,
+            event_id=2,
+            scheduled_event_id=99,
+            attempt=1,
+        )
+
+        self.service._process_activity_started(event, self.metadata)
+
+        assert 99 not in self.metadata.pending_activity_updates
+        assert 99 not in self.metadata.pending_sync_event_ids
+
+    def test_process_activity_started_retry_attempt_records_retry_info(self) -> None:
+        """Retries attach truncated reason and failure type from the last failure."""
+        long_reason = "x" * (RETRY_REASON_MAX_LENGTH + 10)
+        last_failure = Mock()
+        last_failure.message = long_reason
+        last_failure.cause = Mock()
+        last_failure.cause.application_failure_info = Mock(type="UpstreamFailure")
+        last_failure.application_failure_info = None
+
+        self.metadata.pending_activity_updates[1] = {
+            "activity_id": "test-activity",
+            "status": ActivityStatus.PENDING,
+            "started_at": None,
+            "retry_count": 0,
+        }
+
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED,
+            event_id=2,
+            scheduled_event_id=1,
+            attempt=2,
+            last_failure=last_failure,
+        )
+
+        self.service._process_activity_started(event, self.metadata)
+
+        retry_info = self.metadata.pending_activity_updates[1]["_retry_info"]
+        assert retry_info["retry_count"] == 1
+        assert retry_info["error_type"] == "UpstreamFailure"
+        assert retry_info["retry_reason"] == ("x" * (RETRY_REASON_MAX_LENGTH - 3)) + "..."
+
+    def test_failure_type_from_last_failure_uses_application_failure_info(self) -> None:
+        last_failure = Mock()
+        last_failure.cause = None
+        last_failure.application_failure_info = Mock(type="DirectAppFailure")
+
+        assert ActivitySyncService._failure_type_from_last_failure(last_failure) == "DirectAppFailure"
+
+    def test_failure_type_from_last_failure_returns_none_without_payload(self) -> None:
+        assert ActivitySyncService._failure_type_from_last_failure(None) is None
+
+    def test_truncate_retry_reason_returns_none_for_empty_message(self) -> None:
+        assert ActivitySyncService._truncate_retry_reason(None) is None
+
+    def test_truncate_retry_reason_returns_short_messages_unchanged(self) -> None:
+        message = "transient network blip"
+        assert ActivitySyncService._truncate_retry_reason(message) == message
+
+    def test_failure_type_from_last_failure_returns_none_when_types_missing(self) -> None:
+        last_failure = Mock()
+        last_failure.cause = Mock()
+        last_failure.cause.application_failure_info = None
+        last_failure.application_failure_info = None
+
+        assert ActivitySyncService._failure_type_from_last_failure(last_failure) is None
+
+    def test_status_for_activity_task_started_wait_node_is_waiting(self) -> None:
+        activity_definitions = {"wait-node": {"type": NodeType.WAIT}}
+        status = ActivitySyncService._status_for_activity_task_started("wait-node", activity_definitions, 1)
+        assert status == ActivityStatus.WAITING
+
+    @pytest.mark.parametrize(
         ("failure_message", "expected_error"),
         [
             ("Connection timeout", "Connection timeout"),
@@ -711,6 +836,26 @@ class TestActivityEventProcessing:
             scheduled_event_id=1,
             failure_message="Invocation cancelled",
             failure_type="InvocationCancelledError",
+        )
+
+        self.service._process_activity_failed(event, self.metadata)
+
+        assert self.metadata.pending_activity_updates[1]["status"] == ActivityStatus.CANCELLED
+
+    def test_process_activity_failed_for_cancelled_execution_plane_work(self) -> None:
+        """Execution Plane cancellation is terminal but should not appear as a failure."""
+        self.metadata.pending_activity_updates[1] = {
+            "activity_id": "test-activity",
+            "status": ActivityStatus.RUNNING,
+            "completed_at": None,
+            "error_details": None,
+        }
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED,
+            event_id=3,
+            scheduled_event_id=1,
+            failure_message="Execution Plane work was cancelled before execution",
+            failure_type="ExecutionPlaneWorkCancelled",
         )
 
         self.service._process_activity_failed(event, self.metadata)
@@ -791,7 +936,7 @@ class TestActivityEventProcessing:
     def test_process_activity_completed_sets_completed_for_non_approval_nodes(self) -> None:
         """Test that non-approval activities still get COMPLETED status."""
         self.metadata.activity_definitions_map = {
-            "script-node": {"id": "script-node", "type": "script", "parameters": {}},
+            "script-node": {"id": "script-node", "type": "script_python", "parameters": {}},
         }
         self.metadata.pending_activity_updates[1] = {
             "activity_id": "script-node",
@@ -1093,10 +1238,10 @@ class TestControlNodeSyncTrigger:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "node_type",
-        [NodeType.CONDITION, NodeType.APPROVAL, NodeType.CONVERGE],
+        [NodeType.CONDITION, NodeType.APPROVAL, NodeType.FORM_PROMPT, NodeType.CONVERGE, NodeType.SWITCH],
     )
     async def test_sync_skipped_after_control_node_completes(self, node_type: str) -> None:
-        """Completing a control node (condition, approval, converge) syncs skipped nodes."""
+        """Completing a branching control node syncs skipped nodes mid-run."""
         metadata = create_test_metadata(
             activity_definitions_map={"ctrl_node": {"type": node_type}},
             pending_activity_updates={1: {"activity_id": "ctrl_node", "status": ActivityStatus.RUNNING}},
@@ -1136,11 +1281,127 @@ class TestControlNodeSyncTrigger:
             await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
             mock_detached.assert_not_called()
 
+    @staticmethod
+    def _create_terminal_event(event_type: int, scheduled_event_id: int = 1, event_id: int = 5) -> Mock:
+        event = Mock()
+        event.event_type = event_type
+        event.event_id = event_id
+        attrs = Mock()
+        attrs.scheduled_event_id = scheduled_event_id
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED:
+            event.activity_task_failed_event_attributes = attrs
+        else:
+            event.activity_task_timed_out_event_attributes = attrs
+        return event
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("node_type", [NodeType.APPROVAL, NodeType.FORM_PROMPT])
+    @pytest.mark.parametrize(
+        "event_type",
+        [EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED, EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT],
+    )
+    async def test_sync_skipped_after_fallback_node_fails(self, node_type: str, event_type: int) -> None:
+        """A failed or timed-out approval or form prompt syncs skipped nodes.
+
+        Without continue_on_failure its downstream nodes are skipped, and a
+        non-timeout failure with continue_on_failure routes to the fallback port
+        in the same workflow task.
+        """
+        metadata = create_test_metadata(
+            activity_definitions_map={"ctrl_node": {"type": node_type}},
+            pending_activity_updates={1: {"activity_id": "ctrl_node", "status": ActivityStatus.RUNNING}},
+        )
+        event = self._create_terminal_event(event_type)
+
+        with (
+            patch.object(self.service, "_sync_skipped_nodes", new_callable=AsyncMock) as mock_skipped,
+            patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock),
+        ):
+            await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
+            mock_skipped.assert_called_once_with(metadata, self.mock_handle)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "node_type",
+        [NodeType.CONDITION, NodeType.SWITCH, NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH],
+    )
+    async def test_no_sync_skipped_when_other_node_fails(self, node_type: str) -> None:
+        """Only approval and form prompt failures route to a fallback port."""
+        metadata = create_test_metadata(
+            activity_definitions_map={"node": {"type": node_type}},
+            pending_activity_updates={1: {"activity_id": "node", "status": ActivityStatus.RUNNING}},
+        )
+        event = self._create_terminal_event(EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED)
+
+        with (
+            patch.object(self.service, "_sync_skipped_nodes", new_callable=AsyncMock) as mock_skipped,
+            patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock),
+        ):
+            await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
+            mock_skipped.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "expiry_activity_id",
+        ["__internal__expire_approval_approval_1", "__internal__expire_form_prompt_form_1"],
+    )
+    @pytest.mark.parametrize(
+        "event_type",
+        [
+            EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED,
+            EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED,
+            EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT,
+        ],
+    )
+    async def test_sync_skipped_after_timeout_expiry_finishes(self, expiry_activity_id: str, event_type: int) -> None:
+        """A timed-out node routes to fallback only after its expiry activity finishes.
+
+        The workflow awaits the expiry activity before routing, so the skipped
+        branch is queried when that activity ends, however it ends.
+        """
+        metadata = create_test_metadata()
+        scheduled = Mock()
+        scheduled.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+        scheduled.event_id = 10
+        scheduled.activity_task_scheduled_event_attributes.activity_id = expiry_activity_id
+        with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+            await self.service._handle_event_post_processing(scheduled, metadata, self.mock_handle)
+
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+            event = self._create_completed_event(scheduled_event_id=10, event_id=12)
+        else:
+            event = self._create_terminal_event(event_type, scheduled_event_id=10, event_id=12)
+
+        with (
+            patch.object(self.service, "_sync_skipped_nodes", new_callable=AsyncMock) as mock_skipped,
+            patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock),
+        ):
+            await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
+            mock_skipped.assert_called_once_with(metadata, self.mock_handle)
+        assert metadata.scheduled_timeout_expiry_event_ids == set()
+
+    @pytest.mark.asyncio
+    async def test_track_scheduled_timeout_expiry_ignores_other_activities(self) -> None:
+        """Only timeout-expiry activities are tracked, not the batch end-of-run expiries."""
+        metadata = create_test_metadata()
+        for event_id, activity_id in enumerate(
+            ["__internal__expire_remaining_approvals", "__internal__expire_remaining_form_prompts", "form_1"],
+            start=1,
+        ):
+            scheduled = Mock()
+            scheduled.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+            scheduled.event_id = event_id
+            scheduled.activity_task_scheduled_event_attributes.activity_id = activity_id
+            with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+                await self.service._handle_event_post_processing(scheduled, metadata, self.mock_handle)
+
+        assert metadata.scheduled_timeout_expiry_event_ids == set()
+
     @pytest.mark.asyncio
     async def test_no_sync_skipped_for_script_node(self) -> None:
         """Completing a non-control node (script) does NOT sync skipped nodes."""
         metadata = create_test_metadata(
-            activity_definitions_map={"script_node": {"type": NodeType.SCRIPT}},
+            activity_definitions_map={"script_node": {"type": NodeType.SCRIPT_PYTHON}},
             pending_activity_updates={1: {"activity_id": "script_node", "status": ActivityStatus.RUNNING}},
         )
         event = self._create_completed_event()
@@ -1738,7 +1999,7 @@ class TestIsAgenticActivity:
         ("activity_def", "expected"),
         [
             ({"type": "agentic"}, True),
-            ({"type": "script"}, False),
+            ({"type": "script_python"}, False),
             ({"type": "aap_job_template"}, False),
             ({}, False),
         ],
@@ -1759,15 +2020,16 @@ class TestExtractTriggerActivityType:
             ({"trigger-1": {"type": "scheduled_trigger"}}, "scheduled_trigger"),
             ({"trigger-1": {"type": "webhook_trigger"}}, "webhook_trigger"),
             ({"trigger-1": {"type": "eda_trigger"}}, "eda_trigger"),
+            ({"trigger-1": {"type": "form_trigger"}}, ActivityName.FORM_TRIGGER),
             (
                 {
-                    "node-1": {"type": "script"},
+                    "node-1": {"type": "script_python"},
                     "trigger-1": {"type": "manual_trigger"},
                     "node-2": {"type": "condition"},
                 },
                 "manual_trigger",
             ),
-            ({"node-1": {"type": "script"}, "node-2": {"type": "agentic"}}, None),
+            ({"node-1": {"type": "script_python"}, "node-2": {"type": "agentic"}}, None),
             ({}, None),
             ({"node-1": {"type": 123}}, None),
             ({"node-1": {"name": "test"}}, None),
@@ -1779,6 +2041,7 @@ class TestExtractTriggerActivityType:
             "scheduled_trigger",
             "webhook_trigger",
             "eda_trigger",
+            "form_trigger",
             "mixed_nodes_with_trigger",
             "no_trigger_nodes",
             "empty_map",
@@ -2028,7 +2291,7 @@ class TestLoopIterationSync:
         activity.output_data = None
         activity.updated_at = None
         activity.iteration = None
-        activity.node_type = NodeType.SCRIPT
+        activity.node_type = NodeType.SCRIPT_PYTHON
         return activity
 
     def _mock_session_with_activities(self, activities: list[Mock]) -> Mock:
@@ -2433,7 +2696,7 @@ class TestGetOrCreateIterationRecord:
         activity.activity_name = activity_name
         activity.status = status
         activity.iteration = iteration
-        activity.node_type = NodeType.SCRIPT
+        activity.node_type = NodeType.SCRIPT_PYTHON
         return activity
 
     def test_returns_none_when_original_not_found(self) -> None:
@@ -2804,10 +3067,10 @@ class TestSyncNodesToTerminalStatus:
         metadata = self._create_metadata(activity_index_map={"approval": 0, "script": 1})
         metadata.activity_definitions_map = {
             "approval": {"type": "approval"},
-            "script": {"type": "script"},
+            "script": {"type": "script_python"},
         }
         approval_inputs = {"decision_window": 60}
-        script_inputs = {"language": "python", "code": "print('hello')"}
+        script_inputs = {"code": "print('hello')"}
         handle = AsyncMock()
         handle.query = AsyncMock(
             side_effect=[
@@ -3267,7 +3530,7 @@ class TestSyncNodesToTerminalStatus:
         mock_session.__aexit__ = AsyncMock(return_value=None)
         self.mock_session_factory.return_value = mock_session
 
-        node_def = {"id": "node-A", "type": "script"}
+        node_def = {"id": "node-A", "type": "script_python"}
         metadata = self._create_metadata()
         metadata.activity_definitions_map = {"node-A": node_def}
 
@@ -3277,7 +3540,7 @@ class TestSyncNodesToTerminalStatus:
         record = mock_session.add.call_args[0][0]
         assert record.activity_name == "node-A"
         assert record.status == ActivityStatus.SKIPPED
-        assert record.node_type == node_def.get("type", "script")
+        assert record.node_type == node_def.get("type", "internal_activity")
         assert record.temporal_activity_id.startswith("pre-resolved-")
         assert record.started_at is not None
         assert record.completed_at is not None
@@ -3447,7 +3710,7 @@ class TestSyntheticActivityStarted:
         """Test that a synthetic STARTED event transitions PENDING to RUNNING."""
         metadata = create_test_metadata(
             execution_id=self.execution_id,
-            activity_definitions_map={"my-activity": {"type": "script"}},
+            activity_definitions_map={"my-activity": {"type": "script_python"}},
             pending_activity_updates={
                 5: {
                     "activity_id": "my-activity",
@@ -3489,6 +3752,33 @@ class TestSyntheticActivityStarted:
         )
 
         event = SyntheticActivityStarted(activity_id="approval-node", scheduled_event_id=5)
+
+        with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+            await self.service._process_synthetic_activity_started(event, metadata, Mock())
+
+        assert metadata.pending_activity_updates[5]["status"] == ActivityStatus.WAITING
+        assert metadata.pending_activity_updates[5]["started_at"] is not None
+
+    @pytest.mark.asyncio
+    async def test_updates_form_prompt_activity_to_waiting(self) -> None:
+        """Synthetic STARTED transitions form prompt nodes to WAITING."""
+        metadata = create_test_metadata(
+            execution_id=self.execution_id,
+            activity_definitions_map={"form-node": {"type": "form_prompt"}},
+            pending_activity_updates={
+                5: {
+                    "activity_id": "form-node",
+                    "activity_name": "form-node",
+                    "status": ActivityStatus.PENDING,
+                    "started_at": None,
+                    "completed_at": None,
+                    "error_details": None,
+                    "retry_count": 0,
+                },
+            },
+        )
+
+        event = SyntheticActivityStarted(activity_id="form-node", scheduled_event_id=5)
 
         with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
             await self.service._process_synthetic_activity_started(event, metadata, Mock())
@@ -4368,7 +4658,7 @@ class TestMonitorExecutionIntegration:
         """Test that SyntheticActivityStarted events are processed by the consumer."""
         metadata = create_test_metadata(
             execution_id=self.execution_id,
-            activity_definitions_map={"my-activity": {"type": "script"}},
+            activity_definitions_map={"my-activity": {"type": "script_python"}},
             pending_activity_updates={
                 5: {
                     "activity_id": "my-activity",
@@ -4887,7 +5177,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="pending_activity",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-pending",
             status=ActivityStatus.PENDING,
         )
@@ -4896,7 +5186,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="running_activity",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-running",
             status=ActivityStatus.RUNNING,
             started_at=datetime.now(UTC),
@@ -4916,7 +5206,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="completed_activity",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-completed",
             status=ActivityStatus.COMPLETED,
             started_at=datetime.now(UTC),
@@ -4968,7 +5258,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="retrying_activity",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-retrying",
             status=ActivityStatus.RETRYING,
             started_at=datetime.now(UTC),
@@ -5008,7 +5298,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="completed_activity",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-completed",
             status=ActivityStatus.COMPLETED,
             started_at=datetime.now(UTC),
@@ -5019,7 +5309,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="failed_activity",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-failed",
             status=ActivityStatus.FAILED,
             started_at=datetime.now(UTC),
@@ -5059,7 +5349,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="pending_1",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-pending-1",
             status=ActivityStatus.PENDING,
         )
@@ -5068,7 +5358,7 @@ class TestUpdateNonTerminalActivitiesOnCancel:
             id=uuid4(),
             execution_id=execution_id,
             activity_name="pending_2",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="temporal-pending-2",
             status=ActivityStatus.PENDING,
         )
@@ -5434,7 +5724,7 @@ class TestUpdateApprovalPendingFlag:
         """Flag should be True if any approval is WAITING among multiple activities."""
         execution = self._make_execution(approval_pending=False)
         activities = [
-            self._make_activity(NodeType.SCRIPT, ActivityStatus.COMPLETED),
+            self._make_activity(NodeType.SCRIPT_PYTHON, ActivityStatus.COMPLETED),
             self._make_activity(NodeType.APPROVAL, ActivityStatus.WAITING),
             self._make_activity(NodeType.WAIT, ActivityStatus.WAITING),
         ]
@@ -5461,7 +5751,7 @@ class TestUpdateApprovalPendingFlag:
         """Non-approval node types in WAITING status should not set flag."""
         execution = self._make_execution(approval_pending=False)
         activity = Mock(spec=ActivityExecution)
-        activity.node_type = "script"
+        activity.node_type = "script_python"
         activity.status = ActivityStatus.WAITING
 
         result = self.service._update_approval_pending_flag(execution, [activity])
@@ -6104,7 +6394,7 @@ class TestNonTerminalIoQuerySkip:
         existing = Mock(spec=ActivityExecution)
         existing.activity_name = "script_1"
         existing.status = ActivityStatus.RUNNING  # already past first event
-        existing.node_type = NodeType.SCRIPT
+        existing.node_type = NodeType.SCRIPT_PYTHON
         existing.started_at = None
         existing.completed_at = None
         existing.input_data = {"host": "server-1"}  # input already fetched on the first event
@@ -6144,7 +6434,7 @@ class TestNonTerminalIoQuerySkip:
         existing = Mock(spec=ActivityExecution)
         existing.activity_name = "script_1"
         existing.status = ActivityStatus.PENDING  # initial DB status, input not yet stored
-        existing.node_type = NodeType.SCRIPT
+        existing.node_type = NodeType.SCRIPT_PYTHON
         existing.started_at = None
         existing.completed_at = None
         existing.input_data = {}  # empty → first event
@@ -6187,7 +6477,7 @@ class TestNonTerminalIoQuerySkip:
         existing = Mock(spec=ActivityExecution)
         existing.activity_name = "script_1"
         existing.status = ActivityStatus.RUNNING  # pre-terminal DB status
-        existing.node_type = NodeType.SCRIPT
+        existing.node_type = NodeType.SCRIPT_PYTHON
         existing.started_at = datetime(2025, 1, 20, 10, 0, 0, tzinfo=UTC)
         existing.completed_at = None
         existing.input_data = {}
@@ -6676,6 +6966,204 @@ class TestActivitySyncPreservesIoOnQueryFailure:
 
         assert activity.output_data == heartbeat_partial
         assert activity.status == ActivityStatus.RUNNING
+
+
+class TestFormPromptResumeDispatchMetric:
+    """Temporal event times measure dispatch latency after form activity completion."""
+
+    def setup_method(self) -> None:
+        self.service = ActivitySyncService(Mock(), Mock())
+        self.metadata = create_test_metadata(
+            activity_definitions_map={"form-node": {"id": "form-node", "type": NodeType.FORM_PROMPT}},
+        )
+        self.recorder = MetricsRecorder(prometheus_registry=CollectorRegistry())
+        self.queue: asyncio.Queue[Any] = asyncio.Queue()
+
+    def _scheduled_event(self, event_id: int, activity_id: str = "form-node_iter_2") -> Mock:
+        event = Mock()
+        event.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+        event.event_id = event_id
+        attrs = Mock()
+        attrs.activity_id = activity_id
+        event.activity_task_scheduled_event_attributes = attrs
+        return event
+
+    @staticmethod
+    def _completed_event(event_id: int, scheduled_event_id: int, event_time: datetime) -> Mock:
+        event = Mock()
+        event.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED
+        event.event_id = event_id
+        event.event_time = event_time
+        attrs = Mock()
+        attrs.scheduled_event_id = scheduled_event_id
+        event.activity_task_completed_event_attributes = attrs
+        return event
+
+    @staticmethod
+    def _workflow_task_started_event(event_id: int, event_time: datetime) -> Mock:
+        event = Mock()
+        event.event_type = EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED
+        event.event_id = event_id
+        event.event_time = event_time
+        return event
+
+    @staticmethod
+    def _activity_failed_event(event_id: int, scheduled_event_id: int) -> Mock:
+        event = Mock()
+        event.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED
+        event.event_id = event_id
+        attrs = Mock()
+        attrs.scheduled_event_id = scheduled_event_id
+        event.activity_task_failed_event_attributes = attrs
+        return event
+
+    @pytest.mark.asyncio
+    async def test_records_completion_to_first_resumed_workflow_task(self) -> None:
+        """The metric uses two timestamps from the same Temporal history."""
+        completed_at = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        self.service._track_scheduled_form_prompt(self._scheduled_event(10), self.metadata)
+        completed_event = self._completed_event(
+            event_id=11,
+            scheduled_event_id=10,
+            event_time=completed_at,
+        )
+        self.service._track_completed_form_prompt(completed_event, self.metadata)
+
+        resume_event = self._workflow_task_started_event(
+            event_id=12,
+            event_time=datetime(2026, 1, 1, 12, 0, 1, 250_000, tzinfo=UTC),
+        )
+        session_factory = Mock()
+        self.service.session_factory = session_factory
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
+            return_value=self.recorder,
+        ):
+            result = await self.service._process_history_event(
+                resume_event,
+                self.metadata,
+                AsyncMock(),
+                self.queue,
+                [],
+            )
+
+        assert result is True
+        records = list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH}))
+        assert len(records) == 1
+        assert records[0].value == pytest.approx(1250.0)
+        assert records[0].unit == "ms"
+        assert records[0].labels == {"component": ComponentLabel.WORKFLOW_ENGINE.value}
+        sample = self.recorder.prometheus.form_prompt_resume_dispatch_seconds.labels(
+            component=ComponentLabel.WORKFLOW_ENGINE.value,
+        )
+        assert sample._sum.get() == pytest.approx(1.25)
+        assert self.metadata.pending_form_prompt_completed_at == []
+        assert self.metadata.last_form_prompt_resume_metric_event_id == resume_event.event_id
+        session_factory.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_replay_does_not_reobserve_resume_in_same_monitor(self) -> None:
+        """A monitor retry replays history without recording the same resume twice."""
+        self.metadata.last_processed_event_id = 10
+        completion_time = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        schedule_event = self._scheduled_event(event_id=8)
+        completion_event = self._completed_event(
+            event_id=9,
+            scheduled_event_id=8,
+            event_time=completion_time,
+        )
+        resume_event = self._workflow_task_started_event(
+            event_id=11,
+            event_time=datetime(2026, 1, 1, 12, 0, 2, tzinfo=UTC),
+        )
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
+            return_value=self.recorder,
+        ):
+            for _ in range(2):
+                self.service._track_scheduled_form_prompt(schedule_event, self.metadata)
+                self.service._track_completed_form_prompt(completion_event, self.metadata)
+                await self.service._process_history_event(
+                    resume_event,
+                    self.metadata,
+                    AsyncMock(),
+                    self.queue,
+                    [],
+                )
+
+        records = list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH}))
+        assert len(records) == 1
+        assert self.metadata.pending_form_prompt_completed_at == []
+
+    @pytest.mark.asyncio
+    async def test_skips_negative_temporal_event_interval(self) -> None:
+        completed_at = datetime(2026, 1, 1, 12, 0, 2, tzinfo=UTC)
+        self.service._track_scheduled_form_prompt(self._scheduled_event(30), self.metadata)
+        self.service._track_completed_form_prompt(
+            self._completed_event(event_id=31, scheduled_event_id=30, event_time=completed_at),
+            self.metadata,
+        )
+        resume_event = self._workflow_task_started_event(
+            event_id=32,
+            event_time=datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC),
+        )
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
+            return_value=self.recorder,
+        ):
+            await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue, [])
+
+        assert list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH})) == []
+        assert self.metadata.pending_form_prompt_completed_at == []
+        assert self.metadata.last_form_prompt_resume_metric_event_id == resume_event.event_id
+
+    @pytest.mark.asyncio
+    async def test_failed_form_activity_does_not_record_resume_dispatch(self) -> None:
+        self.service._track_scheduled_form_prompt(self._scheduled_event(40), self.metadata)
+        self.service._forget_scheduled_form_prompt(
+            self._activity_failed_event(event_id=41, scheduled_event_id=40),
+            self.metadata,
+        )
+        resume_event = self._workflow_task_started_event(
+            event_id=42,
+            event_time=datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC),
+        )
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
+            return_value=self.recorder,
+        ):
+            await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue, [])
+
+        assert list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH})) == []
+        assert self.metadata.pending_form_prompt_completed_at == []
+
+    @pytest.mark.asyncio
+    async def test_recorder_failure_does_not_escape_history_processing(self) -> None:
+        completed_at = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        self.service._track_scheduled_form_prompt(self._scheduled_event(50), self.metadata)
+        self.service._track_completed_form_prompt(
+            self._completed_event(event_id=51, scheduled_event_id=50, event_time=completed_at),
+            self.metadata,
+        )
+        resume_event = self._workflow_task_started_event(
+            event_id=52,
+            event_time=datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC),
+        )
+        failing_recorder = Mock()
+        failing_recorder.record.side_effect = RuntimeError("metrics disabled")
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
+            return_value=failing_recorder,
+        ):
+            result = await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue, [])
+
+        assert result is True
+        failing_recorder.record.assert_called_once()
+        assert self.metadata.pending_form_prompt_completed_at == []
 
 
 class TestLogicalLoopRecordSync:

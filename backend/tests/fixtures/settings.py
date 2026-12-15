@@ -134,23 +134,6 @@ class FakeSettingsCache:
         """No-op in tests."""
 
 
-@contextmanager
-def enable_script_nodes() -> Generator[None, None, None]:
-    """Enable script nodes by toggling the frozen Pydantic Settings field.
-
-    Use as a context manager in fixtures that need script node execution enabled.
-    """
-    from syntara.core.config.base import get_settings
-
-    settings = get_settings()
-    original = settings.script_nodes_enabled
-    object.__setattr__(settings, "script_nodes_enabled", True)
-    try:
-        yield
-    finally:
-        object.__setattr__(settings, "script_nodes_enabled", original)
-
-
 @pytest.fixture
 def override_settings() -> Callable[..., AbstractContextManager[object]]:
     """Fixture for temporarily overriding settings in tests.
@@ -216,13 +199,15 @@ def override_runtime_settings() -> Callable[..., AbstractContextManager[FakeSett
 @pytest.fixture
 def fast_retry_settings(
     override_settings: Callable[..., AbstractContextManager[object]],
+    override_runtime_settings: Callable[..., AbstractContextManager[FakeSettingsCache]],
 ) -> Generator[None, None, None]:
     """Configure fast retry settings for agent orchestrator tests."""
-    with override_settings(
-        adapter_max_retries=3,
-        adapter_initial_backoff_seconds=0.1,
-        adapter_backoff_growth_factor=2.0,
-        adapter_max_backoff_seconds=1.0,
-        adapter_request_timeout_seconds=5.0,
-    ):
-        yield
+    with override_runtime_settings():
+        with override_settings(
+            adapter_max_retries=3,
+            adapter_initial_backoff_seconds=0.1,
+            adapter_backoff_growth_factor=2.0,
+            adapter_max_backoff_seconds=1.0,
+            adapter_request_timeout_seconds=5.0,
+        ):
+            yield

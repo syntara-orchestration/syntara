@@ -8,7 +8,7 @@ import json
 import re
 import uuid
 from enum import Enum, IntEnum, StrEnum
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 from urllib.parse import urlparse
 from zoneinfo import available_timezones
 
@@ -17,8 +17,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from pydantic.functional_validators import ModelWrapValidatorHandler
 
 from syntara.aap.models.responses import AAPJobType as AAPJobType  # noqa: PLC0414
-from syntara.core.constants import WebhookLimits
+from syntara.core.constants import FieldLimits, WebhookLimits
 from syntara.core.exceptions import SafeValueError
+from syntara.forms.models.form_fields import FormDefinition, FormPromptDefinition, FormTriggerDefinition
+from syntara.forms.validators.form_definition import validate_form_definition
 from syntara.workflow_core.aap_types import AAPResourceType
 from syntara.workflow_core.output_mapping import apply_output_mapping
 from syntara.workflow_core.parsing.iso8601_interval import parse_iso8601_repeating_interval
@@ -124,6 +126,7 @@ class ActivityName(StrEnum):
     SCHEDULED_TRIGGER = "scheduled_trigger"
     WEBHOOK_TRIGGER = "webhook_trigger"
     EDA_TRIGGER = "eda_trigger"
+    FORM_TRIGGER = "form_trigger"
     # Control nodes
     CONDITION = "condition"
     CONVERGE = "converge"
@@ -135,9 +138,11 @@ class ActivityName(StrEnum):
     AAP_WORKFLOW_JOB_TEMPLATE = "execute_aap_workflow_job_template_activity"
     AGENTIC = "execute_agentic_activity"
     APPROVAL = "execute_approval_activity"
+    FORM_PROMPT = "execute_form_prompt_activity"
     HTTP_REQUEST = "execute_http_request_activity"
     INTERNAL_ACTIVITY = "execute_internal_activity"
-    SCRIPT = "execute_script_activity"
+    SCRIPT_PYTHON = "execute_python_script_activity"
+    SCRIPT_BASH = "execute_bash_script_activity"
     # Internal
     CREDENTIAL_RESOLUTION = "resolve_workflow_credentials"
     INTEGRATION_RESOLUTION = "resolve_workflow_integration"
@@ -145,7 +150,11 @@ class ActivityName(StrEnum):
     EXPIRE_APPROVAL = "expire_approval_requests"
     CANCEL_APPROVAL = "cancel_approval_requests"
     FAIL_DETACHED_APPROVAL = "fail_detached_approval"
+    EXPIRE_FORM_PROMPT = "expire_form_prompts"
+    CANCEL_FORM_PROMPT = "cancel_form_prompts"
+    FAIL_DETACHED_FORM_PROMPT = "fail_detached_form_prompt"
     CANCEL_AGENTIC = "cancel_agentic_invocation"
+    CANCEL_EXECUTION_PLANE = "cancel_execution_plane_work"
     ACTIVITY_MONITORING = "register_activity_monitoring"
     COMPLETE_WAIT = "complete_wait"
     FETCH_RUNTIME_SETTINGS = "fetch_workflow_runtime_settings"
@@ -167,6 +176,7 @@ class NodeType(str, Enum):
     SCHEDULED_TRIGGER = "scheduled_trigger"
     WEBHOOK_TRIGGER = "webhook_trigger"
     EDA_TRIGGER = "eda_trigger"
+    FORM_TRIGGER = "form_trigger"
     # Control nodes
     CONDITION = "condition"
     CONVERGE = "converge"
@@ -178,9 +188,28 @@ class NodeType(str, Enum):
     AAP_WORKFLOW_JOB_TEMPLATE = "aap_workflow_job_template"
     AGENTIC = "agentic"
     APPROVAL = "approval"
+    FORM_PROMPT = "form_prompt"
     HTTP_REQUEST = "http_request"
     INTERNAL_ACTIVITY = "internal_activity"
-    SCRIPT = "script"
+    SCRIPT_PYTHON = "script_python"
+    SCRIPT_BASH = "script_bash"
+
+
+#: Nodes the engine routes by ``control.next_port``: their successors are picked
+#: by output port, so one without port data fans out to every successor.
+PORT_ROUTED_NODE_TYPES: frozenset[NodeType] = frozenset(
+    {
+        NodeType.CONDITION,
+        NodeType.LOOP,
+        NodeType.APPROVAL,
+        NodeType.FORM_PROMPT,
+        NodeType.SWITCH,
+    }
+)
+
+#: Port-routed nodes that skip the branches they did not take. A loop is routed
+#: by port too, but its "iterate" and "complete" ports both run in turn.
+BRANCH_SKIPPING_NODE_TYPES: frozenset[NodeType] = PORT_ROUTED_NODE_TYPES - {NodeType.LOOP}
 
 
 def resolve_trigger_node(
@@ -263,13 +292,6 @@ class WorkflowTerminalStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-class ScriptLanguage(str, Enum):
-    """Supported script languages for script executor."""
-
-    BASH = "bash"
-    PYTHON = "python"
-
-
 class HTTPMethod(str, Enum):
     """Supported HTTP methods for API requests."""
 
@@ -319,13 +341,13 @@ class NodeSettingsCof(NodeSettingsBase):
 
 
 class NodeSettingsCofDisabled(NodeSettingsCof):
-    """Settings with disabled and continue_on_failure (wait)."""
+    """Settings with disabled and continue_on_failure (wait, form_prompt)."""
 
     disabled: bool | None = None
 
 
 class NodeSettingsNoRetry(NodeSettingsCofDisabled):
-    """Settings with disabled, continue_on_failure, and timeout (script, agentic, approval)."""
+    """Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval)."""
 
     timeout: int | None = Field(default=None, ge=1)
 
@@ -337,10 +359,90 @@ class NodeSettingsFull(NodeSettingsNoRetry):
 
 
 # Executor configuration models
-class ScriptExecutorParameters(TemplateAwareBaseModel):
-    """Parameters for script executor."""
+class ExecutionTargetProfile(BaseModel):
+    """Execution Plane profile that selects a specific Execution Target."""
 
-    language: ScriptLanguage
+    type: Literal["execution_target"]
+    execution_target_id: uuid.UUID = Field(
+        description="UUID of the Execution Plane execution target selected for this workload."
+    )
+
+
+# Extension point for future Execution Plane placement profiles. Add new
+# concrete profile models to this discriminated union instead of adding
+# profile-specific fields directly to executor parameter models.
+ExecutionPlaneExecutionProfile = Annotated[
+    ExecutionTargetProfile,
+    Field(discriminator="type"),
+]
+
+
+class ExecutionPlaneMixin(BaseModel):
+    """Mixin for executor configs that accept an Execution Plane profile."""
+
+    execution_profile: ExecutionPlaneExecutionProfile | None = Field(
+        default=None,
+        description="Execution Plane placement profile for this workload.",
+    )
+
+
+class CredentialBinding(TemplateAwareBaseModel):
+    """Recipe-to-credential mapping for a workflow node."""
+
+    credential_recipe_id: str = Field(
+        min_length=1,
+        max_length=256,
+        description="Qualified credential recipe identifier requested by the workload.",
+    )
+    credential_ref: uuid.UUID = Field(
+        description="Syntara credential selected for the credential recipe.",
+    )
+
+    @field_validator("credential_recipe_id")
+    @classmethod
+    def validate_credential_recipe_id(cls, value: str) -> str:
+        """Require a qualified recipe identifier after template resolution."""
+        if TEMPLATE_PATTERN.search(value):
+            return value
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})+", value):
+            msg = "Credential recipe ID must be a qualified lowercase identifier"
+            raise SafeValueError(msg)
+        return value
+
+
+class CredentialBindingsMixin(BaseModel):
+    """Mixin for node configs that support recipe-to-credential bindings."""
+
+    credential_bindings: list[CredentialBinding] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Host-side recipe-to-credential bindings for Execution Plane dispatch.",
+    )
+
+    @field_validator("credential_bindings")
+    @classmethod
+    def validate_credential_bindings(cls, value: list[CredentialBinding]) -> list[CredentialBinding]:
+        """Reject duplicate concrete recipe identifiers before workflow storage."""
+        concrete_recipe_ids = [
+            binding.credential_recipe_id
+            for binding in value
+            if not TEMPLATE_PATTERN.search(binding.credential_recipe_id)
+        ]
+        if len(concrete_recipe_ids) != len(set(concrete_recipe_ids)):
+            msg = "Credential bindings must have unique credential recipe IDs"
+            raise SafeValueError(msg)
+        return value
+
+
+class ScriptExecutorParametersBase(
+    ExecutionPlaneMixin,
+    CredentialBindingsMixin,
+    TemplateAwareBaseModel,
+):
+    """Shared parameters for isolated Python and Bash script executors."""
+
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
+
     code: str = Field(min_length=1, description="Script code to execute")
     environment: dict[str, str] = Field(default_factory=dict, description="Environment variables")
 
@@ -359,7 +461,15 @@ class ScriptExecutorParameters(TemplateAwareBaseModel):
         return v
 
 
-class APIExecutorParameters(TemplateAwareBaseModel):
+class PythonScriptExecutorParameters(ScriptExecutorParametersBase):
+    """Parameters for Python script executor."""
+
+
+class BashScriptExecutorParameters(ScriptExecutorParametersBase):
+    """Parameters for Bash script executor."""
+
+
+class APIExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel):
     """Parameters for API executor (http_request activity)."""
 
     method: HTTPMethod = Field(description="HTTP method")
@@ -387,6 +497,20 @@ class APIExecutorParameters(TemplateAwareBaseModel):
         return v
 
 
+class InternalActivityExecutorParameters(TemplateAwareBaseModel):
+    """Parameters for built-in internal activity nodes."""
+
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
+
+    activity: Literal[
+        "document_conversion",
+        "invocation_execution",
+        "integration_health_check",
+        "integration_resource_discovery",
+    ] = Field(description="Built-in operation to execute")
+    input: dict[str, Any] = Field(default_factory=dict, description="Input parameters for the operation")
+
+
 class IntegrationConnectionConfig(BaseModel):
     """Execution credential override for one integration.
 
@@ -407,7 +531,7 @@ class IntegrationConnectionConfig(BaseModel):
         return validate_uuid_or_template(v, info.field_name or "unknown")
 
 
-class AgenticExecutorParameters(TemplateAwareBaseModel, populate_by_name=True):
+class AgenticExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel, populate_by_name=True):
     """Parameters for agentic executor."""
 
     prompt: str = Field(description="Prompt template for the agent")
@@ -491,7 +615,7 @@ class AgenticExecutorParameters(TemplateAwareBaseModel, populate_by_name=True):
 
         Checks structural validity, rejects $ref (SSRF prevention), and detects
         ReDoS-vulnerable regex patterns. Uses the same validation as webhook
-        input_schema for consistency.
+        form_definition for consistency.
 
         Template expressions (str matching ${...}) bypass this validator via
         TemplateAwareBaseModel's wrap validator and arrive here as str.
@@ -532,7 +656,7 @@ class AAPVerbosity(IntEnum):
     WINRM_DEBUG = 5
 
 
-class AAPResourceReferenceMixin(BaseModel):
+class AAPResourceReferenceMixin(CredentialBindingsMixin, BaseModel):
     """Mixin for AAP executor configs with common fields and resource reference validation.
 
     Provides shared fields used by both AAP job template and workflow job template configs,
@@ -842,7 +966,7 @@ class WaitNodeParameters(BaseModel):
     duration: int = Field(ge=1, description="Wait duration in seconds")
 
 
-class ApprovalNodeParameters(BaseModel):
+class ApprovalNodeParameters(CredentialBindingsMixin, BaseModel):
     """Parameters for approval gate nodes."""
 
     credential_id: str | None = Field(default=None, description="Syntara credential UUID")
@@ -855,6 +979,99 @@ class ApprovalNodeParameters(BaseModel):
         default=None, description="Decision when approval times out with continue_on_failure"
     )
     decision_window: int | None = Field(default=None, ge=1, description="Response timeout in seconds")
+
+
+class BaseFormParameters(BaseModel):
+    """Fields and validation shared by form prompt and form trigger nodes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str | None = Field(
+        default=None,
+        max_length=FieldLimits.DESCRIPTION_MAX_LENGTH,
+        description="Message shown above the form. Supports ${...} template expressions.",
+    )
+    form_definition: FormDefinition = Field(
+        description="Form definition describing the fields shown to responders.",
+    )
+    response_schema: dict[str, Any] | None = Field(
+        default=None,
+        description="Backend-generated JSON Schema for normalized response_data values.",
+    )
+    submit_label: str | None = Field(
+        default=None,
+        max_length=FieldLimits.FORM_SUBMIT_LABEL_MAX_LENGTH,
+        description="Submit button label.",
+    )
+    success_message: str | None = Field(
+        default=None,
+        max_length=FieldLimits.FORM_SUCCESS_MESSAGE_MAX_LENGTH,
+        description="Shown after submission.",
+    )
+
+    @staticmethod
+    def _validate_authored_form_defaults(value: FormDefinition) -> FormDefinition:
+        """Validate defaults using the same coercion as form submission."""
+        validate_form_definition(value, form_id=None)
+        return value
+
+
+class FormPromptNodeParameters(BaseFormParameters):
+    """Parameters for form prompt nodes."""
+
+    form_definition: FormPromptDefinition = Field(
+        description="Form definition describing the fields shown to responders.",
+    )
+
+    responder_users: list[str] | None = Field(
+        default=None,
+        max_length=100,
+        description=(
+            "Usernames allowed to respond. Empty/omitted = any user with form_prompt:submit. "
+            "If a configured list resolves to no users, the form-prompt node fails before creating a prompt."
+        ),
+    )
+    responder_groups: list[str] | None = Field(
+        default=None,
+        max_length=50,
+        description=(
+            "Group names whose members may respond. Empty/omitted = any user with "
+            "form_prompt:submit. If a configured list resolves to no groups, the form-prompt node fails before "
+            "creating a prompt."
+        ),
+    )
+    response_window: int | None = Field(
+        default=None,
+        ge=1,
+        description="Seconds the responder has before the prompt expires. "
+        "Falls back to workflow_engine.form_prompt_response_window_seconds.",
+    )
+    fallback_decision: Literal["submit", "fallback"] | None = Field(
+        default=None,
+        description="Decision when form prompt times out with continue_on_failure enabled",
+    )
+
+    @field_validator("form_definition", mode="after")
+    @classmethod
+    def validate_authored_form_definition(cls, value: FormPromptDefinition) -> FormPromptDefinition:
+        """Validate authored defaults; the model type rejects engine-only option sources."""
+        cls._validate_authored_form_defaults(value)
+        return value
+
+
+class FormTriggerParameters(BaseFormParameters):
+    """Parameters for form trigger nodes."""
+
+    form_definition: FormTriggerDefinition = Field(
+        description="Form definition describing the fields shown to submitters. Static options only.",
+    )
+
+    @field_validator("form_definition", mode="after")
+    @classmethod
+    def validate_authored_form_definition(cls, value: FormTriggerDefinition) -> FormTriggerDefinition:
+        """Validate authored defaults; the model type restricts options to static sources."""
+        cls._validate_authored_form_defaults(value)
+        return value
 
 
 class WebhookTriggerParameters(TemplateAwareBaseModel):
@@ -997,6 +1214,16 @@ class ApprovalOutput(NodeOutput):
     decision_notes: str | None = None
 
 
+class FormPromptOutput(NodeOutput):
+    """Output model for form prompt executor nodes."""
+
+    status: ActivityTerminalStatus | None = None
+    outcome: str | None = None  # "submitted" | "expired" | "cancelled"
+    response_data: dict[str, Any] | None = None
+    responded_by: str | None = None
+    responded_at: str | None = None
+
+
 class ConditionOutput(NodeOutput):
     """Output model for condition control nodes."""
 
@@ -1029,12 +1256,14 @@ class WaitOutput(NodeOutput):
 
 
 NODE_OUTPUT_MODELS: dict[str, type[NodeOutput]] = {
-    NodeType.SCRIPT: ScriptOutput,
+    NodeType.SCRIPT_PYTHON: ScriptOutput,
+    NodeType.SCRIPT_BASH: ScriptOutput,
     NodeType.HTTP_REQUEST: HttpRequestOutput,
     NodeType.AAP_JOB_TEMPLATE: AAPJobTemplateOutput,
     NodeType.AAP_WORKFLOW_JOB_TEMPLATE: AAPWorkflowJobTemplateOutput,
     NodeType.AGENTIC: AgenticOutput,
     NodeType.APPROVAL: ApprovalOutput,
+    NodeType.FORM_PROMPT: FormPromptOutput,
     NodeType.CONDITION: ConditionOutput,
     NodeType.SWITCH: SwitchOutput,
     NodeType.CONVERGE: ConvergeOutput,

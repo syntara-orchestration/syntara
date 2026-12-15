@@ -142,7 +142,7 @@ describe('BuilderContent - Delete Workflow', () => {
     current_version: 1,
     version: {
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test Workflow',
         description: 'Test Description',
         triggers: [],
@@ -384,8 +384,8 @@ describe('BuilderContent - Delete Workflow', () => {
     const configuredScriptActivity = {
       id: 'script-1',
       name: 'Configured script',
-      type: ActivityTypeEnum.SCRIPT,
-      parameters: { language: 'python', code: 'print("keep this configuration")' },
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
+      parameters: { code: 'print("keep this configuration")' },
     } satisfies Activity
 
     function workflowWithActivity(activity: Activity): WorkflowWithVersion {

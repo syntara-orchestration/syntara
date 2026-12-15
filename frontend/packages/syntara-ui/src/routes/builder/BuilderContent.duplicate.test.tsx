@@ -103,7 +103,7 @@ const mockWorkflow: WorkflowWithVersion = {
     id: 'version-1',
     workflow_id: 'workflow-1',
     version: 1,
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name: 'Version 1',
     workflow_definition: {
       name: 'Test Workflow',
@@ -142,7 +142,7 @@ describe('BuilderContent - Duplicate Workflow', () => {
 
     useWorkflowStore.setState({
       currentWorkflow: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         workflow: { activities: [] },
         triggers: [],

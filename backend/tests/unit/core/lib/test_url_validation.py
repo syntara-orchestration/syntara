@@ -1,5 +1,6 @@
 """Tests for URL validation utilities (SSRF prevention)."""
 
+import os
 import socket
 from unittest.mock import patch
 
@@ -120,6 +121,26 @@ class TestValidateHostUrl:
     def test_ipv6_with_port_accepted(self) -> None:
         """Accept IPv6 address with port, preserving RFC 3986 brackets."""
         assert validate_host_url("https://[2001:db8::1]:8443") == "https://[2001:db8::1]:8443"
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("http://localhost:6443", "http://localhost:6443"),
+            ("http://127.0.0.1:6443", "http://127.0.0.1:6443"),
+            ("http://[::1]:6443", "http://[::1]:6443"),
+        ],
+    )
+    def test_http_loopback_allowed_with_default_allow_loopback_http(self, url: str, expected: str) -> None:
+        """Default allow_loopback_http=True keeps host URLs (e.g. AAP) accepting loopback HTTP."""
+        assert validate_host_url(url) == expected
+
+    @pytest.mark.parametrize(
+        "url",
+        ["http://localhost:6443", "http://127.0.0.1:6443", "http://[::1]:6443"],
+    )
+    def test_http_loopback_rejected_when_loopback_exemption_disabled(self, url: str) -> None:
+        with pytest.raises(ValueError, match="scheme must be https"):
+            validate_host_url(url, allow_loopback_http=False)
 
 
 class TestValidateEndpointUrl:
@@ -396,3 +417,16 @@ class TestValidateUrlNoSsrf:
             pytest.raises(ValueError, match="resolve"),
         ):
             validate_url_no_ssrf("https://internal.example.com")
+
+    def test_kubernetes_api_not_auto_allowed_by_shared_core_policy(self) -> None:
+        """The in-cluster API auto-allow is integration-layer policy; the core does not inherit it.
+
+        The shared core policy backs workflow HTTP-request nodes too, so an auto-allow
+        landing here would widen far beyond integration base_urls. This pins the scoping.
+        """
+        with (
+            patch.dict(os.environ, {"KUBERNETES_SERVICE_HOST": "10.96.0.1"}),
+            patch(_PATCH_GETADDRINFO, return_value=_mock_getaddrinfo("10.96.0.1")),
+            pytest.raises(ValueError, match="SSRF blocked"),
+        ):
+            validate_url_no_ssrf("https://kubernetes.default.svc", allowed_hosts=[], allow_http=True)

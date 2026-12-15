@@ -24,7 +24,9 @@ describe('resolveStepDocKey', () => {
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_SCHEDULED, 'scheduleTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_WEBHOOK, 'webhookTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_EDA, 'eventDrivenAnsibleTrigger'],
+      [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_FORM, 'formsAndSteps'],
       [RegistryStepId.ACTION, RegistryStepId.ACTION_API, 'restApi'],
+      [RegistryStepId.HUMAN_TASKS, RegistryStepId.FORM_PROMPT, 'formsAndSteps'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONDITION, 'conditional'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONVERGE, 'converge'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_LOOP, 'loop'],
@@ -48,7 +50,7 @@ describe('resolveStepDocKey', () => {
         resolveStepDocKey({
           mode: 'add',
           stepTypeId: RegistryStepId.ACTION,
-          stepSubtypeId: RegistryStepId.ACTION_SCRIPT,
+          stepSubtypeId: RegistryStepId.ACTION_SCRIPT_PYTHON,
           selectedNode: null,
         })
       ).toBeNull()
@@ -130,6 +132,7 @@ describe('resolveStepDocKey', () => {
       [TriggerTypeEnum.SCHEDULED, 'scheduleTrigger'],
       [TriggerTypeEnum.WEBHOOK_TRIGGER, 'webhookTrigger'],
       [TriggerTypeEnum.EDA_TRIGGER, 'eventDrivenAnsibleTrigger'],
+      [TriggerTypeEnum.FORM_TRIGGER, 'formsAndSteps'],
     ] as const)('maps trigger type %s to %s', (triggerType, expectedKey) => {
       expect(
         resolveStepDocKey({
@@ -174,7 +177,7 @@ describe('resolveStepDocKey', () => {
           mode: 'edit',
           stepTypeId: null,
           stepSubtypeId: null,
-          selectedNode: makeNode(FlowNodeType.TASK, { type: ExecutorTypeEnum.SCRIPT, name: 'Task' }),
+          selectedNode: makeNode(FlowNodeType.TASK, { type: ExecutorTypeEnum.SCRIPT_PYTHON, name: 'Task' }),
         })
       ).toBeNull()
     })
@@ -186,7 +189,7 @@ describe('resolveStepDocKey', () => {
           stepTypeId: null,
           stepSubtypeId: null,
           selectedNode: makeNode(FlowNodeType.TASK_REVERSED, {
-            type: ExecutorTypeEnum.SCRIPT,
+            type: ExecutorTypeEnum.SCRIPT_PYTHON,
             name: 'Task',
           }),
         })
@@ -209,6 +212,7 @@ describe('resolveStepDocKey', () => {
 
     it.each([
       [FlowNodeType.APPROVAL, 'approval'],
+      [FlowNodeType.FORM_PROMPT, 'formsAndSteps'],
       [FlowNodeType.CONDITION, 'conditional'],
       [FlowNodeType.CONVERGE, 'converge'],
       [FlowNodeType.LOOP, 'loop'],

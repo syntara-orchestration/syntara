@@ -36,6 +36,23 @@ export function paginationFooterForTable(page: Page, gridName: string) {
     .locator('[data-ouia-component-type="PF6/Pagination"]')
 }
 
+/** Matches PatternFly per-page toggle labels like `1 - 10` or `1 – 10`. */
+export const PAGINATION_PER_PAGE_TOGGLE_NAME = /\d+\s*[-–]\s*\d+/
+
+/**
+ * Wait for the per-page range toggle on a pagination footer under CI/MQ load.
+ * List queries can resolve before PF paints the footer OUIA widget.
+ */
+export async function expectPaginationPerPageToggleVisible(
+  footer: Locator,
+  { timeout = process.env.CI ? 45_000 : 30_000 }: { timeout?: number } = {}
+): Promise<void> {
+  const perPageToggle = footer.getByRole('button', { name: PAGINATION_PER_PAGE_TOGGLE_NAME })
+  await expect(async () => {
+    await expect(perPageToggle).toBeVisible()
+  }).toPass({ timeout, intervals: [500, 1_000, 2_000] })
+}
+
 /**
  * Active filter chips for one category (e.g. Name).
  * Scoped to FilterBar (`role="search"` / `aria-label="Filters"`). Use

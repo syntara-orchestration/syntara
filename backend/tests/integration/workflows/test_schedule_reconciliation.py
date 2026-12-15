@@ -30,7 +30,7 @@ _PATCH_SVC = "syntara.workflow_runtime.workers.schedule_reconciliation.Scheduled
 
 def _workflow_definition_with_scheduled_trigger(trigger_id: str = "t_sched") -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "scheduled-test",
         "description": "Workflow with a scheduled trigger",
         "triggers": [
@@ -47,8 +47,8 @@ def _workflow_definition_with_scheduled_trigger(trigger_id: str = "t_sched") -> 
             {
                 "id": "noop",
                 "name": "noop",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "true"},
+                "type": "script_bash",
+                "parameters": {"code": "true"},
             },
         ],
         "edges": [{"from": trigger_id, "to": "noop"}],
@@ -78,7 +78,7 @@ async def _seed_published_workflow(
     version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=definition,
         created_by=user.id,
     )
@@ -135,7 +135,7 @@ async def test_reconciliation_query_excludes_manual_only_workflows(
 ) -> None:
     """Workflows with only manual triggers should not appear in reconciliation results."""
     manual_only_def = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "manual-only",
         "description": "No scheduled triggers",
         "triggers": [{"id": "t_manual", "type": "manual_trigger"}],
@@ -143,8 +143,8 @@ async def test_reconciliation_query_excludes_manual_only_workflows(
             {
                 "id": "noop",
                 "name": "noop",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "true"},
+                "type": "script_bash",
+                "parameters": {"code": "true"},
             },
         ],
         "edges": [{"from": "t_manual", "to": "noop"}],
