@@ -1,6 +1,7 @@
 import {
   Alert,
   FormGroup,
+  FormSection,
   FormHelperText,
   HelperText,
   HelperTextItem,
@@ -18,6 +19,7 @@ import { Controller, useFormContext, useFormState, useWatch } from 'react-hook-f
 import { AppRoute } from '../../../app/AppRoute'
 import { SynForm } from '../../../components/forms/SynForm'
 import { SynLink } from '../../../components/SynLink'
+import { SynTextField } from '../../../components/forms/SynTextField'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useIntegrationPermissions } from '../../configuration/integrations/useIntegrationPermissions'
@@ -215,6 +217,49 @@ function AIAgentFormFields({
           </DroppableField>
           <FieldError message={errors.prompt?.message} />
         </FormGroup>
+      </StackItem>
+      <StackItem>
+        <FormSection title="Execution limits">
+          <Stack hasGutter>
+            <StackItem>
+              <SynTextField
+                name="max_model_calls"
+                label="Maximum model calls"
+                labelHelp={stepHelp.aiMaxModelCalls}
+                fieldId="agent-max-model-calls"
+                type="number"
+                min={1}
+                max={32}
+                step={1}
+                isDisabled={isVersionView}
+              />
+            </StackItem>
+            <StackItem>
+              <SynTextField
+                name="max_tool_calls"
+                label="Maximum tool calls"
+                labelHelp={stepHelp.aiMaxToolCalls}
+                fieldId="agent-max-tool-calls"
+                type="number"
+                min={1}
+                step={1}
+                isDisabled={isVersionView}
+              />
+            </StackItem>
+            <StackItem>
+              <SynTextField
+                name="max_graph_steps"
+                label="Maximum graph steps"
+                labelHelp={stepHelp.aiMaxGraphSteps}
+                fieldId="agent-max-graph-steps"
+                type="number"
+                min={2}
+                step={1}
+                isDisabled={isVersionView}
+              />
+            </StackItem>
+          </Stack>
+        </FormSection>
       </StackItem>
       <StackItem>
         <FormGroup label="Tools" labelHelp={stepHelp.aiTools} fieldId="agent-tools">
@@ -424,6 +469,9 @@ export function AIAgentStepForm(props: Readonly<AIAgentStepFormProps>) {
     prompt: '',
     tool_selection_strategy: 'NONE',
     tool_selections: [],
+    max_model_calls: 8,
+    max_tool_calls: 32,
+    max_graph_steps: 25,
     integration_connections: [],
     credential_id: undefined,
     settings: {},

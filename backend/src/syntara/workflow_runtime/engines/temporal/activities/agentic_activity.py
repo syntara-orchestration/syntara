@@ -196,6 +196,12 @@ async def execute_agentic_activity(
             callback_url=callback_url,
             request_id=request_id,
         )
+        execution_limits = {
+            "max_model_calls": (config.max_model_calls, 8),
+            "max_tool_calls": (config.max_tool_calls, 32),
+            "max_graph_steps": (config.max_graph_steps, 25),
+        }
+        invocation_input_data = {name: value for name, (value, default) in execution_limits.items() if value != default}
 
         async with AgentOrchestratorClient(
             base_url=constants.AGENT_ORCHESTRATOR_BASE_URL,
@@ -205,7 +211,7 @@ async def execute_agentic_activity(
                 prompt=config.prompt,
                 user_id=user_id,
                 agent=config.agent,
-                input_data={},
+                input_data=invocation_input_data,
                 file_ids=file_ids,
                 metadata=agent_metadata,
                 project_id=project_id,

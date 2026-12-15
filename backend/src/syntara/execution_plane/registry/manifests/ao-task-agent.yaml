@@ -35,6 +35,22 @@ spec:
             additionalProperties: true
         response_schema:
           type: [object, 'null']
+        max_model_calls:
+          type: integer
+          default: 8
+          minimum: 1
+          maximum: 32
+          description: Maximum number of model calls allowed for one task agent run.
+        max_tool_calls:
+          type: integer
+          default: 32
+          minimum: 1
+          description: Maximum total MCP tool calls allowed for one task agent run.
+        max_graph_steps:
+          type: integer
+          default: 25
+          minimum: 2
+          description: Maximum graph steps, including routing, model turns, and tool execution rounds.
   output:
     kind: inline
     value:

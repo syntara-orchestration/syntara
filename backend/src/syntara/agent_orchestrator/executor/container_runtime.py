@@ -153,6 +153,9 @@ async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves 
         ],
         "tools": tool_inputs,
         "response_schema": response_schema,
+        "max_model_calls": (ctx.input_data or {}).get("max_model_calls", 8),
+        "max_tool_calls": (ctx.input_data or {}).get("max_tool_calls", 32),
+        "max_graph_steps": (ctx.input_data or {}).get("max_graph_steps", 25),
     }
     agent_started = asyncio.get_running_loop().time()
     AuditEventDispatcher.dispatch(

@@ -53700,6 +53700,28 @@
             "type": "array",
             "description": "Tool UUIDs to make available when tool_selection_strategy is SELECTED",
             "title": "Tool Selections"
+          },
+          "max_model_calls": {
+            "type": "integer",
+            "default": 8,
+            "minimum": 1,
+            "maximum": 32,
+            "title": "Maximum Model Calls",
+            "description": "Maximum number of model calls allowed for one task agent run."
+          },
+          "max_tool_calls": {
+            "type": "integer",
+            "default": 32,
+            "minimum": 1,
+            "title": "Maximum Tool Calls",
+            "description": "Maximum total MCP tool calls allowed for one task agent run."
+          },
+          "max_graph_steps": {
+            "type": "integer",
+            "default": 25,
+            "minimum": 2,
+            "title": "Maximum Graph Steps",
+            "description": "Maximum graph steps, including routing, model turns, and tool execution rounds."
           }
         },
         "type": "object",

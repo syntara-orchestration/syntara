@@ -546,6 +546,24 @@ class AgenticExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel,
         default_factory=list,
         description="Tool UUIDs to make available when tool_selection_strategy is SELECTED",
     )
+    max_model_calls: int = Field(
+        default=8,
+        ge=1,
+        le=32,
+        description="Maximum number of model calls for this task agent step.",
+    )
+    max_tool_calls: int = Field(
+        default=32,
+        ge=1,
+        description="Maximum number of MCP tool calls for this task agent step.",
+    )
+    max_graph_steps: int = Field(
+        default=25,
+        ge=2,
+        description=(
+            "Maximum agent graph steps. Counts the initial routing step, model turns, and tool execution rounds."
+        ),
+    )
 
     @field_validator("llm_model_id", "credential_id")
     @classmethod

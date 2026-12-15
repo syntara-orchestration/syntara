@@ -1806,6 +1806,24 @@ export interface components {
        * @description Tool UUIDs to make available when tool_selection_strategy is SELECTED
        */
       tool_selections?: string[]
+      /**
+       * Maximum Model Calls
+       * @description Maximum number of model calls allowed for one task agent run.
+       * @default 8
+       */
+      max_model_calls?: number
+      /**
+       * Maximum Tool Calls
+       * @description Maximum total MCP tool calls allowed for one task agent run.
+       * @default 32
+       */
+      max_tool_calls?: number
+      /**
+       * Maximum Graph Steps
+       * @description Maximum graph steps, including routing, model turns, and tool execution rounds.
+       * @default 25
+       */
+      max_graph_steps?: number
     }
     /**
      * IntegrationConnectionConfig

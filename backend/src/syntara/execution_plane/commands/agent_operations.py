@@ -40,6 +40,8 @@ from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 
 logger = structlog.stdlib.get_logger(__name__)
+_DEFAULT_MAX_MODEL_CALLS = 8
+_MAX_MODEL_CALLS = 32
 
 if TYPE_CHECKING:
     from execution_plane_client.commands.base import CommandPayload
@@ -128,6 +130,8 @@ class AgentOperationCommandHandler:
                 activity_id=ctx.activity_id,
                 activity_name=ctx.activity_name,
             )
+            if payload.operation in {"agent.model.turn", "agent.mcp.call"}:
+                self._validate_turn_budget(ctx, payload.payload)
             if payload.operation == "agent.model.turn":
                 return await self._model_turn(orchestration.llm, tools, ctx, invocation, payload.payload)
             if payload.operation == "agent.mcp.call":
@@ -136,6 +140,19 @@ class AgentOperationCommandHandler:
         finally:
             if llm_http_client is not None:
                 await llm_http_client.aclose()
+
+    @staticmethod
+    def _validate_turn_budget(ctx: InvocationContextData, payload: dict[str, object]) -> None:
+        """Keep host callbacks within the configured model-call budget."""
+        input_data = ctx.input_data or {}
+        max_model_calls = input_data.get("max_model_calls", _DEFAULT_MAX_MODEL_CALLS)
+        turn_index = payload.get("turn_index")
+        if (
+            type(max_model_calls) is not int
+            or not 1 <= max_model_calls <= _MAX_MODEL_CALLS
+            or (type(turn_index) is int and not 1 <= turn_index <= max_model_calls)
+        ):
+            raise CommandResourceStateError
 
     @staticmethod
     def _tool_definitions(tools: list[Any]) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:

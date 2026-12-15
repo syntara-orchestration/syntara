@@ -59,6 +59,15 @@ export const AI_INTEGRATION_CONNECTIONS_HELP =
 export const AI_RESPONSE_SCHEMA_HELP =
   "Define a JSON schema for the agent's response. When set, the agent structures its final answer to match this schema, making the output predictable for downstream steps."
 
+export const AI_MAX_MODEL_CALLS_HELP =
+  'Maximum number of model calls this task agent can make in one run. The default is 8; values from 1 to 32 are supported.'
+
+export const AI_MAX_TOOL_CALLS_HELP =
+  'Maximum total MCP tool calls this task agent can make in one run. The default is 32.'
+
+export const AI_MAX_GRAPH_STEPS_HELP =
+  'Maximum agent graph steps in one run. This counts the initial routing step, model turns, and tool execution rounds. The default is 25.'
+
 export const AI_CONTEXT_HELP =
   'Upload files to provide additional context for the agent. The agent can reference this content when generating its response.'
 
