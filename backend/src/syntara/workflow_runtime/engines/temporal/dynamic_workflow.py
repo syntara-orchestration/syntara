@@ -958,6 +958,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not active_node_ids:
             return
 
+        # Execution Plane work items are keyed by the node's *dispatched* Temporal
+        # activity ID, which inside a loop body carries a loop-index suffix (see
+        # loop_body_temporal_activity_id / _execute_executor_node). Cancelling by
+        # the bare canvas ID would target a work item EP never received, silently
+        # leaving the real job running untouched.
+        dispatched_activity_ids = [
+            loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data)
+            for node_id in active_node_ids
+        ]
+
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
@@ -966,7 +976,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, active_node_ids, reason],
+                    args=[self.execution_id, dispatched_activity_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
