@@ -41,9 +41,9 @@ test.describe('Embed published workflow', () => {
         nodes: [
           {
             id: 'child_script',
-            type: 'script',
+            type: 'script_python',
             name: 'Child echo',
-            parameters: { language: 'python', code: 'print("child")' },
+            parameters: { code: 'print("child")' },
           },
         ],
         edges: [{ from: 'child_subworkflow_trigger', to: 'child_script' }],
@@ -60,9 +60,9 @@ test.describe('Embed published workflow', () => {
         nodes: [
           {
             id: 'source_prep',
-            type: 'script',
+            type: 'script_python',
             name: 'Source prep',
-            parameters: { language: 'python', code: 'print("prep")' },
+            parameters: { code: 'print("prep")' },
           },
           {
             id: 'source_call_child',
