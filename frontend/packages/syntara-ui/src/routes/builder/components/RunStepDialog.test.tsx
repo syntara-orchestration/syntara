@@ -931,6 +931,44 @@ describe('RunStepDialog', () => {
             },
           })
         })
+
+        it.each([
+          { nodeType: 'form_prompt', port: 'fallback' },
+          { nodeType: 'switch', port: 'case_1' },
+          { nodeType: 'switch', port: 'default' },
+        ])('includes control.next_port for $nodeType predecessors on port $port', async ({ nodeType, port }) => {
+          const props = {
+            isOpen: true,
+            onClose: vi.fn(),
+            nodeId: 'target_node',
+            nodeName: 'Target Task',
+            workflowId: 'wf_123',
+            predecessors: [{ id: 'router_1', name: 'Router', type: nodeType, portTowardTarget: port }],
+          }
+
+          const user = userEvent.setup()
+          render(<RunStepDialog {...props} />, { wrapper })
+          await user.click(screen.getByRole('button', { name: 'Set mock data' }))
+
+          const textarea = screen.getByRole('textbox', { name: /mock json output data/i })
+          await user.clear(textarea)
+          await user.paste(JSON.stringify({ value: 1 }))
+
+          await user.click(screen.getByRole('button', { name: 'Run' }))
+
+          expect(mockPost).toHaveBeenCalledWith('/workflows/{workflow_id}/test', {
+            params: { path: { workflow_id: 'wf_123' } },
+            body: {
+              target_node_id: 'target_node',
+              pre_resolved_nodes: {
+                router_1: { output: { value: 1 }, control: { next_port: port } },
+              },
+              trigger_inputs: {},
+              execute_target: true,
+              trigger_node_id: '',
+            },
+          })
+        })
       })
 
       describe('Regular Task Predecessors (No Control)', () => {

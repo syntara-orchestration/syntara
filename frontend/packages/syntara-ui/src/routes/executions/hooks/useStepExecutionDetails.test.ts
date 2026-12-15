@@ -125,7 +125,7 @@ describe('useStepExecutionDetails', () => {
 
   describe('refetch on activityStatus change', () => {
     it('is NOT called on mount', () => {
-      renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', 'running'), {
+      renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: 'running' }), {
         wrapper: makeWrapper(queryClient),
       })
 
@@ -135,7 +135,8 @@ describe('useStepExecutionDetails', () => {
 
     it('is called when activityStatus changes from one value to another', () => {
       const { rerender } = renderHook(
-        ({ status }: { status?: ActivityStatus }) => useStepExecutionDetails('my_activity', 'exec-1', status),
+        ({ status }: { status?: ActivityStatus }) =>
+          useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: status }),
         {
           initialProps: { status: 'running' as ActivityStatus | undefined },
           wrapper: makeWrapper(queryClient),
@@ -151,7 +152,8 @@ describe('useStepExecutionDetails', () => {
 
     it('is NOT called when activityStatus stays the same', () => {
       const { rerender } = renderHook(
-        ({ status }: { status?: ActivityStatus }) => useStepExecutionDetails('my_activity', 'exec-1', status),
+        ({ status }: { status?: ActivityStatus }) =>
+          useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: status }),
         {
           initialProps: { status: 'running' as ActivityStatus | undefined },
           wrapper: makeWrapper(queryClient),
@@ -166,7 +168,7 @@ describe('useStepExecutionDetails', () => {
   })
 
   it('queries the selected loop iteration record', () => {
-    renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', 'completed', 2), {
+    renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: 'completed', iteration: 2 }), {
       wrapper: makeWrapper(queryClient),
     })
 
@@ -184,9 +186,10 @@ describe('useStepExecutionDetails', () => {
   })
 
   it('does not duplicate an iteration suffix already present in the step ID', () => {
-    renderHook(() => useStepExecutionDetails('my_activity#iter-2', 'exec-1', 'completed', 2), {
-      wrapper: makeWrapper(queryClient),
-    })
+    renderHook(
+      () => useStepExecutionDetails('my_activity#iter-2', 'exec-1', { activityStatus: 'completed', iteration: 2 }),
+      { wrapper: makeWrapper(queryClient) }
+    )
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',

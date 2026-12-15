@@ -1,12 +1,11 @@
 import { Flex, FlexItem } from '@patternfly/react-core'
 import type { ExecutionsAPI } from '@syntara/contracts'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type React from 'react'
 
 import { SynPanelStack, SynPanelStackItem } from '../../components/layout/SynPanelStack'
 import { ResizableDivider } from '../../components/ResizableDivider'
 import type { PaginationFooterProps } from '../../components/table/PaginationFooter'
-import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useFeatureFlag } from '../../providers/use-feature-flag'
 import type { FilterConfig } from '../../types/filters'
 import { detachPromise } from '../../utils/detachPromise'
@@ -18,6 +17,7 @@ import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
 import { ConnectionBanner } from './ConnectionBanner'
 import styles from './ExecutionDetail.module.css'
+import { useExecutionRunFailureToast } from './hooks/useExecutionRunFailureToast'
 import { useRunDetailsPanelExpand } from './hooks/useRunDetailsPanelExpand'
 import { getRetryDetailSelection } from './retryDetailSelection'
 import { RetryFromFailureSidePanel } from './RetryFromFailureSidePanel'
@@ -258,9 +258,8 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
     onStepSelect,
     currentApprovalNodeId,
   } = props
-  const { showError } = useAlerts()
-  const prevStatusRef = useRef(execution?.status)
   const [panelHeight, setPanelHeight] = useState(300)
+  useExecutionRunFailureToast(execution?.status, workflow?.name)
   const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const { isPanelExpanded, panelExpandControl } = useRunDetailsPanelExpand(
     panelHeight,
@@ -314,22 +313,6 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
       onClose={closeRetryReview}
     />
   ) : undefined
-
-  const showFailureToast = useCallback(() => {
-    showError({
-      title: `${workflow?.name ?? 'Workflow'} run failed`,
-      description: 'View the run logs and copy to the editor to debug within the editor',
-    })
-  }, [workflow?.name, showError])
-
-  useEffect(() => {
-    const prevStatus = prevStatusRef.current
-    prevStatusRef.current = execution?.status
-
-    if (execution?.status === 'failed' && prevStatus && prevStatus !== 'failed') {
-      showFailureToast()
-    }
-  }, [execution?.status, showFailureToast])
 
   const handleResize = useCallback((deltaY: number) => {
     setPanelHeight((prev) => Math.min(600, Math.max(100, prev - deltaY)))
