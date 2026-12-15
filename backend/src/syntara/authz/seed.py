@@ -363,13 +363,6 @@ async def _install_bootstrap_password_from_mounted_secret(
     reason: str,
 ) -> None:
     """Write the mounted deployment secret to the bootstrap admin (with reset side effects)."""
-    if not _bootstrap_admin_secret_complexity_ok(secret_password):
-        logger.warning(
-            "Bootstrap admin password resync skipped — mounted secret does not meet complexity "
-            "requirements. Update the secret file or run 'automation-orchestrator-admin reset-password'.",
-            user_id=str(admin_user.id),
-        )
-        return
     await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
     logger.info(
         "Resynced bootstrap admin password from current secret",
@@ -713,16 +706,6 @@ def _mounted_secret_matches_marker_history(secret_password: str, admin_user: Use
     )
 
 
-def _bootstrap_admin_secret_complexity_ok(password: str) -> bool:
-    from syntara.auth.passwords import validate_password_complexity  # noqa: PLC0415
-
-    try:
-        validate_password_complexity(password)
-    except ValueError:
-        return False
-    return True
-
-
 def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> bool:
     """Return whether *stored_hash* matches the bootstrap secret plaintext."""
     if stored_hash is None:
@@ -838,10 +821,12 @@ def _read_admin_password_plain() -> str | None:
         validate_password_complexity(password)
     except ValueError:
         logger.warning(
-            "Admin password does not meet complexity requirements"
-            " — consider updating it via 'orchestrator-admin reset-password'",
+            "Admin password does not meet complexity requirements; the mounted secret will not "
+            "be used for bootstrap admin login or resync. Update the secret file or run "
+            "'automation-orchestrator-admin reset-password'.",
             path=password_path,
         )
+        return None
 
     return password
 

@@ -219,8 +219,14 @@ The key rotation CLI re-encrypts all stored credentials from an old encryption k
    ``users.preferences`` are upgraded to Argon2id when the mounted admin password
    still matches the login hash; the built-in admin password is not reset in that
    case. If the admin changed their password via the API and the mounted K8s
-   secret is unchanged, the stored marker still matches the file and seeding leaves
-   the login hash intact.
+   secret is unchanged, an **Argon2id** deployment marker still matches the file and
+   ``bootstrap_admin_sync`` leaves the login hash intact. A **legacy keyed HMAC**
+   marker stops matching once ``APP_SECRET_ENCRYPTION_KEY`` changes; the next
+   ``bootstrap_admin_sync`` run with ``APP_BOOTSTRAP_ADMIN_AUTO_RESYNC=true`` can then
+   reset the admin password to the mounted secret and revoke admin sessions. During
+   rotation, run sync once while the mounted secret still verifies against the stored
+   hash so the marker upgrades to Argon2id, or leave
+   ``APP_BOOTSTRAP_ADMIN_AUTO_RESYNC=false`` until that upgrade completes.
 
 ### CLI Options
 

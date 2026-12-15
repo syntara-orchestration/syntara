@@ -281,7 +281,6 @@ async def test_maybe_resync_skips_when_mounted_secret_fails_complexity() -> None
     from syntara.auth.passwords import hash_password
 
     current_secret = "BootstrapNewSec1!"  # noqa: S105
-    weak_secret = "short"  # noqa: S105
     admin = User(
         id=uuid4(),
         username=BOOTSTRAP_ADMIN_USERNAME,
@@ -297,7 +296,7 @@ async def test_maybe_resync_skips_when_mounted_secret_fails_complexity() -> None
     session = AsyncMock()
     mock_effects = AsyncMock()
     with (
-        patch("syntara.authz.seed._read_admin_password_plain", return_value=weak_secret),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=None),
         patch(
             "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
             mock_effects,
@@ -306,6 +305,17 @@ async def test_maybe_resync_skips_when_mounted_secret_fails_complexity() -> None
         await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
 
     mock_effects.assert_not_awaited()
+
+
+def test_read_admin_password_plain_returns_none_when_complexity_fails(tmp_path) -> None:
+    weak_password = "short"  # noqa: S105
+    password_file = tmp_path / "admin-password"
+    password_file.write_text(weak_password, encoding="utf-8")
+
+    mock_settings = MagicMock()
+    mock_settings.admin_password_path = str(password_file)
+    with patch("syntara.authz.seed.get_settings", return_value=mock_settings):
+        assert _read_admin_password_plain() is None
 
 
 @pytest.mark.asyncio
