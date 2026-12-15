@@ -45,19 +45,21 @@ export function SynEmptyStateNoData(props: SynEmptyStateNoDataProps) {
   return (
     <EmptyState headingLevel="h2" titleText={title ?? defaultTitle} icon={icon} isFullHeight>
       <EmptyStateBody>{description ?? defaultDescription}</EmptyStateBody>
-      {(linkTo || addData) && (
+      {(linkTo || addData || secondaryActions) && (
         <EmptyStateFooter>
-          <EmptyStateActions>
-            {linkTo ? (
-              <SynLink to={linkTo} variant="primary" icon={<RhUiAddIcon />}>
-                {buttonText ?? defaultButtonText}
-              </SynLink>
-            ) : (
-              <Button variant="primary" icon={<RhUiAddIcon />} onClick={addData}>
-                {buttonText ?? defaultButtonText}
-              </Button>
-            )}
-          </EmptyStateActions>
+          {(linkTo || addData) && (
+            <EmptyStateActions>
+              {linkTo ? (
+                <SynLink to={linkTo} variant="primary" icon={<RhUiAddIcon />}>
+                  {buttonText ?? defaultButtonText}
+                </SynLink>
+              ) : (
+                <Button variant="primary" icon={<RhUiAddIcon />} onClick={addData}>
+                  {buttonText ?? defaultButtonText}
+                </Button>
+              )}
+            </EmptyStateActions>
+          )}
           {secondaryActions && <EmptyStateActions>{secondaryActions}</EmptyStateActions>}
         </EmptyStateFooter>
       )}
