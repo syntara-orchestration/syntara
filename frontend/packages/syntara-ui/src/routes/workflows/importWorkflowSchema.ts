@@ -34,18 +34,11 @@ export function normalizeImportedWorkflowName(raw: string): string {
   return stripControlAndBidiCharacters(stripMarkupLikeTags(raw)).trim().slice(0, IMPORT_WORKFLOW_NAME_MAX_LENGTH)
 }
 
-const importWorkflowNameSchema = z
-  .string()
-  .transform(normalizeImportedWorkflowName)
-  .pipe(
-    z
-      .string()
-      .min(1, 'Workflow name is required')
-      .max(IMPORT_WORKFLOW_NAME_MAX_LENGTH, 'Name must be 255 characters or fewer')
-  )
-
 export const importWorkflowSchema = z.object({
-  name: importWorkflowNameSchema,
+  name: z
+    .string()
+    .min(1, 'Workflow name is required')
+    .max(IMPORT_WORKFLOW_NAME_MAX_LENGTH, 'Name must be 255 characters or fewer'),
   file: z
     .instanceof(File, { message: 'Workflow file is required' })
     .optional()

@@ -10,7 +10,7 @@ import {
 } from '@patternfly/react-core'
 import type { V2WorkflowDefinition } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
 import { SynFileField } from '../../components/forms/SynFileField'
@@ -70,13 +70,15 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
-  const lastPrefilledNameRef = useRef<string | null>(null)
-
   const { selectedProjectId, ProjectSelector } = useProjectSelector({
     requireProject: true,
     hasValidationError: saveAttemptedWithoutProject,
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
   })
+
+  type WorkflowNameSource = 'empty' | 'prefill' | 'user'
+  const workflowNameSourceRef = useRef<WorkflowNameSource>('empty')
+  const isApplyingPrefillRef = useRef(false)
 
   const form = useSynForm({
     schema: importWorkflowSchema,
@@ -86,14 +88,24 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     },
     onClose: () => {
       setSaveAttemptedWithoutProject(false)
-      lastPrefilledNameRef.current = null
+      workflowNameSourceRef.current = 'empty'
       onClose()
     },
   })
-  const { getValues, handleSubmit, handleClose, setError, setValue } = form
+  const { getValues, handleSubmit, handleClose, setError, setValue, watch } = form
+
+  useEffect(() => {
+    const subscription = watch((_value, { name, type }) => {
+      if (name !== 'name' || type !== 'change') return
+      if (isApplyingPrefillRef.current) return
+      workflowNameSourceRef.current = 'user'
+    })
+    return () => subscription.unsubscribe()
+  }, [watch])
 
   const handleFileChange = (file: File | undefined) => {
     if (!file) return
+    if (file.size > MAX_WORKFLOW_IMPORT_FILE_SIZE_BYTES) return
 
     detachPromise(
       file.text().then((content) => {
@@ -101,14 +113,17 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         if (getValues('file') !== file || typeof parsed.name !== 'string') return
         const normalizedName = normalizeImportedWorkflowName(parsed.name)
         if (normalizedName.length === 0) return
+        if (workflowNameSourceRef.current === 'user') return
 
-        const currentName = getValues('name')
-        const canPrefill = currentName.trim().length === 0 || currentName === lastPrefilledNameRef.current
-        if (!canPrefill) return
-
-        lastPrefilledNameRef.current = normalizedName
+        isApplyingPrefillRef.current = true
         setValue('name', normalizedName, { shouldValidate: true })
-      })
+        isApplyingPrefillRef.current = false
+        workflowNameSourceRef.current = 'prefill'
+      }),
+      {
+        // Invalid JSON is surfaced when the user submits; ignore parse errors from optional prefill.
+        onReject: () => {},
+      }
     )
   }
 

@@ -22,17 +22,17 @@ describe('normalizeImportedWorkflowName', () => {
 })
 
 describe('importWorkflowSchema', () => {
-  it('sanitizes and validates the workflow name on parse', () => {
+  it('validates the workflow name without rewriting user-entered text', () => {
     const file = new File(['{}'], 'workflow.json', { type: 'application/json' })
 
     const result = importWorkflowSchema.safeParse({
-      name: '<b>Imported</b>',
+      name: 'Run <dev> deploy',
       file,
     })
 
     expect(result.success).toBe(true)
     if (result.success) {
-      expect(result.data.name).toBe('Imported')
+      expect(result.data.name).toBe('Run <dev> deploy')
     }
   })
 })
