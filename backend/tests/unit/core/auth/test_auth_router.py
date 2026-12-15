@@ -40,7 +40,7 @@ _TEST_OIDC_FLOW_ID = UUID("00000000-0000-4000-8000-000000000001")
 _TEST_OIDC_BROWSER_BINDING = "test-oidc-browser-binding"
 
 
-def _with_oidc_flow_data(state_data: dict[str, str]) -> dict[str, str]:
+def _with_oidc_flow_data(state_data: dict[str, str | None]) -> dict[str, str | None]:
     """Add valid browser-binding fields to mock OIDC state data."""
     return {
         "flow_id": str(_TEST_OIDC_FLOW_ID),
