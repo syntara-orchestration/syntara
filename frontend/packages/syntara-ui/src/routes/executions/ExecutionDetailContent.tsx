@@ -350,7 +350,7 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
       isPanelExpanded={isPanelExpanded}
       panelExpandControl={panelExpandControl}
       onResize={handleResize}
-      historyPanelQolLayout={isWorkflowBuilderQolEnabled}
+      historyPanelQolLayout={isRunDetailsPanelExpandEnabled}
     />
   )
 }
