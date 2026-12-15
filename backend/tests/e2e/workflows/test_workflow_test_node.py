@@ -49,7 +49,7 @@ class TestWorkflowTestNode:
                 workflow_definition=WorkflowDefinition.from_dict(
                     {
                         "name": workflow_name,
-                        "schema_version": "2.0.0",
+                        "schema_version": "2.1.0",
                         "triggers": [
                             {"id": "trigger_manual", "type": "manual_trigger", "parameters": {}},
                         ],
@@ -57,18 +57,16 @@ class TestWorkflowTestNode:
                             {
                                 "id": "node_a",
                                 "name": "Node A",
-                                "type": "script",
+                                "type": "script_bash",
                                 "parameters": {
-                                    "language": "bash",
                                     "code": 'echo "node a output"',
                                 },
                             },
                             {
                                 "id": "node_b",
                                 "name": "Node B",
-                                "type": "script",
+                                "type": "script_bash",
                                 "parameters": {
-                                    "language": "bash",
                                     "code": 'echo "${node_a.stdout}"',
                                 },
                             },

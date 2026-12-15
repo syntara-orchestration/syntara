@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 
 from syntara.agent_orchestrator.agents import GenericAgent
 from syntara.agent_orchestrator.exceptions import (
@@ -18,11 +18,13 @@ from syntara.agent_orchestrator.exceptions import (
     AgentOrchestratorError,
     AgentRateLimitError,
     AgentTimeoutError,
+    LLMResponseTooLargeError,
 )
+from syntara.agent_orchestrator.services.error_handler import classify_streaming_error
 from syntara.audit.emitter import AuditActorContext
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import AsyncIterator, Callable
     from contextlib import AbstractContextManager
 
     from syntara.agent_orchestrator.models.agent_state import AgentState
@@ -70,6 +72,92 @@ class TestGenericAgentLLMIntegration:
         assert "deployment-agent" in result["content"]
         assert "monitoring-agent" in result["content"]
         mock_llm_with_tools.ainvoke.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_oversized_stream_fails_after_one_provider_request(self) -> None:
+        """Stop the provider stream at the byte budget without retrying the request."""
+        mock_llm = Mock()
+        mock_llm_with_tools = Mock()
+        provider_calls = 0
+
+        async def stream_response(_messages: list[object]) -> AsyncIterator[AIMessageChunk]:
+            nonlocal provider_calls
+            provider_calls += 1
+            yield AIMessageChunk(content="éé")
+            yield AIMessageChunk(content="x")
+
+        mock_llm_with_tools.astream = stream_response
+        mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.model_name = "test-model"
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        state: AgentState = {
+            "prompt": "Generate a long answer",
+            "original_prompt": "Generate a long answer",
+            "session_id": "test-session",
+            "invocation_id": uuid4(),
+            "actor_context": AuditActorContext(),
+            "context_package": None,
+            "current_agent": "generic_agent",
+            "messages": [HumanMessage("test")],
+            "result": None,
+            "metadata": None,
+            "llm_token_usage_log": [],
+            "max_response_bytes": 4,
+        }
+
+        with patch("syntara.agent_orchestrator.agents.generic_agent.get_runtime_settings") as runtime_settings:
+            runtime_settings.return_value.get_str = AsyncMock(return_value="system prompt")
+            with pytest.raises(LLMResponseTooLargeError, match="LLM response too large"):
+                await agent.execute_as_node(state)
+
+        assert provider_calls == 1
+        mock_llm_with_tools.ainvoke.assert_not_called()
+        classified = classify_streaming_error(LLMResponseTooLargeError(max_bytes=4))
+        assert classified.code == "LLM_RESPONSE_TOO_LARGE"
+        assert "LLM response too large" in classified.detail
+        assert classified.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_oversized_structured_stream_does_not_fall_back_to_a_second_request(self) -> None:
+        """A structured response size error must stop before its fallback invocation."""
+        mock_llm = Mock()
+        structured_runnable = Mock()
+        provider_calls = 0
+
+        async def stream_response(_messages: list[object]) -> AsyncIterator[dict[str, object]]:
+            nonlocal provider_calls
+            provider_calls += 1
+            yield {"raw": AIMessageChunk(content="12345"), "parsed": None}
+            yield {"raw": AIMessageChunk(content="67890"), "parsed": None}
+
+        structured_runnable.astream = stream_response
+        mock_llm.with_structured_output.return_value = structured_runnable
+        mock_llm.model_name = "test-model"
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        state: AgentState = {
+            "prompt": "Generate structured output",
+            "original_prompt": "Generate structured output",
+            "session_id": "test-session",
+            "invocation_id": uuid4(),
+            "actor_context": AuditActorContext(),
+            "context_package": None,
+            "current_agent": "generic_agent",
+            "messages": [HumanMessage("test")],
+            "result": None,
+            "metadata": None,
+            "llm_token_usage_log": [],
+            "response_schema": {"type": "object"},
+            "max_response_bytes": 8,
+        }
+
+        with patch("syntara.agent_orchestrator.agents.generic_agent.get_runtime_settings") as runtime_settings:
+            runtime_settings.return_value.get_str = AsyncMock(return_value="system prompt")
+            with pytest.raises(LLMResponseTooLargeError, match="LLM response too large"):
+                await agent.execute_as_node(state)
+
+        assert provider_calls == 1
+        structured_runnable.ainvoke.assert_not_called()
+        mock_llm.bind_tools.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_generic_agent_result_type_is_answer_not_workflow(self) -> None:

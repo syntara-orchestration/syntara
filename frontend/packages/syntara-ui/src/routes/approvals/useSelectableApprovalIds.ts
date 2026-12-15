@@ -4,7 +4,7 @@ import { usersClient } from '../../client'
 import { useAuthStore } from '../../stores/useAuthStore'
 
 import type { ApprovalWithDetails } from './Approvals'
-import { computeCanDecideOnApproval } from './computeCanDecideOnApproval'
+import { approvalRequiresUserGroupsQuery, computeCanDecideOnApproval } from './computeCanDecideOnApproval'
 import { isApprovalSelectable } from './isApprovalSelectable'
 
 /**
@@ -21,16 +21,20 @@ export function useSelectableApprovalIds(
   approvalPermissions: Map<string, boolean>,
   isLoadingDecideProjects: boolean
 ): Set<string> {
-  // Fetch current user's groups for approver list checks
   const currentUsername = useAuthStore((state) => state.username)
   const currentUserId = useAuthStore((state) => state.userId)
 
+  const needsAnyGroupCheck = useMemo(
+    () => sortedApprovals.some((approval) => approvalRequiresUserGroupsQuery(approval, currentUsername, currentUserId)),
+    [sortedApprovals, currentUsername, currentUserId]
+  )
+
   const userGroupsQuery = usersClient.useQuery('get', '/users/{user_id}/groups', {
     params: { path: { user_id: currentUserId ?? '' } },
-    enabled: Boolean(currentUserId),
+    enabled: Boolean(currentUserId) && needsAnyGroupCheck,
   })
 
-  const isLoadingUserGroups = userGroupsQuery?.isLoading ?? false
+  const isLoadingUserGroups = needsAnyGroupCheck && (userGroupsQuery?.isLoading ?? false)
 
   // Compute which approvals are selectable
   return useMemo(() => {

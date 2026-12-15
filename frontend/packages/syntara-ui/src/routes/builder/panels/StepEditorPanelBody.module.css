@@ -16,16 +16,24 @@
 
 .panelSlot {
   flex-shrink: 1;
-  flex-grow: 0;
   min-width: 0;
   min-height: 0;
   height: 100%;
+}
+
+.panelSlotHidden {
+  display: none;
 }
 
 .paramsSlot {
   composes: panelSlot;
   display: flex;
   flex-direction: column;
+}
+
+/* .paramsSlot sets display:flex after .panelSlotHidden in source order */
+.paramsSlot.panelSlotHidden {
+  display: none;
 }
 
 .panel {
@@ -48,4 +56,19 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+}
+
+.panelRow {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+}
+
+.panelRow[data-padding-left='sm'] {
+  padding-left: var(--pf-t--global--spacer--sm);
+}
+
+.panelRow[data-padding-right='sm'] {
+  padding-right: var(--pf-t--global--spacer--sm);
 }

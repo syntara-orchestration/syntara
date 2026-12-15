@@ -48,7 +48,7 @@ def _seed_builtins(_seed_integration_data: None) -> None:
 # ---------------------------------------------------------------------------
 
 _MINIMAL_V2_DEF = {
-    "schema_version": "2.0.0",
+    "schema_version": "2.1.0",
     "name": "Test Workflow",
     "triggers": [{"id": "trigger_api", "type": "manual_trigger", "parameters": {}}],
     "nodes": [],

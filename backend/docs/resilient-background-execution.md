@@ -381,7 +381,7 @@ definition dicts. Add an entry:
 
 ```python
 {
-    "schema_version": "2.0.0",
+    "schema_version": "2.1.0",
     "name": "My Operation",            # unique, user-visible name
     "description": "...",
     "triggers": [

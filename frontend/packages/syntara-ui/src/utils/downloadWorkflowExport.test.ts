@@ -140,8 +140,8 @@ describe('parseWorkflowFile', () => {
     expect(() => parseWorkflowFile(JSON.stringify(def), 'workflow.json')).toThrow('Each edge must have')
   })
 
-  it('accepts valid schema_version', () => {
-    const def = { ...validDefinition, schema_version: '2.0.0' }
+  it.each(['2.0.0', '2.1.0'])('accepts schema_version %s', (schema_version) => {
+    const def = { ...validDefinition, schema_version }
 
     expect(parseWorkflowFile(JSON.stringify(def), 'workflow.json')).toEqual(def)
   })
@@ -171,7 +171,7 @@ describe('downloadWorkflowDefinition', () => {
 
   it('strips metadata keys from the exported content', () => {
     const definition = {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'test',
       description: 'desc',
       triggers: [],

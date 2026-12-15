@@ -1,9 +1,30 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { renderHook, act } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
+import { FlowNodeType } from '../../../constants/nodeTypes'
+import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import type { TaskNode } from '../../workflows/canvas/nodes/TaskNode'
+
 import { useWorkflowInitialization } from './useWorkflowInitialization'
 
-let workflowStoreState: Record<string, unknown> = { nodePositions: {} }
+function measuredTaskNode(id: string, measured: { width: number; height: number }): NodeType {
+  const node = {
+    id,
+    type: FlowNodeType.TASK,
+    position: { x: 0, y: 0 },
+    data: {
+      id,
+      name: id,
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
+      parameters: { code: 'print("test")' },
+    },
+    measured,
+  } satisfies TaskNode
+  return node
+}
+
+let workflowStoreState: Record<string, unknown> = { nodePositions: {}, currentWorkflow: null }
 
 vi.mock('../../../stores/useWorkflowStore', () => ({
   useWorkflowStore: {
@@ -13,12 +34,13 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
 
 describe('useWorkflowInitialization', () => {
   const mockOnLayout = vi.fn()
+  const mockOnAfterInitialLayout = vi.fn()
   const mockOnVersionChange = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    workflowStoreState = { nodePositions: {} }
+    workflowStoreState = { nodePositions: {}, currentWorkflow: null }
   })
 
   afterEach(() => {
@@ -51,9 +73,9 @@ describe('useWorkflowInitialization', () => {
 
   it('initializes when all nodes are measured', async () => {
     const measuredNodes = [
-      { id: 'node-1', measured: { width: 100, height: 50 } },
-      { id: 'node-2', measured: { width: 100, height: 50 } },
-    ] as never[]
+      measuredTaskNode('node-1', { width: 100, height: 50 }),
+      measuredTaskNode('node-2', { width: 100, height: 50 }),
+    ]
 
     const { result } = renderHook(() =>
       useWorkflowInitialization({
@@ -72,7 +94,7 @@ describe('useWorkflowInitialization', () => {
   })
 
   it('calls onLayout after initialization', async () => {
-    const measuredNodes = [{ id: 'node-1', measured: { width: 100, height: 50 } }] as never[]
+    const measuredNodes = [measuredTaskNode('node-1', { width: 100, height: 50 })]
 
     renderHook(() =>
       useWorkflowInitialization({
@@ -96,7 +118,7 @@ describe('useWorkflowInitialization', () => {
   })
 
   it('resets initialization on version change', async () => {
-    const measuredNodes = [{ id: 'node-1', measured: { width: 100, height: 50 } }] as never[]
+    const measuredNodes = [measuredTaskNode('node-1', { width: 100, height: 50 })]
 
     const { rerender } = renderHook(
       ({ workflowVersion }) =>
@@ -129,7 +151,40 @@ describe('useWorkflowInitialization', () => {
 
   it('skips layout when stored node positions exist', async () => {
     workflowStoreState.nodePositions = { 'node-1': { x: 10, y: 20 } }
-    const measuredNodes = [{ id: 'node-1', measured: { width: 100, height: 50 } }] as never[]
+    const measuredNodes = [measuredTaskNode('node-1', { width: 100, height: 50 })]
+
+    renderHook(() =>
+      useWorkflowInitialization({
+        nodes: measuredNodes,
+        workflowVersion: 1,
+        onLayout: mockOnLayout,
+        onAfterInitialLayout: mockOnAfterInitialLayout,
+      })
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).not.toHaveBeenCalled()
+    expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
+  })
+
+  // Imported workflows where some nodes (e.g. AAP execution nodes
+  // lacking an assigned integration) have no stored position must still trigger
+  // auto-layout, otherwise those nodes default to {x:0,y:0} and overlap every
+  // other node on the canvas. Checking only "are any positions stored at all"
+  // incorrectly skips layout even though coverage is partial.
+  it('runs layout when stored positions do not cover every node', async () => {
+    workflowStoreState.nodePositions = { 'node-1': { x: 10, y: 20 } }
+    const measuredNodes = [
+      measuredTaskNode('node-1', { width: 100, height: 50 }),
+      measuredTaskNode('node-2-aap-execution', { width: 100, height: 50 }),
+    ]
 
     renderHook(() =>
       useWorkflowInitialization({
@@ -147,6 +202,174 @@ describe('useWorkflowInitialization', () => {
       vi.advanceTimersByTime(100)
     })
 
+    expect(mockOnLayout).toHaveBeenCalled()
+  })
+
+  it('skips layout when trigger positions use definition ids (trigger-0 on canvas)', async () => {
+    workflowStoreState = {
+      nodePositions: { manual_trigger_0: { x: 5, y: 10 }, 'task-1': { x: 100, y: 200 } },
+      currentWorkflow: {
+        triggers: [{ id: 'manual_trigger_0', type: 'manual_trigger' }],
+        workflow: { activities: [] },
+      },
+    }
+    const measuredNodes = [
+      {
+        id: 'trigger-0',
+        type: FlowNodeType.TRIGGER,
+        position: { x: 0, y: 0 },
+        measured: { width: 120, height: 40 },
+        data: { name: 'Manual' },
+      },
+      measuredTaskNode('task-1', { width: 100, height: 50 }),
+    ] as NodeType[]
+
+    renderHook(() =>
+      useWorkflowInitialization({
+        nodes: measuredNodes,
+        workflowVersion: 1,
+        onLayout: mockOnLayout,
+        onAfterInitialLayout: mockOnAfterInitialLayout,
+      })
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
     expect(mockOnLayout).not.toHaveBeenCalled()
+    expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs layout when triggers are missing but positions use definition ids', async () => {
+    workflowStoreState = {
+      nodePositions: { manual_trigger_0: { x: 5, y: 10 }, 'task-1': { x: 100, y: 200 } },
+      currentWorkflow: null,
+    }
+    const measuredNodes = [
+      {
+        id: 'trigger-0',
+        type: FlowNodeType.TRIGGER,
+        position: { x: 0, y: 0 },
+        measured: { width: 120, height: 40 },
+        data: { name: 'Manual' },
+      },
+      measuredTaskNode('task-1', { width: 100, height: 50 }),
+    ] as NodeType[]
+
+    renderHook(() =>
+      useWorkflowInitialization({
+        nodes: measuredNodes,
+        workflowVersion: 1,
+        onLayout: mockOnLayout,
+        onAfterInitialLayout: mockOnAfterInitialLayout,
+      })
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).toHaveBeenCalledTimes(1)
+    expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips layout when only placeholder nodes lack stored positions', async () => {
+    workflowStoreState.nodePositions = { 'node-1': { x: 10, y: 20 } }
+    const measuredNodes = [
+      measuredTaskNode('node-1', { width: 100, height: 50 }),
+      {
+        id: 'placeholder-node-1',
+        type: FlowNodeType.PLACEHOLDER,
+        position: { x: 200, y: 0 },
+        measured: { width: 40, height: 40 },
+        data: {},
+      },
+    ] as NodeType[]
+
+    renderHook(() =>
+      useWorkflowInitialization({
+        nodes: measuredNodes,
+        workflowVersion: 1,
+        onLayout: mockOnLayout,
+        onAfterInitialLayout: mockOnAfterInitialLayout,
+      })
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).not.toHaveBeenCalled()
+    expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips layout again after workflowVersion bump when positions stay complete', async () => {
+    workflowStoreState = {
+      nodePositions: { manual_trigger_0: { x: 5, y: 10 }, 'task-1': { x: 100, y: 200 } },
+      currentWorkflow: {
+        triggers: [{ id: 'manual_trigger_0', type: 'manual_trigger' }],
+        workflow: { activities: [] },
+      },
+    }
+    const measuredNodes = [
+      {
+        id: 'trigger-0',
+        type: FlowNodeType.TRIGGER,
+        position: { x: 0, y: 0 },
+        measured: { width: 120, height: 40 },
+        data: { name: 'Manual' },
+      },
+      measuredTaskNode('task-1', { width: 100, height: 50 }),
+    ] as NodeType[]
+
+    const { rerender } = renderHook(
+      ({ workflowVersion }) =>
+        useWorkflowInitialization({
+          nodes: measuredNodes,
+          workflowVersion,
+          onLayout: mockOnLayout,
+          onAfterInitialLayout: mockOnAfterInitialLayout,
+        }),
+      { initialProps: { workflowVersion: 1 } }
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).not.toHaveBeenCalled()
+    expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
+
+    mockOnAfterInitialLayout.mockClear()
+
+    rerender({ workflowVersion: 2 })
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).not.toHaveBeenCalled()
+    expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
   })
 })

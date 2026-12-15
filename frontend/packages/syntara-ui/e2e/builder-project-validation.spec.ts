@@ -31,7 +31,7 @@ test.describe('Builder save validation — project required', () => {
     await ensureProject(app)
 
     await app.goto(toAppUrl('/workflow-builder/new'))
-    await expect(app.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+    await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
     // Add a trigger step
     await app.getByRole('button', { name: 'Manual trigger' }).click()
@@ -45,7 +45,7 @@ test.describe('Builder save validation — project required', () => {
       await app.getByPlaceholder('Workflow name').fill(workflowName)
 
       // Act: save without selecting a project
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       // Assert: URL remains at /new (save was rejected)
       await expect(app).toHaveURL(/workflow-builder\/new/, { timeout: 5_000 })
@@ -60,7 +60,7 @@ test.describe('Builder save validation — project required', () => {
       await expect(app.locator('[aria-invalid="true"]')).not.toBeVisible()
 
       // Act: save again — should succeed
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       // Assert: navigated away from /new to the persisted workflow URL
       await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
@@ -84,9 +84,9 @@ test.describe('Builder save validation — project required', () => {
    */
   test('Save button is clickable even without a project selected', async ({ app }) => {
     await app.goto(toAppUrl('/workflow-builder/new'))
-    await expect(app.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+    await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
-    const saveButton = app.getByRole('button', { name: 'Save workflow' })
+    const saveButton = app.getByRole('button', { name: 'Save', exact: true })
     await expect(saveButton).toBeVisible()
     await expect(saveButton).not.toHaveAttribute('aria-disabled', 'true')
   })
@@ -100,7 +100,7 @@ test.describe('Builder save validation — project required', () => {
     await ensureProject(app)
 
     await app.goto(toAppUrl('/workflow-builder/new'))
-    await expect(app.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+    await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
     try {
       // Add a trigger step
@@ -113,7 +113,7 @@ test.describe('Builder save validation — project required', () => {
 
       // Name and save
       await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       // Assert: navigated away from /new — workflow was persisted
       await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
@@ -139,7 +139,7 @@ test.describe('Builder save validation — project required', () => {
     await ensureProject(app)
 
     await app.goto(toAppUrl('/workflow-builder/new'))
-    await expect(app.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+    await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
     await app.getByRole('button', { name: 'Manual trigger' }).click()
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
@@ -149,7 +149,7 @@ test.describe('Builder save validation — project required', () => {
     await expect(app.getByPlaceholder('Select a project')).toBeVisible()
 
     // Click Save without selecting a project
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
 
     // Assert: URL remains at /new (save was blocked)
     await expect(app).toHaveURL(/workflow-builder\/new/, { timeout: 5_000 })

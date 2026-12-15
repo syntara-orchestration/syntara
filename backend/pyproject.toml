@@ -64,14 +64,15 @@ dependencies = [
     "jsonschema>=4.0.0",
     "typer>=0.9.0,<0.27.0",  # openapi-python-client>=0.29.0 requires typer<0.27; pin both until upstream resolves the conflict
     "idna>=3.15",
-    "langsmith>=0.8.18",
+    "langsmith>=0.16.12",  # orjson dropped for meteorjson fork (CVE-2026-111182, CVE-2026-120506)
     "opentelemetry-api>=1.39.1",
     "opentelemetry-sdk>=1.39.1",
     "opentelemetry-exporter-otlp-proto-http>=1.39.1",
     "wrapt>=1.17.3",
     "uuid-utils>=0.9.0",
-    "pypdf>=6.19.0",
+    "pypdf>=7.1.1",
     "nh3>=0.2.21",
+    "execution-plane-client>=0.1.33,<0.2.0",
 ]
 
 [project.optional-dependencies]
@@ -122,8 +123,9 @@ integration = []
 constraint-dependencies = [
     "aiohttp>=3.14.2",
     "certifi>=2026.10.19",
+    "dnspython>=2.9.2",
     "joserfc>=1.6.8",
-    "langgraph-sdk>=0.4.5",
+    "langgraph-sdk>=0.4.16",  # orjson dropped for meteorjson fork (CVE-2026-111182, CVE-2026-120506)
     "pyasn1>=0.6.5",
     "starlette>=1.3.1",
     "urllib3>=2.8.0",
@@ -154,6 +156,7 @@ Issues = "https://github.com/syntara-orchestration/syntara/issues"
 # Hatchling configuration for multiple modules
 [tool.hatch.build.targets.wheel]
 packages = ["src/syntara"]
+include = ["src/syntara/execution_plane/registry/manifests/*.yaml"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [
@@ -184,7 +187,7 @@ ignore = [
 "src/syntara/core/models/base/resource.py" = ["A005"]  # Allow module name shadowing stdlib
 "tools/**/*.py" = ["T201", "INP001", "PLC0415", "ARG001", "ANN401", "TRY003", "EM102"]  # CLI tools: print, deferred imports, unused args
 "scripts/**/*.py" = ["T201", "INP001", "D103"]  # Standalone scripts: print, no package, no docstrings
-"tests/**/*.py" = [
+"**/tests/**/*.py" = [
     "S101",     # Allow assert statements in tests
     "ANN001",   # Don't require type annotations for test function arguments (fixtures)
     "ANN201",   # Don't require return type annotations for test functions
@@ -223,6 +226,9 @@ ignore = [
 [tool.pyrefly]
 python-version = "3.12.0"
 project-includes = ["src"]
+# Editable installs are otherwise inferred as third-party directories and skipped.
+disable-project-excludes-heuristics = true
+project-excludes = ["**/__pycache__", "**/node_modules", ".venv/**", "src/api_client", "src/cli", "test-sdk/src"]
 
 # SQLModel/SQLAlchemy stubs cause false positives for these rules.
 # unbound-name and bad-return have a few false positives in existing code

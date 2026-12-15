@@ -1,11 +1,55 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import type { ShikiTokenLines } from '../../components/details/shiki-service'
+
 import { StepExecutionDetailsPanel } from './StepExecutionDetailsPanel'
+
+vi.mock('../../providers/theme/useColorScheme', () => ({
+  useColorScheme: () => ({
+    colorScheme: 'dark',
+    setColorScheme: vi.fn(),
+    toggleColorScheme: vi.fn(),
+  }),
+}))
+
+const {
+  mockHighlightCode,
+  mockHighlightCodeSync,
+  mockIsShikiReady,
+  mockPreloadShiki,
+  mockLoadShikiService,
+  mockService,
+} = vi.hoisted(() => {
+  const mockHighlightCode = vi.fn<(source: string, language: string) => Promise<ShikiTokenLines>>()
+  const mockHighlightCodeSync = vi.fn<(source: string, language: string) => ShikiTokenLines>()
+  const mockIsShikiReady = vi.fn<() => boolean>()
+  const mockPreloadShiki = vi.fn<() => Promise<void>>()
+  const mockService = {
+    highlightCode: mockHighlightCode,
+    highlightCodeSync: mockHighlightCodeSync,
+    isShikiReady: mockIsShikiReady,
+    preloadShiki: mockPreloadShiki,
+  }
+
+  return {
+    mockHighlightCode,
+    mockHighlightCodeSync,
+    mockIsShikiReady,
+    mockPreloadShiki,
+    mockLoadShikiService: vi.fn<() => Promise<typeof mockService>>(),
+    mockService,
+  }
+})
+
+vi.mock('../../components/details/shiki-service-loader', () => ({
+  getLoadedShikiService: () => mockService,
+  loadShikiService: mockLoadShikiService,
+}))
 
 const mockActivityData = {
   resources: [
@@ -37,6 +81,10 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 )
 
+function expectCodeToContain(text: string) {
+  expect(screen.getAllByRole('code').some((code) => code.textContent?.includes(text))).toBe(true)
+}
+
 const defaultProps = {
   stepId: 'run_aap_vm',
   stepName: 'Run AAP VM',
@@ -52,6 +100,15 @@ const defaultProps = {
 describe('StepExecutionDetailsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockPreloadShiki.mockResolvedValue(undefined)
+    mockHighlightCode.mockImplementation((source) =>
+      Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))
+    )
+    mockHighlightCodeSync.mockImplementation((source) =>
+      source.split('\n').map((line) => [{ content: line, style: {} }])
+    )
+    mockIsShikiReady.mockReturnValue(true)
+    mockLoadShikiService.mockResolvedValue(mockService)
     mockUseQuery.mockReturnValue({ data: mockActivityData, isLoading: false, error: null, refetch: vi.fn() })
   })
 
@@ -67,6 +124,82 @@ describe('StepExecutionDetailsPanel', () => {
     expect(screen.getByText('Successful')).toBeInTheDocument()
   })
 
+  it('does not show retry markers beside the selected step status without a retry baseline', () => {
+    render(
+      <StepExecutionDetailsPanel
+        {...defaultProps}
+        stepState={{ ...defaultProps.stepState, status: 'failed' }}
+        stepType="script"
+      />,
+      { wrapper }
+    )
+
+    expect(screen.getByText('Failed')).toBeInTheDocument()
+    expect(screen.queryByText('Retained failure')).not.toBeInTheDocument()
+  })
+
+  it('shows retry markers in the selected step details header for a retry execution', () => {
+    render(
+      <StepExecutionDetailsPanel
+        {...defaultProps}
+        stepType="script"
+        replayBaselineAt="2024-01-01T12:00:00Z"
+        stepState={{
+          ...defaultProps.stepState,
+          startedAt: '2024-01-01T10:00:00Z',
+          completedAt: '2024-01-01T10:01:30Z',
+        }}
+      />,
+      { wrapper }
+    )
+
+    const header = screen.getByRole('group', { name: 'Step details header' })
+    expect(within(header).getByText('Successful')).toBeInTheDocument()
+    expect(within(header).getByText('Reused output')).toBeInTheDocument()
+  })
+
+  it('shows reused trigger input in the selected step details header', () => {
+    render(
+      <StepExecutionDetailsPanel
+        {...defaultProps}
+        stepType="manual_trigger"
+        replayBaselineAt="2024-01-01T12:00:00Z"
+        stepState={{
+          ...defaultProps.stepState,
+          startedAt: '2024-01-01T10:00:00Z',
+          completedAt: '2024-01-01T10:00:01Z',
+        }}
+      />,
+      { wrapper }
+    )
+
+    const header = screen.getByRole('group', { name: 'Step details header' })
+    expect(within(header).getByText('Reused trigger input')).toBeInTheDocument()
+    expect(within(header).queryByText('Reused output')).not.toBeInTheDocument()
+  })
+
+  it('shows a retained-failure marker in the selected step details header', () => {
+    render(
+      <StepExecutionDetailsPanel
+        {...defaultProps}
+        stepType="script"
+        replayBaselineAt="2024-01-01T12:00:00Z"
+        stepState={{
+          ...defaultProps.stepState,
+          status: 'failed',
+          startedAt: '2024-01-01T10:00:00Z',
+          completedAt: '2024-01-01T10:01:30Z',
+        }}
+      />,
+      { wrapper }
+    )
+
+    const header = screen.getByRole('group', { name: 'Step details header' })
+    expect(within(header).getByText('Failed')).toBeInTheDocument()
+    expect(within(header).getByText('Retained failure')).toBeInTheDocument()
+    expect(within(header).queryByText('Reused output')).not.toBeInTheDocument()
+  })
+
   it('renders Input and Output panes side by side', () => {
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
@@ -74,18 +207,77 @@ describe('StepExecutionDetailsPanel', () => {
     expect(screen.getByText('Output')).toBeInTheDocument()
   })
 
-  it('shows input data in the input pane by default (JSON view)', () => {
+  it('shows input data in the input pane by default (JSON view)', async () => {
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
-    expect(screen.getByText(/"host"/)).toBeInTheDocument()
-    expect(screen.getByText(/"10.0.0.1"/)).toBeInTheDocument()
+    await waitFor(() => expectCodeToContain('"host"'))
+    expectCodeToContain('"10.0.0.1"')
   })
 
-  it('shows output data in the output pane by default (JSON view)', () => {
+  it('keeps the parameter viewer and previews saved retry inputs over the resolved values', async () => {
+    const user = userEvent.setup()
+    const retryInputOverride = {
+      target: { id: 'run_aap_vm', name: 'Run AAP VM', parameterNames: ['host', 'template_id'] },
+      canEdit: true,
+      isDisabled: false,
+      savedOverride: { host: 'retry.example' },
+      draft: undefined,
+      error: undefined,
+      isEditing: false,
+      onEdit: vi.fn(),
+      onCancel: vi.fn(),
+      onSave: vi.fn(),
+      onDraftChange: vi.fn(),
+    }
+
+    render(<StepExecutionDetailsPanel {...defaultProps} retryInputOverride={retryInputOverride} />, { wrapper })
+
+    expect(screen.getByRole('textbox', { name: 'Search input parameters data' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Input parameters view selection')).toBeInTheDocument()
+    expect(screen.getByText('Edited for retry')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit parameters for retry' })).toBeInTheDocument()
+    await waitFor(() => expectCodeToContain('"host": "retry.example"'))
+    expectCodeToContain('"template_id": 42')
+    expect(mockActivityData.resources[0]?.input_data).toEqual({ host: '10.0.0.1', template_id: 42 })
+
+    await user.click(screen.getAllByRole('button', { name: 'Table' })[0])
+    expect(screen.getByLabelText('Input data')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Edit parameters for retry' }))
+    expect(retryInputOverride.onEdit).toHaveBeenCalledWith(
+      'run_aap_vm',
+      JSON.stringify({ host: 'retry.example', template_id: 42 }, null, 2)
+    )
+  })
+
+  it('replaces parameter and output panes with the retry editor while editing', () => {
+    const retryInputOverride = {
+      target: { id: 'run_aap_vm', name: 'Run AAP VM', parameterNames: ['host', 'template_id'] },
+      canEdit: true,
+      isDisabled: false,
+      savedOverride: { host: 'retry.example' },
+      draft: JSON.stringify({ host: 'retry.example', template_id: 42 }, null, 2),
+      error: undefined,
+      isEditing: true,
+      onEdit: vi.fn(),
+      onCancel: vi.fn(),
+      onSave: vi.fn(),
+      onDraftChange: vi.fn(),
+    }
+
+    render(<StepExecutionDetailsPanel {...defaultProps} retryInputOverride={retryInputOverride} />, { wrapper })
+
+    expect(screen.getByRole('textbox', { name: 'Input parameters for Run AAP VM' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset parameters' })).toBeInTheDocument()
+    expect(screen.queryByText('Output')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Input parameters view selection')).not.toBeInTheDocument()
+  })
+
+  it('shows output data in the output pane by default (JSON view)', async () => {
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
-    expect(screen.getByText(/"stdout"/)).toBeInTheDocument()
-    expect(screen.getByText(/"VM provisioned successfully"/)).toBeInTheDocument()
+    await waitFor(() => expectCodeToContain('"stdout"'))
+    expectCodeToContain('"VM provisioned successfully"')
   })
 
   describe('pane layout', () => {
@@ -164,6 +356,26 @@ describe('StepExecutionDetailsPanel', () => {
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
+  })
+
+  it('shows fetched JSON while syntax highlighting is still loading', async () => {
+    mockIsShikiReady.mockReturnValue(false)
+    let finishPreload: (() => void) | undefined
+    const preloadPromise = new Promise<void>((resolve) => {
+      finishPreload = resolve
+    })
+    mockPreloadShiki.mockReturnValue(preloadPromise)
+    render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+
+    await waitFor(() => expect(mockPreloadShiki).toHaveBeenCalled())
+    expectCodeToContain('"host"')
+    expectCodeToContain('"10.0.0.1"')
+    expect(mockHighlightCode).not.toHaveBeenCalled()
+
+    await act(async () => {
+      finishPreload?.()
+      await preloadPromise
+    })
   })
 
   it('shows empty state when output data is null', () => {
@@ -273,18 +485,39 @@ describe('StepExecutionDetailsPanel', () => {
     Element.prototype.scrollIntoView = scrollIntoView
 
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+    expect(mockHighlightCodeSync).toHaveBeenCalledTimes(2)
 
     const searchInputs = screen.getAllByPlaceholderText('Search')
     await user.type(searchInputs[0], 'host')
 
     // Verify that mark elements are rendered (highlighted search results)
-    const marks = screen.getAllByRole('mark')
-    expect(marks.length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getAllByRole('mark').length).toBeGreaterThan(0))
+    expect(mockHighlightCodeSync).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not tokenize input or output after switching to schema and table views', async () => {
+    const user = userEvent.setup()
+    render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+    expect(mockHighlightCodeSync).toHaveBeenCalledTimes(2)
+    mockHighlightCodeSync.mockClear()
+
+    const schemaButtons = screen.getAllByRole('button', { name: 'Schema' })
+    await user.click(schemaButtons[0])
+    await user.click(schemaButtons[1])
+
+    const tableButtons = screen.getAllByRole('button', { name: 'Table' })
+    await user.click(tableButtons[0])
+    await user.click(tableButtons[1])
+
+    expect(mockHighlightCodeSync).not.toHaveBeenCalled()
   })
 
   it('scrolls to first search match when typing in search', async () => {
     const user = userEvent.setup()
-    const scrollIntoView = vi.fn()
+    const scrollTargets: Element[] = []
+    const scrollIntoView = vi.fn(function (this: Element) {
+      scrollTargets.push(this)
+    })
     Element.prototype.scrollIntoView = scrollIntoView
 
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
@@ -292,8 +525,8 @@ describe('StepExecutionDetailsPanel', () => {
     const searchInputs = screen.getAllByPlaceholderText('Search')
     await user.type(searchInputs[0], 'host')
 
-    // In happy-dom scrollIntoView might not be called, so just verify search value changed
     expect(searchInputs[0]).toHaveValue('host')
+    await waitFor(() => expect(scrollTargets).toContain(screen.getByRole('mark')))
   })
 
   it('clears search term when clear button is clicked', async () => {
@@ -341,16 +574,29 @@ describe('StepExecutionDetailsPanel', () => {
     expect(screen.getByText('Failed')).toBeInTheDocument()
   })
 
-  it('renders timestamp range when step has both start and end times', () => {
+  it('renders timing between the step name and status on one header row', () => {
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
-    // Start and end render as two separate <time> elements (via PatternFly Timestamp)
-    // joined by " - ". Timestamps render in local timezone, so just verify the date
-    // appears twice rather than asserting an exact combined string.
-    expect(screen.getAllByText(/Jan.*1.*2024/i)).toHaveLength(2)
+    const header = screen.getByRole('group', { name: 'Step details header' })
+    const timing = within(header).getByRole('group', { name: 'Step timing and status' })
+    expect(within(header).getByRole('heading', { name: 'Run AAP VM' })).toBeInTheDocument()
+    expect(timing).toHaveTextContent(/Jan.*1.*2024.*-.*Jan.*1.*2024/i)
+    expect(timing).not.toHaveTextContent(/Started:|Completed:/)
+    expect(within(timing).getByText('Elapsed time: 1m 30s')).toBeInTheDocument()
+    expect(within(header).getByText('Successful')).toBeInTheDocument()
   })
 
-  it('renders only start timestamp when completion time is missing', () => {
+  it('does not show retry labels in the selected step details header without a retry baseline', () => {
+    render(<StepExecutionDetailsPanel {...defaultProps} stepType="script" />, { wrapper })
+
+    const header = screen.getByRole('group', { name: 'Step details header' })
+    expect(within(header).getByText('Successful')).toBeInTheDocument()
+    expect(within(header).queryByText('Reused output')).not.toBeInTheDocument()
+    expect(within(header).queryByText('Reused trigger input')).not.toBeInTheDocument()
+    expect(within(header).queryByText('Retained failure')).not.toBeInTheDocument()
+  })
+
+  it('renders only the start timestamp when completion time is missing', () => {
     const propsWithoutCompletedAt = {
       ...defaultProps,
       stepState: {
@@ -360,8 +606,9 @@ describe('StepExecutionDetailsPanel', () => {
     }
     render(<StepExecutionDetailsPanel {...propsWithoutCompletedAt} />, { wrapper })
 
-    expect(screen.getAllByText(/Jan.*1.*2024/i)).toHaveLength(1)
-    expect(screen.queryByText(/ - /)).not.toBeInTheDocument()
+    expect(screen.getByText(/Jan.*1.*2024/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Started:|Completed:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Elapsed time:/)).not.toBeInTheDocument()
   })
 
   it('switches between different view modes for input pane', async () => {
@@ -369,7 +616,7 @@ describe('StepExecutionDetailsPanel', () => {
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
     // Start in JSON view
-    expect(screen.getByText(/"host"/)).toBeInTheDocument()
+    await waitFor(() => expectCodeToContain('"host"'))
 
     // Switch to Schema view
     const schemaButtons = screen.getAllByRole('button', { name: 'Schema' })
@@ -520,7 +767,7 @@ describe('StepExecutionDetailsPanel', () => {
     })
 
     it('does not show AAP link for non-AAP step types', () => {
-      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script" />, { wrapper })
+      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script_python" />, { wrapper })
 
       expect(screen.queryByRole('link', { name: /View job in AAP/i })).not.toBeInTheDocument()
     })
@@ -629,7 +876,7 @@ describe('StepExecutionDetailsPanel', () => {
         refetch: vi.fn(),
       })
 
-      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script" />, { wrapper })
+      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script_python" />, { wrapper })
 
       expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     })

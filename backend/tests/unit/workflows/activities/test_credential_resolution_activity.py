@@ -406,3 +406,37 @@ class TestCrossProjectCredentialResolution:
 
         result = await resolve_workflow_credentials({ACTIVITY_ID: CREDENTIAL_ID})
         assert ACTIVITY_ID in result
+
+
+class TestInfrastructureCredentialResolution:
+    """Credentials reserved for platform infrastructure are never resolved for a workflow step."""
+
+    @pytest.mark.asyncio
+    @patch("syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity._session_factory")
+    @patch("syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity.create_secret_service")
+    async def test_infrastructure_credential_rejected_without_decrypting(
+        self,
+        mock_create_ss: MagicMock,
+        mock_session_local: MagicMock,
+        mock_credential: MagicMock,
+    ) -> None:
+        """The OpenShift management credential is rejected before its secret is read."""
+        from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity import (
+            resolve_workflow_credentials,
+        )
+
+        mock_session = AsyncMock()
+        mock_session_local.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_local.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        credential_result = MagicMock()
+        credential_result.one_or_none.return_value = mock_credential
+        infrastructure_result = MagicMock()
+        infrastructure_result.all.return_value = [mock_credential.id]
+        mock_session.exec = AsyncMock(side_effect=[credential_result, infrastructure_result])
+
+        with pytest.raises(ApplicationError, match="reserved for platform infrastructure") as exc_info:
+            await resolve_workflow_credentials({ACTIVITY_ID: CREDENTIAL_ID})
+
+        assert exc_info.value.non_retryable is True
+        mock_create_ss.return_value.retrieve_secret.assert_not_called()

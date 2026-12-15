@@ -101,8 +101,9 @@ export function parseWorkflowFile(content: string, filename: string): Record<str
 
   const definition = parsed as Record<string, unknown>
 
-  if (definition.schema_version && definition.schema_version !== '2.0.0') {
-    throw new Error(`Unsupported schema version: ${JSON.stringify(definition.schema_version)}. Expected 2.0.0`)
+  const supportedSchemaVersions = new Set<string>(['2.0.0', '2.1.0'])
+  if (typeof definition.schema_version === 'string' && !supportedSchemaVersions.has(definition.schema_version)) {
+    throw new Error(`Unsupported schema version: ${JSON.stringify(definition.schema_version)}. Expected 2.0.0 or 2.1.0`)
   }
 
   if (!Array.isArray(definition.triggers) || !Array.isArray(definition.nodes) || !Array.isArray(definition.edges)) {

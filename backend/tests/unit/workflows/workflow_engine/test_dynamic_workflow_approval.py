@@ -1,6 +1,7 @@
 """Unit tests for OrchestratorWorkflow approval context preparation methods.
 
 Tests cover:
+- Redacting echoed credential values in approval previous-step output
 - _get_previous_step_context: building previous step context for approval requests
 - _prepare_approval_args: assembling the full argument list for create_approval_request_activity
 - _execute_approval_node: dispatch routing and error handling for invalid decisions
@@ -69,6 +70,7 @@ def _make_workflow(
     wf._timeout_tasks = {}
     wf._timed_out_converge_nodes = set()
     wf._detached_nodes = set()
+    wf._active_ep_nodes = set()
     wf._converge_branch_nodes = {}
     wf._secret_values = set()
     init_workflow_runtime(wf)
@@ -77,7 +79,9 @@ def _make_workflow(
     return wf
 
 
-def _build_approval_graph(*, with_predecessor: bool = True, with_successor: bool = True) -> WorkflowGraph:
+def _build_approval_graph(
+    *, with_predecessor: bool = True, with_successor: bool = True, predecessor_type: str = "script_python"
+) -> WorkflowGraph:
     """Build a graph with an approval node.
 
     Structure: trigger -> [scan ->] approval -> [deploy]
@@ -97,7 +101,7 @@ def _build_approval_graph(*, with_predecessor: bool = True, with_successor: bool
     if with_predecessor:
         backend.add_node(
             "scan",
-            {"id": "scan", "type": "script", "name": "Security Scan", "parameters": {}},
+            {"id": "scan", "type": predecessor_type, "name": "Security Scan", "parameters": {}},
         )
         backend.add_edge("trigger", "scan", None)
         backend.add_edge("scan", "approval", None)
@@ -107,7 +111,7 @@ def _build_approval_graph(*, with_predecessor: bool = True, with_successor: bool
     if with_successor:
         backend.add_node(
             "deploy",
-            {"id": "deploy", "type": "script", "name": "Deploy to Prod", "parameters": {}},
+            {"id": "deploy", "type": "script_python", "name": "Deploy to Prod", "parameters": {}},
         )
         backend.add_edge("approval", "deploy", {"from_port": "approved"})
 
@@ -142,7 +146,7 @@ class TestGetPreviousStepContext:
         assert result is not None
         assert result["id"] == "scan"
         assert result["name"] == "Security Scan"
-        assert result["type"] == "script"
+        assert result["type"] == "script_python"
         assert result["output"] == {"vulnerabilities": 0, "passed": True}
 
     def test_uses_node_id_when_name_missing(self) -> None:
@@ -259,8 +263,8 @@ class TestPrepareApprovalArgs:
         assert args[11] == "approval_iter_0"
 
     @pytest.mark.asyncio
-    async def test_unpatched_replay_keeps_ten_approval_args(self) -> None:
-        """Pre-#279 history scheduled 10 args; replay must not emit loop or prompt extras."""
+    async def test_approval_args_keep_legacy_temporal_id_without_loop_patch(self) -> None:
+        """Loop path is preserved while pre-patch histories keep the canvas activity ID."""
         wf = _make_workflow()
         wf.loop_body_map["approval"] = "loop"
         wf.node_control_data["loop"] = {"current_index": 1, "next_port": "iterate"}
@@ -271,15 +275,17 @@ class TestPrepareApprovalArgs:
         with (
             patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.execute_activity", mock_execute),
             patch(
-                "syntara.workflow_runtime.engines.temporal.approval_mixin.use_unique_loop_iteration_ids",
+                "syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids.use_unique_loop_iteration_ids",
                 return_value=False,
             ),
             patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.patched", return_value=False),
         ):
             args = await wf._prepare_approval_args(node, graph, node.parameters)
 
-        assert len(args) == 10
+        assert len(args) == 12
         assert args[1] == "approval"
+        assert args[10] == [1]
+        assert args[11] == "approval"
 
     @pytest.mark.asyncio
     async def test_approval_args_with_approver_config(self) -> None:
@@ -328,7 +334,7 @@ class TestPrepareApprovalArgs:
         next_step = args[3]
         assert next_step["id"] == "deploy"
         assert next_step["name"] == "Deploy to Prod"
-        assert next_step["type"] == "script"
+        assert next_step["type"] == "script_python"
 
     @pytest.mark.asyncio
     async def test_raises_when_no_approved_successor(self) -> None:
@@ -359,6 +365,23 @@ class TestPrepareApprovalArgs:
         assert ctx["workflow_name"] == "Production Pipeline"
         assert ctx["inputs"] == {"target": "prod", "version": "2.0"}
         assert ctx["workflow_id"] is not None
+
+    @pytest.mark.asyncio
+    async def test_previous_step_output_redacts_echoed_credential_values(self) -> None:
+        """Approval context must redact echoed credentials before persistence and auditing."""
+        credential_value = "approval-context-canary"
+        wf = _make_workflow()
+        wf._secret_values.add(credential_value)
+        wf.resolver.set_namespace("scan", {"body": {"seen": f"Bearer {credential_value}", "message": "ok"}})
+        graph = _build_approval_graph(predecessor_type="http_request")
+        node = graph.get_node("approval")
+        expected_output = {"body": {"seen": "Bearer [REDACTED]", "message": "ok"}}
+
+        assert wf.get_activity_output("scan") == expected_output
+
+        args = await wf._prepare_approval_args(node, graph, node.parameters)
+
+        assert args[4]["previous_step"]["output"] == expected_output
 
     @pytest.mark.asyncio
     async def test_workflow_context_includes_workflow_id_and_version(self) -> None:
@@ -482,7 +505,7 @@ class TestPrepareApprovalArgs:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
         backend.add_node("my_approval", {"id": "my_approval", "type": "approval", "parameters": {}})
-        backend.add_node("next", {"id": "next", "type": "script", "name": "Next Step", "parameters": {}})
+        backend.add_node("next", {"id": "next", "type": "script_python", "name": "Next Step", "parameters": {}})
         backend.add_edge("trigger", "my_approval", None)
         backend.add_edge("my_approval", "next", {"from_port": "approved"})
         graph = WorkflowGraph(backend)
@@ -888,8 +911,8 @@ class TestDispatchApprovalNode:
         assert approval_call.kwargs["args"][11] == "approval_iter_2"
 
     @pytest.mark.asyncio
-    async def test_unpatched_dispatch_keeps_canvas_activity_id_and_ten_args(self) -> None:
-        """Pre-#279 replay schedules the canvas Temporal id with the original 10 args."""
+    async def test_dispatch_keeps_legacy_activity_id_without_loop_patch(self) -> None:
+        """Pre-patch histories keep the canvas activity ID and still pass loop args."""
         wf = _make_workflow()
         wf.loop_body_map["approval"] = "loop"
         wf.node_control_data["loop"] = {"current_index": 2}
@@ -900,10 +923,6 @@ class TestDispatchApprovalNode:
         with (
             patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.execute_activity", mock_activity),
             patch(
-                "syntara.workflow_runtime.engines.temporal.approval_mixin.use_unique_loop_iteration_ids",
-                return_value=False,
-            ),
-            patch(
                 "syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids.use_unique_loop_iteration_ids",
                 return_value=False,
             ),
@@ -913,8 +932,10 @@ class TestDispatchApprovalNode:
 
         approval_call = mock_activity.call_args_list[0]
         assert approval_call.kwargs["activity_id"] == "approval"
-        assert len(approval_call.kwargs["args"]) == 10
+        assert len(approval_call.kwargs["args"]) == 12
         assert approval_call.kwargs["args"][1] == "approval"
+        assert approval_call.kwargs["args"][10] == [2]
+        assert approval_call.kwargs["args"][11] == "approval"
 
     @pytest.mark.asyncio
     async def test_dispatch_sets_approved_port(self) -> None:
@@ -1034,7 +1055,7 @@ class TestExpireRemainingApprovals:
         """Detached nodes that aren't approval-type are not passed to the fail-activity call."""
         wf = _make_workflow(execution_id="exec-789")
         graph = _build_approval_graph(with_predecessor=True, with_successor=False)
-        wf._detached_nodes = {"scan"}  # a "script" typed node, not an approval
+        wf._detached_nodes = {"scan"}  # a Python script node, not an approval
         mock_execute_activity = AsyncMock(return_value={"expired_count": 0})
         mock_execute_local_activity = AsyncMock(return_value=None)
 
@@ -1329,11 +1350,13 @@ class TestApprovalActivityId:
         assert second == "approval_iter_1_iter_0"
         assert first != second
 
-    def test_unpatched_replay_keeps_canvas_temporal_id(self) -> None:
-        """Pre-patch in-flight executions keep Temporal activity_id equal to the canvas id."""
+    def test_approval_id_always_uses_the_full_path(self) -> None:
+        """Approval occurrence identity always includes its loop iteration."""
         wf = _make_workflow()
         wf.loop_body_map["approval"] = "loop"
         wf.node_control_data["loop"] = {"current_index": 3}
+        assert wf._approval_activity_id("approval") == "approval_iter_3"
+        assert wf._loop_iteration_path("approval") == [3]
         with patch(
             "syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids.use_unique_loop_iteration_ids",
             return_value=False,

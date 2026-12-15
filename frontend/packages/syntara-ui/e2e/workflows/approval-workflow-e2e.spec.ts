@@ -21,13 +21,14 @@ async function createPendingApproval(app: Page): Promise<{ workflowId: string; a
 
   // Add approval node and save
   await addApprovalStepWithBranch(app, approvalName)
-  await app.getByRole('button', { name: 'Save workflow' }).click()
+  await app.getByRole('button', { name: 'Save', exact: true }).click()
   await runWorkflowFromBuilder(app)
 
   const reachedApproval = await waitForExecutionPaused(app)
   expect(reachedApproval, 'Execution stayed Pending — Temporal worker may not be running').toBeTruthy()
 
-  await pollApprovalVisible(app, approvalName)
+  const executionId = app.url().match(/\/executions\/([^/?]+)/)?.[1]
+  await pollApprovalVisible(app, approvalName, executionId ? { executionId } : undefined)
 
   return { workflowId, approvalName }
 }

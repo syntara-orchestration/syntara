@@ -15,13 +15,13 @@
 
 import { type Page, test, expect, toAppUrl } from '../fixtures'
 import { createWorkflowViaApi, deleteWorkflowViaApi, simulateConcurrentSave } from '../helpers/workflow-versions'
-import { buildUniqueName, deleteWorkflow, addScriptStep } from '../helpers/workflows'
+import { buildUniqueName, deleteWorkflow, addPythonScriptStep } from '../helpers/workflows'
 
 async function openBuilderAndMakeChange(app: Page, workflowId: string) {
   await app.goto(toAppUrl(`/workflow-builder/${workflowId}`))
   await expect(app.getByPlaceholder('Workflow name')).toBeVisible({ timeout: 15_000 })
 
-  await addScriptStep(app, 'Local Change', 'print("local")')
+  await addPythonScriptStep(app, 'Local Change', 'print("local")')
 }
 
 test.describe('Concurrent Edit Conflict Detection @pr-check', () => {
@@ -35,7 +35,7 @@ test.describe('Concurrent Edit Conflict Detection @pr-check', () => {
 
       await simulateConcurrentSave(app, workflow.id)
 
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 15_000 })
@@ -68,7 +68,7 @@ test.describe('Concurrent Edit Conflict Detection @pr-check', () => {
 
       await simulateConcurrentSave(app, workflow.id)
 
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 15_000 })
@@ -92,7 +92,7 @@ test.describe('Concurrent Edit Conflict Detection @pr-check', () => {
 
       await simulateConcurrentSave(app, workflow.id)
 
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 15_000 })
@@ -122,7 +122,7 @@ test.describe('Concurrent Edit Conflict Detection @pr-check', () => {
 
       await simulateConcurrentSave(app, workflow.id)
 
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
 
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 15_000 })

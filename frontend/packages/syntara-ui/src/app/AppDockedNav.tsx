@@ -38,6 +38,7 @@ import { detachPromise } from '../utils/detachPromise'
 import { useDocLink } from '../utils/docs/useDocLink'
 
 import { AppRoute } from './AppRoute'
+import { isModifiedNavClick } from './isModifiedNavClick'
 import type { TNavigationItem } from './navigationItems'
 import { ThemeMenu } from './ThemeMenu'
 import { useDockState } from './useDockState'
@@ -64,17 +65,6 @@ function RouterNavLink({ href, children, ...rest }: RouterNavLinkProps) {
     <Link to={href ?? '/'} {...(rest as Omit<React.ComponentProps<typeof Link>, 'to' | 'children'>)}>
       {children}
     </Link>
-  )
-}
-
-/** Returns true when a click uses a modifier key or a non-primary mouse button. */
-function isModifiedClick(event: React.SyntheticEvent | undefined): boolean {
-  if (!event || typeof globalThis.MouseEvent === 'undefined') return false
-
-  const mouseEvent = event.nativeEvent
-  return (
-    mouseEvent instanceof globalThis.MouseEvent &&
-    (mouseEvent.button !== 0 || mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey || mouseEvent.altKey)
   )
 }
 
@@ -205,7 +195,7 @@ function UserMenuDropdown({
   }
 
   const handleProfileClick = (event: React.MouseEvent | undefined) => {
-    if (isModifiedClick(event)) {
+    if (isModifiedNavClick(event)) {
       event?.stopPropagation()
       return
     }
@@ -316,7 +306,7 @@ export function AppDockedNav() {
               <ToolbarItem>
                 <Nav
                   onSelect={(event, selectedItem) => {
-                    if (isModifiedClick(event)) return
+                    if (isModifiedNavClick(event)) return
 
                     event.preventDefault()
                     navigateToNavItem(selectedItem.itemId, selectedItem.to, visibleItems, requestNavigation)
