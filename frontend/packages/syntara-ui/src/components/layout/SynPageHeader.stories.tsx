@@ -263,3 +263,43 @@ export const SingleBreadcrumbHidden: Story = {
     breadcrumbs: [{ label: 'Access management', href: '/access-management' }],
   },
 }
+
+function WorkflowsPageHeader() {
+  return (
+    <SynPageHeader
+      title="Workflows"
+      projectSelector={
+        <Button
+          variant="plain"
+          style={{
+            border: '1px solid var(--pf-t--global--border--color--default)',
+            paddingInline: 'var(--pf-t--global--spacer--sm)',
+          }}
+        >
+          Project: All projects
+        </Button>
+      }
+      toolbar={
+        <>
+          <Button variant="secondary">Import workflow</Button>
+          <Button variant="primary">Create workflow</Button>
+          <SynKebabMenu aria-label="Project actions" actions={kebabActions} />
+        </>
+      }
+    />
+  )
+}
+
+export const WorkflowsMultiAction: Story = {
+  name: 'List page — Workflows (title + selector + import + create + kebab)',
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Regression guard for AAP-102993: Workflows header with project selector and three toolbar actions. ' +
+          'At narrow/mobile widths, the toolbar moves below the title/selector and actions wrap without clipping or overlap.',
+      },
+    },
+  },
+  render: () => <WorkflowsPageHeader />,
+}

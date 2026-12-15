@@ -139,12 +139,8 @@ export function SynPageHeader(props: SynPageHeaderProps) {
       title={titleForCompass}
       toolbar={
         isRenderableSlot(props.toolbar) ? (
-          <Flex
-            alignItems={{ default: 'alignItemsCenter' }}
-            gap={{ default: 'gapMd' }}
-            flexWrap={{ default: 'nowrap' }}
-          >
-            <FlexItem grow={{ default: 'grow' }} />
+          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }} flexWrap={{ default: 'wrap' }}>
+            <FlexItem grow={{ default: 'grow' }} className={styles.toolbarSpacer} />
             {props.toolbar}
           </Flex>
         ) : undefined

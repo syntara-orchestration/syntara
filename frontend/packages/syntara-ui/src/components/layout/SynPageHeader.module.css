@@ -14,9 +14,26 @@
   overflow-wrap: anywhere;
 }
 
-/* Keep header actions at their natural width; min-width: 0 let the toolbar shrink
+/* Keep header actions at their natural width on desktop; min-width: 0 let the toolbar shrink
    and crowd switches, buttons, and kebab menus beside long titles. */
 .header :global(.pf-v6-c-compass__main-header-toolbar) {
   flex: 0 0 auto;
   margin-inline-start: auto;
+}
+
+/* At narrow/mobile widths, toolbar moves below the title and project selector.
+   Actions wrap or stack when needed, without horizontal overflow or clipping. */
+@media (max-width: 480px) {
+  .header :global(.pf-v6-c-compass__main-header-toolbar) {
+    flex: 1 1 100%;
+    margin-inline-start: 0;
+  }
+
+  .header :global(.pf-v6-c-compass__main-header-toolbar) :global(.pf-v6-l-flex) {
+    justify-content: flex-start;
+  }
+
+  .toolbarSpacer {
+    display: none;
+  }
 }
