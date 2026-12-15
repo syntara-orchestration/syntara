@@ -3,10 +3,9 @@ import { z } from 'zod'
 import { stepSettingsSchema } from './shared/stepSettingsSchema'
 import { optionalNumber } from './shared/formSchemaUtils'
 
-const positiveWholeNumber = optionalNumber.refine(
-  (value) => value === undefined || (Number.isInteger(value) && value > 0),
-  'Enter a positive whole number'
-)
+const positiveWholeNumber = optionalNumber
+  .optional()
+  .refine((value) => value === undefined || (Number.isInteger(value) && value > 0), 'Enter a positive whole number')
 
 /**
  * Zod schema for the AI Agent step form.

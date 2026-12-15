@@ -199,27 +199,7 @@ function AIAgentFormFields({
     <Stack hasGutter>
       <LLMSection isVersionView={isVersionView} projectId={projectId} />
       <StackItem>
-        <FormGroup label="Prompt" labelHelp={stepHelp.aiPrompt} fieldId="agent-prompt" isRequired>
-          <DroppableField
-            onDropText={(text) => {
-              const current = getValues('prompt')
-              setValue('prompt', (current ?? '') + text)
-            }}
-          >
-            <TextArea
-              {...register('prompt')}
-              id="agent-prompt"
-              placeholder="Natural language instructions for the agent..."
-              rows={3}
-              validated={errors.prompt ? 'error' : 'default'}
-              isDisabled={isVersionView}
-            />
-          </DroppableField>
-          <FieldError message={errors.prompt?.message} />
-        </FormGroup>
-      </StackItem>
-      <StackItem>
-        <FormSection title="Execution limits">
+        <FormSection title="Task agent limits">
           <Stack hasGutter>
             <StackItem>
               <SynTextField
@@ -247,6 +227,26 @@ function AIAgentFormFields({
             </StackItem>
           </Stack>
         </FormSection>
+      </StackItem>
+      <StackItem>
+        <FormGroup label="Prompt" labelHelp={stepHelp.aiPrompt} fieldId="agent-prompt" isRequired>
+          <DroppableField
+            onDropText={(text) => {
+              const current = getValues('prompt')
+              setValue('prompt', (current ?? '') + text)
+            }}
+          >
+            <TextArea
+              {...register('prompt')}
+              id="agent-prompt"
+              placeholder="Natural language instructions for the agent..."
+              rows={3}
+              validated={errors.prompt ? 'error' : 'default'}
+              isDisabled={isVersionView}
+            />
+          </DroppableField>
+          <FieldError message={errors.prompt?.message} />
+        </FormGroup>
       </StackItem>
       <StackItem>
         <FormGroup label="Tools" labelHelp={stepHelp.aiTools} fieldId="agent-tools">
