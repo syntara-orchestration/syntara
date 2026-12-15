@@ -1695,4 +1695,60 @@ describe('verification of incomplete nodes', () => {
     expect(mockShowSuccess).not.toHaveBeenCalled()
     expect(result.current.isVerifying).toBe(false)
   })
+
+  it('accepts the Verify result after a layout-only change so Publish can continue', async () => {
+    let resolveRequest!: (value: {
+      data?: { is_valid?: boolean; findings?: Array<{ message: string }> }
+      error?: unknown
+      response: { ok: boolean }
+    }) => void
+    const request = new Promise<{
+      data?: { is_valid?: boolean; findings?: Array<{ message: string }> }
+      error?: unknown
+      response: { ok: boolean }
+    }>((resolve) => {
+      resolveRequest = resolve
+    })
+    let currentState = {
+      ...workflowWithNodes,
+      nodePositions: { 'script-1': { x: 10, y: 20 } },
+    }
+    mockGetState.mockImplementation(() => currentState)
+    mockBuildDefinition.mockImplementation((...args: unknown[]) => {
+      const { nodePositions } = args[0] as { nodePositions?: Record<string, { x: number; y: number }> }
+      return {
+        nodes: [
+          {
+            id: 'script-1',
+            ...(nodePositions?.['script-1'] ? { position: nodePositions['script-1'] } : {}),
+          },
+        ],
+        edges: [],
+        triggers: [],
+      }
+    })
+    mockPost.mockReturnValue(request)
+
+    const onValid = vi.fn()
+    const { result } = renderVerificationHook()
+    act(() => result.current.handleVerify(onValid))
+
+    currentState = {
+      ...currentState,
+      nodePositions: { 'script-1': { x: 200, y: 300 } },
+    }
+    await act(() => {
+      resolveRequest({
+        data: { is_valid: true, findings: [] },
+        error: undefined,
+        response: { ok: true },
+      })
+      return request
+    })
+
+    expect(onValid).toHaveBeenCalledOnce()
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+    expect(mockShowError).not.toHaveBeenCalled()
+    expect(result.current.isVerifying).toBe(false)
+  })
 })

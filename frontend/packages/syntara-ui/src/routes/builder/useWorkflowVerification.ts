@@ -111,7 +111,7 @@ function applyValidationState(dispatch: (action: BuilderAction) => void, finding
 }
 
 function getCurrentWorkflowDefinitionSnapshot(currentWorkflowId?: string): string | null {
-  const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
+  const { currentWorkflow, edges } = useWorkflowStore.getState()
   if (!currentWorkflow) return null
 
   try {
@@ -121,7 +121,6 @@ function getCurrentWorkflowDefinitionSnapshot(currentWorkflowId?: string): strin
       activities: currentWorkflow.workflow.activities,
       triggers: currentWorkflow.triggers ?? [],
       edges,
-      nodePositions,
     })
     return JSON.stringify({ workflowId: currentWorkflowId, definition })
   } catch {
@@ -303,7 +302,7 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
 
         setIsVerifying(true)
         const workflowDefinition = definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition']
-        const requestSnapshot = JSON.stringify({ workflowId: currentWorkflowId, definition })
+        const requestSnapshot = getCurrentWorkflowDefinitionSnapshot(currentWorkflowId)
         const validationRequest = currentWorkflowId
           ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
               params: { path: { workflow_id: currentWorkflowId } },
