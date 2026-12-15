@@ -153,7 +153,6 @@ export type CreateAgenticActivityOptions = {
   responseSchema?: Record<string, unknown>
   maxModelCalls?: number
   maxToolCalls?: number
-  maxGraphSteps?: number
   settings?: NodeSettings
 }
 
@@ -174,7 +173,6 @@ export function createAgenticActivity(options: CreateAgenticActivityOptions): Ac
     responseSchema,
     maxModelCalls,
     maxToolCalls,
-    maxGraphSteps,
     settings,
   } = options
   const config: Record<string, unknown> = {}
@@ -196,7 +194,6 @@ export function createAgenticActivity(options: CreateAgenticActivityOptions): Ac
   if (responseSchema) config.response_schema = responseSchema
   if (maxModelCalls !== undefined) config.max_model_calls = maxModelCalls
   if (maxToolCalls !== undefined) config.max_tool_calls = maxToolCalls
-  if (maxGraphSteps !== undefined) config.max_graph_steps = maxGraphSteps
 
   return {
     id,

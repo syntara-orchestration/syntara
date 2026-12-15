@@ -19,13 +19,8 @@ export const aiAgentFormSchema = z
     prompt: z.string().optional(),
     tool_selection_strategy: z.enum(['ALL', 'NONE', 'SELECTED']).optional(),
     tool_selections: z.array(z.string()).optional(),
-    max_model_calls: positiveWholeNumber.refine((value) => value === undefined || value <= 32, {
-      message: 'Maximum model calls is 32',
-    }),
+    max_model_calls: positiveWholeNumber,
     max_tool_calls: positiveWholeNumber,
-    max_graph_steps: positiveWholeNumber.refine((value) => value === undefined || value >= 2, {
-      message: 'Enter at least 2 graph steps',
-    }),
     integration_connections: z.array(z.object({ integration_id: z.string(), credential_id: z.string() })).optional(),
     credential_id: z.string().optional(),
     responseSchema: z.string().optional(),

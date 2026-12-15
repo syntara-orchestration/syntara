@@ -238,16 +238,19 @@ export function SettingInput({
 
     case 'integer':
     case 'float': {
-      const numValue = (value as number) ?? 0
+      const allowsEmpty = setting.default_value === null
+      const currentValue = typeof value === 'number' ? value : allowsEmpty ? null : 0
+      const numValue = currentValue ?? ''
       const min = numericBounds?.min
       const max = numericBounds?.max
       const step = setting.value_type === 'float' ? 0.1 : 1
 
       const handleBlur = () => {
-        let snapped = numValue
+        if (currentValue === null) return
+        let snapped = currentValue
         if (min !== undefined && snapped < min) snapped = min
         if (max !== undefined && snapped > max) snapped = max
-        if (snapped !== numValue) onChange(setting.key, snapped)
+        if (snapped !== currentValue) onChange(setting.key, snapped)
       }
 
       return (
@@ -258,11 +261,20 @@ export function SettingInput({
           max={max}
           isDisabled={readOnly}
           validated={numericError ? 'error' : 'default'}
-          onMinus={() => onChange(setting.key, Math.round((numValue - step) * 100) / 100)}
-          onPlus={() => onChange(setting.key, Math.round((numValue + step) * 100) / 100)}
+          onMinus={() => {
+            if (currentValue !== null) onChange(setting.key, Math.round((currentValue - step) * 100) / 100)
+          }}
+          onPlus={() => {
+            const nextValue = currentValue === null ? Math.max(min ?? 0, step) : currentValue + step
+            onChange(setting.key, Math.round(nextValue * 100) / 100)
+          }}
           onBlur={handleBlur}
           onChange={(event) => {
             const target = event.target as HTMLInputElement
+            if (!target.value.trim()) {
+              if (allowsEmpty) onChange(setting.key, null)
+              return
+            }
             const parsed =
               setting.value_type === 'float' ? Number.parseFloat(target.value) : Number.parseInt(target.value, 10)
             if (!Number.isNaN(parsed)) onChange(setting.key, parsed)

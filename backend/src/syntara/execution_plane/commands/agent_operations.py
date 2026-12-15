@@ -40,8 +40,6 @@ from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 
 logger = structlog.stdlib.get_logger(__name__)
-_DEFAULT_MAX_MODEL_CALLS = 8
-_MAX_MODEL_CALLS = 32
 
 if TYPE_CHECKING:
     from execution_plane_client.commands.base import CommandPayload
@@ -145,12 +143,15 @@ class AgentOperationCommandHandler:
     def _validate_turn_budget(ctx: InvocationContextData, payload: dict[str, object]) -> None:
         """Keep host callbacks within the configured model-call budget."""
         input_data = ctx.input_data or {}
-        max_model_calls = input_data.get("max_model_calls", _DEFAULT_MAX_MODEL_CALLS)
+        max_model_calls = input_data.get("max_model_calls")
         turn_index = payload.get("turn_index")
         if (
-            type(max_model_calls) is not int
-            or not 1 <= max_model_calls <= _MAX_MODEL_CALLS
-            or (type(turn_index) is int and not 1 <= turn_index <= max_model_calls)
+            max_model_calls is not None
+            and (
+                type(max_model_calls) is not int
+                or max_model_calls < 1
+                or (type(turn_index) is int and not 1 <= turn_index <= max_model_calls)
+            )
         ):
             raise CommandResourceStateError
 

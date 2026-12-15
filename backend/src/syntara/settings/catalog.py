@@ -624,6 +624,32 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
         helper_text="0 = no limit (provider default).",
     ),
     SettingDefinition(
+        key="agentic.max_model_calls",
+        name="Task agent model-call limit",
+        category=SettingCategory.AI_LLM,
+        value_type=SettingValueType.INTEGER,
+        default_value=None,
+        description=(
+            "Global maximum number of model calls for one task-agent run. "
+            "A step-level value overrides this setting."
+        ),
+        helper_text="Leave blank for no global limit. Minimum: 1.",
+        validation_schema={"min": 1},
+    ),
+    SettingDefinition(
+        key="agentic.max_tool_calls",
+        name="Task agent tool-call limit",
+        category=SettingCategory.AI_LLM,
+        value_type=SettingValueType.INTEGER,
+        default_value=None,
+        description=(
+            "Global maximum total number of MCP tool calls for one task-agent run. "
+            "A step-level value overrides this setting."
+        ),
+        helper_text="Leave blank for no global limit. Minimum: 1.",
+        validation_schema={"min": 1},
+    ),
+    SettingDefinition(
         key="agentic.task_agent_system_prompt",
         name="Task agent system prompt",
         category=SettingCategory.AI_LLM,

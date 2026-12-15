@@ -229,7 +229,6 @@ function AIAgentFormFields({
                 fieldId="agent-max-model-calls"
                 type="number"
                 min={1}
-                max={32}
                 step={1}
                 isDisabled={isVersionView}
               />
@@ -242,18 +241,6 @@ function AIAgentFormFields({
                 fieldId="agent-max-tool-calls"
                 type="number"
                 min={1}
-                step={1}
-                isDisabled={isVersionView}
-              />
-            </StackItem>
-            <StackItem>
-              <SynTextField
-                name="max_graph_steps"
-                label="Maximum graph steps"
-                labelHelp={stepHelp.aiMaxGraphSteps}
-                fieldId="agent-max-graph-steps"
-                type="number"
-                min={2}
                 step={1}
                 isDisabled={isVersionView}
               />
@@ -469,9 +456,6 @@ export function AIAgentStepForm(props: Readonly<AIAgentStepFormProps>) {
     prompt: '',
     tool_selection_strategy: 'NONE',
     tool_selections: [],
-    max_model_calls: 8,
-    max_tool_calls: 32,
-    max_graph_steps: 25,
     integration_connections: [],
     credential_id: undefined,
     settings: {},

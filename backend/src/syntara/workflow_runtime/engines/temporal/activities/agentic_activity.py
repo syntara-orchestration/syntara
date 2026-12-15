@@ -54,9 +54,10 @@ class AgenticActivityError(ActivityExecutionError):
 async def _inject_runtime_settings(input_config: dict[str, Any]) -> None:
     """Inject live runtime settings into agentic activity config.
 
-    Pops the engine-injected timeout key and normalises it into
-    ``input_config["timeout"]`` so downstream code can read it before
-    ``model_validate`` discards unknown keys.
+    Adds global model-call and tool-call limits when the workflow step has no
+    override. A ``None`` global value means no limit. The step value takes
+    priority. The engine-injected timeout is also normalised into
+    ``input_config["timeout"]`` before model validation.
 
     Raises:
         ValueError: If the prompt exceeds the configured max length.
@@ -77,6 +78,16 @@ async def _inject_runtime_settings(input_config: dict[str, Any]) -> None:
                 f"{max_len}. Shorten the prompt or pass less data through template expressions."
             )
             raise ValueError(msg)
+
+    global_limit_settings = {
+        "max_model_calls": "agentic.max_model_calls",
+        "max_tool_calls": "agentic.max_tool_calls",
+    }
+    for parameter, setting_key in global_limit_settings.items():
+        if input_config.get(parameter) is None:
+            limit = await cache.get_int(setting_key, default=0)
+            if limit > 0:
+                input_config[parameter] = limit
 
 
 def _build_agent_metadata(
@@ -196,12 +207,14 @@ async def execute_agentic_activity(
             callback_url=callback_url,
             request_id=request_id,
         )
-        execution_limits = {
-            "max_model_calls": (config.max_model_calls, 8),
-            "max_tool_calls": (config.max_tool_calls, 32),
-            "max_graph_steps": (config.max_graph_steps, 25),
+        invocation_input_data = {
+            name: value
+            for name, value in {
+                "max_model_calls": config.max_model_calls,
+                "max_tool_calls": config.max_tool_calls,
+            }.items()
+            if value is not None
         }
-        invocation_input_data = {name: value for name, (value, default) in execution_limits.items() if value != default}
 
         async with AgentOrchestratorClient(
             base_url=constants.AGENT_ORCHESTRATOR_BASE_URL,

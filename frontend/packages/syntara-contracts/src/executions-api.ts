@@ -1176,22 +1176,14 @@ export interface components {
       tool_selections?: string[]
       /**
        * Maximum Model Calls
-       * @description Maximum number of model calls allowed for one task agent run.
-       * @default 8
+       * @description Step-level maximum model calls. Overrides the global task-agent limit when set.
        */
-      max_model_calls?: number
+      max_model_calls?: number | null
       /**
        * Maximum Tool Calls
-       * @description Maximum total MCP tool calls allowed for one task agent run.
-       * @default 32
+       * @description Step-level maximum MCP tool calls. Overrides the global task-agent limit when set.
        */
-      max_tool_calls?: number
-      /**
-       * Maximum Graph Steps
-       * @description Maximum graph steps, including routing, model turns, and tool execution rounds.
-       * @default 25
-       */
-      max_graph_steps?: number
+      max_tool_calls?: number | null
     }
     /**
      * NodeSettingsNoRetry

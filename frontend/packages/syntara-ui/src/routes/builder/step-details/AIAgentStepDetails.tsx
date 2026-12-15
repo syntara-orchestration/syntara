@@ -43,7 +43,6 @@ export function AIAgentStepDetails({
     responseSchema?: Record<string, unknown>
     max_model_calls?: number
     max_tool_calls?: number
-    max_graph_steps?: number
   }
   // In v2, parameters are at activity.parameters directly (not task.parameters).
   // Some data shapes use a top-level config field for MCP tool config.
@@ -64,9 +63,8 @@ export function AIAgentStepDetails({
     integration_connections: integrationConnections,
     credential_id: agentConfig.credential_id ?? undefined,
     responseSchema: responseSchema ? JSON.stringify(responseSchema, null, 2) : undefined,
-    max_model_calls: agentConfig.max_model_calls ?? 8,
-    max_tool_calls: agentConfig.max_tool_calls ?? 32,
-    max_graph_steps: agentConfig.max_graph_steps ?? 25,
+    max_model_calls: agentConfig.max_model_calls,
+    max_tool_calls: agentConfig.max_tool_calls,
     settings: taskData.settings,
   }
 
@@ -90,7 +88,6 @@ export function AIAgentStepDetails({
         responseSchema: data.parsedResponseSchema,
         maxModelCalls: data.max_model_calls,
         maxToolCalls: data.max_tool_calls,
-        maxGraphSteps: data.max_graph_steps,
         settings: data.settings,
       })
 

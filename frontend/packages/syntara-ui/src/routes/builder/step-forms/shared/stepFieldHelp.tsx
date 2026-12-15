@@ -33,7 +33,6 @@ export const stepHelp = {
   aiResponseSchema: createFieldHelp('Response schema', T.AI_RESPONSE_SCHEMA_HELP),
   aiMaxModelCalls: createFieldHelp('Maximum model calls', T.AI_MAX_MODEL_CALLS_HELP),
   aiMaxToolCalls: createFieldHelp('Maximum tool calls', T.AI_MAX_TOOL_CALLS_HELP),
-  aiMaxGraphSteps: createFieldHelp('Maximum graph steps', T.AI_MAX_GRAPH_STEPS_HELP),
   aiContext: createFieldHelp('Context file upload', T.AI_CONTEXT_HELP),
 
   // Approval
