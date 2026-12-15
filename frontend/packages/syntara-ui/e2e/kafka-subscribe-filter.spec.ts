@@ -4,7 +4,13 @@ import AxeBuilder from '@axe-core/playwright'
 import { z } from 'zod'
 
 import { test, expect, toAppUrl } from './fixtures'
-import { buildUniqueName, clickSaveAndWait, fillCodeEditor, openStepForEditing } from './helpers/workflows'
+import {
+  buildUniqueName,
+  clickSaveAndWait,
+  fillCodeEditor,
+  openNewWorkflowBuilder,
+  openStepForEditing,
+} from './helpers/workflows'
 import { isSkipWebServerForPlaywrightTests } from './playwrightWebServerEnv'
 import { createWorkflowViaApi, deleteWorkflowViaApi } from './utils/api'
 
@@ -27,7 +33,7 @@ function filterExpression(payload: unknown): string {
 
 test.describe('Kafka Subscribe CEL filter', () => {
   test('describes the actual sample editor in inline and expanded modes', async ({ app }) => {
-    await app.goto(toAppUrl('/workflow-builder/new'))
+    await openNewWorkflowBuilder(app)
     await app.getByRole('button', { name: 'Kafka Subscribe trigger', exact: true }).click()
     await app.getByRole('button', { name: 'Test filter expression', exact: true }).click()
     const hint = /The sample is bound directly as input, without a wrapper or Kafka decoding/
@@ -88,7 +94,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       })
     })
     try {
-      await app.goto(toAppUrl('/workflow-builder/new'))
+      await openNewWorkflowBuilder(app)
       await app.getByRole('button', { name: 'Kafka Subscribe trigger', exact: true }).click()
       const editor = app.getByRole('textbox', { name: EXPRESSION })
       await expect(editor).toHaveValue('')
@@ -255,7 +261,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       await route.fulfill({ json: { outcome: 'match' } })
     })
     try {
-      await app.goto(toAppUrl('/workflow-builder/new'))
+      await openNewWorkflowBuilder(app)
       await app.getByRole('button', { name: 'Kafka Subscribe trigger', exact: true }).click()
       await app.getByRole('textbox', { name: EXPRESSION }).fill('true')
       await app.getByRole('button', { name: 'Test filter expression', exact: true }).click()
@@ -349,8 +355,8 @@ test.describe('Kafka Subscribe CEL filter', () => {
             {
               id: 'script',
               name: 'Legacy script',
-              type: 'script',
-              parameters: { language: 'python', code: 'print("ok")' },
+              type: 'script_python',
+              parameters: { code: 'print("ok")' },
             },
           ],
           edges: [{ from: 'manual', to: 'script' }],
@@ -433,7 +439,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
         : route.fulfill({ json: { outcome: 'match' } })
     })
     try {
-      await app.goto(toAppUrl('/workflow-builder/new'))
+      await openNewWorkflowBuilder(app)
       await app.getByRole('button', { name: 'Kafka Subscribe trigger', exact: true }).click()
       await app.getByRole('textbox', { name: EXPRESSION }).fill('true')
       await app.getByRole('button', { name: 'Test filter expression', exact: true }).click()

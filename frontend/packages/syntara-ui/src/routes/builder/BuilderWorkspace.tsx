@@ -18,6 +18,7 @@ import { StepEditorAutoSubmitContext, type useStepEditorAutoSubmitRef } from './
 import { useWorkflowMetadata } from './hooks/useWorkflowMetadata'
 import type { BuilderContentProps } from './types/builderContent'
 import { VersionInfoCard } from './VersionInfoCard'
+import { WorkflowValidationContext } from './WorkflowValidationContext'
 
 type Session = ReturnType<typeof useBuilderSession>
 type VersionPanel = ReturnType<typeof useBuilderVersionPanel>
@@ -185,25 +186,27 @@ export function BuilderWorkspace({
         />
 
         <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
-          <StepEditorOverlay
-            isOpen={isStepEditorOpen}
-            mode={stepEditorMode}
-            selectedNode={selectedNode}
-            stepTypeId={stepEditorStepTypeId}
-            stepSubtypeId={stepEditorStepSubtypeId}
-            sourceNodeId={sourceNodeId}
-            replacementNodeId={replacementNodeId}
-            executionId={mostRecentExecutionId}
-            workflowId={workflowId}
-            onConnect={workspace.handleConnectFromPanel}
-            onClose={workspace.handleCloseStepEditor}
-            onNavigateToStep={workspace.handleNavigateToStep}
-            onAddStep={workspace.handleAddStepFromPanel}
-            projectId={builderProjectId}
-            workflowMetadata={workflowMetadata}
-            onRunStep={selectedNode ? () => detachPromise(workspace.handleRunStep(selectedNode.id)) : undefined}
-            readOnly={!builderPermissions.canEdit}
-          />
+          <WorkflowValidationContext value={{ errors: validationErrors }}>
+            <StepEditorOverlay
+              isOpen={isStepEditorOpen}
+              mode={stepEditorMode}
+              selectedNode={selectedNode}
+              stepTypeId={stepEditorStepTypeId}
+              stepSubtypeId={stepEditorStepSubtypeId}
+              sourceNodeId={sourceNodeId}
+              replacementNodeId={replacementNodeId}
+              executionId={mostRecentExecutionId}
+              workflowId={workflowId}
+              onConnect={workspace.handleConnectFromPanel}
+              onClose={workspace.handleCloseStepEditor}
+              onNavigateToStep={workspace.handleNavigateToStep}
+              onAddStep={workspace.handleAddStepFromPanel}
+              projectId={builderProjectId}
+              workflowMetadata={workflowMetadata}
+              onRunStep={selectedNode ? () => detachPromise(workspace.handleRunStep(selectedNode.id)) : undefined}
+              readOnly={!builderPermissions.canEdit}
+            />
+          </WorkflowValidationContext>
         </StepEditorAutoSubmitContext.Provider>
       </Flex>
     </StackItem>

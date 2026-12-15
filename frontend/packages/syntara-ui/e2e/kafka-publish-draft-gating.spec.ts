@@ -1,5 +1,5 @@
 /** Kafka draft gating across first save and reload, using a canned advisory in mock mode. */
-import { expect, test, toAppUrl, type Page } from './fixtures'
+import { expect, test, type Page } from './fixtures'
 import { mockKafkaAdvisorySaves } from './helpers/kafka-publish-validation'
 import {
   buildUniqueName,
@@ -7,7 +7,7 @@ import {
   clickNode,
   clickSaveAndWait,
   fillCodeEditor,
-  selectProjectIfRequired,
+  openNewWorkflowBuilder,
 } from './helpers/workflows'
 import { isSkipWebServerForPlaywrightTests } from './playwrightWebServerEnv'
 import { createProjectViaApi, deleteProjectViaApi, deleteWorkflowViaApi } from './utils/api'
@@ -30,11 +30,10 @@ test('unfinished Kafka draft stays gated with findings after first save and relo
     if (!isSkipWebServerForPlaywrightTests()) {
       await mockKafkaAdvisorySaves(app, draftNodeName, { omitCreatedVersion: true })
     }
-    await app.goto(toAppUrl('/workflow-builder/new'))
+    await openNewWorkflowBuilder(app, { projectId: project.id })
     await app.getByRole('button', { name: 'Manual trigger', exact: true }).click()
     await app.getByRole('button', { name: 'Create', exact: true }).click()
     await app.getByPlaceholder('Workflow name').fill(name)
-    await selectProjectIfRequired(app, name)
     const panel = await clickAddConnectedStep(app)
     await panel.getByRole('button', { name: 'Action', exact: true }).click()
     await panel.getByRole('button', { name: 'Kafka Publish', exact: true }).click()
