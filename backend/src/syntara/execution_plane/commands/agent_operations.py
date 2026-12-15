@@ -14,6 +14,7 @@ from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.runtime import Runtime
 from pydantic import ValidationError
+from sqlalchemy import update
 
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.audit.llm_interaction import (
@@ -44,6 +45,7 @@ logger = structlog.stdlib.get_logger(__name__)
 if TYPE_CHECKING:
     from execution_plane_client.commands.base import CommandPayload
     from langchain_openai import ChatOpenAI
+    from sqlmodel.ext.asyncio.session import AsyncSession
 
     from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
     from syntara.execution_plane.commands.context import AOCommandContext
@@ -83,7 +85,7 @@ class AgentOperationCommandHandler:
             raise CommandResourceStateError
 
         request_context = InvocationContextData.model_validate(invocation.context_data or {})
-        result = await self._resolve_operation(invocation, request_context, payload)
+        result = await self._resolve_operation(context.session, invocation, request_context, payload)
         logger.info(
             "Resolved AO Task Agent host operation",
             invocation_id=str(invocation.id),
@@ -108,7 +110,7 @@ class AgentOperationCommandHandler:
             return False
 
     async def _resolve_operation(
-        self, invocation: Invocation, ctx: InvocationContextData, payload: AgentOperation
+        self, session: AsyncSession, invocation: Invocation, ctx: InvocationContextData, payload: AgentOperation
     ) -> dict[str, Any]:
         """Create AO-owned model/tool clients, then resolve the requested operation."""
         executor = InvocationExecutor()
@@ -129,7 +131,12 @@ class AgentOperationCommandHandler:
                 activity_name=ctx.activity_name,
             )
             if payload.operation in {"agent.model.turn", "agent.mcp.call"}:
-                self._validate_turn_budget(ctx, payload.payload)
+                await self._reserve_operation_budget(
+                    session,
+                    invocation,
+                    ctx,
+                    "model" if payload.operation == "agent.model.turn" else "tool",
+                )
             if payload.operation == "agent.model.turn":
                 return await self._model_turn(orchestration.llm, tools, ctx, invocation, payload.payload)
             if payload.operation == "agent.mcp.call":
@@ -140,17 +147,36 @@ class AgentOperationCommandHandler:
                 await llm_http_client.aclose()
 
     @staticmethod
-    def _validate_turn_budget(ctx: InvocationContextData, payload: dict[str, object]) -> None:
-        """Keep host callbacks within the configured model-call budget."""
-        input_data = ctx.input_data or {}
-        max_model_calls = input_data.get("max_model_calls")
-        turn_index = payload.get("turn_index")
-        if max_model_calls is not None and (
-            type(max_model_calls) is not int
-            or max_model_calls < 1
-            or (type(turn_index) is int and not 1 <= turn_index <= max_model_calls)
-        ):
+    async def _reserve_operation_budget(
+        session: AsyncSession,
+        invocation: Invocation,
+        ctx: InvocationContextData,
+        operation: str,
+    ) -> None:
+        """Atomically count a host callback and enforce its configured budget."""
+        field_name = "model_call_count" if operation == "model" else "tool_call_count"
+        limit_name = "max_model_calls" if operation == "model" else "max_tool_calls"
+        limit = (ctx.input_data or {}).get(limit_name)
+        if limit is None:
+            return
+        if type(limit) is not int or limit < 0:
             raise CommandResourceStateError
+        if limit == 0:
+            return
+
+        counter = getattr(Invocation, field_name)
+        statement = (
+            update(Invocation)
+            .where(Invocation.id == invocation.id)  # type: ignore[arg-type]
+            .where(counter < limit)
+            .values(**{field_name: counter + 1})
+        )
+        result = await session.exec(statement)
+        if int(cast("Any", result).rowcount or 0) != 1:
+            raise CommandResourceStateError
+        # Commit the reservation before contacting a provider or tool so
+        # concurrent callbacks cannot spend the same remaining allowance.
+        await session.commit()
 
     @staticmethod
     def _tool_definitions(tools: list[Any]) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:

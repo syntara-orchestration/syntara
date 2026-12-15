@@ -174,7 +174,7 @@ function TaskAgentLimitsFields({ isDisabled }: Readonly<{ isDisabled: boolean }>
               labelHelp={stepHelp.aiMaxModelCalls}
               fieldId="agent-max-model-calls"
               type="number"
-              min={1}
+              min={0}
               step={1}
               isDisabled={isDisabled}
             />
@@ -186,7 +186,7 @@ function TaskAgentLimitsFields({ isDisabled }: Readonly<{ isDisabled: boolean }>
               labelHelp={stepHelp.aiMaxToolCalls}
               fieldId="agent-max-tool-calls"
               type="number"
-              min={1}
+              min={0}
               step={1}
               isDisabled={isDisabled}
             />

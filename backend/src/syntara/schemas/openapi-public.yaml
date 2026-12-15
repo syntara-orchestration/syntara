@@ -36432,18 +36432,18 @@ components:
           title: Tool Selections
         max_model_calls:
           anyOf:
-            - minimum: 1.0
+            - minimum: 0.0
               type: integer
             - type: 'null'
           title: Max Model Calls
-          description: Step-level maximum model calls. Overrides the global task-agent limit when set.
+          description: Step-level maximum model calls. Overrides the global task-agent limit when set; 0 means no limit, and null inherits the global limit.
         max_tool_calls:
           anyOf:
-            - minimum: 1.0
+            - minimum: 0.0
               type: integer
             - type: 'null'
           title: Max Tool Calls
-          description: Step-level maximum MCP tool calls. Overrides the global task-agent limit when set.
+          description: Step-level maximum MCP tool calls. Overrides the global task-agent limit when set; 0 means no limit, and null inherits the global limit.
       type: object
       required:
         - prompt

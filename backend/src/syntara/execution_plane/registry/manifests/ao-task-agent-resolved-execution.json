@@ -6,11 +6,11 @@
       "runtime_kind": "custom-runner",
       "schema_digests": {
         "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
-        "input": "sha256:bfc227c023a89f75341772d20db825f667933551ae561348c2214c8e211ff10c",
+        "input": "sha256:fa2e25bc65eccbba161de3cb07c2226afc684c83132fbd8f57ba4d8d52e77b17",
         "output": "sha256:fed2ace7f9e7f76894bfa70fd845ae8e19917aaf89f7232084b614fd935e67ff"
       },
       "step_identity": "syntara.ao-task-agent.ao-task-agent",
-      "step_revision_id": "sha256:04739fd9423aac43ae4ca197ac9bf8f22fac3909b3b87ef2b191b76c127ecb73"
+      "step_revision_id": "sha256:d9044959bad84cd0b34504e8ba9d008353a8f9897b9011f31924bc976a283f27"
     }
   ]
 }

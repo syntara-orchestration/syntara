@@ -1176,12 +1176,12 @@ export interface components {
       tool_selections?: string[]
       /**
        * Max Model Calls
-       * @description Step-level maximum model calls. Overrides the global task-agent limit when set.
+       * @description Step-level maximum model calls. Overrides the global task-agent limit when set; 0 means no limit, and null inherits the global limit.
        */
       max_model_calls?: number | null
       /**
        * Max Tool Calls
-       * @description Step-level maximum MCP tool calls. Overrides the global task-agent limit when set.
+       * @description Step-level maximum MCP tool calls. Overrides the global task-agent limit when set; 0 means no limit, and null inherits the global limit.
        */
       max_tool_calls?: number | null
     }

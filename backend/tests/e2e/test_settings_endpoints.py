@@ -67,7 +67,7 @@ class TestSettings:
         assert len(settings) > 0
         for setting in settings:
             assert setting.key
-            assert setting.effective_value is not None or setting.default_value is None
+            assert setting.effective_value is not None
             assert setting.value_type is not None
             assert setting.category
             assert setting.version is not None

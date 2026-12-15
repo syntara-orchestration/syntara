@@ -60,10 +60,10 @@ export const AI_RESPONSE_SCHEMA_HELP =
   "Define a JSON schema for the agent's response. When set, the agent structures its final answer to match this schema, making the output predictable for downstream steps."
 
 export const AI_MAX_MODEL_CALLS_HELP =
-  'Overrides the administrator model-call limit for this step. Leave blank to use the administrator setting. If that setting is blank, there is no limit.'
+  'Overrides the administrator model-call limit for this step. Leave blank to use the administrator setting. Enter 0 for no limit.'
 
 export const AI_MAX_TOOL_CALLS_HELP =
-  'Overrides the administrator tool-call limit for this step. Leave blank to use the administrator setting. If that setting is blank, there is no limit.'
+  'Overrides the administrator tool-call limit for this step. Leave blank to use the administrator setting. Enter 0 for no limit.'
 
 export const AI_CONTEXT_HELP =
   'Upload files to provide additional context for the agent. The agent can reference this content when generating its response.'

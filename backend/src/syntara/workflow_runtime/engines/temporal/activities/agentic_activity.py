@@ -55,8 +55,9 @@ async def _inject_runtime_settings(input_config: dict[str, Any]) -> None:
     """Inject live runtime settings into agentic activity config.
 
     Adds global model-call and tool-call limits when the workflow step has no
-    override. A ``None`` global value means no limit. The step value takes
-    priority. The engine-injected timeout is also normalised into
+    override. A configured value of ``0`` means no limit; a ``None`` step value
+    inherits the global setting. The step value takes priority. The
+    engine-injected timeout is also normalised into
     ``input_config["timeout"]`` before model validation.
 
     Raises:
@@ -86,8 +87,7 @@ async def _inject_runtime_settings(input_config: dict[str, Any]) -> None:
     for parameter, setting_key in global_limit_settings.items():
         if input_config.get(parameter) is None:
             limit = await cache.get_int(setting_key, default=0)
-            if limit > 0:
-                input_config[parameter] = limit
+            input_config[parameter] = limit
 
 
 def _build_agent_metadata(
@@ -128,6 +128,18 @@ def _build_agent_metadata(
         agent_metadata["response_schema"] = config.response_schema
 
     return agent_metadata
+
+
+def _build_invocation_input_data(config: AgenticExecutorParameters) -> dict[str, int]:
+    """Forward resolved call budgets, including zero as the unlimited value."""
+    return {
+        name: value
+        for name, value in {
+            "max_model_calls": config.max_model_calls,
+            "max_tool_calls": config.max_tool_calls,
+        }.items()
+        if value is not None
+    }
 
 
 @activity.defn(name=ActivityName.AGENTIC)
@@ -207,14 +219,7 @@ async def execute_agentic_activity(
             callback_url=callback_url,
             request_id=request_id,
         )
-        invocation_input_data = {
-            name: value
-            for name, value in {
-                "max_model_calls": config.max_model_calls,
-                "max_tool_calls": config.max_tool_calls,
-            }.items()
-            if value is not None
-        }
+        invocation_input_data = _build_invocation_input_data(config)
 
         async with AgentOrchestratorClient(
             base_url=constants.AGENT_ORCHESTRATOR_BASE_URL,

@@ -242,17 +242,32 @@ describe('AIAgentStepForm', () => {
     })
   })
 
-  it('rejects a task-agent call limit below one', async () => {
+  it('allows zero for unlimited task-agent call limits', async () => {
     renderWithHeader(
       <AIAgentStepForm
         onSubmit={mockOnSubmit}
-        initialData={{ name: 'Existing Agent', llm_model_id: 'model-1', max_model_calls: 0 }}
+        initialData={{ name: 'Existing Agent', llm_model_id: 'model-1', max_model_calls: 0, max_tool_calls: 0 }}
       />
     )
 
     fireEvent.submit(screen.getByTestId('ai-agent-step-form'))
 
-    expect(await screen.findByText('Enter a positive whole number')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining({ max_model_calls: 0, max_tool_calls: 0 }))
+    })
+  })
+
+  it('rejects negative task-agent call limits', async () => {
+    renderWithHeader(
+      <AIAgentStepForm
+        onSubmit={mockOnSubmit}
+        initialData={{ name: 'Existing Agent', llm_model_id: 'model-1', max_model_calls: -1 }}
+      />
+    )
+
+    fireEvent.submit(screen.getByTestId('ai-agent-step-form'))
+
+    expect(await screen.findByText('Enter a non-negative whole number')).toBeInTheDocument()
     expect(mockOnSubmit).not.toHaveBeenCalled()
   })
 

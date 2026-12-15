@@ -10,6 +10,7 @@ from temporalio.exceptions import ApplicationError
 from syntara.workflow_runtime.engines.models import AgenticExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import (
     _build_agent_metadata,
+    _build_invocation_input_data,
     _inject_runtime_settings,
     execute_agentic_activity,
 )
@@ -53,6 +54,54 @@ class TestInjectRuntimeSettings:
     async def test_accepts_prompt_within_max_length(self) -> None:
         config: dict[str, object] = {"prompt": "short prompt"}
         await _inject_runtime_settings(config)
+
+    @pytest.mark.asyncio
+    async def test_injects_zero_as_unlimited_global_budget(self) -> None:
+        class RuntimeSettings:
+            async def get_int(self, key: str, *, default: int) -> int:
+                return 0 if key.startswith("agentic.max_") else default
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.agentic_activity.get_runtime_settings",
+            return_value=RuntimeSettings(),
+        ):
+            config: dict[str, object] = {"prompt": "test"}
+            await _inject_runtime_settings(config)
+
+        assert config["max_model_calls"] == 0
+        assert config["max_tool_calls"] == 0
+
+    @pytest.mark.asyncio
+    async def test_injects_configured_global_budgets(self) -> None:
+        class RuntimeSettings:
+            async def get_int(self, key: str, *, default: int) -> int:
+                return {"agentic.max_model_calls": 7, "agentic.max_tool_calls": 11}.get(key, default)
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.agentic_activity.get_runtime_settings",
+            return_value=RuntimeSettings(),
+        ):
+            config: dict[str, object] = {"prompt": "test"}
+            await _inject_runtime_settings(config)
+
+        assert config["max_model_calls"] == 7
+        assert config["max_tool_calls"] == 11
+
+    @pytest.mark.asyncio
+    async def test_preserves_step_budget_override(self) -> None:
+        class RuntimeSettings:
+            async def get_int(self, key: str, *, default: int) -> int:
+                return 20 if key == "agentic.max_model_calls" else 30
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.agentic_activity.get_runtime_settings",
+            return_value=RuntimeSettings(),
+        ):
+            config: dict[str, object] = {"prompt": "test", "max_model_calls": 0, "max_tool_calls": 4}
+            await _inject_runtime_settings(config)
+
+        assert config["max_model_calls"] == 0
+        assert config["max_tool_calls"] == 4
 
 
 class TestExecuteAgenticActivitySettingsIntegration:
@@ -109,6 +158,16 @@ class TestBuildAgentMetadata:
         )
         assert "timeout" not in metadata
         assert "timeout_seconds" not in metadata
+
+    def test_forwards_zero_call_budgets(self) -> None:
+        config = AgenticExecutorParameters(prompt="test", max_model_calls=0, max_tool_calls=0)
+
+        assert _build_invocation_input_data(config) == {"max_model_calls": 0, "max_tool_calls": 0}
+
+    def test_omits_unset_call_budgets(self) -> None:
+        config = AgenticExecutorParameters(prompt="test")
+
+        assert _build_invocation_input_data(config) == {}
 
     def test_includes_core_fields(self) -> None:
         """Verify workflow_id, activity_id, etc are in metadata."""

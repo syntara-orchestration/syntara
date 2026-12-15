@@ -36,13 +36,15 @@ spec:
         response_schema:
           type: [object, 'null']
         max_model_calls:
-          type: [integer, 'null']
-          minimum: 1
-          description: Maximum number of model calls allowed for one task agent run. Null means no limit.
+          type: integer
+          default: 0
+          minimum: 0
+          description: Maximum number of model calls allowed for one task agent run. 0 means no limit.
         max_tool_calls:
-          type: [integer, 'null']
-          minimum: 1
-          description: Maximum total MCP tool calls allowed for one task agent run. Null means no limit.
+          type: integer
+          default: 0
+          minimum: 0
+          description: Maximum total MCP tool calls allowed for one task agent run. 0 means no limit.
   output:
     kind: inline
     value:

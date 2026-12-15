@@ -1,6 +1,7 @@
 import type { SettingsAPI } from '@syntara/contracts'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
@@ -27,6 +28,33 @@ const baseSetting: RuntimeSetting = {
   version: 1,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
+}
+
+function StatefulNumericSettingInput({
+  setting,
+  initialValue,
+  onChange,
+}: {
+  setting: RuntimeSetting
+  initialValue: number
+  onChange: (key: string, value: unknown) => void
+}) {
+  const [value, setValue] = useState<unknown>(initialValue)
+
+  return (
+    <SettingInput
+      setting={setting}
+      value={value}
+      numericBounds={null}
+      numericError={null}
+      onChange={(key, nextValue) => {
+        onChange(key, nextValue)
+        setValue(nextValue)
+      }}
+      stringError={null}
+      onStringError={vi.fn()}
+    />
+  )
 }
 
 describe('SettingInput', () => {
@@ -235,45 +263,25 @@ describe('SettingInput', () => {
     expect(onChange).toHaveBeenCalledWith('test.setting', 100)
   })
 
-  it('parses a typed float value', () => {
+  it('parses a typed float value', async () => {
+    const user = userEvent.setup()
     const onChange = vi.fn()
     const floatSetting = { ...baseSetting, value_type: 'float' as const }
-    render(
-      <SettingInput
-        setting={floatSetting}
-        value={0.5}
-        numericBounds={null}
-        numericError={null}
-        onChange={onChange}
-        stringError={null}
-        onStringError={vi.fn()}
-      />
-    )
+    render(<StatefulNumericSettingInput setting={floatSetting} initialValue={0} onChange={onChange} />)
 
-    // Send one input event because NumberInput is controlled and resets between keystrokes.
-    // eslint-disable-next-line testing-library/prefer-user-event
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1.25' } })
-    expect(onChange).toHaveBeenCalledWith('test.setting', 1.25)
+    const input = screen.getByRole('spinbutton')
+    await user.type(input, '1.25')
+    expect(onChange).toHaveBeenLastCalledWith('test.setting', 1.25)
   })
 
-  it('parses a typed integer value', () => {
+  it('parses a typed integer value', async () => {
+    const user = userEvent.setup()
     const onChange = vi.fn()
-    render(
-      <SettingInput
-        setting={baseSetting}
-        value={8}
-        numericBounds={null}
-        numericError={null}
-        onChange={onChange}
-        stringError={null}
-        onStringError={vi.fn()}
-      />
-    )
+    render(<StatefulNumericSettingInput setting={baseSetting} initialValue={0} onChange={onChange} />)
 
-    // Send one input event because NumberInput is controlled and resets between keystrokes.
-    // eslint-disable-next-line testing-library/prefer-user-event
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '14' } })
-    expect(onChange).toHaveBeenCalledWith('test.setting', 14)
+    const input = screen.getByRole('spinbutton')
+    await user.type(input, '14')
+    expect(onChange).toHaveBeenLastCalledWith('test.setting', 14)
   })
 
   it('float uses 0.1 step', async () => {
