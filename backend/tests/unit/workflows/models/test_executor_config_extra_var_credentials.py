@@ -81,8 +81,9 @@ class TestExtraVarCredentialsValidation:
         assert config.extra_var_credentials["var2"] == "${trigger.credential_id}"
 
     def test_rejects_non_uuid_non_template_value(self) -> None:
+        payload = _job_template_bindings({"var2": "not-a-uuid"})
         with pytest.raises(ValidationError, match="extra_var_credentials"):
-            AAPJobTemplateExecutorParameters.model_validate(_job_template_bindings({"var2": "not-a-uuid"}))
+            AAPJobTemplateExecutorParameters.model_validate(payload)
 
     def test_rejects_bound_key_colliding_with_extra_vars_literal(self) -> None:
         with pytest.raises(ValidationError):
@@ -110,8 +111,9 @@ class TestExtraVarCredentialsEdgeCases:
     """Degenerate shapes must fail cleanly and never leak through validators."""
 
     def test_rejects_empty_variable_name(self) -> None:
+        payload = _job_template_bindings({"": CRED_A})
         with pytest.raises(ValidationError):
-            AAPJobTemplateExecutorParameters.model_validate(_job_template_bindings({"": CRED_A}))
+            AAPJobTemplateExecutorParameters.model_validate(payload)
 
     def test_whole_field_template_string_bypasses_binding_validation(self) -> None:
         config = AAPJobTemplateExecutorParameters.model_validate(
