@@ -640,6 +640,28 @@ describe('flat ESLint config rule inheritance', () => {
     expect(regularMessages.some((message) => message.ruleId === ruleId && message.severity === 2)).toBe(true)
   })
 
+  it('reports hardcoded documentation URLs and API roots through the configured options', async () => {
+    const sourceFile = 'src/routes/access-management/AssignRoleModal.tsx'
+    const docUrlMessages = await lintMessages(
+      sourceFile,
+      "export const auditDocUrl = 'https://docs.ansible.com/automation-controller/latest/'"
+    )
+    const apiRootMessages = await lintMessages(sourceFile, "export const auditEndpoint = '/api/v1/workflows'")
+
+    expect(
+      docUrlMessages.some((message) => message.ruleId === '@ansible/no-hardcoded-doc-urls' && message.severity === 2)
+    ).toBe(true)
+    expect(
+      apiRootMessages.some(
+        (message) =>
+          message.ruleId === '@ansible/no-hardcoded-api-prefix' &&
+          message.severity === 2 &&
+          message.message.includes("'/api/v1'") &&
+          message.message.includes("'typed API client'")
+      )
+    ).toBe(true)
+  }, 30_000)
+
   it('enforces the configured complexity and file-size thresholds', async () => {
     const longFile = Array.from({ length: 501 }, (_, index) => `export const auditLine${index} = ${index}`).join('\n')
     const longFunction = `export function auditFunction() {\n${Array.from({ length: 201 }, (_, index) => `  const auditValue${index} = ${index}`).join('\n')}\n  return auditValue200\n}`

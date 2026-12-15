@@ -2024,6 +2024,6 @@ import { bar } from './bar'
 import { foo, bar } from './index'
 ```
 
-**Enforcement:** `barrel-files/avoid-barrel-files` is set to `error` in `eslint.config.js`, scoped to `src/**/*.{ts,tsx}` only. It fires when a file has more than 3 re-exports and few or no local declarations of its own. New or changed `src/` code must pass this rule.
+**Enforcement:** `@ansible/no-barrel-files` is set to `error` in `eslint.config.js`, scoped to `src/**/*.{ts,tsx}` (a few legacy files are exempt). It reports only modules made exclusively of imports and re-exports -- a file that mixes re-exports with local declarations passes the rule, so watch those during review. New or changed `src/` code must pass this rule.
 
 **This rule does not apply to `e2e/` or other non-production directories.** The tree-shaking, bundle-size, and circular-dependency concerns that motivate this rule are about code shipped to users; they don't apply to test-only helpers, where a grouped re-export can be a reasonable convenience. If you need to group many related helpers for import convenience in `src/`, don't use a barrel file there — ask the reviewer for the best pattern for that specific case first.
