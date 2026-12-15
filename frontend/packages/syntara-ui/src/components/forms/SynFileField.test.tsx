@@ -39,6 +39,37 @@ describe('SynFileField', () => {
     expect(screen.getByDisplayValue('workflow.json')).toBeInTheDocument()
   })
 
+  it('calls onFileChange with the file when a file is uploaded', async () => {
+    const user = userEvent.setup()
+    const onFileChange = vi.fn()
+    const { container } = renderWithForm<FormData>({ schema, defaultValues: { file: undefined } }, ({ control }) => (
+      <SynFileField name="file" control={control} label="Workflow file" onFileChange={onFileChange} />
+    ))
+
+    const file = new File(['{"name":"demo"}'], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(container), file)
+
+    expect(onFileChange).toHaveBeenCalled()
+    expect(onFileChange.mock.calls.some(([selected]) => selected === file)).toBe(true)
+  })
+
+  it('calls onFileChange with undefined when the file is cleared', async () => {
+    const user = userEvent.setup()
+    const onFileChange = vi.fn()
+    const { container } = renderWithForm<FormData>({ schema, defaultValues: { file: undefined } }, ({ control }) => (
+      <SynFileField name="file" control={control} label="Workflow file" onFileChange={onFileChange} />
+    ))
+
+    const file = new File(['{"name":"demo"}'], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(container), file)
+    onFileChange.mockClear()
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+    expect(onFileChange).toHaveBeenCalledTimes(1)
+    expect(onFileChange).toHaveBeenCalledWith(undefined)
+  })
+
   it('clears the selected file when clear is clicked', async () => {
     const user = userEvent.setup()
     const { container } = renderWithForm<FormData>({ schema, defaultValues: { file: undefined } }, ({ control }) => (
