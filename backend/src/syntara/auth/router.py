@@ -15,7 +15,7 @@ import secrets
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NoReturn
 from urllib.parse import quote, urlencode, urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
 from fastapi import Depends, Form, HTTPException, Query, Request, Response, status
@@ -37,9 +37,12 @@ from syntara.auth.audit.session_lifecycle import SessionAction, SessionLifecycle
 from syntara.auth.audit.user_login import AMR, UserLoginEvent
 from syntara.auth.cookies import (
     clear_csrf_cookie,
+    clear_oidc_flow_cookie,
     clear_refresh_cookie,
+    get_oidc_flow_cookie_name,
     get_refresh_token_from_cookie,
     set_csrf_cookie,
+    set_oidc_flow_cookie,
     set_refresh_cookie,
 )
 from syntara.auth.csrf import (
@@ -75,7 +78,13 @@ from syntara.auth.schemas import (
     WebSocketTicketResponse,
 )
 from syntara.auth.services.idp_group_sync import sync_idp_groups
-from syntara.auth.services.oidc_service import OIDCError, OIDCService, _is_ssl_verification_error
+from syntara.auth.services.oidc_service import (
+    OIDC_STATE_TTL_SECONDS,
+    OIDCError,
+    OIDCService,
+    _is_ssl_verification_error,
+)
+from syntara.auth.services.oidc_state_store import consume_oidc_flow_state, register_oidc_flow_state
 from syntara.auth.services.token_service import TokenPayload
 from syntara.auth.session import SessionInfo, create_session_store
 from syntara.authz.audit.group_membership import GroupMembershipEvent
@@ -1152,11 +1161,13 @@ async def _build_oidc_authorize_redirect(
 
     nonce = oidc_service.generate_nonce()
     code_verifier, code_challenge = oidc_service.generate_pkce()
+    flow_id = uuid4()
+    browser_binding = secrets.token_urlsafe(32)
 
     origin = _extract_referer_origin(request)
     safe_redirect = _safe_redirect_url(redirect_to, origin=origin) if redirect_to else None
 
-    # Encode OIDC flow state as a signed JWT (no server-side storage)
+    # Encrypt OIDC flow state; a shared DB marker enforces one-time callbacks.
     state = oidc_service.store_oidc_state(
         provider_id=provider.id,
         nonce=nonce,
@@ -1166,6 +1177,8 @@ async def _build_oidc_authorize_redirect(
         flow_type=flow_type,
         user_id=link_user_id,
         session_jti=link_session_jti,
+        flow_id=flow_id,
+        browser_binding=browser_binding,
     )
 
     redirect_uri = str(config.redirect_uri)
@@ -1187,7 +1200,10 @@ async def _build_oidc_authorize_redirect(
 
     logger.info("Redirecting to OIDC provider", provider_id=str(provider_id), provider_name=provider.name)
 
-    return RedirectResponse(url=auth_url, status_code=302)
+    await register_oidc_flow_state(db, flow_id)
+    response = RedirectResponse(url=auth_url, status_code=302)
+    set_oidc_flow_cookie(response, flow_id, browser_binding, OIDC_STATE_TTL_SECONDS)
+    return response
 
 
 async def _get_oidc_endpoints(
@@ -1686,6 +1702,7 @@ async def oidc_callback(
             is_first_login,
         ) = await _process_oidc_callback(
             state=state,
+            request=request,
             db=db,
             code=code,
             error=error,
@@ -1718,22 +1735,28 @@ async def oidc_callback(
 
     # Handle test-signin flow — return raw claims to the popup window
     if flow_type == "test_signin":
-        return _build_test_signin_response(raw_merged_claims, state_data.get("origin"))
+        response = _build_test_signin_response(raw_merged_claims, state_data.get("origin"))
+        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+        return response
 
     # For link flow: if a local user was converted to federated, identity is non-None
     # and we must create a new session (the old password session was revoked).
     # Otherwise, just redirect back — the existing session is still valid.
     if flow_type == "link":
-        return await _build_link_redirect(user, provider, identity, state_data, request, db, id_token_raw)
+        response = await _build_link_redirect(user, provider, identity, state_data, request, db, id_token_raw)
+        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+        return response
 
     # Login flow: user and identity are guaranteed non-None here
     if user is None or identity is None:  # pragma: no cover - defensive guard for type narrowing
         base_url = _get_frontend_base_url(None)
         return RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
 
-    return await _build_login_session_redirect(
+    response = await _build_login_session_redirect(
         user, provider, identity, state_data, request, db, id_token_raw, is_first_login=is_first_login
     )
+    clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+    return response
 
 
 def _build_authorize_error_redirect(
@@ -1987,6 +2010,7 @@ def _safe_redirect_url(url: str | None, *, origin: str | None = None) -> str:
 async def _process_oidc_callback(
     *,
     state: str,
+    request: Request,
     db: AsyncSession,
     code: str | None,
     error: str | None,
@@ -2004,6 +2028,8 @@ async def _process_oidc_callback(
     if state_data is None:
         logger.warning("OIDC callback with invalid or expired state")
         raise OIDCCallbackError(_OIDC_ERR_STATE_EXPIRED, error_code=OIDCErrorCode.STATE_EXPIRED)
+
+    await _validate_oidc_flow_callback(request, state_data, db)
 
     origin = _revalidate_origin(state_data.get("origin"))
 
@@ -2066,6 +2092,25 @@ async def _process_oidc_callback(
 
     user, identity, is_first_login = await _resolve_and_login_user(db, user_claims, raw_merged_claims, provider, origin)
     return user, provider, state_data, identity, raw_merged_claims, id_token_raw, is_first_login
+
+
+async def _validate_oidc_flow_callback(request: Request, state_data: dict[str, str], db: AsyncSession) -> None:
+    """Verify the callback comes from the browser that started this one-time flow."""
+    try:
+        flow_id = UUID(state_data["flow_id"])
+        browser_binding = state_data["browser_binding"]
+    except (KeyError, ValueError) as e:
+        logger.warning("OIDC callback state is missing browser binding data")
+        raise OIDCCallbackError(_OIDC_ERR_AUTH_FAILED, error_code=OIDCErrorCode.AUTH_FAILED) from e
+
+    flow_cookie = request.cookies.get(get_oidc_flow_cookie_name(flow_id))
+    if flow_cookie is None or not secrets.compare_digest(flow_cookie, browser_binding):
+        logger.warning("OIDC callback browser binding mismatch")
+        raise OIDCCallbackError(_OIDC_ERR_AUTH_FAILED, error_code=OIDCErrorCode.AUTH_FAILED)
+
+    if not await consume_oidc_flow_state(db, flow_id):
+        logger.warning("OIDC callback state was already consumed or expired")
+        raise OIDCCallbackError(_OIDC_ERR_AUTH_FAILED, error_code=OIDCErrorCode.AUTH_FAILED)
 
 
 async def _resolve_and_login_user(
