@@ -27,6 +27,7 @@ function lastActivityUpdateId(): string {
 }
 const mockCreateAAPJobTemplateActivity = vi.fn()
 const realCreateAAPJobTemplateActivity = workflowStore.createAAPJobTemplateActivity
+const realCreateAAPWorkflowTemplateActivity = workflowStore.createAAPWorkflowTemplateActivity
 
 vi.spyOn(workflowStore, 'useWorkflowStore')
 vi.spyOn(workflowStore, 'useWorkflowStoreActions')
@@ -571,12 +572,22 @@ describe('TaskStepDetails Component', () => {
       },
     }
 
+    vi.mocked(workflowStore.createAAPJobTemplateActivity).mockImplementation(realCreateAAPJobTemplateActivity)
     renderTaskStepDetails(taskData, 'task-aap')
 
     await user.click(screen.getByRole('button', { name: 'Disable input variables after re-enabling picker mode' }))
 
     expect(mockShowError).not.toHaveBeenCalled()
-    expect(mockUpdateActivity).toHaveBeenCalledWith('task-aap', expect.objectContaining({ name: 'Updated AAP Task' }))
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    const savedActivity = lastActivityUpdate()
+    expect(savedActivity).toMatchObject({
+      name: 'Updated AAP Task',
+      parameters: {
+        job_template_name: 'Deploy App',
+        organization_name: 'Default',
+      },
+    })
+    expect(savedActivity.parameters).not.toHaveProperty('job_template_id')
   })
 
   it('shows an error when neither job template id nor name is provided', async () => {
@@ -614,15 +625,24 @@ describe('TaskStepDetails Component', () => {
       },
     }
 
+    vi.spyOn(workflowStore, 'createAAPWorkflowTemplateActivity').mockImplementation(
+      realCreateAAPWorkflowTemplateActivity
+    )
     renderTaskStepDetails(taskData, 'task-workflow')
 
     await user.click(screen.getByRole('button', { name: 'Disable input variables after re-enabling picker mode' }))
 
     expect(mockShowError).not.toHaveBeenCalled()
-    expect(mockUpdateActivity).toHaveBeenCalledWith(
-      'task-workflow',
-      expect.objectContaining({ name: 'Updated Workflow Task' })
-    )
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    const savedWorkflowActivity = lastActivityUpdate()
+    expect(savedWorkflowActivity).toMatchObject({
+      name: 'Updated Workflow Task',
+      parameters: {
+        workflow_job_template_name: 'Deploy Workflow',
+        organization_name: 'Default',
+      },
+    })
+    expect(savedWorkflowActivity.parameters).not.toHaveProperty('workflow_job_template_id')
   })
 
   it('shows an error when neither workflow template id nor name is provided', async () => {

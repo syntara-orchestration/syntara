@@ -295,12 +295,26 @@ export function buildAAPConfig(data: AAPJobTemplateFormData): AAPJobTemplateConf
 
 /**
  * Validates that a workflow template ID is a valid positive integer.
+ *
+ * When no ID is provided but a workflow template name is, the ID is left undefined
+ * instead of throwing — the backend resolves the template by name in that case.
+ * Mirrors {@link validateJobTemplateId} for workflow job template nodes saved in
+ * input-variables mode and then updated with the toggle off.
+ *
  * @param workflowTemplateId - The ID to validate
- * @returns The validated ID
+ * @param workflowTemplateName - The template name, used as a fallback when no ID is given
+ * @returns The validated ID, or undefined if falling back to name-based resolution
  * @throws Error if validation fails
  */
-export function validateWorkflowTemplateId(workflowTemplateId: number | undefined): number {
-  if (!workflowTemplateId || !Number.isInteger(workflowTemplateId) || workflowTemplateId < 1) {
+export function validateWorkflowTemplateId(
+  workflowTemplateId: number | undefined,
+  workflowTemplateName?: string
+): number | undefined {
+  if (workflowTemplateId === undefined) {
+    if (workflowTemplateName) return undefined
+    throw new Error('Workflow Template ID must be a valid positive integer')
+  }
+  if (!Number.isInteger(workflowTemplateId) || workflowTemplateId < 1) {
     throw new Error('Workflow Template ID must be a valid positive integer')
   }
   return workflowTemplateId
