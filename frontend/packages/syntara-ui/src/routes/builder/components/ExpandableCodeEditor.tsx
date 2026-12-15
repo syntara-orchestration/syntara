@@ -2,11 +2,11 @@ import { CodeEditor, CodeEditorControl, Language } from '@patternfly/react-code-
 import { Button, Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { KeyboardEvent, Ref } from 'react'
-import { useCallback, useImperativeHandle, useState } from 'react'
+import { useCallback, useId, useImperativeHandle, useState } from 'react'
 
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useDropTarget } from '../../../hooks/useDropTarget'
-import { useMonacoBlur } from '../../../hooks/useMonacoBlur'
+import { type MonacoEditor, useMonacoBlur } from '../../../hooks/useMonacoBlur'
 import { useColorScheme } from '../../../providers/theme/useColorScheme'
 import { DROP_TARGET_OUTLINE } from '../panels/utils/dragTypes'
 
@@ -27,6 +27,12 @@ const languageMap: Record<CodeLanguage, Language> = {
  */
 function stopKeyboardPropagation(e: KeyboardEvent) {
   e.stopPropagation()
+}
+
+// Monaco owns the focused textbox; ARIA attributes on CodeEditor's wrapper do not reach it.
+function describeEditorInput(input: Element | null, descriptionId: string | undefined) {
+  if (descriptionId) input?.setAttribute('aria-describedby', descriptionId)
+  else input?.removeAttribute('aria-describedby')
 }
 
 export type ExpandableCodeEditorHandle = {
@@ -64,8 +70,14 @@ export type ExpandableCodeEditorProps = {
   modalTitle?: string
   /** Whether the editor is read-only */
   isReadOnly?: boolean
+  /** Announce the editor as a required field to assistive technology. */
+  isRequired?: boolean
   /** Accessible label for the editor */
   ariaLabel?: string
+  /** Helper or validation text announced when either editor receives focus. */
+  description?: string
+  /** Existing inline helper text ID; the expanded editor uses its own description inside the dialog. */
+  ariaDescribedBy?: string
   /** Whether to show line numbers (default: true) */
   isLineNumbersVisible?: boolean
   /**
@@ -91,7 +103,10 @@ export function ExpandableCodeEditor({
   modalHeight = '500px',
   modalTitle = 'Edit script',
   isReadOnly = false,
+  isRequired = false,
   ariaLabel = 'Code editor',
+  description,
+  ariaDescribedBy,
   isLineNumbersVisible = true,
   isDarkTheme,
   onBlur,
@@ -100,6 +115,9 @@ export function ExpandableCodeEditor({
   ref,
 }: ExpandableCodeEditorProps) {
   const { colorScheme } = useColorScheme()
+  const descriptionId = useId()
+  const inlineDescriptionId = ariaDescribedBy ?? (description ? `${descriptionId}-inline` : undefined)
+  const expandedDescriptionId = description ? `${descriptionId}-expanded` : undefined
 
   // Use prop if provided (for testing), otherwise use app theme
   const effectiveTheme = isDarkTheme ?? colorScheme === 'dark'
@@ -108,6 +126,15 @@ export function ExpandableCodeEditor({
   useBlurOnOpen(isModalOpen)
   const monacoLanguage = languageMap[language]
   const { getValue, focus, handleEditorDidMount, setValue, editorRef } = useMonacoBlur(code, onBlur)
+
+  const handleInlineEditorDidMount = (editor: MonacoEditor) => {
+    handleEditorDidMount(editor)
+    describeEditorInput(editor.getDomNode()?.querySelector('[role="textbox"]') ?? null, inlineDescriptionId)
+  }
+
+  const handleExpandedEditorDidMount = (editor: MonacoEditor) => {
+    describeEditorInput(editor.getDomNode()?.querySelector('[role="textbox"]') ?? null, expandedDescriptionId)
+  }
 
   const handleDroppedText = useCallback(
     (text: string) => {
@@ -167,6 +194,11 @@ export function ExpandableCodeEditor({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
+        onFocusCapture={(event) => {
+          if (event.target.matches('[role="textbox"], textarea')) {
+            describeEditorInput(event.target, inlineDescriptionId)
+          }
+        }}
         style={isDropTarget ? DROP_TARGET_OUTLINE : undefined}
       >
         <CodeEditor
@@ -175,7 +207,7 @@ export function ExpandableCodeEditor({
             setValue(value)
             onCodeChange(value)
           }}
-          onEditorDidMount={handleEditorDidMount}
+          onEditorDidMount={handleInlineEditorDidMount}
           onKeyDown={stopKeyboardPropagation}
           language={monacoLanguage}
           height={height}
@@ -189,9 +221,14 @@ export function ExpandableCodeEditor({
             </>
           }
           aria-label={ariaLabel}
-          options={{ ariaLabel }}
+          options={{ ariaLabel, ariaRequired: isRequired, domReadOnly: isReadOnly }}
         />
       </div>
+      {description && !ariaDescribedBy && (
+        <Content component="p" id={inlineDescriptionId} className="pf-v6-u-screen-reader">
+          {description}
+        </Content>
+      )}
 
       <Modal isOpen={isModalOpen} onClose={handleModalClose} variant="large" aria-label={`${modalTitle} modal`}>
         <ModalHeader
@@ -204,13 +241,21 @@ export function ExpandableCodeEditor({
           }
         />
         <ModalBody>
-          <div data-testid="modal-code-editor">
+          <div
+            data-testid="modal-code-editor"
+            onFocusCapture={(event) => {
+              if (event.target.matches('[role="textbox"], textarea')) {
+                describeEditorInput(event.target, expandedDescriptionId)
+              }
+            }}
+          >
             <CodeEditor
               code={code}
               onCodeChange={(value) => {
                 setValue(value)
                 onCodeChange(value)
               }}
+              onEditorDidMount={handleExpandedEditorDidMount}
               onKeyDown={stopKeyboardPropagation}
               language={monacoLanguage}
               height={modalHeight}
@@ -218,9 +263,14 @@ export function ExpandableCodeEditor({
               isLineNumbersVisible={isLineNumbersVisible}
               isDarkTheme={effectiveTheme}
               aria-label={`${ariaLabel} expanded`}
-              options={{ ariaLabel: `${ariaLabel} expanded` }}
+              options={{ ariaLabel: `${ariaLabel} expanded`, ariaRequired: isRequired, domReadOnly: isReadOnly }}
             />
           </div>
+          {description && (
+            <Content component="p" id={expandedDescriptionId} className="pf-v6-u-screen-reader">
+              {description}
+            </Content>
+          )}
         </ModalBody>
         <ModalFooter>
           <Button variant="primary" onClick={handleModalClose}>

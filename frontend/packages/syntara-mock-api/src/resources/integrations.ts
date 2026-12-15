@@ -1,13 +1,33 @@
-import type * as IntegrationsAPI from '@syntara/contracts/src/integrations-api.js'
+import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationStatusEnum, IntegrationTypeEnum } from '@syntara/contracts'
 
 import { mockDate } from './mockDates'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
+type IntegrationRead =
+  | IntegrationsAPI.components['schemas']['IntegrationRead']
+  | IntegrationsAPI.components['schemas']['KafkaIntegrationRead']
 
 const MOCK_USER_1_REF = { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' as const }
 
 export const integrations: IntegrationRead[] = [
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'Orders Kafka',
+    integration_type: IntegrationTypeEnum.KAFKA,
+    enabled: true,
+    validation_status: IntegrationStatusEnum.AVAILABLE,
+    scope: 'global',
+    configuration: {
+      integration_type: IntegrationTypeEnum.KAFKA,
+      bootstrap_servers: ['kafka.example.com:9093'],
+      security_protocol: 'SASL_SSL',
+      sasl_mechanism: 'SCRAM-SHA-256',
+    },
+    management_credential_id: null,
+    created_at: mockDate.now,
+    updated_at: mockDate.now,
+    labels: {},
+  },
   {
     id: '1',
     name: 'GitHub Copilot',
@@ -247,6 +267,36 @@ export const integrations: IntegrationRead[] = [
     total_model_count: 0,
     enabled_model_count: 0,
     created_at: mockDate.daysAgo3,
+    updated_at: mockDate.daysAgo1,
+    created_by: MOCK_USER_1_REF,
+    labels: {},
+  },
+  {
+    id: '13',
+    name: 'Production Kafka',
+    description: 'Kafka cluster used for event listeners',
+    integration_type: 'kafka',
+    enabled: true,
+    validation_status: IntegrationStatusEnum.AVAILABLE,
+    scope: 'global',
+    configuration: {
+      integration_type: 'kafka',
+      bootstrap_servers: ['broker.example.com:9093'],
+      allow_http: false,
+      insecure_skip_tls_verify: false,
+      ca_certificate: null,
+    },
+    management_credential_id: 'cred-001',
+    last_validated_at: mockDate.daysAgo1,
+    validation_error: null,
+    refresh_status: null,
+    last_refreshed_at: null,
+    refresh_error: null,
+    total_tool_count: 0,
+    enabled_tool_count: 0,
+    total_model_count: 0,
+    enabled_model_count: 0,
+    created_at: mockDate.daysAgo2,
     updated_at: mockDate.daysAgo1,
     created_by: MOCK_USER_1_REF,
     labels: {},

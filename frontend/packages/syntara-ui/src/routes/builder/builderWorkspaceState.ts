@@ -86,6 +86,7 @@ export function useBuilderWorkspace(
     targetHandle,
     onRunStep: handleRunStep,
     canEdit: builderPermissions.canEdit,
+    isVersionView: session.state.viewingVersion !== null,
   })
   const handleNavigateToStep = useStepPanelNavigation(reactFlowInstance, dispatch)
   const handleAddStepFromPanel = useMemo(

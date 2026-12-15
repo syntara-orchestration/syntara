@@ -23,6 +23,8 @@ from sqlmodel import Field, SQLModel
 
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.emission import reset_emission_trackers
+from syntara.metrics.kafka import KAFKA_METRIC_TYPES
+from syntara.metrics.kafka_observations import PERF_TEST_MODE_SETTING, get_kafka_observation_collector
 from syntara.metrics.recorder import MetricsRecorder
 from syntara.metrics.types import (
     METRIC_CATEGORIES,
@@ -35,7 +37,7 @@ from syntara.settings.cache.settings_cache import get_runtime_settings
 
 logger = structlog.stdlib.get_logger(__name__)
 
-_SETTING_KEY = "metrics.perf_test_mode"
+_SETTING_KEY = PERF_TEST_MODE_SETTING
 
 
 async def _guard(recorder: MetricsRecorder) -> None:
@@ -54,6 +56,7 @@ async def _guard(recorder: MetricsRecorder) -> None:
 
     if not enabled:
         if was_enabled:
+            await get_kafka_observation_collector().disable(recorder)
             recorder.store.clear()
             with recorder._counters_lock:  # noqa: SLF001
                 recorder._counters.clear()  # noqa: SLF001
@@ -398,6 +401,7 @@ async def metrics_store_summary(
     """Return a lightweight summary of the in-memory metrics store."""
     await _guard(recorder)
 
+    available, lost = await get_kafka_observation_collector().collect(recorder)
     store = recorder.store
     records = list(store.query())
     type_counts: dict[str, int] = {}
@@ -412,6 +416,7 @@ async def metrics_store_summary(
 
     with recorder._counters_lock:  # noqa: SLF001
         counters = dict(recorder._counters)  # noqa: SLF001
+    counters.update(kafka_bridge_available=int(available), kafka_observations_dropped=lost)
 
     return MetricsStoreSummary(
         total_records=store.count(),
@@ -468,6 +473,9 @@ async def metrics_store_records(
             )
         parsed_labels = raw
 
+    if metric_types is None or metric_types & KAFKA_METRIC_TYPES:
+        await get_kafka_observation_collector().collect(recorder)
+
     all_records = list(
         recorder.query(metric_types=metric_types, labels=parsed_labels),
     )
@@ -517,8 +525,8 @@ async def metrics_store_reset(
     """
     await _guard(recorder)
     count = recorder.store.count()
-    recorder.store.clear()
+    kafka_reset = await get_kafka_observation_collector().reset(recorder)
     with recorder._counters_lock:  # noqa: SLF001
         recorder._counters.clear()  # noqa: SLF001
     reset_emission_trackers()
-    return {"cleared_records": count, "status": "ok"}
+    return {"cleared_records": count, "status": "ok", "kafka_reset": kafka_reset}

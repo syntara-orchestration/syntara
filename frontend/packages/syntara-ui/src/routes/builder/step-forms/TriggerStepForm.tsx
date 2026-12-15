@@ -25,20 +25,27 @@ import {
 import { SynForm } from '../../../components/forms/SynForm'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynTextField } from '../../../components/forms/SynTextField'
+import { SynErrorState } from '../../../components/states/SynErrorState'
 import { SynSelect } from '../../../components/SynSelect'
 import { useSynForm } from '../../../hooks/useSynForm'
+import { detachPromise } from '../../../utils/detachPromise'
 import { getDefaultRepeatingInterval } from '../../../utils/triggerFormatting'
 import { generateWebhookPath } from '../../../utils/webhookPath'
 import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useStepEditorAutoSubmit'
 import { useIsStepFormReadOnly } from '../VersionViewContext'
 
 import { EdaFields } from './EdaTriggerFields'
+import { KafkaSubscribeFields } from './KafkaSubscribeFields'
+import { KafkaSubscribeFormProvider } from './KafkaSubscribeFormProvider'
+import { KafkaSubscribeResourceContext } from './kafkaSubscribeResourceContext'
 import { ManualTriggerFields } from './ManualTriggerFields'
 import { ActivityNameField } from './shared/ActivityNameField'
 import { StepFormContainer } from './shared/StepFormContainer'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
-import { normalizeWebhookPath, triggerFormSchema, type TriggerFormData } from './triggerFormSchema'
+import { triggerFormSchema, type TriggerFormData } from './triggerFormSchema'
+import { kafkaResourceErrors } from './useKafkaSubscribeResources'
+import { useTriggerFormSubmit } from './useTriggerFormSubmit'
 import { WebhookFields } from './WebhookTriggerFields'
 
 const executionConflictLabelHelp = (
@@ -89,8 +96,11 @@ function buildTriggerFormDefaults(initialData?: Partial<TriggerFormData>): Trigg
 }
 
 type TriggerStepFormProps = Readonly<{
+  kafkaTriggerId?: string
   onSubmit: (data: TriggerFormData) => void
   initialData?: Partial<TriggerFormData>
+  workflowId?: string | null
+  projectId?: string
   onHeaderContentChange?: (content: ReactNode | null) => void
 }>
 
@@ -267,9 +277,15 @@ function ScheduleIntervalFields({
 // ── Main form fields ─────────────────────────────────────────────────────
 
 function TriggerFormFields({
+  kafkaTriggerId,
+  workflowId,
+  projectId,
   onHeaderContentChange,
   validationErrors,
 }: Readonly<{
+  kafkaTriggerId?: string
+  workflowId?: string | null
+  projectId?: string
   onHeaderContentChange?: (content: ReactNode | null) => void
   validationErrors?: {
     interval?: { message?: string }
@@ -318,6 +334,9 @@ function TriggerFormFields({
     <Stack hasGutter>
       <input type="hidden" {...register('triggerType')} />
 
+      {triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE && (
+        <KafkaSubscribeFields workflowId={workflowId} projectId={projectId} triggerId={kafkaTriggerId} />
+      )}
       {triggerType === TriggerTypeEnum.MANUAL_TRIGGER && (
         <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
           <ManualTriggerFields errors={errors} />
@@ -427,44 +446,67 @@ function TriggerFormFields({
 }
 
 export function TriggerStepForm(props: TriggerStepFormProps) {
+  const content = <TriggerStepFormContent {...props} />
+  return props.initialData?.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE ? (
+    <KafkaSubscribeFormProvider projectId={props.projectId}>{content}</KafkaSubscribeFormProvider>
+  ) : (
+    content
+  )
+}
+
+function TriggerStepFormContent(props: TriggerStepFormProps) {
+  const resources = use(KafkaSubscribeResourceContext)
+  const schema = triggerFormSchema.superRefine((data, ctx) => {
+    if (!resources) return
+    for (const [field, message] of Object.entries(kafkaResourceErrors(data, resources))) {
+      ctx.addIssue({ code: 'custom', path: [field], message })
+    }
+  })
   const [defaultValues] = useState<TriggerFormData>(() => buildTriggerFormDefaults(props.initialData))
 
   const form = useSynForm({
-    schema: triggerFormSchema,
+    schema,
     defaultValues,
+    mode: defaultValues.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE ? 'onBlur' : undefined,
   })
 
   const {
     formState: { errors },
   } = form
 
-  const handleSubmit = (data: TriggerFormData) => {
-    const isManual = data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER
-    const isScheduled = data.triggerType === TriggerTypeEnum.SCHEDULED
-    const isWebhookStyle = WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
-
-    const cleanedData: TriggerFormData = {
-      name: data.name,
-      triggerType: data.triggerType,
-      inputSchema: isManual || isWebhookStyle ? data.inputSchema : undefined,
-      scheduleType: isScheduled ? data.scheduleType : undefined,
-      interval: isScheduled && data.scheduleType === ScheduleTypeEnum.INTERVAL ? data.interval : undefined,
-      cron: isScheduled && data.scheduleType === ScheduleTypeEnum.CRON ? data.cron : undefined,
-      timezone: isScheduled ? data.timezone : undefined,
-      missedSchedulePolicy: isScheduled ? data.missedSchedulePolicy : undefined,
-      webhookPath: isWebhookStyle ? normalizeWebhookPath(data.webhookPath ?? '') : undefined,
-      authorizedServiceAccountIds: isWebhookStyle ? data.authorizedServiceAccountIds : undefined,
-    }
-    props.onSubmit(cleanedData)
-  }
+  const groupUpdate = useTriggerFormSubmit({
+    schema,
+    workflowId: props.workflowId,
+    triggerId: props.kafkaTriggerId,
+    onSubmit: props.onSubmit,
+  })
+  const handleSubmit = groupUpdate.submit
 
   const autoSubmitRef = use(StepEditorAutoSubmitContext)
-  useRegisterAutoSubmit(autoSubmitRef, form, handleSubmit)
+  useRegisterAutoSubmit(autoSubmitRef, form, handleSubmit, { allowIncomplete: true })
 
   return (
-    <StepFormContainer formId="trigger-step-form" onSubmit={form.handleSubmit(handleSubmit)}>
+    <StepFormContainer
+      formId="trigger-step-form"
+      onSubmit={form.handleSubmit(handleSubmit, () => handleSubmit(form.getValues()))}
+    >
       <SynForm form={form}>
-        <TriggerFormFields onHeaderContentChange={props.onHeaderContentChange} validationErrors={errors} />
+        {groupUpdate.isError && (
+          <SynErrorState
+            title="Unable to check published consumer groups"
+            message={groupUpdate.error}
+            onRetry={() => detachPromise(handleSubmit(form.getValues()))}
+          />
+        )}
+        <fieldset disabled={groupUpdate.isPending} className={stepFormStyles.disabledFieldset}>
+          <TriggerFormFields
+            kafkaTriggerId={props.kafkaTriggerId}
+            workflowId={props.workflowId}
+            projectId={props.projectId}
+            onHeaderContentChange={props.onHeaderContentChange}
+            validationErrors={errors}
+          />
+        </fieldset>
       </SynForm>
     </StepFormContainer>
   )

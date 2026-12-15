@@ -41,6 +41,8 @@ from syntara.credentials.exceptions import (
     CredentialNotFoundError,
     CredentialValidationError,
 )
+from syntara.credentials.lib.mtls_identity import validate_mtls_identity
+from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.credentials.models.credential import (
     Credential,
     CredentialCreate,
@@ -88,6 +90,19 @@ def _validate_ssh_private_key(value: str) -> None:
         raise CredentialValidationError(msg) from None
 
 
+def _validate_min_length(field_id: str, value: Any, field_def: dict[str, Any]) -> None:  # noqa: ANN401
+    """Enforce an optional per-field ``min_length`` schema constraint.
+
+    Used by secret fields (e.g. Kafka's password) that must stay long enough
+    to be caught by credential_scrubber.MIN_SECRET_LENGTH-based value scrubbing
+    in workflow output — a value below that threshold is silently skipped there.
+    """
+    min_length = field_def.get("min_length")
+    if min_length is not None and isinstance(value, str) and len(value) < min_length:
+        msg = f"Field '{field_id}' must be at least {min_length} characters."
+        raise CredentialValidationError(msg)
+
+
 def _validate_field_value(field_id: str, value: Any, field_def: dict[str, Any]) -> None:  # noqa: ANN401
     """Validate a single field value against its schema definition."""
     choices = field_def.get("choices")
@@ -102,6 +117,8 @@ def _validate_field_value(field_id: str, value: Any, field_def: dict[str, Any]) 
     if field_def.get("type") == "string" and not isinstance(value, str):
         msg = f"Field '{field_id}' must be a string, got {type(value).__name__}"
         raise CredentialValidationError(msg)
+
+    _validate_min_length(field_id, value, field_def)
 
     if field_id == "ssh_private_key":
         _validate_ssh_private_key(value)
@@ -172,6 +189,41 @@ def _validate_field_constraints(inputs: dict[str, Any], type_inputs: dict[str, A
         raise CredentialValidationError(msg)
 
 
+def _reject_explicit_blank_required(
+    inputs: dict[str, Any],
+    required: set[str],
+    field_defs: dict[str, Any],
+    *,
+    allow_sentinel: bool,
+) -> None:
+    """Reject a required string that a PATCH explicitly clears.
+
+    Omitted fields and the ``$encrypted$`` sentinel stay stored. This runs
+    only for PATCH, where the create-time required check is skipped.
+    """
+    if not allow_sentinel:
+        return
+    blank_required = sorted(
+        field_id
+        for field_id, value in inputs.items()
+        if field_id in required and _is_blank_required_string(field_id, value, field_defs)
+    )
+    if blank_required:
+        msg = f"Required field(s) cannot be blank: {', '.join(blank_required)}"
+        raise CredentialValidationError(msg)
+
+
+def _is_blank_required_string(field_id: str, value: Any, field_defs: dict[str, Any]) -> bool:  # noqa: ANN401
+    """Return True when a required string field is null or holds only whitespace.
+
+    Scoped to type == "string" so boolean False and numeric 0 remain valid
+    "provided" values, consistent with _validate_field_constraints' _is_provided.
+    """
+    return field_defs.get(field_id, {}).get("type") == "string" and (
+        value is None or (isinstance(value, str) and not value.strip())
+    )
+
+
 def _validate_inputs(
     inputs: dict[str, Any],
     type_inputs: dict[str, Any],
@@ -215,9 +267,11 @@ def _validate_inputs(
             )
             raise CredentialValidationError(msg)
 
+    _reject_explicit_blank_required(inputs, required, field_defs, allow_sentinel=allow_sentinel)
+
     # Check required fields — only on create (PATCH is partial, missing fields are preserved)
     if not allow_sentinel:
-        provided = {k for k, v in inputs.items() if v is not None}
+        provided = {k for k, v in inputs.items() if v is not None and not _is_blank_required_string(k, v, field_defs)}
         missing = required - provided
         if missing:
             msg = f"Missing required field(s): {', '.join(sorted(missing))}"
@@ -233,6 +287,14 @@ def _validate_inputs(
             continue
         field_def = field_defs.get(field_id, {})
         _validate_field_value(field_id, value, field_def)
+
+
+def _validate_mtls_credential_inputs(inputs: dict[str, Any], credential_type: CredentialType) -> None:
+    """Validate the identity as a whole after applying any credential edits."""
+    if credential_type.name == MTLS_CLIENT_IDENTITY_TYPE_NAME:
+        validate_mtls_identity(
+            inputs.get("client_certificate"), inputs.get("client_private_key"), inputs.get("client_key_passphrase")
+        )
 
 
 class CredentialEnrichQuery(EnrichQueryMixin):
@@ -329,10 +391,12 @@ class CredentialService(UserReferenceResolverMixin, BaseService):
     ) -> CredentialRead:
         """Build a CredentialRead with selective masking — secret fields masked, non-secret in plaintext."""
         secret_field_ids = _get_secret_field_ids(credential_type.inputs)
+        is_mtls_identity = credential_type.name == MTLS_CLIENT_IDENTITY_TYPE_NAME
         read = CredentialRead.model_validate(credential)
         read.inputs = {
             field_id: (ENCRYPTED_SENTINEL if field_id in secret_field_ids else value)
             for field_id, value in decrypted_inputs.items()
+            if not (is_mtls_identity and field_id == "client_key_passphrase" and value in (None, ""))
         }
         return read
 
@@ -354,6 +418,7 @@ class CredentialService(UserReferenceResolverMixin, BaseService):
 
         # Validate inputs against type schema (always validate — empty dict may miss required fields)
         _validate_inputs(data.inputs, credential_type.inputs)
+        _validate_mtls_credential_inputs(data.inputs, credential_type)
 
         existing = await self._find_by_name(data.name, data.project_id)
         if existing:
@@ -502,15 +567,16 @@ class CredentialService(UserReferenceResolverMixin, BaseService):
         if data.inputs is not None:
             _validate_inputs(data.inputs, credential_type.inputs, allow_sentinel=True)
         try:
+            existing_inputs = await self._retrieve_or_empty(credential.secret_id)
+            decrypted_inputs = existing_inputs
             if data.inputs is not None:
-                existing_inputs = await self._retrieve_or_empty(credential.secret_id)
                 decrypted_inputs = self._merge_inputs(existing_inputs, data.inputs)
                 _validate_field_constraints(decrypted_inputs, credential_type.inputs)
-                if decrypted_inputs != existing_inputs:
-                    credential.secret_id = await self._store_inputs(credential, decrypted_inputs)
-                    note_external_field_change(credential, "inputs")
-                return decrypted_inputs
-            return await self._retrieve_or_empty(credential.secret_id)
+            _validate_mtls_credential_inputs(decrypted_inputs, credential_type)
+            if decrypted_inputs != existing_inputs:
+                credential.secret_id = await self._store_inputs(credential, decrypted_inputs)
+                note_external_field_change(credential, "inputs")
+            return decrypted_inputs
         except CredentialDecryptionError:
             self._emit_decryption_failure(credential)
             raise
@@ -542,7 +608,7 @@ class CredentialService(UserReferenceResolverMixin, BaseService):
             credential.name = data.name
             has_changes = True
 
-        has_changes = has_changes or self._apply_credential_scalar_updates(credential, data)
+        has_changes = self._apply_credential_scalar_updates(credential, data) or has_changes
 
         decrypted_inputs = await self._apply_credential_inputs_update(credential, data, credential_type)
         has_changes = has_changes or bool(external_field_changes(credential))
@@ -668,6 +734,13 @@ class CredentialService(UserReferenceResolverMixin, BaseService):
         if int_ref_count:
             integration_names = await self._get_referencing_integration_names(credential_id, limit=5)
             raise CredentialInUseError(credential.name, integration_names, int_ref_count)
+
+        # Conservatively block deletion while any event subscription uses this
+        # credential as its runtime credential; the RESTRICT FK is the DB backstop.
+        from syntara.eventstreams.services.subscription_service import EventSubscriptionService  # noqa: PLC0415
+
+        subscription_service = EventSubscriptionService(self.session, self.user)
+        await subscription_service.assert_credential_not_bound(credential_id, credential.name)
 
         wf_counts = await self.get_workflow_counts([credential_id])
         wf_ref_count = wf_counts.get(credential_id, 0)

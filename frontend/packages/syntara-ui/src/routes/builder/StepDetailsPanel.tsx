@@ -84,6 +84,7 @@ function getAddModeFormId(
   const simpleFormMap: Record<string, string> = {
     [RegistryStepId.TRIGGER]: 'trigger-step-form',
     [RegistryStepId.ACTION]: 'action-step-form',
+    [ExecutorTypeEnum.KAFKA_PUBLISH]: 'kafka-publish-step-form',
     [RegistryStepId.AGENT]: 'ai-agent-step-form',
     [RegistryStepId.APPROVAL]: 'approval-step-form',
   }
@@ -116,6 +117,7 @@ function getAddModeFormId(
 /** Get formId for TASK nodes by checking executor type */
 function getTaskFormId(taskData: TaskActivity): string {
   const executor = taskData.type
+  if (executor === ExecutorTypeEnum.KAFKA_PUBLISH) return 'kafka-publish-step-form'
 
   // Check if it's an AAP job template task
   if (executor === ExecutorTypeEnum.AAP_JOB_TEMPLATE) {
@@ -188,19 +190,22 @@ function findActivityInCurrentWorkflow(activityId: string): Activity | undefined
 
 /** Renders the appropriate details component for a given node in edit mode. */
 function renderEditModeContent(params: {
+  workflowId?: string | null
   node: Node<NodeType['data']>
   currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
   onClose: () => void
   onHeaderContentChange: (content: ReactNode | null) => void
   projectId?: string
 }): ReactNode {
-  const { node, currentWorkflow, onClose, onHeaderContentChange, projectId } = params
+  const { node, currentWorkflow, onClose, onHeaderContentChange, projectId, workflowId } = params
   if (node.type === FlowNodeType.TRIGGER) {
     const triggerIdx = parseTriggerIndex(node.id) ?? 0
     const trigger = currentWorkflow?.triggers?.[triggerIdx]
     if (trigger) {
       return (
         <TriggerStepDetails
+          workflowId={workflowId}
+          projectId={projectId}
           trigger={trigger}
           triggerIndex={triggerIdx}
           onClose={onClose}
@@ -478,6 +483,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
 
       return (
         <FormComponent
+          workflowId={workflowId}
           {...subtypeFormProps}
           initialData={initialData}
           submitButtonText={submitButtonText}
@@ -493,6 +499,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     return (
       <Flex key={node.id} direction={{ default: 'column' }} style={{ height: '100%', minHeight: 0 }}>
         {renderEditModeContent({
+          workflowId,
           node,
           currentWorkflow,
           onClose,

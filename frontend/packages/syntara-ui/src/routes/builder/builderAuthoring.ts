@@ -16,6 +16,11 @@ import type { BuilderContentProps } from './types/builderContent'
 import { hasTriggerId } from './utils/hasTriggerId'
 import { parseImportedDefinition } from './utils/parseImportedDefinition'
 
+/** Publish against the version the builder last saved, falling back to the query's current version. */
+function resolvePublishVersion(loadedVersion: number | null, currentVersion: number | undefined) {
+  return loadedVersion ?? currentVersion
+}
+
 export function useBuilderAuthoring(
   { workflow, workflowId, isNew }: BuilderContentProps,
   session: ReturnType<typeof useBuilderSession>
@@ -116,7 +121,7 @@ export function useBuilderAuthoring(
 
   const { publish: publishWorkflow, isPublishing } = usePublishWorkflow({
     workflowId,
-    currentVersion,
+    currentVersion: resolvePublishVersion(loadedVersion, currentVersion),
     workflowName,
     workflowDescription,
     expectedVersion: loadedVersion,

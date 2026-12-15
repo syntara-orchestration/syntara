@@ -1,4 +1,5 @@
-import { Badge, Button, DescriptionList, Switch, Tab } from '@patternfly/react-core'
+/* eslint-disable max-lines -- detail page keeps its dialogs and tab wiring together */
+import { Badge, Button, DescriptionList, Stack, StackItem, Switch, Tab } from '@patternfly/react-core'
 import {
   RhUiCheckCircleIcon,
   RhUiEditIcon,
@@ -6,6 +7,7 @@ import {
   RhUiMinusCircleIcon,
   RhUiTrashIcon,
 } from '@patternfly/react-icons'
+import { IntegrationTypeEnum } from '@syntara/contracts'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
 import { createContext, use, useMemo, useState } from 'react'
 
@@ -32,6 +34,7 @@ import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
+import { CREDENTIAL_TYPES_BY_INTEGRATION } from '../integrations/integrationFilters'
 
 import { ENCRYPTED_SENTINEL, type Credential } from './credentialConstants'
 import styles from './CredentialDetail.module.css'
@@ -57,6 +60,7 @@ const CREDENTIAL_TAB_PANEL_LABELS: Readonly<Record<CredentialTab, string>> = {
 type CredentialDetailTabContextValue = {
   credential: Credential
   credentialId: string
+  isKafkaCredential: boolean
   credentialTypeDisplayText: string
   hasDescription: boolean
   credInputs: Record<string, unknown>
@@ -76,24 +80,34 @@ export function CredentialDetailsTabRoute() {
     useCredentialDetailTabContext()
 
   return (
-    <DescriptionList isHorizontal>
-      <SynDetail label="Name">{credential.name}</SynDetail>
-      {hasDescription ? <SynDetail label="Description">{credential.description}</SynDetail> : null}
-      <SynDetail label="Type">{credentialTypeDisplayText}</SynDetail>
-      <SynDetail label="Workflows">{formatCount(credential.workflow_count)}</SynDetail>
-      <SynDetail label="Integrations">{formatCount(credential.integration_count)}</SynDetail>
-      <SynDetail label="Last modified">
-        <UserTimestamp user={credential.updated_by} timestamp={credential.updated_at} subtleTimestamp={false} />
-      </SynDetail>
-      <SynDetail label="Created">
-        <UserTimestamp user={credential.created_by} timestamp={credential.created_at} subtleTimestamp={false} />
-      </SynDetail>
-      <SynDetail label="State">
-        <EnabledStateLabel enabled={credential.enabled ?? false} />
-      </SynDetail>
+    <Stack
+      hasGutter
+      className={styles.detailsContent}
+      role="region"
+      aria-label="Credential details content"
+      tabIndex={0}
+    >
+      <StackItem>
+        <DescriptionList isHorizontal>
+          <SynDetail label="Name">{credential.name}</SynDetail>
+          {hasDescription ? <SynDetail label="Description">{credential.description}</SynDetail> : null}
+          <SynDetail label="Type">{credentialTypeDisplayText}</SynDetail>
+          <SynDetail label="Workflows">{formatCount(credential.workflow_count)}</SynDetail>
+          <SynDetail label="Integrations">{formatCount(credential.integration_count)}</SynDetail>
+          <SynDetail label="Last modified">
+            <UserTimestamp user={credential.updated_by} timestamp={credential.updated_at} subtleTimestamp={false} />
+          </SynDetail>
+          <SynDetail label="Created">
+            <UserTimestamp user={credential.created_by} timestamp={credential.created_at} subtleTimestamp={false} />
+          </SynDetail>
+          <SynDetail label="State">
+            <EnabledStateLabel enabled={credential.enabled ?? false} />
+          </SynDetail>
 
-      <DynamicCredentialFields typeFields={typeFields} credInputs={credInputs} />
-    </DescriptionList>
+          <DynamicCredentialFields typeFields={typeFields} credInputs={credInputs} />
+        </DescriptionList>
+      </StackItem>
+    </Stack>
   )
 }
 
@@ -103,8 +117,8 @@ export function CredentialWorkflowsTabRoute() {
 }
 
 export function CredentialIntegrationsTabRoute() {
-  const { credentialId } = useCredentialDetailTabContext()
-  return <CredentialIntegrationsTab credentialId={credentialId} />
+  const { credentialId, isKafkaCredential } = useCredentialDetailTabContext()
+  return <CredentialIntegrationsTab credentialId={credentialId} isKafkaCredential={isKafkaCredential} />
 }
 
 function getTypeDisplayText(typeName: string | undefined, typeLoadError: boolean): string {
@@ -295,6 +309,7 @@ export default function CredentialDetail() {
   }, [credType])
 
   const credInputs = useMemo(() => credential?.inputs ?? {}, [credential?.inputs])
+  const isKafkaCredential = CREDENTIAL_TYPES_BY_INTEGRATION[IntegrationTypeEnum.KAFKA].includes(credType?.name ?? '')
   const credentialTypeDisplayText = getTypeDisplayText(credType?.name, typeLoadError)
   const hasDescription = Boolean(credential?.description?.trim())
   const tabContextValue = useMemo<CredentialDetailTabContextValue | null>(
@@ -303,13 +318,14 @@ export default function CredentialDetail() {
         ? {
             credential,
             credentialId: credential.id,
+            isKafkaCredential,
             credentialTypeDisplayText,
             hasDescription,
             credInputs,
             typeFields,
           }
         : null,
-    [credential, credentialTypeDisplayText, hasDescription, credInputs, typeFields]
+    [credential, isKafkaCredential, credentialTypeDisplayText, hasDescription, credInputs, typeFields]
   )
 
   // Mutations

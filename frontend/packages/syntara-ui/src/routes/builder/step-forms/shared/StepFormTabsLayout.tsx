@@ -1,5 +1,5 @@
-import { Flex, FlexItem, Stack, StackItem, Tab, Tabs } from '@patternfly/react-core'
-import { useState } from 'react'
+import { Flex, FlexItem, Stack, StackItem, Tab, TabContent, Tabs } from '@patternfly/react-core'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { SynPageBody } from '../../../../components/layout/SynPage'
@@ -17,27 +17,13 @@ type StepFormTabsLayoutProps = Readonly<{
   hideSettingsTab?: boolean
 }>
 
-function tabContent(
-  activeTabKey: StepFormTabKey,
-  parametersContent: ReactNode,
-  executionContent: ReactNode | undefined,
-  settingsContent: ReactNode | undefined
-): ReactNode {
-  if (activeTabKey === 'execution') {
-    return executionContent ?? null
-  }
-  if (activeTabKey === 'settings') {
-    return settingsContent ?? null
-  }
-  return parametersContent
-}
-
 export function StepFormTabsLayout({
   parametersContent,
   executionContent,
   settingsContent,
   hideSettingsTab,
 }: StepFormTabsLayoutProps) {
+  const contentId = useId()
   const [activeTabKey, setActiveTabKey] = useState<StepFormTabKey>('parameters')
   const tabBarAction = useStepFormTabBar()
   const showExecutionTab = executionContent !== undefined
@@ -49,9 +35,11 @@ export function StepFormTabsLayout({
         <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
           <FlexItem>
             <Tabs activeKey={activeTabKey} onSelect={(_event, key) => setActiveTabKey(key as StepFormTabKey)}>
-              <Tab eventKey="parameters" title="Parameters" />
-              {showExecutionTab && <Tab eventKey="execution" title="Execution" />}
-              {showSettingsTab && <Tab eventKey="settings" title="Settings" />}
+              <Tab eventKey="parameters" title="Parameters" tabContentId={`${contentId}-parameters`} />
+              {showExecutionTab && (
+                <Tab eventKey="execution" title="Execution" tabContentId={`${contentId}-execution`} />
+              )}
+              {showSettingsTab && <Tab eventKey="settings" title="Settings" tabContentId={`${contentId}-settings`} />}
             </Tabs>
           </FlexItem>
           {tabBarAction && <FlexItem>{tabBarAction}</FlexItem>}
@@ -59,7 +47,36 @@ export function StepFormTabsLayout({
       </StackItem>
       <SynPageBody>
         <Stack hasGutter>
-          <StackItem>{tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}</StackItem>
+          <StackItem>
+            <TabContent
+              id={`${contentId}-parameters`}
+              eventKey="parameters"
+              activeKey={activeTabKey}
+              aria-label="Parameters"
+            >
+              {activeTabKey === 'parameters' && parametersContent}
+            </TabContent>
+            {showExecutionTab && (
+              <TabContent
+                id={`${contentId}-execution`}
+                eventKey="execution"
+                activeKey={activeTabKey}
+                aria-label="Execution"
+              >
+                {activeTabKey === 'execution' && executionContent}
+              </TabContent>
+            )}
+            {showSettingsTab && (
+              <TabContent
+                id={`${contentId}-settings`}
+                eventKey="settings"
+                activeKey={activeTabKey}
+                aria-label="Settings"
+              >
+                {activeTabKey === 'settings' && settingsContent}
+              </TabContent>
+            )}
+          </StackItem>
         </Stack>
       </SynPageBody>
     </Stack>

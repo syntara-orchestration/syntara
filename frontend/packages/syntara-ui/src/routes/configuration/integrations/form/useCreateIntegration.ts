@@ -12,6 +12,7 @@ import { EXECUTION_PLANE_SINGLETON_HELP } from '../integrationFieldHelpText'
 import { useProjectAssignmentSync } from '../useProjectAssignmentSync'
 
 import type { IntegrationFormData } from './integrationFormSchema'
+import { toApiConfiguration } from './integrationFormSchema'
 import {
   fetchOpenShiftIntegrationExists,
   OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY,
@@ -32,6 +33,7 @@ type InitialToolSelection = {
 type InitialModelSelection = IntegrationsAPI.components['schemas']['InitialModelSelection']
 
 export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreateIntegrationOptions) {
+  const { mutateAsync: createKafkaIntegration } = integrationsClient.useMutation('post', '/kafka_integrations')
   const { mutateAsync: createIntegration } = integrationsClient.useMutation('post', '/integrations')
   const { syncAssignments } = useProjectAssignmentSync()
   const queryClient = useQueryClient()
@@ -45,7 +47,16 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
     ) => {
       const context = formData.name ? `Integration "${formData.name}"` : undefined
       const navigateToList = () => {
-        detachPromise(tanstackRouter.navigate({ to: AppRoute.Configuration.Integrations.Root }))
+        detachPromise(
+          tanstackRouter.navigate(
+            formData.integration_type === IntegrationTypeEnum.KAFKA
+              ? {
+                  to: AppRoute.Configuration.Integrations.Root,
+                  search: { integration_type: IntegrationTypeEnum.KAFKA },
+                }
+              : { to: AppRoute.Configuration.Integrations.Root }
+          )
+        )
       }
 
       detachPromise(
@@ -82,21 +93,29 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
             const configuration =
               formData.integration_type === IntegrationTypeEnum.OPENSHIFT
                 ? { ...formData.configuration, ca_certificate: formData.configuration.ca_certificate ?? '' }
-                : formData.configuration
+                : toApiConfiguration(formData.configuration)
 
-            const created = await createIntegration({
-              body: {
-                name: formData.name,
-                description: formData.description ?? undefined,
-                integration_type: formData.integration_type,
-                configuration,
-                management_credential_id: formData.management_credential_id ?? undefined,
-                scope: formData.scope,
-                discovered_tools:
-                  formData.integration_type === IntegrationTypeEnum.MCP_SERVER ? (discoveredTools ?? null) : null,
-                discovered_models: discoveredModels ?? null,
-              },
-            })
+            const common = {
+              name: formData.name,
+              description: formData.description ?? undefined,
+              management_credential_id: formData.management_credential_id ?? undefined,
+              scope: formData.scope,
+            }
+            const created =
+              configuration.integration_type === IntegrationTypeEnum.KAFKA
+                ? await createKafkaIntegration({
+                    body: { ...common, integration_type: configuration.integration_type, configuration },
+                  })
+                : await createIntegration({
+                    body: {
+                      ...common,
+                      integration_type: configuration.integration_type,
+                      configuration,
+                      discovered_tools:
+                        formData.integration_type === IntegrationTypeEnum.MCP_SERVER ? (discoveredTools ?? null) : null,
+                      discovered_models: discoveredModels ?? null,
+                    },
+                  })
 
             await queryClient.invalidateQueries({ queryKey: OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY })
 
@@ -131,6 +150,6 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
         })()
       )
     },
-    [createIntegration, syncAssignments, queryClient, handleError, showAlert, onBeforeNavigate]
+    [createIntegration, createKafkaIntegration, syncAssignments, queryClient, handleError, showAlert, onBeforeNavigate]
   )
 }

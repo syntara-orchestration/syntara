@@ -26,12 +26,13 @@ from typing import TYPE_CHECKING
 import structlog
 
 from syntara.core.exceptions import SafeValueError
+from syntara.metrics.kafka import KAFKA_METRIC_TYPES, KAFKA_PERF_METRIC_TYPES
 from syntara.metrics.prometheus import OrchestratorPrometheusMetrics
 from syntara.metrics.store import MetricsStore
 from syntara.metrics.types import ComponentLabel, MetricRecord, MetricsSummary, MetricType
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from prometheus_client import CollectorRegistry
 
@@ -115,6 +116,8 @@ class MetricsRecorder:
             max_records=max_records,
         )
         self._prometheus = OrchestratorPrometheusMetrics(registry=prometheus_registry)
+        self._kafka_observer: Callable[[MetricRecord], None] | None = None
+        self._kafka_observation_active: Callable[[], bool] | None = None
         self._counters: dict[str, int] = {}
         self._counters_lock = threading.Lock()
 
@@ -151,6 +154,18 @@ class MetricsRecorder:
     # Recording
     # ------------------------------------------------------------------
 
+    @property
+    def kafka_observation_active(self) -> bool:
+        """Whether this recorder is connected to a worker observation writer."""
+        return self._enabled and self._kafka_observation_active is not None and self._kafka_observation_active()
+
+    def set_kafka_observer(
+        self, observer: Callable[[MetricRecord], None] | None, *, is_active: Callable[[], bool] | None = None
+    ) -> None:
+        """Route new Kafka raw observations to the worker telemetry queue."""
+        self._kafka_observer = observer
+        self._kafka_observation_active = is_active
+
     def record(
         self,
         metric_type: MetricType,
@@ -175,19 +190,30 @@ class MetricsRecorder:
         """
         if not self._enabled:
             return
+        # Only the new Subscribe instrumentation requires a perf-test capture.
+        # The worker writer follows the existing metrics.perf_test_mode epoch;
+        # legacy Kafka/Prometheus metrics retain their normal recording policy.
+        if metric_type in KAFKA_PERF_METRIC_TYPES and not self.kafka_observation_active:
+            return
 
         metric_labels = labels or {}
         if component is not None:
             metric_labels = {**metric_labels, "component": component.value}
 
-        if self._store_enabled:
+        kafka = metric_type in KAFKA_METRIC_TYPES
+        observer = self._kafka_observer if kafka and self.kafka_observation_active else None
+        store_locally = self._store_enabled and (not kafka or self._kafka_observer is None)
+        if store_locally or observer is not None:
             record = MetricRecord(
                 metric_type=metric_type,
                 value=value,
                 unit=unit,
                 labels=metric_labels,
             )
-            self._store.add(record)
+            if store_locally:
+                self._store.add(record)
+            if observer is not None:
+                observer(record)
         self._update_prometheus(metric_type, value, metric_labels)
 
     def increment(self, counter_name: str, value: int = 1) -> None:
@@ -347,6 +373,27 @@ class MetricsRecorder:
     ) -> None:
         """Dispatch metric to the appropriate Prometheus instrument."""
         p = self._prometheus
+
+        if metric_type == MetricType.KAFKA_SUBSCRIBE_STAGE_DURATION:
+            p.kafka_subscribe_stage_seconds.labels(
+                phase=labels.get("phase", "unknown"), result=labels.get("result", "unknown")
+            ).observe(value / 1000)
+            return
+        if metric_type == MetricType.KAFKA_SUBSCRIBE_LATENCY:
+            p.kafka_subscribe_latency_seconds.labels(
+                phase=labels.get("phase", "unknown"),
+                delivery_kind=labels.get("delivery_kind", "unknown"),
+                timestamp_type=labels.get("timestamp_type", "unknown"),
+            ).observe(value / 1000)
+            return
+        if metric_type == MetricType.KAFKA_SUBSCRIBE_STATUS:
+            p.kafka_subscribe_outcomes_total.labels(
+                phase=labels.get("phase", "unknown"),
+                outcome=labels.get("outcome", "unknown"),
+                delivery_kind=labels.get("delivery_kind", "unknown"),
+                path=labels.get("path", "unknown"),
+            ).inc(value)
+            return
 
         if metric_type in {
             MetricType.REQUEST_DURATION,

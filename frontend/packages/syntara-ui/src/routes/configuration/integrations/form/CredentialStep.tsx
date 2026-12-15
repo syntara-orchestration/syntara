@@ -1,12 +1,16 @@
 import { Button, Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import type { ReactElement } from 'react'
-import type { UseFormSetValue } from 'react-hook-form'
+import { useWatch, type UseFormSetValue } from 'react-hook-form'
 
 import { SynFormField } from '../../../../components/forms/SynFormField'
 import { CredentialSelector } from '../../../builder/components/CredentialSelector'
 import { integrationHelp } from '../integrationFieldHelp'
-import { CREDENTIAL_REQUIRED_TYPES, CREDENTIAL_TYPES_BY_INTEGRATION } from '../integrationFilters'
+import {
+  CREDENTIAL_TYPES_BY_INTEGRATION,
+  getKafkaCredentialTypes,
+  isIntegrationCredentialRequired,
+} from '../integrationFilters'
 
 import type { IntegrationFormData } from './integrationFormSchema'
 import styles from './WizardSteps.module.css'
@@ -53,6 +57,17 @@ function getCredentialStepCopy(integrationTypeValue: string): CredentialStepCopy
     }
   }
 
+  if (integrationTypeValue === IntegrationTypeEnum.KAFKA) {
+    return {
+      title: 'Health check credential',
+      description:
+        'This credential is used for integration connection checks. Workflow credentials are configured separately in the workflow builder.',
+      fieldLabel: 'Health check credential',
+      placeholder: 'Select a credential',
+      labelHelp: integrationHelp.healthCheckCredential,
+    }
+  }
+
   return {
     title: 'Connection credential',
     description:
@@ -68,6 +83,8 @@ type CredentialStepProps = Readonly<{
   credentialId: string | null | undefined
   integrationTypeValue: string
   isTesting: boolean
+  credentialError?: string
+  tlsMode?: string
   onTestConnection: () => void
   onCredentialChange: () => void
 }>
@@ -77,12 +94,21 @@ export function CredentialStep({
   credentialId,
   integrationTypeValue,
   isTesting,
+  credentialError,
+  tlsMode,
   onTestConnection,
   onCredentialChange,
 }: CredentialStepProps) {
-  const isRequired = CREDENTIAL_REQUIRED_TYPES.has(integrationTypeValue)
-  const isTestDisabled = isRequired ? !credentialId || isTesting : isTesting
+  const protocol =
+    useWatch<IntegrationFormData, 'configuration.security_protocol'>({ name: 'configuration.security_protocol' }) ??
+    'SASL_SSL'
+  const isRequired = isIntegrationCredentialRequired(integrationTypeValue, protocol)
   const copy = getCredentialStepCopy(integrationTypeValue)
+  const isTestDisabled = (isRequired && !credentialId) || isTesting || Boolean(credentialError)
+  const compatibleTypeNames =
+    integrationTypeValue === IntegrationTypeEnum.KAFKA
+      ? getKafkaCredentialTypes(protocol)
+      : CREDENTIAL_TYPES_BY_INTEGRATION[integrationTypeValue]
 
   return (
     <>
@@ -109,13 +135,15 @@ export function CredentialStep({
                 setValue('management_credential_id', id ?? null)
                 onCredentialChange()
               }}
-              compatibleTypeNames={CREDENTIAL_TYPES_BY_INTEGRATION[integrationTypeValue]}
+              compatibleTypeNames={compatibleTypeNames}
               label={copy.fieldLabel}
               fieldId="credential-select"
               isRequired={isRequired}
               allowCreate
               placeholder={copy.placeholder}
               labelHelp={copy.labelHelp}
+              hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
+              errorMessage={credentialError}
             />
           )}
         </SynFormField>

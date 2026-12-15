@@ -11,6 +11,7 @@ export const API_EXECUTOR_TYPES = new Set([
   ActivityTypeEnum.SCRIPT_PYTHON,
   ActivityTypeEnum.SCRIPT_BASH,
   ActivityTypeEnum.HTTP_REQUEST,
+  ActivityTypeEnum.KAFKA_PUBLISH,
   ActivityTypeEnum.AGENTIC,
   ActivityTypeEnum.AAP_JOB_TEMPLATE,
   ActivityTypeEnum.APPROVAL,
@@ -24,6 +25,7 @@ export type ApiExecutorType =
   | typeof ActivityTypeEnum.SCRIPT_PYTHON
   | typeof ActivityTypeEnum.SCRIPT_BASH
   | typeof ActivityTypeEnum.HTTP_REQUEST
+  | typeof ActivityTypeEnum.KAFKA_PUBLISH
   | typeof ActivityTypeEnum.AGENTIC
   | typeof ActivityTypeEnum.AAP_JOB_TEMPLATE
   | typeof ActivityTypeEnum.APPROVAL

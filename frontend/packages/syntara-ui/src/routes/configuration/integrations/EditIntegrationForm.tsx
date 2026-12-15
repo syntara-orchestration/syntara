@@ -9,14 +9,12 @@ import {
   FormGroup,
   Title,
 } from '@patternfly/react-core'
-import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, type ReactElement } from 'react'
-import { useWatch, type UseFormSetValue } from 'react-hook-form'
+import { useNavigate, useParams, useRouterState } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef } from 'react'
+import { useFormContext, useFormState, useWatch, type Control, type UseFormSetValue } from 'react-hook-form'
 
-import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsIntegrationEdit } from '../../../app/breadcrumbBuilders'
 import { integrationsClient } from '../../../client'
 import { SynDetail } from '../../../components/details/SynDetail'
@@ -40,103 +38,60 @@ import { CredentialSelector } from '../../builder/components/CredentialSelector'
 
 import { CaCertificateField } from './CaCertificateField'
 import styles from './EditIntegrationForm.module.css'
+import { buildEditFormValues, getCredentialSectionCopy, getEditDetailsFieldCopy } from './editIntegrationFormHelpers'
 import type { EditIntegrationFormValues, IntegrationRead } from './editIntegrationFormSchema'
 import { buildConfiguration, buildEditSchema, editIntegrationSchema } from './editIntegrationFormSchema'
+import { EditKafkaFields } from './editKafkaFields'
+import { editFormRequiresBaseUrl, shouldHideBaseUrl } from './editKafkaForm'
 import { EditSecurityFields } from './EditSecurityFields'
 import { ExecutionPlaneScopeField } from './form/ExecutionPlaneScopeField'
 import { ScopeFields } from './form/ScopeFields'
-import { integrationHelp } from './integrationFieldHelp'
 import {
-  CREDENTIAL_REQUIRED_TYPES,
+  getKafkaCredentialCompatibilityError,
+  getKafkaCredentialTypes,
+  getKafkaTlsMode,
+  isIntegrationCredentialRequired,
   CREDENTIAL_TYPES_BY_INTEGRATION,
   INTEGRATION_TYPE_LABELS,
   PROVIDER_HINT_LABELS,
-  PROVIDERS_HIDING_BASE_URL,
-  PROVIDERS_REQUIRING_BASE_URL,
 } from './integrationFilters'
-import { getProviderHint, isLLMProvider } from './integrationUtils'
+import { getIntegrationPaths, getProviderHint, isLLMProvider } from './integrationUtils'
+import { DEFAULT_KAFKA_SASL_MECHANISM } from './kafkaSasl'
 import { useEditTestConnection } from './useEditTestConnection'
+import { useKafkaCredentialType } from './useKafkaCredentialType'
 import { useProjectAssignmentSync } from './useProjectAssignmentSync'
 
-const CREDENTIAL_DESCRIPTION: Record<string, string> = {
-  [IntegrationTypeEnum.MCP_SERVER]:
-    'This credential is used for tool discovery and connection status checks. MCP servers that do not require authentication can be configured without one.',
-  [IntegrationTypeEnum.LLM_PROVIDER]:
-    'This credential is used to verify the connection to this integration and perform periodic health checks. Workflow credentials are configured separately in the workflow builder.',
-  [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]:
-    'This credential is used to verify the connection to the Ansible Automation Platform. Workflow credentials are configured separately in the workflow builder.',
-  [IntegrationTypeEnum.OPENSHIFT]:
-    'Use a service account token to authenticate to the cluster API. Credentials are stored encrypted in the platform credential store.',
-}
+function useEditConnectionCredential(
+  control: Control<EditIntegrationFormValues>,
+  integrationType?: IntegrationRead['integration_type']
+) {
+  const credentialId = useWatch({ control, name: 'management_credential_id' })
+  const protocol = useWatch({ control, name: 'security_protocol' })
+  const skipTlsVerification = useWatch({ control, name: 'insecure_skip_tls_verify' })
+  const isKafka = integrationType === IntegrationTypeEnum.KAFKA
+  const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
+  const credentialError = getKafkaCredentialCompatibilityError(credentialType, protocol, skipTlsVerification)
+  const isCredentialRequired = isIntegrationCredentialRequired(integrationType ?? '', protocol)
+  const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
 
-type CredentialSectionCopy = {
-  title: string
-  description: string
-  fieldLabel: string
-  labelHelp: ReactElement
-}
-
-function getCredentialSectionCopy(integrationType: string): CredentialSectionCopy {
-  if (integrationType === IntegrationTypeEnum.OPENSHIFT) {
-    return {
-      title: 'Authentication',
-      description: CREDENTIAL_DESCRIPTION[IntegrationTypeEnum.OPENSHIFT],
-      fieldLabel: 'Service account token',
-      labelHelp: integrationHelp.serviceAccountToken,
-    }
-  }
   return {
-    title: 'Connection credential',
-    description: CREDENTIAL_DESCRIPTION[integrationType] ?? CREDENTIAL_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER],
-    fieldLabel: 'Health check credential',
-    labelHelp: integrationHelp.healthCheckCredential,
-  }
-}
-
-type EditDetailsFieldCopy = {
-  nameLabel: string
-  nameLabelHelp: ReactElement
-  baseUrlLabel: string
-  baseUrlLabelHelp: ReactElement
-}
-
-function getEditDetailsFieldCopy(integrationType: string, isLLM: boolean): EditDetailsFieldCopy {
-  if (integrationType === IntegrationTypeEnum.OPENSHIFT) {
-    return {
-      nameLabel: 'Connection name',
-      nameLabelHelp: integrationHelp.executionPlaneConnectionName,
-      baseUrlLabel: 'API endpoint',
-      baseUrlLabelHelp: integrationHelp.executionPlaneApiEndpoint,
-    }
-  }
-  if (isLLM) {
-    return {
-      nameLabel: 'Name',
-      nameLabelHelp: integrationHelp.name,
-      baseUrlLabel: 'API URL',
-      baseUrlLabelHelp: integrationHelp.apiUrl,
-    }
-  }
-  if (integrationType === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM) {
-    return {
-      nameLabel: 'Server name / ID',
-      nameLabelHelp: integrationHelp.serverName,
-      baseUrlLabel: 'API URL',
-      baseUrlLabelHelp: integrationHelp.aapUrl,
-    }
-  }
-  return {
-    nameLabel: 'Server name / ID',
-    nameLabelHelp: integrationHelp.serverName,
-    baseUrlLabel: 'API URL',
-    baseUrlLabelHelp: integrationHelp.apiUrl,
+    isKafka,
+    protocol,
+    credentialError,
+    hasError: Boolean(credentialError),
+    isCredentialRequired,
+    missingRequiredCredential: isCredentialRequired && !credentialId,
+    compatibleTypeNames: isKafka
+      ? getKafkaCredentialTypes(protocol)
+      : CREDENTIAL_TYPES_BY_INTEGRATION[integrationType ?? IntegrationTypeEnum.MCP_SERVER],
+    tlsMode,
   }
 }
 
 type FormFieldsProps = Readonly<{
   integration: IntegrationRead
   scope: string
-  credentialId: string | null | undefined
+  connection: ReturnType<typeof useEditConnectionCredential>
   isTesting: boolean
   setValue: UseFormSetValue<EditIntegrationFormValues>
   onTestConnection: () => void
@@ -145,17 +100,19 @@ type FormFieldsProps = Readonly<{
 function EditIntegrationFormFields({
   integration,
   scope,
-  credentialId,
+  connection,
   isTesting,
   setValue,
   onTestConnection,
 }: FormFieldsProps) {
+  const { control } = useFormContext<EditIntegrationFormValues>()
+  const { errors } = useFormState({ control })
+  const { isKafka, protocol, isCredentialRequired, compatibleTypeNames, credentialError, tlsMode } = connection
   const integrationType = integration.integration_type ?? IntegrationTypeEnum.MCP_SERVER
-  const isCredentialRequired = CREDENTIAL_REQUIRED_TYPES.has(integrationType)
-  const isTestDisabled = (isCredentialRequired && !credentialId) || isTesting
+  const isTestDisabled = connection.missingRequiredCredential || isTesting || connection.hasError
   const isOpenShift = integrationType === IntegrationTypeEnum.OPENSHIFT
   const isLLM = isLLMProvider(integration)
-  const hideBaseUrl = isLLM && PROVIDERS_HIDING_BASE_URL.has(getProviderHint(integration))
+  const hideBaseUrl = shouldHideBaseUrl(integration)
   const credentialCopy = getCredentialSectionCopy(integrationType)
   const { nameLabel, nameLabelHelp, baseUrlLabel, baseUrlLabelHelp } = getEditDetailsFieldCopy(integrationType, isLLM)
 
@@ -202,15 +159,17 @@ function EditIntegrationFormFields({
         />
       )}
 
-      {isOpenShift ? (
+      {isKafka && <EditKafkaFields control={control} errorMessage={errors.bootstrap_servers?.message} />}
+
+      {isOpenShift && (
         <CaCertificateField<EditIntegrationFormValues, 'ca_certificate'>
           name="ca_certificate"
           fieldId="edit-ca-certificate"
           isRequired
         />
-      ) : (
-        <EditSecurityFields />
       )}
+
+      {!isOpenShift && (!isKafka || protocol !== 'PLAINTEXT') && <EditSecurityFields showAllowHttp={!isKafka} />}
 
       {isOpenShift ? (
         <ExecutionPlaneScopeField fieldId="edit-integration-scope" />
@@ -250,13 +209,15 @@ function EditIntegrationFormFields({
           <CredentialSelector
             value={field.value ?? undefined}
             onChange={(id) => setValue('management_credential_id', id ?? null)}
-            compatibleTypeNames={CREDENTIAL_TYPES_BY_INTEGRATION[integrationType]}
+            compatibleTypeNames={compatibleTypeNames}
             label={credentialCopy.fieldLabel}
             fieldId="edit-credential-select"
             isRequired={isCredentialRequired}
             allowCreate
             placeholder={isOpenShift ? 'Select or create a credential' : 'Select a credential'}
             labelHelp={credentialCopy.labelHelp}
+            hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
+            errorMessage={credentialError}
           />
         )}
       </SynFormField>
@@ -275,7 +236,11 @@ function EditIntegrationFormFields({
   )
 }
 
-function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; cancelTo: string }>) {
+function EditFormFooter({
+  isSaving,
+  hasCredentialError,
+  cancelTo,
+}: Readonly<{ isSaving: boolean; hasCredentialError: boolean; cancelTo: string }>) {
   return (
     <ActionGroup>
       <Button
@@ -283,7 +248,7 @@ function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; ca
         type="submit"
         form="edit-integration-form"
         isLoading={isSaving}
-        isAriaDisabled={isSaving}
+        isAriaDisabled={isSaving || hasCredentialError}
       >
         Save integration
       </Button>
@@ -292,14 +257,27 @@ function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; ca
   )
 }
 
+function getIntegrationUpdateFields(values: EditIntegrationFormValues) {
+  return {
+    name: values.name,
+    description: values.description || null,
+    scope: values.scope,
+    management_credential_id: values.management_credential_id,
+  }
+}
+
 export function EditIntegrationForm() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
+  const isKafkaRoute = useRouterState({
+    select: (state) => state.location.pathname.startsWith('/configuration/integrations/kafka/'),
+  })
+  const { resourcePath, detailPath } = getIntegrationPaths(isKafkaRoute, integrationId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showAlert } = useAlerts()
   const docLink = useDocLink('integrations')
 
-  const query = integrationsClient.useQuery('get', '/integrations/{integration_id}', {
+  const query = integrationsClient.useQuery('get', resourcePath, {
     params: { path: { integration_id: integrationId ?? '' } },
   })
   const integration = query.data
@@ -321,43 +299,21 @@ export function EditIntegrationForm() {
 
   const { syncAssignments } = useProjectAssignmentSync()
 
-  const detailPath = AppRoute.Configuration.Integrations.Detail.replace(':integrationId', integrationId ?? '')
   const breadcrumbs = breadcrumbsIntegrationEdit(integration?.name ?? 'Integration', detailPath)
 
   const schema = useMemo(() => {
     if (!integration) return editIntegrationSchema
-    const requiresBaseUrl = isLLMProvider(integration)
-      ? PROVIDERS_REQUIRING_BASE_URL.has(getProviderHint(integration))
-      : true
-    return buildEditSchema(requiresBaseUrl)
+    return buildEditSchema(editFormRequiresBaseUrl(integration))
   }, [integration])
 
   useEffect(() => {
     initialProjectIdsRef.current = isProjectScoped ? initialProjectIds : []
   }, [isProjectScoped, initialProjectIds])
 
-  const formValues = useMemo<EditIntegrationFormValues | undefined>(() => {
-    if (!integration) return undefined
-    const config = integration.configuration
-    const isOpenShift = integration.integration_type === IntegrationTypeEnum.OPENSHIFT
-    // OpenShift always requires HTTPS + TLS verification — coerce like scope:global.
-    const scope = isOpenShift ? 'global' : ((integration.scope as 'global' | 'project') ?? 'global')
-    const projectIds = isProjectScoped ? initialProjectIds : []
-    const allowHttp = 'allow_http' in config ? Boolean(config.allow_http) : false
-    const skipTls = 'insecure_skip_tls_verify' in config ? Boolean(config.insecure_skip_tls_verify) : false
-    return {
-      name: integration.name ?? '',
-      description: integration.description ?? '',
-      integration_type: integration.integration_type ?? IntegrationTypeEnum.MCP_SERVER,
-      base_url: 'base_url' in config ? String(config.base_url ?? '') : '',
-      allow_http: isOpenShift ? false : allowHttp,
-      insecure_skip_tls_verify: isOpenShift ? false : skipTls,
-      ca_certificate: 'ca_certificate' in config ? (config.ca_certificate ?? null) : null,
-      scope,
-      project_ids: projectIds,
-      management_credential_id: integration.management_credential_id ?? null,
-    }
-  }, [integration, isProjectScoped, initialProjectIds])
+  const formValues = useMemo<EditIntegrationFormValues | undefined>(
+    () => (integration ? buildEditFormValues(integration, isProjectScoped, initialProjectIds) : undefined),
+    [integration, isProjectScoped, initialProjectIds]
+  )
 
   const form = useSynForm({
     schema,
@@ -366,6 +322,10 @@ export function EditIntegrationForm() {
       description: '',
       integration_type: '',
       base_url: '',
+      bootstrap_servers: '',
+      sasl_mechanism: DEFAULT_KAFKA_SASL_MECHANISM,
+      security_protocol: 'SASL_SSL',
+      allow_plaintext: false,
       allow_http: false,
       insecure_skip_tls_verify: false,
       ca_certificate: null,
@@ -387,7 +347,8 @@ export function EditIntegrationForm() {
   } = form
 
   const scope = useWatch({ control, name: 'scope' })
-  const credentialId = useWatch({ control, name: 'management_credential_id' })
+  const connection = useEditConnectionCredential(control, integration?.integration_type)
+  const goToDetail = () => detachPromise(navigate({ to: detailPath }))
 
   const { dismiss } = useDirtyFormGuard({
     isDirty,
@@ -396,35 +357,40 @@ export function EditIntegrationForm() {
     body: 'You have unsaved changes to this integration. Your changes will be lost if you leave.',
   })
 
-  const { mutateAsync: patchIntegration, isPending: isSaving } = integrationsClient.useMutation(
+  const { mutateAsync: patchIntegration, isPending: isLegacySaving } = integrationsClient.useMutation(
     'patch',
     '/integrations/{integration_id}'
   )
+  const { mutateAsync: patchKafkaIntegration, isPending: isKafkaSaving } = integrationsClient.useMutation(
+    'patch',
+    '/kafka_integrations/{integration_id}'
+  )
+  const isSaving = isLegacySaving || isKafkaSaving
 
   const { handleTestConnection, isTesting } = useEditTestConnection(integration, getValues)
 
   function onSubmit(values: EditIntegrationFormValues) {
-    if (!integrationId || !integration) return
+    if (!integrationId || !integration || connection.hasError) return
 
     const integrationType = integration.integration_type ?? IntegrationTypeEnum.MCP_SERVER
 
-    const body: IntegrationsAPI.components['schemas']['IntegrationUpdate'] = {
-      name: values.name,
-      description: values.description || null,
-      scope: values.scope,
-      configuration: buildConfiguration(
-        integrationType,
-        values,
-        isLLMProvider(integration) ? getProviderHint(integration) : undefined
-      ),
-      management_credential_id: values.management_credential_id,
-    }
+    const configuration = buildConfiguration(
+      integrationType,
+      values,
+      isLLMProvider(integration) ? getProviderHint(integration) : undefined
+    )
+    const common = getIntegrationUpdateFields(values)
 
     detachPromise(
       (async () => {
         try {
-          await patchIntegration({ params: { path: { integration_id: integrationId } }, body })
-          await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}'] })
+          const params = { path: { integration_id: integrationId } }
+          if (configuration.integration_type === IntegrationTypeEnum.KAFKA) {
+            await patchKafkaIntegration({ params, body: { ...common, configuration } })
+          } else {
+            await patchIntegration({ params, body: { ...common, configuration } })
+          }
+          await queryClient.invalidateQueries({ queryKey: ['get', resourcePath] })
           await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}/projects'] })
 
           let variant: 'success' | 'warning' = 'success'
@@ -447,7 +413,7 @@ export function EditIntegrationForm() {
             autoDismiss: true,
           })
           dismiss()
-          detachPromise(navigate({ to: detailPath }))
+          goToDetail()
         } catch (error: unknown) {
           handleError({ title: 'Failed to update integration', context: `Integration "${values.name}"` })(error)
         }
@@ -483,7 +449,7 @@ export function EditIntegrationForm() {
           isFullHeight
           isScrollable
           panelMainBodyProps={{ className: styles.panelBody }}
-          footer={<EditFormFooter isSaving={isSaving} cancelTo={detailPath} />}
+          footer={<EditFormFooter isSaving={isSaving} hasCredentialError={connection.hasError} cancelTo={detailPath} />}
         >
           <Form
             id="edit-integration-form"
@@ -497,7 +463,7 @@ export function EditIntegrationForm() {
               <EditIntegrationFormFields
                 integration={integration}
                 scope={scope}
-                credentialId={credentialId}
+                connection={connection}
                 isTesting={isTesting}
                 setValue={setValue}
                 onTestConnection={handleTestConnection}

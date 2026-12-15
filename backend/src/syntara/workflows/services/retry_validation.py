@@ -41,7 +41,8 @@ Validation is a chain of checks:
    this retry is rejected too, since the override would be silently discarded.
    Overrides are validated here but never applied: the engine applies them at
    dispatch. An override replaces the value the node would
-   otherwise receive, after upstream outputs are injected.
+   otherwise receive, after upstream outputs are injected. Kafka Publish allows
+   overrides only for message fields (payload, key, and headers).
 
     For an **explicit** selection of a failed node that still needs sanitized
     upstream output, that selection rejects. Selecting the sanitized
@@ -80,6 +81,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlmodel import select
 
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_core.utils.credential_scrubber import REDACTED
 from syntara.workflows.exceptions import ExecutionNotFoundError
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
@@ -518,6 +520,23 @@ def _version_reason(
     return None, [], sorted(set(added) - set(normalized)), sorted(expanded)
 
 
+def _override_parameter_reason(node_id: str, node: dict[str, Any], supplied: dict[str, Any]) -> str | None:
+    parameters = node.get("parameters")
+    existing = set(parameters) if isinstance(parameters, dict) else set()
+    if not existing:
+        return f"node {node_id} has no input parameters in the executed workflow version; overrides cannot add new ones"
+    unknown_params = sorted(supplied.keys() - existing)
+    if unknown_params:
+        return (
+            f"input parameter overrides name keys that do not exist on node {node_id}: "
+            f"{', '.join(unknown_params)}; "
+            f"existing parameters are {', '.join(sorted(existing))}"
+        )
+    if node.get("type") == NodeType.KAFKA_PUBLISH and supplied.keys() - {"payload", "key", "headers"}:
+        return f"Kafka Publish step {node_id} allows retry overrides only for payload, key, and headers."
+    return None
+
+
 def _override_reason(
     snapshot_def: dict[str, Any] | None,
     reported_selection: list[str],
@@ -568,20 +587,9 @@ def _override_reason(
         if not supplied:
             # No-op override: nothing to check, and it must not fail the retry.
             continue
-        parameters = by_id.get(node_id, {}).get("parameters")
-        existing = set(parameters) if isinstance(parameters, dict) else set()
-        if not existing:
-            return (
-                f"node {node_id} has no input parameters in the executed workflow version; "
-                "overrides cannot add new ones"
-            )
-        unknown_params = sorted(key for key in supplied if key not in existing)
-        if unknown_params:
-            return (
-                f"input parameter overrides name keys that do not exist on node {node_id}: "
-                f"{', '.join(unknown_params)}; "
-                f"existing parameters are {', '.join(sorted(existing))}"
-            )
+        reason = _override_parameter_reason(node_id, by_id.get(node_id, {}), supplied)
+        if reason is not None:
+            return reason
     return None
 
 
