@@ -106,7 +106,7 @@ export function WorkflowsListView({
           <SynListPanelTable caption="Workflows table" footer={footer}>
             <Thead>
               <Tr>
-                <Th width={35} sort={getSortParams('name')}>
+                <Th width={showRowActions ? 25 : 35} sort={getSortParams('name')}>
                   Name
                 </Th>
                 <Th width={20} sort={getSortParams('created_at')}>
