@@ -19,6 +19,7 @@ from langgraph.types import Command
 
 from syntara.agent_orchestrator.audit.tool_management import ToolInvocationEvent, ToolInvocationStatus
 from syntara.agent_orchestrator.exceptions import InvocationCancelledError
+from syntara.agent_orchestrator.tool_manager.tool_result_normalizer import normalize_tool_result
 from syntara.agent_orchestrator.tool_manager.tool_services import _get_tool_manager_client
 from syntara.agent_orchestrator.utils import retry_with_backoff
 from syntara.agent_orchestrator.utils.cancellation import raise_if_invocation_cancelled
@@ -397,6 +398,7 @@ def create_tool_awrapper(
             # cannot be classified as a retryable tool TimeoutError.
             await raise_if_invocation_cancelled(ctx.invocation_id, "tool_execution")
             result = await _execute(request, execute)
+            result = normalize_tool_result(result)
             _emit_success_audit(ctx, tool_name, result)
             return result
         except InvocationCancelledError as error:
@@ -512,6 +514,7 @@ def create_tool_wrapper(
 
         try:
             result = _execute_sync(request, execute)
+            result = normalize_tool_result(result)
             _emit_success_audit(ctx, tool_name, result)
             return result
         except Exception as error:  # noqa: BLE001 - logged inside _handle_tool_execution_error
