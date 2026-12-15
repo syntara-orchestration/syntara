@@ -14,7 +14,7 @@ from typing import Annotated, Any, cast
 
 import structlog
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
@@ -50,6 +50,11 @@ from syntara.authz.exceptions import (  # noqa: F401
     PolicyNotFoundError,
     RoleNameConflictError,
     RoleNotFoundError,
+)
+from syntara.core.api_deprecation import (
+    IdentityLinkingDeprecationMiddleware,
+    add_identity_linking_deprecation_notice,
+    is_identity_linking_attach_request,
 )
 from syntara.core.config.base import get_settings, validate_encryption_key_at_startup, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal, engine
@@ -498,6 +503,9 @@ app.add_middleware(AuditMiddleware, fastapi_app=app)
 # Reject oversized request bodies before handlers buffer or parse JSON/multipart bodies.
 app.add_middleware(RequestBodySizeMiddleware)
 
+# Add the deprecation notice after endpoint responses, including handled errors.
+app.add_middleware(IdentityLinkingDeprecationMiddleware)
+
 # Register mTLS client certificate authentication middleware (outermost).
 # Must be outermost to access the raw uvicorn transport for cert extraction.
 app.add_middleware(ClientCertAuthMiddleware)
@@ -521,7 +529,17 @@ app.add_exception_handler(IntegrityError, integrity_error_handler)  # type: igno
 app.add_exception_handler(ValueError, value_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(HTTPException, core_http_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(BodyTooLargeError, body_too_large_exception_handler)  # type: ignore[arg-type]
-app.add_exception_handler(Exception, generic_exception_handler)
+
+
+def _generic_exception_handler_with_identity_linking_notice(request: Request, exc: Exception) -> Response:
+    """Include the identity-linking deprecation notice on unexpected endpoint errors."""
+    response = generic_exception_handler(request, exc)
+    if is_identity_linking_attach_request(request):
+        add_identity_linking_deprecation_notice(response)
+    return response
+
+
+app.add_exception_handler(Exception, _generic_exception_handler_with_identity_linking_notice)
 
 # Routers are automatically discovered and registered via router_discovery system
 # See lifespan function above for router registration logic
