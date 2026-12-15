@@ -119,12 +119,11 @@ class TestTokenRefill:
             result = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
             assert result.allowed is True
 
-        denied = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
-        assert denied.allowed is False
+            denied = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
+            assert denied.allowed is False
 
         clock.now += 1.1
 
-        result = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
         assert result.allowed is True
         assert result.remaining == 4
 

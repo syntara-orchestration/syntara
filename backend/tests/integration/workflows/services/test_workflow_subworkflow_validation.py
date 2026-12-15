@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.authz.engine import AuthzResult
 from syntara.authz.models.project import Project
 from syntara.core.models import User
 from syntara.workflows.exceptions import WorkflowNotPublishedError, WorkflowPublishValidationError
@@ -1250,12 +1251,26 @@ async def test_builder_validation_reports_child_contract_errors_without_saving_a
             {"from": "call_stale_output", "to": "deploy"},
         ],
     }
-    service = WorkflowService(test_db_session, test_user)
+    service = WorkflowService(test_db_session, test_user, opa_client=MagicMock())
 
-    with patch(
-        "syntara.workflows.services.workflow_service.get_system_continue_on_failure",
-        new_callable=AsyncMock,
-        return_value=False,
+    with (
+        patch(
+            "syntara.workflows.services.workflow_service.get_system_continue_on_failure",
+            new_callable=AsyncMock,
+            return_value=False,
+        ),
+        patch(
+            "syntara.workflows.services.workflow_service.authorize",
+            new_callable=AsyncMock,
+            return_value=AuthzResult(
+                allowed=True,
+                denied=False,
+                matched_policy="test-allow-workflow-read",
+                denial_reason="",
+                denied_by="",
+                effective_policies=[],
+            ),
+        ),
     ):
         validation_result = await service.validate_workflow_for_builder(parent.id, definition)
 
