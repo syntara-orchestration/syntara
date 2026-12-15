@@ -396,6 +396,60 @@ describe('AAPStepForm', () => {
     })
   })
 
+  it('preserves saved prompt-on-launch values after integration is selected on an imported step', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockImplementation(
+      (_credentialId?: string, _initial?: unknown, _templateType?: unknown, integrationId?: string) => {
+        if (!integrationId) {
+          return {
+            ...baseMockAAPBrowserData,
+            templateDetail: undefined,
+            jobTemplates: [],
+            loadingTemplates: false,
+            selectJobTemplate: mockSelectJobTemplate,
+          }
+        }
+        return {
+          ...createMockAAPBrowser({
+            ...defaultTemplateDetail,
+            limit: '5',
+            job_tags: 'deploy',
+            extra_vars: '{"fixture":"default"}',
+          }),
+          selectJobTemplate: mockSelectJobTemplate,
+        }
+      }
+    )
+
+    const user = userEvent.setup()
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Imported Job',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          limit: '4',
+          tags: 'savedtag',
+          extra_vars: '{"saved":"value"}',
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Integration' }))
+    await user.click(screen.getByRole('option', { name: /AAP Gateway/i }))
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).toHaveBeenCalledWith(10)
+    })
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Limit')).toHaveValue('4')
+      expect(screen.getByRole('textbox', { name: 'Extra Variables' })).toHaveValue('{"saved":"value"}')
+    })
+  })
+
   it('does not clear job_template_id when the loaded list has no matching template name', async () => {
     const mockSelectJobTemplate = vi.fn()
     mockUseAAPBrowser.mockReturnValue({

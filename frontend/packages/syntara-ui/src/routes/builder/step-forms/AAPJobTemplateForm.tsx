@@ -12,7 +12,7 @@ import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/use
 import { resolveJobTemplateUseInputVariables } from '../utils/aapHelpers'
 import { useIsVersionView } from '../VersionViewContext'
 
-import { applyDefaultValues, sanitizeArrayField } from './aapFormHelpers'
+import { applyDefaultValues, resolveTemplateDefaultApplication, sanitizeArrayField } from './aapFormHelpers'
 import { aapJobTemplateSchema, type AAPJobTemplateFormData } from './aapJobTemplateSchema'
 import { PromptOnLaunchFields } from './AAPPromptOnLaunchFields'
 import { AAPResourcePickers } from './AAPResourcePickers'
@@ -104,14 +104,20 @@ function AAPFormFields({
     const detail = browser.templateDetail
     if (!detail || browser.loadingTemplateDetail) return
 
-    const templateChanged = lastTemplateIdRef.current !== detail.id
-    lastTemplateIdRef.current = detail.id
+    const { shouldApply, templateChanged } = resolveTemplateDefaultApplication({
+      detail,
+      lastTemplateIdRef,
+      getValues,
+      initialJobTemplateId: initialData?.job_template_id,
+      jobTemplateName,
+    })
+    if (!shouldApply) return
 
     // applyDefaultValues calls applyResourceDefaults, applyScalarDefaults, applyExtraVarsDefaults, and applyLabelsDefaults
     applyDefaultValues(detail, templateChanged, getValues, setValue)
     // getValues is stable from react-hook-form, no need to include in deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browser.templateDetail, setValue])
+  }, [browser.loadingTemplateDetail, browser.templateDetail, initialData?.job_template_id, jobTemplateName, setValue])
 
   const parametersContent = (
     <Stack hasGutter>

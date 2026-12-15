@@ -1,4 +1,5 @@
 import { load } from 'js-yaml'
+import type { MutableRefObject } from 'react'
 import type { UseFormGetValues, UseFormReset, UseFormSetValue } from 'react-hook-form'
 
 import type { AAPJobTemplateDetail } from '../../../hooks/useAAPBrowser'
@@ -144,6 +145,55 @@ export function applyDefaultValues(
   applyScalarDefaults(detail, templateChanged, getValues, setValue)
   applyExtraVarsDefaults(detail, templateChanged, getValues, setValue)
   applyLabelsDefaults(detail, templateChanged, getValues, setValue)
+}
+
+type TemplateDefaultApplication = {
+  readonly shouldApply: boolean
+  readonly templateChanged: boolean
+}
+
+export type ResolveTemplateDefaultApplicationParams = {
+  detail: AAPJobTemplateDetail
+  lastTemplateIdRef: MutableRefObject<number | undefined>
+  getValues: GetValues
+  initialJobTemplateId: number | undefined
+  jobTemplateName: string | undefined
+}
+
+/**
+ * Decide whether template detail defaults may be applied without clobbering saved step data.
+ * Ignores stale cached detail when the form's id/name do not match, and treats the first
+ * id resolve after import (name only) as an unchanged template so prompt overrides survive.
+ */
+export function resolveTemplateDefaultApplication({
+  detail,
+  lastTemplateIdRef,
+  getValues,
+  initialJobTemplateId,
+  jobTemplateName,
+}: ResolveTemplateDefaultApplicationParams): TemplateDefaultApplication {
+  const formTemplateId = getValues('job_template_id')
+
+  if (formTemplateId !== undefined && detail.id !== formTemplateId) {
+    return { shouldApply: false, templateChanged: false }
+  }
+  if (formTemplateId === undefined && jobTemplateName && detail.name !== jobTemplateName) {
+    return { shouldApply: false, templateChanged: false }
+  }
+
+  const isImportNameResolution =
+    initialJobTemplateId == null &&
+    formTemplateId === undefined &&
+    Boolean(jobTemplateName) &&
+    detail.name === jobTemplateName
+
+  const templateChanged = !isImportNameResolution && lastTemplateIdRef.current !== detail.id
+
+  if (isImportNameResolution || templateChanged) {
+    lastTemplateIdRef.current = detail.id
+  }
+
+  return { shouldApply: true, templateChanged }
 }
 
 const JOB_TEMPLATE_PROMPT_OVERRIDE_CLEARS = {

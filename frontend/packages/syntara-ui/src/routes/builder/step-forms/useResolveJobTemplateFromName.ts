@@ -38,10 +38,19 @@ export function useResolveJobTemplateFromName({
     if (expressionMode || loadingTemplates || !jobTemplateName) return
 
     const match = jobTemplates.find((template) => template.name === jobTemplateName)
-    if (!match) return
+    if (!match) {
+      if (jobTemplateId != null) {
+        const templateForId = jobTemplates.find((template) => template.id === jobTemplateId)
+        if (templateForId && templateForId.name !== jobTemplateName) {
+          clearJobTemplatePromptOverrides(getValues, reset)
+          setValue('job_template_id', undefined)
+        }
+      }
+      return
+    }
 
     if (jobTemplateId === match.id) {
-      if (lastTemplateIdRef.current === undefined && initialJobTemplateId == null) {
+      if (initialJobTemplateId == null) {
         lastTemplateIdRef.current = match.id
       }
       return
