@@ -4,12 +4,16 @@ Verifies that annotate_tools_with_relevance is called before bind_tools
 and that the LLM receives annotated tool descriptions.
 """
 
+import json
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
+import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import BaseTool
+from langchain_openai import ChatOpenAI
+from pydantic import SecretStr
 
 from syntara.agent_orchestrator.agents import GenericAgent
 from syntara.agent_orchestrator.models.agent_state import AgentState
@@ -48,6 +52,46 @@ def _make_real_tool(name: str, description: str) -> BaseTool:
 
 class TestGenericAgentToolAnnotation:
     """Verify keyword annotation integrates with GenericAgent execution."""
+
+    @pytest.mark.asyncio
+    async def test_empty_tools_are_omitted_from_provider_request(self) -> None:
+        """OpenAI-compatible providers receive no tools field when no tools are assigned."""
+        request_payloads: list[dict[str, object]] = []
+
+        async def respond(request: httpx.Request) -> httpx.Response:
+            request_payloads.append(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={
+                    "id": "chatcmpl-test",
+                    "object": "chat.completion",
+                    "created": 1,
+                    "model": "test-model",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": "No tools required."},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                },
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http_client:
+            llm = ChatOpenAI(
+                model="test-model",
+                api_key=SecretStr("test-key"),
+                base_url="https://vllm.test/v1",
+                http_async_client=http_client,
+            )
+            agent = GenericAgent(llm=llm, available_tools=[])
+
+            with patch("syntara.agent_orchestrator.agents.generic_agent.AuditEventDispatcher"):
+                await agent._execute_standard(_make_state())
+
+        assert len(request_payloads) == 1
+        assert "tools" not in request_payloads[0]
 
     @pytest.mark.asyncio
     async def test_bind_tools_receives_annotated_descriptions(self) -> None:
