@@ -42,7 +42,8 @@ from syntara.integrations.lib.infrastructure_credentials import (
 )
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import TEMPLATE_PATTERN
+from syntara.workflow_core.constants import SECRET_VALUE_CREDENTIAL_TYPE_NAME
+from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType, extra_var_credentials_error
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -95,6 +96,18 @@ logger = structlog.stdlib.get_logger(__name__)
 # Strong refs so the event loop does not GC detached schedule-delete tasks.
 _pending_schedule_delete_tasks: set[asyncio.Task[None]] = set()
 _SCHEDULE_DELETE_TASK_PREFIX = "delete-scheduled-triggers-"
+_AAP_NODE_TYPES = frozenset({NodeType.AAP_JOB_TEMPLATE.value, NodeType.AAP_WORKFLOW_JOB_TEMPLATE.value})
+
+
+def _literal_extra_var_credential_ids(bindings: object) -> set[str]:
+    """Return the literal credential IDs in an AAP extra_var_credentials map.
+
+    Non-dict maps and template values yield nothing here; the save-time
+    binding check rejects both with a 400.
+    """
+    if not isinstance(bindings, dict):
+        return set()
+    return {value for value in bindings.values() if isinstance(value, str) and not TEMPLATE_PATTERN.search(value)}
 
 
 def _findings_with_empty_workflow_error(
@@ -417,8 +430,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         - node.parameters.credential_bindings[].credential_ref
         - node.parameters.extra_var_credentials values (AAP bound variables)
 
-        Template expression values are not collected: they resolve at runtime
-        and the save-time scope check cannot look them up.
+        Template expression values and non-dict binding maps are not collected:
+        ``_validate_extra_var_credentials`` rejects both with a 400 before the
+        scope check runs.
         """
         cred_ids: set[str] = set()
         for node in workflow_definition.get("nodes", []):
@@ -438,9 +452,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     continue
                 if cred_id := binding.get("credential_ref"):
                     cred_ids.add(str(cred_id))
-            for bound_value in (params.get("extra_var_credentials") or {}).values():
-                if isinstance(bound_value, str) and not TEMPLATE_PATTERN.search(bound_value):
-                    cred_ids.add(bound_value)
+            cred_ids.update(_literal_extra_var_credential_ids(params.get("extra_var_credentials")))
         return cred_ids
 
     async def _validate_credential_project_scope(
@@ -602,6 +614,67 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 )
                 raise SafeValueError(msg)
 
+    async def _validate_credential_references(
+        self,
+        workflow_definition: dict[str, Any],
+        project_id: UUID,
+        previous_credential_ids: set[str] | None = None,
+    ) -> None:
+        """Check credential references of a definition being saved or published.
+
+        The extra_var_credentials check runs first, so the project scope and
+        credential:use check that follows sees every credential a run can resolve.
+        """
+        await self._validate_extra_var_credentials(workflow_definition, project_id=project_id)
+        await self._validate_credential_project_scope(workflow_definition, project_id, previous_credential_ids)
+
+    async def _validate_extra_var_credentials(self, workflow_definition: dict[str, Any], *, project_id: UUID) -> None:
+        """Reject malformed AAP extra_var_credentials maps and non-Secret Value credentials.
+
+        The map must hold literal credential UUIDs under trimmed, non-empty
+        variable names, so the credential:use check that follows sees every
+        credential a run can resolve. Each bound credential must be of the
+        Secret Value type: checked here so a wrong binding fails at save
+        rather than at launch (the runtime check stays as a backstop).
+        Credentials that do not exist, or belong to another project, are left
+        to ``_validate_credential_project_scope`` and its generic message, so
+        this check never reveals the type of a credential outside the project.
+        """
+        bound: dict[str, tuple[str, str]] = {}
+        for node in workflow_definition.get("nodes", []):
+            if node.get("type") not in _AAP_NODE_TYPES:
+                continue
+            params = node.get("parameters") or {}
+            if "extra_var_credentials" not in params:
+                continue
+            node_name = node.get("name") or node.get("id", "unknown")
+            bindings = params["extra_var_credentials"]
+            if error := extra_var_credentials_error(bindings):
+                msg = f"Node '{node_name}': {error}"
+                raise SafeValueError(msg)
+            for var_name, credential_id in bindings.items():
+                bound.setdefault(credential_id, (node_name, var_name))
+
+        if not bound:
+            return
+
+        stmt = (
+            select(Credential.id, CredentialType.name)
+            .join(CredentialType, Credential.credential_type_id == CredentialType.id)  # type: ignore[arg-type]
+            .where(Credential.id.in_(list(bound)))  # type: ignore[attr-defined]
+            .where(Credential.project_id == project_id)
+        )
+        result = await self.session.exec(stmt)
+        for cred_id, type_name in result.all():
+            if type_name != SECRET_VALUE_CREDENTIAL_TYPE_NAME:
+                node_name, var_name = bound[str(cred_id)]
+                msg = (
+                    f"Node '{node_name}' binds variable '{var_name}' to a credential that is not a "
+                    f"'{SECRET_VALUE_CREDENTIAL_TYPE_NAME}' credential. extra_vars bindings require "
+                    f"a '{SECRET_VALUE_CREDENTIAL_TYPE_NAME}' credential."
+                )
+                raise SafeValueError(msg)
+
     def _is_duplicate_name_error(self, e: IntegrityError) -> bool:
         """Check if IntegrityError is due to duplicate workflow name.
 
@@ -707,7 +780,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             msg = f"Cannot create workflows in built-in project '{project.name}'"
             raise BuiltinProtectionError(msg)
 
-        await self._validate_credential_project_scope(workflow_definition, project_id)
+        await self._validate_credential_references(workflow_definition, project_id)
         await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
@@ -1293,7 +1366,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             if previous_version and previous_version.workflow_definition:
                 previous_definition = previous_version.workflow_definition
                 previous_cred_ids = self._extract_credential_ids(previous_definition)
-            await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
+            await self._validate_credential_references(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(
@@ -1520,9 +1593,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             # workflow_definition equals workflow_definition — diff-based previous_cred_ids
             # would be empty and skip the check. Pass None to treat all credentials in the
             # new definition as candidates for the credential:use check (safe and correct).
-            await self._validate_credential_project_scope(
-                workflow_definition, workflow.project_id, previous_credential_ids=None
-            )
+            await self._validate_credential_references(workflow_definition, workflow.project_id)
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             stale_tool_findings = await validate_workflow_references(

@@ -38455,6 +38455,11 @@ components:
         extra_var_credentials:
           additionalProperties:
             type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          propertyNames:
+            minLength: 1
+            pattern: ^\S(.*\S)?$
           type: object
           title: Extra Var Credentials
           description: Map of extra_vars variable name to Syntara credential UUID. At launch the variable's value is resolved from the credential, so stored inputs, API responses and audit events only ever show it redacted. A bound variable must not also carry a literal value in extra_vars.
@@ -38623,6 +38628,11 @@ components:
         extra_var_credentials:
           additionalProperties:
             type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          propertyNames:
+            minLength: 1
+            pattern: ^\S(.*\S)?$
           type: object
           title: Extra Var Credentials
           description: Map of extra_vars variable name to Syntara credential UUID. At launch the variable's value is resolved from the credential, so stored inputs, API responses and audit events only ever show it redacted. A bound variable must not also carry a literal value in extra_vars.

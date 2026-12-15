@@ -155,6 +155,41 @@ class TestExtraVarCredentials:
 
         assert not result.findings, [f.message for f in result.findings]
 
+    @pytest.mark.parametrize(
+        ("node_type", "parameters"),
+        [
+            ("aap_job_template", {"job_template_id": 1}),
+            ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "bindings",
+        [
+            pytest.param({" var2 ": "550e8400-e29b-41d4-a716-446655440001"}, id="padded-name"),
+            pytest.param({"var2 ": "550e8400-e29b-41d4-a716-446655440001"}, id="trailing-space-name"),
+            pytest.param({"": "550e8400-e29b-41d4-a716-446655440001"}, id="empty-name"),
+            pytest.param({"   ": "550e8400-e29b-41d4-a716-446655440001"}, id="blank-name"),
+            pytest.param({"var2": "not-a-uuid"}, id="non-uuid-value"),
+            pytest.param({"var2": "${trigger.credential_id}"}, id="template-value"),
+        ],
+    )
+    def test_invalid_binding_shapes_rejected(
+        self,
+        validator: WorkflowValidator,
+        node_type: str,
+        parameters: dict[str, Any],
+        bindings: dict[str, str],
+    ) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = node_type
+        definition["nodes"][0]["parameters"] = {**parameters, "extra_var_credentials": bindings}
+
+        result = validator.collect_findings(definition)
+
+        assert result.error_count > 0, "expected a schema finding for the binding map"
+        with pytest.raises(SafeValueError, match="extra_var_credentials"):
+            validator.validate_workflow_definition(definition)
+
 
 class TestCredentialBindings:
     """Credential bindings are validated by executor schemas."""

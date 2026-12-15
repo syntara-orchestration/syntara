@@ -582,8 +582,11 @@ def _override_parameter_reason(
     """Rejection reason for one node's supplied override, or None when valid.
 
     An override may only change values of parameters the retained version
-    declares, and it may not re-introduce a literal for a variable bound to
-    a credential: the credential stays the single source for that variable.
+    declares. It may not change the extra_var_credentials map (rebinding would
+    skip the save-time credential:use check), and it may not introduce a
+    literal for a variable bound to a credential: the credential stays the
+    single source for that variable. The engine replaces each overridden
+    top-level key wholesale, so the overlap check uses the same semantics.
     """
     existing = set(parameters) if isinstance(parameters, dict) else set()
     if not existing:
@@ -595,11 +598,18 @@ def _override_parameter_reason(
             f"{', '.join(unknown_params)}; "
             f"existing parameters are {', '.join(sorted(existing))}"
         )
-    bound_vars: set[str] = set()
-    if isinstance(parameters, dict) and isinstance(parameters.get("extra_var_credentials"), dict):
-        bound_vars = set(parameters["extra_var_credentials"])
-    if bound_vars and isinstance(supplied.get("extra_vars"), dict):
-        overlapping = sorted(bound_vars & set(supplied["extra_vars"]))
+    # ``existing`` is non-empty, so ``parameters`` is a dict from here on.
+    stored_bindings = parameters.get("extra_var_credentials")
+    if "extra_var_credentials" in supplied and supplied["extra_var_credentials"] != stored_bindings:
+        return (
+            f"input parameter overrides cannot change extra_var_credentials on node {node_id}; "
+            "edit the workflow to change which credentials its variables are bound to"
+        )
+    # Wholesale replacement, matching the engine: no dict merge.
+    effective_bindings = supplied.get("extra_var_credentials", stored_bindings)
+    effective_vars = supplied.get("extra_vars", parameters.get("extra_vars"))
+    if isinstance(effective_bindings, dict) and isinstance(effective_vars, dict):
+        overlapping = sorted(set(effective_bindings) & set(effective_vars))
         if overlapping:
             return (
                 f"input parameter overrides must not define values for variables "

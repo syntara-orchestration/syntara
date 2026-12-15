@@ -1369,6 +1369,94 @@ async def test_validate_retry_rejects_extra_vars_override_for_bound_variable() -
     assert "var2" in (verdict.reason or "")
 
 
+def _bound_variable_session(execution: Mock, cred_id: str) -> AsyncSession:
+    """Session for a failed AAP node whose retained parameters bind var2 to a credential."""
+    nodes = [
+        {
+            "id": "step_2",
+            "type": "aap_job_template",
+            "parameters": {
+                "job_template_id": 8,
+                "extra_vars": {"other": "plain"},
+                "extra_var_credentials": {"var2": cred_id},
+            },
+        }
+    ]
+    return _mock_session(
+        (execution, "one"),
+        ([_make_activity("step_2")], "all"),
+        ([_make_completed_activity("step_1")], "all"),
+        (_make_version(1, nodes=nodes), "one"),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "supplied_bindings",
+    [
+        pytest.param({"var2": "550e8400-e29b-41d4-a716-446655440009"}, id="rebound-to-other-credential"),
+        pytest.param({}, id="binding-removed"),
+        pytest.param({"var3": "550e8400-e29b-41d4-a716-446655440009"}, id="different-variable"),
+    ],
+)
+async def test_validate_retry_rejects_changed_extra_var_credentials(supplied_bindings: dict[str, str]) -> None:
+    """A retry cannot rebind a variable: that would skip the save-time credential:use check."""
+    execution = _make_execution(ExecutionStatus.FAILED)
+    session = _bound_variable_session(execution, str(uuid4()))
+
+    verdict = await validate_retry_from_failure(
+        session, execution.id, ["step_2"], {"step_2": {"extra_var_credentials": supplied_bindings}}
+    )
+
+    assert verdict.eligible is False
+    assert "extra_var_credentials" in (verdict.reason or "")
+    assert "edit the workflow" in (verdict.reason or "")
+
+
+@pytest.mark.asyncio
+async def test_validate_retry_accepts_identical_extra_var_credentials() -> None:
+    execution = _make_execution(ExecutionStatus.FAILED)
+    cred_id = str(uuid4())
+    session = _bound_variable_session(execution, cred_id)
+
+    verdict = await validate_retry_from_failure(
+        session, execution.id, ["step_2"], {"step_2": {"extra_var_credentials": {"var2": cred_id}}}
+    )
+
+    assert verdict.eligible is True, verdict.reason
+
+
+@pytest.mark.asyncio
+async def test_validate_retry_rejects_extra_vars_literal_alongside_identical_bindings() -> None:
+    """Resupplying the stored map does not open a gap for a literal on the bound variable."""
+    execution = _make_execution(ExecutionStatus.FAILED)
+    cred_id = str(uuid4())
+    session = _bound_variable_session(execution, cred_id)
+
+    verdict = await validate_retry_from_failure(
+        session,
+        execution.id,
+        ["step_2"],
+        {"step_2": {"extra_var_credentials": {"var2": cred_id}, "extra_vars": {"var2": "literal"}}},
+    )
+
+    assert verdict.eligible is False
+    assert "bound to credentials" in (verdict.reason or "")
+    assert "var2" in (verdict.reason or "")
+
+
+@pytest.mark.asyncio
+async def test_validate_retry_accepts_extra_vars_override_without_bound_variable() -> None:
+    execution = _make_execution(ExecutionStatus.FAILED)
+    session = _bound_variable_session(execution, str(uuid4()))
+
+    verdict = await validate_retry_from_failure(
+        session, execution.id, ["step_2"], {"step_2": {"extra_vars": {"other": "changed"}}}
+    )
+
+    assert verdict.eligible is True, verdict.reason
+
+
 @pytest.mark.asyncio
 async def test_validate_retry_rejects_override_for_node_without_parameters() -> None:
     """A node with no inputs in the retained version cannot take an override.

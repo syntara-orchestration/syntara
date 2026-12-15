@@ -26,6 +26,7 @@ from syntara.credentials.models.credential_type import CredentialType
 from syntara.credentials.services.credential_service import (
     CredentialService,
     _extract_credential_node_names,
+    _get_node_credential_ids,
     _get_secret_field_ids,
     _mask_all_secrets,
     _validate_field_constraints,
@@ -1654,6 +1655,19 @@ def test_extract_credential_node_names_includes_extra_var_credentials() -> None:
     }
 
     assert _extract_credential_node_names(definition, str(credential_id)) == ["Run survey JT"]
+
+
+@pytest.mark.parametrize("malformed_bindings", ["${trigger.bindings}", ["not", "a", "map"], 7])
+def test_get_node_credential_ids_ignores_non_dict_extra_var_credentials(malformed_bindings: object) -> None:
+    """A malformed binding map must not crash usage lookups or hide the node's other references."""
+    credential_id = str(uuid4())
+    node = {
+        "id": "aap_job",
+        "type": "aap_job_template",
+        "parameters": {"credential_id": credential_id, "extra_var_credentials": malformed_bindings},
+    }
+
+    assert _get_node_credential_ids(node) == {credential_id}
 
 
 def test_extract_credential_node_names_includes_credential_bindings() -> None:

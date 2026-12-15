@@ -289,8 +289,9 @@ def _get_node_credential_ids(node: dict[str, Any]) -> set[str]:
     for binding in parameters.get("credential_bindings") or []:
         if isinstance(binding, dict) and binding.get("credential_ref") is not None:
             credential_ids.add(str(binding["credential_ref"]))
-    for bound_value in (parameters.get("extra_var_credentials") or {}).values():
-        credential_ids.add(str(bound_value))
+    bindings = parameters.get("extra_var_credentials")
+    if isinstance(bindings, dict):
+        credential_ids.update(str(bound_value) for bound_value in bindings.values())
     return credential_ids
 
 

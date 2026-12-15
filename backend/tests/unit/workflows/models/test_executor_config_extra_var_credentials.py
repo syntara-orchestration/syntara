@@ -6,7 +6,7 @@ both AAP node types.
 """
 
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -74,11 +74,11 @@ class TestExtraVarCredentialsAcceptance:
 class TestExtraVarCredentialsValidation:
     """Value format and extra_vars collision rules."""
 
-    def test_accepts_template_expression_value(self) -> None:
-        config = AAPJobTemplateExecutorParameters.model_validate(
-            _job_template_bindings({"var2": "${trigger.credential_id}"})
-        )
-        assert config.extra_var_credentials["var2"] == "${trigger.credential_id}"
+    def test_rejects_template_expression_value(self) -> None:
+        """Bindings are literal credential IDs so the save-time credential:use check sees them."""
+        payload = _job_template_bindings({"var2": "${trigger.credential_id}"})
+        with pytest.raises(ValidationError, match="extra_var_credentials"):
+            AAPJobTemplateExecutorParameters.model_validate(payload)
 
     def test_rejects_non_uuid_non_template_value(self) -> None:
         payload = _job_template_bindings({"var2": "not-a-uuid"})
@@ -115,11 +115,10 @@ class TestExtraVarCredentialsEdgeCases:
         with pytest.raises(ValidationError):
             AAPJobTemplateExecutorParameters.model_validate(payload)
 
-    def test_whole_field_template_string_bypasses_binding_validation(self) -> None:
-        config = AAPJobTemplateExecutorParameters.model_validate(
-            {"job_template_id": 8, "extra_var_credentials": "${x}"}
-        )
-        assert cast("object", config.extra_var_credentials) == "${x}"
+    def test_rejects_whole_field_template_string(self) -> None:
+        """A templated binding map would let the runtime pick credentials no save-time check saw."""
+        with pytest.raises(ValidationError, match="extra_var_credentials"):
+            AAPJobTemplateExecutorParameters.model_validate({"job_template_id": 8, "extra_var_credentials": "${x}"})
 
     def test_extra_vars_template_string_skips_overlap_check(self) -> None:
         config = AAPJobTemplateExecutorParameters.model_validate(
@@ -130,3 +129,58 @@ class TestExtraVarCredentialsEdgeCases:
             }
         )
         assert config.extra_var_credentials == {"x": CRED_A}
+
+
+_BOTH_NODE_TYPES = pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(_job_template_bindings, id="aap_job_template"),
+        pytest.param(_workflow_job_template_bindings, id="aap_workflow_job_template"),
+    ],
+)
+_MODEL_BY_BUILDER: dict[Callable[[Any], dict[str, Any]], type[Any]] = {
+    _job_template_bindings: AAPJobTemplateExecutorParameters,
+    _workflow_job_template_bindings: AAPWorkflowJobTemplateExecutorParameters,
+}
+
+
+class TestExtraVarCredentialsRejectedShapes:
+    """Both node types reject names and values that could not be honored safely."""
+
+    @_BOTH_NODE_TYPES
+    @pytest.mark.parametrize("var_name", [" var2 ", "var2 ", " var2", "", "   ", "\tvar2"])
+    def test_rejects_blank_or_padded_variable_name(self, build: Callable[[Any], dict[str, Any]], var_name: str) -> None:
+        """A padded name would bind the secret to a variable the playbook never reads."""
+        with pytest.raises(ValidationError, match="extra_var_credentials"):
+            _MODEL_BY_BUILDER[build].model_validate(build({var_name: CRED_A}))
+
+    @_BOTH_NODE_TYPES
+    def test_rejects_padded_name_alongside_literal_for_trimmed_name(
+        self, build: Callable[[Any], dict[str, Any]]
+    ) -> None:
+        payload = build({" var2 ": CRED_A})
+        payload["extra_vars"] = {"var2": "plaintext"}
+        with pytest.raises(ValidationError, match="extra_var_credentials"):
+            _MODEL_BY_BUILDER[build].model_validate(payload)
+
+    @_BOTH_NODE_TYPES
+    @pytest.mark.parametrize(
+        "credential_id",
+        [
+            "${trigger.credential_id}",
+            "prefix-${step_1.id}",
+            "not-a-uuid",
+            "550E8400-E29B-41D4-A716-446655440000",
+            "550e8400e29b41d4a716446655440000",
+        ],
+    )
+    def test_rejects_non_literal_or_non_canonical_value(
+        self, build: Callable[[Any], dict[str, Any]], credential_id: str
+    ) -> None:
+        with pytest.raises(ValidationError, match="extra_var_credentials"):
+            _MODEL_BY_BUILDER[build].model_validate(build({"var2": credential_id}))
+
+    @_BOTH_NODE_TYPES
+    def test_rejects_whole_field_template_string(self, build: Callable[[Any], dict[str, Any]]) -> None:
+        with pytest.raises(ValidationError, match="extra_var_credentials"):
+            _MODEL_BY_BUILDER[build].model_validate(build("${trigger.bindings}"))
