@@ -100,6 +100,9 @@ These are the issues most often flagged in real reviews of this repo and not cau
 | New `use*.ts` hook without `use*.test.ts(x)`                                                                                             | A dedicated hook test file                                                                                                                |
 | `useEffect` + `setState` for derived values                                                                                              | Compute during render or use `useMemo`                                                                                                    |
 | `useEffect` + `setValue` watching form fields                                                                                            | Move cascading resets into the field's `onChange` handler                                                                                 |
+| `useEffect` reacting to props/state to orchestrate other state the component owns (chained updates, "synchronizing" owned values)         | Move the logic into event handlers or a reducer; `useEffect` is only for synchronizing with external systems ([React docs](https://react.dev/learn/you-might-not-need-an-effect)) |
+| State machines implied by combinations of booleans, refs, or effect branches instead of enumerated states — tell-tale: an empty/absent value means two things ("still loading" vs "not found") | Model the states explicitly with `useReducer`: enumerate states (`idle \| resolving \| resolved \| notFound`) and inputs, so every situation maps to exactly one state and invalid transitions are impossible |
+| Interdependent multi-step state built from several coupled `useState`s                                                                   | Prefer `useReducer` first (see the state management preference order in §3d); `useState` only for independent single values               |
 | Hook called unconditionally but used conditionally                                                                                       | Extract to a conditionally rendered wrapper component                                                                                     |
 | Non-`RhUi*` icons (e.g. `PlusCircleIcon`)                                                                                                | `RhUiAddIcon`, `RhUiDuplicate`, etc.                                                                                                      |
 | Inline style objects (`style={{ ... }}`)                                                                                                 | CSS module classes                                                                                                                        |
@@ -180,6 +183,7 @@ git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
 
 Beyond the checklists, check for:
 
+- **State management preference order** — prefer `useReducer` first for interdependent or multi-step state: enumerate the states and the inputs so every observable situation maps to exactly one state ([Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer)). Use `useState` only for independent single values. Use `useEffect` last, and only to synchronize with external systems the component does not own (network, DOM, third-party widgets) — never to orchestrate state the component owns ([Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects), [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect)). Fetch `https://react.dev/llms.txt` (see `frontend-library-references`) when in doubt.
 - **Existing patterns** — does the PR introduce a pattern that already exists in the codebase, or duplicate an existing helper?
 - **Simpler alternatives** — could a native browser API, a library feature (TanStack Query `select`/`enabled`/`refetchInterval`, react-hook-form `useFieldArray`, Zod `.transform()`), or a repo helper replace custom code?
 - **Over-engineering** — premature abstractions or unnecessary error handling.
@@ -196,6 +200,7 @@ Check that:
 
 - Critical logic is tested, following existing test patterns
 - Edge cases are covered (empty, error, filtered-with-no-results states)
+- No tautological tests — tests that cannot fail against the production code: expectations assert what the test itself set up (a mock's configured return value, a value compared against itself, re-implementing the logic under test) instead of behavior that goes through the code under test. Every assertion must be able to fail when the production code regresses
 - Test names accurately describe what is asserted
 - Refactors leave no test exercising the old code path and no previously tested branch untested
 - Tests use exact text matches where text is fixed, with repeated label strings extracted to a constant
