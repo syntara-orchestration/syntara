@@ -1,10 +1,10 @@
 import { Stack, StackItem, Switch } from '@patternfly/react-core'
 import type { ReactNode } from 'react'
 import { use, useEffect, useMemo, useRef, useState } from 'react'
-import { FormProvider, useForm, useFormContext, useWatch, type UseFormSetValue } from 'react-hook-form'
+import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form'
 
 import { SynFormField } from '../../../components/forms/SynFormField'
-import { useAAPBrowser, type AAPJobTemplate } from '../../../hooks/useAAPBrowser'
+import { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 import { detachPromise } from '../../../utils/detachPromise'
 import { AAPIntegrationSection } from '../components/AAPIntegrationSection'
 import type { ExpandableCodeEditorHandle } from '../components/ExpandableCodeEditor'
@@ -24,6 +24,7 @@ import { StepFormContainer } from './shared/StepFormContainer'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
 import { StepSettingsForm } from './shared/StepSettingsForm'
+import { useJobTemplateLastIdRef, useResolveJobTemplateFromName } from './useResolveJobTemplateFromName'
 
 export type { AAPJobTemplateFormData } from './aapJobTemplateSchema'
 
@@ -33,47 +34,6 @@ type AAPStepFormProps = {
   initialData?: Partial<AAPJobTemplateFormData>
   onHeaderContentChange?: (content: ReactNode | null) => void
   projectId?: string
-}
-
-type ResolveJobTemplateIdSync = {
-  jobTemplates: readonly AAPJobTemplate[]
-  selectJobTemplate: (id: number | undefined) => void
-  organizationName: string | undefined
-  jobTemplateName: string | undefined
-  jobTemplateId: number | undefined
-  setValue: UseFormSetValue<AAPJobTemplateFormData>
-}
-
-function useResolveJobTemplateIdFromName({
-  jobTemplates,
-  selectJobTemplate,
-  organizationName,
-  jobTemplateName,
-  jobTemplateId,
-  setValue,
-}: ResolveJobTemplateIdSync) {
-  useEffect(() => {
-    if (!jobTemplateName) {
-      if (jobTemplateId != null) {
-        setValue('job_template_id', undefined)
-      }
-      return
-    }
-
-    const match = jobTemplates.find((t) => t.name === jobTemplateName)
-
-    if (!match) {
-      if (jobTemplateId != null) {
-        setValue('job_template_id', undefined)
-      }
-      return
-    }
-
-    if (jobTemplateId === match.id) return
-
-    setValue('job_template_id', match.id)
-    selectJobTemplate(match.id)
-  }, [jobTemplates, organizationName, jobTemplateName, jobTemplateId, setValue, selectJobTemplate])
 }
 
 function AAPFormFields({
@@ -92,15 +52,19 @@ function AAPFormFields({
   projectId?: string
 }>) {
   const isVersionView = useIsVersionView()
-  const { control, setValue, getValues } = useFormContext<AAPJobTemplateFormData>()
+  const { control, setValue, getValues, reset } = useFormContext<AAPJobTemplateFormData>()
 
-  const expressionMode = Boolean(useWatch({ name: 'use_input_variables' }))
+  const expressionMode = Boolean(useWatch({ control, name: 'use_input_variables' }))
+  const organizationName = useWatch({ control, name: 'organization_name' }) ?? ''
+
+  const jobTemplateName = useWatch({ control, name: 'job_template_name' })
+  const jobTemplateId = useWatch({ control, name: 'job_template_id' })
 
   const browser = useAAPBrowser(
     selectedCredentialId,
     {
-      organization: initialData?.organization_name,
-      jobTemplateId: initialData?.job_template_id,
+      organization: organizationName || initialData?.organization_name,
+      templateId: jobTemplateId ?? initialData?.job_template_id,
     },
     undefined,
     selectedIntegrationId
@@ -111,20 +75,18 @@ function AAPFormFields({
     [control]
   )
 
-  const organizationName = useWatch({ control, name: 'organization_name' })
-  const jobTemplateName = useWatch({ control, name: 'job_template_name' })
-  const jobTemplateId = useWatch({ control, name: 'job_template_id' })
+  const lastTemplateIdRef = useJobTemplateLastIdRef(initialData?.job_template_id)
 
-  // Imported workflows only carry organization_name/job_template_name; resolve id when the list loads
-  // or when the user edits those names in expression mode (see aapHelpers portability rules).
-  const { jobTemplates, selectJobTemplate } = browser
-  useResolveJobTemplateIdFromName({
-    jobTemplates,
-    selectJobTemplate,
-    organizationName,
-    jobTemplateName,
+  useResolveJobTemplateFromName({
+    browser,
+    expressionMode,
     jobTemplateId,
+    jobTemplateName,
+    initialJobTemplateId: initialData?.job_template_id,
+    getValues,
+    reset,
     setValue,
+    lastTemplateIdRef,
   })
 
   useEffect(() => {
@@ -138,9 +100,6 @@ function AAPFormFields({
   // This includes BOTH resource defaults (inventory, credentials, etc.) AND scalar defaults
   // (verbosity, job_type, forks, timeout, diff_mode, limit, tags, skip_tags, labels, extra_vars)
   // Track the last template ID to detect template switches and re-apply defaults
-  // Initialize with the initial template ID to avoid overwriting saved values when editing
-  const lastTemplateIdRef = useRef<number | undefined>(initialData?.job_template_id)
-
   useEffect(() => {
     const detail = browser.templateDetail
     if (!detail || browser.loadingTemplateDetail) return

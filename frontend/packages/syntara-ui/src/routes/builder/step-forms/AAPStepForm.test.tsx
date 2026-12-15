@@ -369,6 +369,60 @@ describe('AAPStepForm', () => {
     })
   })
 
+  it('keeps job_template_id while the job template list is still loading', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      jobTemplates: [],
+      loadingTemplates: true,
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Existing Job',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          job_template_id: 10,
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).not.toHaveBeenCalled()
+    })
+  })
+
+  it('does not clear job_template_id when the loaded list has no matching template name', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      jobTemplates: [],
+      loadingTemplates: false,
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Existing Job',
+          organization_name: 'Default',
+          job_template_name: 'Missing Template',
+          job_template_id: 10,
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).not.toHaveBeenCalled()
+    })
+  })
+
   it('passes projectId to CredentialSelector', async () => {
     const user = userEvent.setup()
     const useAllCredentialsMock = vi.mocked(useAllCredentials)

@@ -1,5 +1,5 @@
 import { load } from 'js-yaml'
-import type { UseFormGetValues, UseFormSetValue } from 'react-hook-form'
+import type { UseFormGetValues, UseFormReset, UseFormSetValue } from 'react-hook-form'
 
 import type { AAPJobTemplateDetail } from '../../../hooks/useAAPBrowser'
 
@@ -144,4 +144,32 @@ export function applyDefaultValues(
   applyScalarDefaults(detail, templateChanged, getValues, setValue)
   applyExtraVarsDefaults(detail, templateChanged, getValues, setValue)
   applyLabelsDefaults(detail, templateChanged, getValues, setValue)
+}
+
+const JOB_TEMPLATE_PROMPT_OVERRIDE_CLEARS = {
+  inventory_name: '',
+  inventory_id: undefined,
+  extra_vars: '',
+  limit: '',
+  tags: '',
+  skip_tags: '',
+  verbosity: '',
+  job_credentials: [],
+  job_type: '',
+  forks: undefined,
+  job_slice_count: undefined,
+  diff_mode: false,
+  execution_environment: '',
+  execution_environment_id: undefined,
+  instance_group: '',
+  instance_group_id: undefined,
+  labels: [],
+} satisfies Partial<AAPJobTemplateFormData>
+
+/** Clear prompt-on-launch overrides after the organization or job template selection changes. */
+export function clearJobTemplatePromptOverrides(
+  getValues: GetValues,
+  reset: UseFormReset<AAPJobTemplateFormData>
+): void {
+  reset({ ...getValues(), ...JOB_TEMPLATE_PROMPT_OVERRIDE_CLEARS }, { keepDirty: false })
 }
