@@ -8,7 +8,7 @@ import { SynFormCancelButton } from './SynFormCancelButton'
 
 vi.mock('../SynLink', () => ({
   SynLink: ({ to, isInline, children }: { to: string; isInline?: boolean; children: ReactNode }) => (
-    <a href={to} data-testid="cancel-link" data-inline={String(isInline)}>
+    <a href={to} data-inline={String(isInline)}>
       {children}
     </a>
   ),
