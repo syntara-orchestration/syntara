@@ -1,9 +1,9 @@
-import { Content, ContentVariants, Flex, FlexItem, Stack, Truncate } from '@patternfly/react-core'
-import type { ReactNode } from 'react'
+import { Content, ContentVariants, Stack, Truncate } from '@patternfly/react-core'
 
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 
+import { formatHistoryDateTime } from './historyDateUtils'
 import styles from './WorkflowHistoryCard.module.css'
 
 const TRUNCATED_ID_LENGTH = 8
@@ -68,41 +68,26 @@ export function ExecutionHistoryCompactMeta({
   versionCreatedAt,
 }: ExecutionHistoryCompactMetaProps) {
   const elapsedText = elapsedLabel.replace(/^Elapsed time:\s*/i, '')
-  const parts: string[] = [elapsedText]
+  const firstLineParts: string[] = [elapsedText]
   if (runIdLabel) {
-    parts.push(runIdLabel.replace(/^Run ID:\s*/i, ''))
+    firstLineParts.push(runIdLabel.replace(/^Run ID:\s*/i, ''))
   }
+  const firstLine = firstLineParts.join(' · ')
 
-  let versionNode: ReactNode = null
-  if (versionHref) {
-    versionNode = (
-      <SynLink to={versionHref} className={`${styles.historyRowRaised} ${styles.compactMetadataLink}`}>
-        {versionName ? <Truncate content={versionName} /> : <ExecutionTimestamp dateString={versionCreatedAt} />}
-      </SynLink>
-    )
-  }
-
-  const prefixTitle = parts.join(' · ')
+  const versionLabel = versionName ?? (versionCreatedAt ? formatHistoryDateTime(versionCreatedAt) : null)
 
   return (
-    <Content component={ContentVariants.small} className={styles.compactMetadata}>
-      <Flex
-        className={styles.compactMetadataRow}
-        flexWrap={{ default: 'nowrap' }}
-        alignItems={{ default: 'alignItemsBaseline' }}
-      >
-        <FlexItem className={styles.compactMetadataPrefix} title={prefixTitle}>
-          {prefixTitle}
-        </FlexItem>
-        {versionNode ? (
-          <>
-            <FlexItem className={styles.compactMetadataSep} aria-hidden>
-              {' · '}
-            </FlexItem>
-            <FlexItem className={styles.compactMetadataVersionSlot}>{versionNode}</FlexItem>
-          </>
-        ) : null}
-      </Flex>
-    </Content>
+    <Stack className={styles.compactMetadataStack}>
+      <Content component={ContentVariants.small} className={styles.compactMetadata}>
+        {firstLine}
+      </Content>
+      {versionHref && versionLabel ? (
+        <Content component={ContentVariants.small} className={styles.compactMetadata}>
+          <SynLink to={versionHref} className={`${styles.historyRowRaised} ${styles.compactMetadataLink}`}>
+            <Truncate content={versionLabel} />
+          </SynLink>
+        </Content>
+      ) : null}
+    </Stack>
   )
 }
