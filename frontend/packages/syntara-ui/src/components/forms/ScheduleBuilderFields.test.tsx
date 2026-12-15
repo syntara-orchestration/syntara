@@ -316,6 +316,21 @@ describe('ScheduleBuilderFields', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('does not re-emit the interval when the timezone prop changes without a user action', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <ScheduleBuilderFields value="R/2024-01-15T10:00:00Z/P1D" timezone="UTC" onChange={onChange} />
+    )
+
+    expect(onChange).not.toHaveBeenCalled()
+
+    rerender(
+      <ScheduleBuilderFields value="R/2024-01-15T10:00:00Z/P1D" timezone="America/New_York" onChange={onChange} />
+    )
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('has no accessibility violations when end date is invalid', async () => {
     const { container } = render(<ScheduleBuilderFields value="R/2024-06-15T10:00:00Z/P1D/2024-06-01T23:59:59Z" />)
     const results = await axe(container)

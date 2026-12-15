@@ -19,7 +19,7 @@ import React, { useEffect, useRef, useState } from 'react'
 
 import { SynSelect } from '../../../components/SynSelect'
 
-import { getEmailPatternError, getStringPatternError } from './settingValidation'
+import { getEmailPatternError } from './settingValidation'
 
 type RuntimeSetting = SettingsAPI.components['schemas']['RuntimeSettingRead']
 
@@ -35,6 +35,7 @@ type SettingInputProps = {
   readonly numericError: string | null
   readonly onChange: (key: string, value: unknown) => void
   readonly stringError: string | null
+  readonly stringPatternError: string | null
   readonly onStringError: (error: string | null) => void
   readonly readOnly?: boolean
 }
@@ -187,12 +188,12 @@ export function SettingInput({
   numericError,
   onChange,
   stringError,
+  stringPatternError,
   onStringError,
   readOnly,
 }: SettingInputProps) {
   const schema = (setting.validation_schema ?? {}) as Record<string, unknown>
-  const pattern = schema.pattern as string | undefined
-  const stringPatternError = getStringPatternError(setting.value_type, value, pattern)
+  const pattern = typeof schema.pattern === 'string' ? schema.pattern : undefined
 
   const readOnlyVariant = readOnly ? ('default' as const) : undefined
 

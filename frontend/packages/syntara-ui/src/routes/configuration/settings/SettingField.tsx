@@ -128,7 +128,8 @@ export function SettingField({
   }, [numericBounds, value])
 
   const schema = (setting.validation_schema ?? {}) as Record<string, unknown>
-  const stringPatternError = getStringPatternError(setting.value_type, value, schema.pattern as string | undefined)
+  const pattern = typeof schema.pattern === 'string' ? schema.pattern : undefined
+  const stringPatternError = getStringPatternError(setting.value_type, value, pattern)
   const fieldError = numericError || stringPatternError || stringError
 
   useEffect(() => {
@@ -175,6 +176,7 @@ export function SettingField({
             numericError={numericError}
             onChange={onChange}
             stringError={stringError}
+            stringPatternError={stringPatternError}
             onStringError={setStringError}
             readOnly={readOnly}
           />

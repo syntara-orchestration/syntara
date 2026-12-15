@@ -39,8 +39,18 @@ const intervalLabelHelp = <FieldHelpPopover headerContent="Interval" helpText={I
 
 export type ScheduleBuilderFieldsProps = Readonly<{
   value?: string
+  /**
+   * Called with the rebuilt repeating interval whenever the user edits a schedule
+   * field or picks a timezone. Emission happens only on user events: mounting the
+   * component or changing the `value`/`timezone` props externally does not re-emit.
+   */
   onChange?: (interval: string) => void
   timezone?: string
+  /**
+   * Called when the user picks a timezone from the built-in timezone select.
+   * Like `onChange`, this fires only on user events — externally driven `timezone`
+   * prop changes are not echoed back and do not re-emit the interval.
+   */
   onTimezoneChange?: (tz: string) => void
   required?: boolean
   error?: boolean

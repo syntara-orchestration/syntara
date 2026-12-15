@@ -8,8 +8,8 @@ import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { useSelectableProjects } from '../../../access/useAllProjects'
 import type { Credential } from '../credentialConstants'
 
-<import { credentialFormSchema, type CredentialFormData } from './credentialFormSchema'
 import { submitCredentialFormModal } from './credentialFormModalSubmit'
+import { credentialFormSchema, type CredentialFormData } from './credentialFormSchema'
 import {
   buildExclusiveGroups,
   computeInitialGroupIndex,
@@ -33,7 +33,7 @@ type UseCredentialFormModalOptions = {
   onSuccess?: () => void
 }
 
-<function getCredentialFormDefaults(
+function getCredentialFormDefaults(
   credentialToEdit: Credential | null | undefined,
   defaultProjectId: string | undefined,
   preSelectedTypeId: string | undefined
@@ -47,7 +47,6 @@ type UseCredentialFormModalOptions = {
   }
 }
 
-// eslint-disable-next-line max-lines-per-function -- modal state, queries, and submit paths stay in one hook
 export function useCredentialFormModal({
   isOpen,
   credentialToEdit,

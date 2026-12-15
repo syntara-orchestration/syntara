@@ -159,7 +159,7 @@ export function ExpressionBuilderCore(props: ExpressionBuilderCoreProps) {
   // Initialize state — use provided mode if available (preserves user's last choice).
   // Fall back to provided expression tree (preserves nesting structure),
   // then string parsing (which can lose same-operator nesting).
-  const [state, dispatch] = useReducer(builderReducer, value, (initialValue): BuilderState => {
+  const [state, reducerDispatch] = useReducer(builderReducer, value, (initialValue): BuilderState => {
     if (providedMode === 'raw') {
       return {
         expression: providedExpression?.root ? providedExpression : { root: createDefaultGroup() },
@@ -179,6 +179,9 @@ export function ExpressionBuilderCore(props: ExpressionBuilderCoreProps) {
   })
 
   // Track previous values to detect external changes
+  // Mirror the reducer state in a ref so multiple user actions dispatched in the
+  // same tick reduce against the latest state instead of a stale render snapshot.
+  const stateRef = useRef(state)
   const prevValueRef = useRef(value)
   const lastEmittedRef = useRef<string | undefined>(undefined)
 
@@ -186,15 +189,17 @@ export function ExpressionBuilderCore(props: ExpressionBuilderCoreProps) {
   useEffect(() => {
     if (value !== prevValueRef.current && value !== lastEmittedRef.current) {
       const parsed = parseExpression(value)
+      let nextState = stateRef.current
       if (parsed.root) {
-        dispatch({ type: 'SET_EXPRESSION', payload: parsed })
-      } else if (value) {
-        dispatch({ type: 'SET_EXPRESSION', payload: { root: createDefaultGroup() } })
-        dispatch({ type: 'SET_RAW_VALUE', payload: value })
+        nextState = builderReducer(nextState, { type: 'SET_EXPRESSION', payload: parsed })
+        reducerDispatch({ type: 'SET_EXPRESSION', payload: parsed })
       } else {
-        dispatch({ type: 'SET_EXPRESSION', payload: { root: createDefaultGroup() } })
-        dispatch({ type: 'SET_RAW_VALUE', payload: '' })
+        nextState = builderReducer(nextState, { type: 'SET_EXPRESSION', payload: { root: createDefaultGroup() } })
+        nextState = builderReducer(nextState, { type: 'SET_RAW_VALUE', payload: value })
+        reducerDispatch({ type: 'SET_EXPRESSION', payload: { root: createDefaultGroup() } })
+        reducerDispatch({ type: 'SET_RAW_VALUE', payload: value })
       }
+      stateRef.current = nextState
     }
     prevValueRef.current = value
   }, [value])
@@ -203,11 +208,13 @@ export function ExpressionBuilderCore(props: ExpressionBuilderCoreProps) {
   // handled by the synchronization effect above and should not be echoed back.
   const dispatchUserAction = useCallback(
     (action: BuilderAction) => {
-      const nextState = builderReducer(state, action)
-      dispatch(action)
+      const currentState = stateRef.current
+      const nextState = builderReducer(currentState, action)
+      stateRef.current = nextState
+      reducerDispatch(action)
 
       const newValue = nextState.mode === 'visual' ? serializeExpression(nextState.expression) : nextState.rawValue
-      const modeChanged = nextState.mode !== state.mode
+      const modeChanged = nextState.mode !== currentState.mode
       const tree = nextState.mode === 'visual' ? nextState.expression : { root: null }
 
       if (newValue !== value && newValue !== lastEmittedRef.current) {
@@ -217,7 +224,7 @@ export function ExpressionBuilderCore(props: ExpressionBuilderCoreProps) {
         onChange(value, tree, nextState.mode)
       }
     },
-    [dispatch, onChange, state, value]
+    [reducerDispatch, onChange, value]
   )
 
   const [isModeOpen, setIsModeOpen] = useState(false)
