@@ -1,19 +1,18 @@
-import { FormFieldDisplayEnum, type FormFieldDisplay } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { FormDefinitionSchemaInput } from '../../../forms/formDefinitionSchema'
-import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import { FormFieldUiKindEnum, type FormFieldUiKind } from '../../../forms/formFieldUiKind'
 
 import { createDefaultField } from './createDefaultField'
 import { FormFieldBuilderCommitContext } from './formFieldBuilderCommitContext'
 import { FormFieldBuilderFieldDefaultEditor } from './FormFieldBuilderFieldDefaultEditor'
 
-function renderEditor(display: FormFieldDisplay) {
+function renderEditor(uiKind: FormFieldUiKind) {
   const commit = vi.fn()
-  const field = { ...createDefaultField(FormFieldTypeEnum.TEXT), display }
+  const field = createDefaultField(uiKind)
 
   function Harness() {
     const form = useForm<FormDefinitionSchemaInput>({ defaultValues: { fields: [field] } })
@@ -33,7 +32,7 @@ function renderEditor(display: FormFieldDisplay) {
 describe('FormFieldBuilderFieldDefaultEditor', () => {
   it('uses a textarea for the initial answer of a multi-line text field', async () => {
     const user = userEvent.setup()
-    const { commit } = renderEditor(FormFieldDisplayEnum.MULTI_LINE)
+    const { commit } = renderEditor(FormFieldUiKindEnum.TEXTAREA)
 
     const textarea = screen.getByRole('textbox', { name: /Initial answer/ })
     expect(textarea.tagName).toBe('TEXTAREA')
@@ -44,7 +43,7 @@ describe('FormFieldBuilderFieldDefaultEditor', () => {
   })
 
   it('hides the initial answer of a masked text field', () => {
-    renderEditor(FormFieldDisplayEnum.MASKED)
+    renderEditor(FormFieldUiKindEnum.MASKED_TEXT)
 
     const input = screen.getByLabelText('Initial answer')
     expect(input).toHaveAttribute('type', 'password')
