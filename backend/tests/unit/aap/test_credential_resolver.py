@@ -24,9 +24,8 @@ from syntara.aap.credential_resolver import (
     _validate_credential_type,
     _validate_credential_use_permission,
     resolve_aap_connection_from_credential,
-    resolve_aap_connection_from_management_credential,
 )
-from syntara.aap.exceptions import AAPAuthenticationError, AAPNotConfiguredError
+from syntara.aap.exceptions import AAPAuthenticationError, AAPCredentialNotAuthorizedError, AAPNotConfiguredError
 from syntara.core.lib.encryption import EncryptionError
 
 if TYPE_CHECKING:
@@ -240,7 +239,7 @@ class TestValidateCredentialUsePermission:
 
     @pytest.mark.asyncio
     async def test_raises_when_user_lacks_credential_use_permission(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Should raise AAPAuthenticationError when RBAC denies credential:use."""
+        """Should raise AAPCredentialNotAuthorizedError when RBAC denies credential:use."""
         user_id = uuid4()
         credential_id = uuid4()
         credential = _mock_credential(credential_id=credential_id)
@@ -251,7 +250,7 @@ class TestValidateCredentialUsePermission:
         mock_session = AsyncMock()
         evaluator = _mock_evaluator()
 
-        with pytest.raises(AAPAuthenticationError, match=f"User {user_id} is not authorized"):
+        with pytest.raises(AAPCredentialNotAuthorizedError, match=f"User {user_id} is not authorized"):
             await _validate_credential_use_permission(
                 mock_session, evaluator, credential, "test-project", user_id, {}, {}
             )
@@ -612,7 +611,7 @@ class TestResolveAAPConnectionFromCredential:
 
     @pytest.mark.asyncio
     async def test_raises_when_user_lacks_credential_use(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Should raise AAPAuthenticationError when RBAC denies credential:use."""
+        """Should raise AAPCredentialNotAuthorizedError when RBAC denies credential:use."""
         credential_id = uuid4()
         user_id = uuid4()
         credential = _mock_credential(credential_id=credential_id)
@@ -629,7 +628,7 @@ class TestResolveAAPConnectionFromCredential:
 
         evaluator = _mock_evaluator()
 
-        with pytest.raises(AAPAuthenticationError, match="is not authorized"):
+        with pytest.raises(AAPCredentialNotAuthorizedError, match="is not authorized"):
             await resolve_aap_connection_from_credential(mock_session, credential_id, user_id, evaluator=evaluator)
 
     @pytest.mark.asyncio
@@ -651,13 +650,3 @@ class TestResolveAAPConnectionFromCredential:
 
         with pytest.raises(AAPNotConfiguredError, match="references non-existent project"):
             await resolve_aap_connection_from_credential(mock_session, credential_id, user_id, evaluator=evaluator)
-
-    @pytest.mark.asyncio
-    async def test_management_credential_missing_raises(self) -> None:
-        integration = MagicMock()
-        integration.name = "AAP Gateway"
-        integration.management_credential_id = None
-        session = AsyncMock()
-
-        with pytest.raises(AAPNotConfiguredError, match="no management credential"):
-            await resolve_aap_connection_from_management_credential(session, integration)
