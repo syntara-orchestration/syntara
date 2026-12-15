@@ -67,6 +67,9 @@ async def test_saved_activation_uses_latest_published_binding_without_integratio
         first.workflow_definition = definition
         await session.commit()
         service = WorkflowService(session, actor, opa_client=MagicMock())
+        # This test targets credential binding authorization; step-type write
+        # verdicts are covered by the node permission suites.
+        monkeypatch.setattr(service, "_check_node_kind_write_permission", AsyncMock())
         visibility = AsyncMock(return_value=[context.snapshot.integration_id])
         monkeypatch.setattr(service, "_resolve_visible_integration_ids", visibility)
         # Scheduling/webhook I/O is unrelated to activation authorization.

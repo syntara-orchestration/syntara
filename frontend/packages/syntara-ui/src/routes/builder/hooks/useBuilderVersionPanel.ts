@@ -159,6 +159,7 @@ type UseBuilderVersionPanelParams = {
   saveTooltip: string
 }
 
+// eslint-disable-next-line max-lines-per-function -- permission-gated publish, restore, and edit dialogs plus Kafka publication state stay in one hook
 export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
   const {
     workflowId,

@@ -32,15 +32,6 @@ def _mock_runtime_settings(
         yield
 
 
-@pytest.fixture(autouse=True)
-def _mock_runtime_settings(
-    override_runtime_settings: Callable[..., AbstractContextManager[object]],
-) -> Generator[None, None, None]:
-    """Supply the runtime settings read when constructing the system prompt."""
-    with override_runtime_settings():
-        yield
-
-
 @pytest.fixture
 def sample_agent_state() -> AgentState:
     """Create a sample agent state for testing."""

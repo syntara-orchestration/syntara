@@ -35,6 +35,20 @@ function wrapper({ children }: Readonly<{ children: ReactNode }>) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
+/**
+ * The Kafka group conflict dialog reads integrations through TanStack Query, so
+ * routing assertions need the same QueryClient provider as the default wrapper.
+ */
+function withQueryClient(RouterWrapper: ReturnType<typeof createTestRouter>) {
+  return function CombinedWrapper({ children }: Readonly<{ children: ReactNode }>) {
+    return (
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterWrapper>{children}</RouterWrapper>
+      </QueryClientProvider>
+    )
+  }
+}
+
 function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): VersionSidePanelState {
   return {
     show: true,
@@ -224,7 +238,7 @@ describe('VersionHistorySidePanel', () => {
     }
 
     render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />, {
-      wrapper: createTestRouter(),
+      wrapper: withQueryClient(createTestRouter()),
     })
 
     expect(await screen.findByRole('heading', { name: /Cannot restore this version/ })).toBeInTheDocument()

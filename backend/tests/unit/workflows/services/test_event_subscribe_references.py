@@ -313,6 +313,7 @@ async def test_import_create_uses_destination_reference_checks(
     cast("AsyncMock", service.session).get.return_value = SimpleNamespace(is_builtin=False)
     with (
         patch("syntara.core.queries.project_queries.assert_project_alive", new_callable=AsyncMock),
+        patch(f"{SERVICE}.check_node_kind_write_permission", new_callable=AsyncMock),
         patch(f"{SERVICE}.get_system_continue_on_failure", return_value=False),
         patch.object(service, "_validate_credential_project_scope", new_callable=AsyncMock) as credentials,
         patch(f"{SERVICE}.validate_workflow_references", side_effect=SafeValueError("not accessible")) as references,

@@ -1802,7 +1802,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         await self._validate_no_secret_url_conflicts(definition)
         return await validate_workflow_references(self.session, definition, workflow.project_id)
 
-    async def publish_workflow_version(  # noqa: C901, PLR0912, PLR0915
+    async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
         version: int,

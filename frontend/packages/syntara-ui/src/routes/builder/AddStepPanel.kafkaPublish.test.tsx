@@ -11,6 +11,18 @@ import { StepRegistry } from './registry/StepRegistry'
 import registerActionStep from './registry/steps/registerActionStep'
 import registerKafkaPublishStep from './registry/steps/registerKafkaPublishStep'
 
+// Step-type gating is covered by AddStepPanel.stepTypeGating.test.tsx; keep the
+// palette ungated here so the Kafka Publish entry stays selectable.
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
+    query: { isPending: false },
+    nodeKinds: [],
+    nodeKindByKind: new Map(),
+    isLoading: false,
+    isUnavailable: false,
+  }),
+}))
+
 describe('Kafka Publish action selection', () => {
   beforeEach(() => {
     StepRegistry.clear()
@@ -24,7 +36,7 @@ describe('Kafka Publish action selection', () => {
 
   it('shows Kafka Publish inside Action before REST API and script steps', async () => {
     const user = userEvent.setup()
-    const { container } = render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} />)
+    const { container } = render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
     expect(screen.queryByRole('button', { name: 'Kafka Publish' })).not.toBeInTheDocument()
     expect(
@@ -51,7 +63,7 @@ describe('Kafka Publish action selection', () => {
   it('routes keyboard selection to the registered Kafka Publish step', async () => {
     const user = userEvent.setup()
     const onSelectStep = vi.fn()
-    render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} />)
+    render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId="project-1" />)
 
     await user.click(screen.getByRole('button', { name: 'Action' }))
     screen.getByRole('button', { name: 'Kafka Publish' }).focus()
@@ -65,7 +77,9 @@ describe('Kafka Publish action selection', () => {
   it('keeps the REST API and Script forms routed through Action', async () => {
     const user = userEvent.setup()
     const onSelectStep = vi.fn()
-    render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} sourceNodeId="trigger-0" />)
+    render(
+      <AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId="project-1" sourceNodeId="trigger-0" />
+    )
 
     await user.click(screen.getByRole('button', { name: 'Action' }))
     await user.click(screen.getByRole('button', { name: 'REST API' }))
