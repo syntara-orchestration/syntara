@@ -3,12 +3,13 @@
 import asyncio
 import time
 from collections.abc import AsyncGenerator, Generator
-from typing import NoReturn
+from typing import Any, NoReturn
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
 
+from syntara.core.models.user_reference import UserReference, UserReferenceType
 from syntara.workflows.exceptions import (
     ScheduledTriggerSyncError,
     TriggerValidationError,
@@ -18,18 +19,19 @@ from syntara.workflows.services import scheduled_trigger_service as scheduled_tr
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
 from syntara.workflows.services.workflow_service import WorkflowService, _pending_schedule_delete_tasks
 
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+
 
 @pytest.fixture
 def mock_service() -> WorkflowService:
     """Create a WorkflowService with mocked dependencies."""
     session = AsyncMock()
     session.add = MagicMock()
+    session.exec.return_value = MagicMock()
+    session.exec.return_value.all.return_value = []
     user = MagicMock()
     user.id = uuid4()
-    service = WorkflowService.__new__(WorkflowService)
-    service.session = session
-    service.user = user
-    return service
+    return WorkflowService(session, user)
 
 
 def _pending_delete_tasks() -> list[asyncio.Task[None]]:
@@ -64,7 +66,7 @@ class TestPublishEmptyWorkflow:
         mock_version = MagicMock()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "empty",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -95,10 +97,78 @@ class TestPublishEmptyWorkflow:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "with-nodes",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+        mock_version.created_at = None
+
+        with (
+            patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
+            patch.object(mock_service, "_flush_with_duplicate_check", new_callable=AsyncMock),
+            patch.object(mock_service, "_sync_all_trigger_types", new_callable=AsyncMock),
+            patch.object(mock_service, "_sync_scheduled_triggers", new_callable=AsyncMock),
+            patch.object(mock_service.session, "commit", new_callable=AsyncMock),
+            patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
+            patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
+        ):
+            workflow, _version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+
+        assert workflow == mock_workflow
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("node_type", "node_parameters", "workflow_name"),
+        [
+            (
+                "http_request",
+                {"method": "GET", "url": "https://example.com"},
+                "with-http-request-binding",
+            ),
+            ("script_python", {"code": "pass"}, "with-script-binding"),
+        ],
+    )
+    async def test_publish_allows_credential_bindings(
+        self,
+        mock_service: WorkflowService,
+        node_type: str,
+        node_parameters: dict[str, str],
+        workflow_name: str,
+    ) -> None:
+        workflow_id = uuid4()
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.is_builtin = False
+        mock_workflow.published_version_id = None
+        mock_workflow.current_version = 1
+        mock_workflow.name = "test-wf"
+        mock_workflow.project_id = uuid4()
+
+        mock_version = MagicMock()
+        mock_version.id = uuid4()
+        mock_version.version = 1
+        mock_version.workflow_definition = {
+            "schema_version": "2.1.0",
+            "name": workflow_name,
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": node_type,
+                    "parameters": {
+                        **node_parameters,
+                        "credential_bindings": [
+                            {
+                                "credential_recipe_id": "acme.echo.api-token",
+                                "credential_ref": "00000000-0000-0000-0000-000000000001",
+                            }
+                        ],
+                    },
+                }
+            ],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         mock_version.created_at = None
@@ -134,10 +204,10 @@ class TestPublishEmptyWorkflow:
         mock_version.name = None
         mock_version.change_description = None
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
@@ -181,18 +251,18 @@ class TestPublishEmptyWorkflow:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "old",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
         new_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "new",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
@@ -316,10 +386,10 @@ class TestUnpublishWorkflow:
         mock_version.name = "Original Name"
         mock_version.change_description = "Original Desc"
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
@@ -339,6 +409,42 @@ class TestUnpublishWorkflow:
         assert version.change_description == "Original Desc"
 
 
+async def _stub_to_read(workflow: Any) -> object:  # noqa: ANN401
+    """Stand in for WorkflowService.to_read without a database.
+
+    The real method resolves created_by/updated_by before returning; a response
+    still holding a raw id is rejected at serialization, so mirror that here.
+    """
+    from syntara.workflows.models.workflow import WorkflowRead
+
+    read = WorkflowRead.model_validate(workflow, from_attributes=True)
+    read.created_by = UserReference(id=workflow.created_by, name="tester", type=UserReferenceType.USER)
+    read.updated_by = None
+    return read
+
+
+async def _stub_to_version_read(version: Any, *_args: object, **_kwargs: object) -> object:  # noqa: ANN401
+    """Stand in for WorkflowService.to_version_read without a database.
+
+    Like to_read, the real method resolves created_by before returning.
+    """
+    from syntara.workflows.models.workflow_version import WorkflowVersionRead
+
+    return WorkflowVersionRead(
+        id=version.id,
+        workflow_id=version.workflow_id,
+        version=version.version,
+        schema_version=version.schema_version,
+        workflow_definition=version.workflow_definition,
+        change_description=version.change_description,
+        name=version.name,
+        status="draft",
+        created_by=UserReference(id=version.created_by, name="tester", type=UserReferenceType.USER),
+        created_at=version.created_at,
+        updated_at=version.updated_at,
+    )
+
+
 class TestBuildWorkflowWithVersionResponse:
     """Tests for _build_workflow_with_version_response router helper."""
 
@@ -349,6 +455,8 @@ class TestBuildWorkflowWithVersionResponse:
 
         version_id = uuid4()
         mock_service = AsyncMock()
+        mock_service.to_read = AsyncMock(side_effect=_stub_to_read)
+        mock_service.to_version_read = AsyncMock(side_effect=_stub_to_version_read)
         mock_service.get_publish_context.return_value = ({version_id}, {})
         workflow = MagicMock()
         workflow.id = uuid4()
@@ -370,7 +478,7 @@ class TestBuildWorkflowWithVersionResponse:
         version.id = version_id
         version.workflow_id = workflow.id
         version.version = 1
-        version.schema_version = "2.0.0"
+        version.schema_version = "2.1.0"
         version.workflow_definition = {"nodes": []}
         version.change_description = None
         version.name = None
@@ -389,6 +497,8 @@ class TestBuildWorkflowWithVersionResponse:
         from syntara.workflows.router import _build_workflow_with_version_response
 
         mock_service = AsyncMock()
+        mock_service.to_read = AsyncMock(side_effect=_stub_to_read)
+        mock_service.to_version_read = AsyncMock(side_effect=_stub_to_version_read)
         mock_result = MagicMock()
         mock_result.one_or_none.return_value = None
         mock_service.session.exec = AsyncMock(return_value=mock_result)
@@ -414,7 +524,7 @@ class TestBuildWorkflowWithVersionResponse:
         version.id = uuid4()
         version.workflow_id = workflow.id
         version.version = 2
-        version.schema_version = "2.0.0"
+        version.schema_version = "2.1.0"
         version.workflow_definition = {"nodes": []}
         version.change_description = None
         version.name = None
@@ -517,14 +627,17 @@ class TestPublishImplicitUnpublishEvent:
         mock_version.id = uuid4()
         mock_version.version = 2
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
+        published_result = MagicMock()
+        published_result.one_or_none.return_value = MagicMock(id=old_published_id, workflow_definition={"triggers": []})
 
         with (
+            patch.object(mock_service.session, "exec", new_callable=AsyncMock, return_value=published_result),
             patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
             patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
             patch.object(mock_service, "_flush_with_duplicate_check", new_callable=AsyncMock),
@@ -561,10 +674,10 @@ class TestPublishImplicitUnpublishEvent:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
@@ -606,7 +719,7 @@ class TestPublishImplicitUnpublishEvent:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "with-scheduled",
             "triggers": [
                 {
@@ -615,7 +728,7 @@ class TestPublishImplicitUnpublishEvent:
                     "parameters": {"schedule_type": "cron", "cron": "0 * * * *"},
                 },
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
@@ -1110,7 +1223,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "timezone-test",
             "triggers": [
                 {
@@ -1123,7 +1236,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
                     },
                 },
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
@@ -1161,7 +1274,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "interval-test",
             "triggers": [
                 {
@@ -1173,7 +1286,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
                     },
                 },
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
@@ -1205,7 +1318,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "timezone-test",
             "triggers": [
                 {
@@ -1218,7 +1331,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
                     },
                 },
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
@@ -1312,7 +1425,7 @@ class TestValidateTriggerConfigsSharedContract:
         from syntara.workflows.validators import collect_scheduled_trigger_config_findings, workflow_validator
 
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "shared-path-wf",
             "triggers": [
                 {
@@ -1325,7 +1438,7 @@ class TestValidateTriggerConfigsSharedContract:
                     },
                 }
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
         findings = collect_scheduled_trigger_config_findings(definition)

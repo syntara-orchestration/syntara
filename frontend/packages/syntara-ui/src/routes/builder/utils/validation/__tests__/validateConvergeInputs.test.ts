@@ -9,8 +9,8 @@ describe('validateConvergeInputs', () => {
     const activities: Activity[] = [
       { type: 'condition', id: 'C1', name: 'Condition 1', parameters: { condition: 'x > 10' } },
       { type: 'condition', id: 'C2', name: 'Condition 2', parameters: { condition: 'y < 5' } },
-      { type: 'script', id: 'T1', name: 'Task 1', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T2', name: 'Task 2', parameters: { language: 'python', code: '' } },
+      { type: 'script_python', id: 'T1', name: 'Task 1', parameters: { code: '' } },
+      { type: 'script_python', id: 'T2', name: 'Task 2', parameters: { code: '' } },
       { type: 'converge', id: 'J1', name: 'Join 1', parameters: { strategy: 'all' } },
     ]
 
@@ -28,8 +28,8 @@ describe('validateConvergeInputs', () => {
   it('detects converge receiving inputs from both branches of same condition', () => {
     const activities: Activity[] = [
       { type: 'condition', id: 'C1', name: 'Condition 1', parameters: { condition: 'x > 10' } },
-      { type: 'script', id: 'T1', name: 'Task 1', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T2', name: 'Task 2', parameters: { language: 'python', code: '' } },
+      { type: 'script_python', id: 'T1', name: 'Task 1', parameters: { code: '' } },
+      { type: 'script_python', id: 'T2', name: 'Task 2', parameters: { code: '' } },
       { type: 'converge', id: 'J1', name: 'Join 1', parameters: { strategy: 'all' } },
     ]
 
@@ -42,14 +42,13 @@ describe('validateConvergeInputs', () => {
 
     const result = validateConvergeInputs(activities, edges)
     expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({
-      severity: 'error',
-      rule: 'converge-inputs',
-      nodeIds: expect.arrayContaining(['J1', 'C1']) as unknown as string[],
-    })
-    expect(result[0].message).toContain('both')
-    expect(result[0].message).toContain('Then')
-    expect(result[0].message).toContain('Else')
+    expect(result[0]?.severity).toBe('error')
+    expect(result[0]?.rule).toBe('converge-inputs')
+    expect(result[0]?.nodeIds).toContain('J1')
+    expect(result[0]?.nodeIds).toContain('C1')
+    expect(result[0]?.message).toContain('both')
+    expect(result[0]?.message).toContain('Then')
+    expect(result[0]?.message).toContain('Else')
   })
 
   it('handles converge with direct connections from condition (no intermediate tasks)', () => {
@@ -71,10 +70,10 @@ describe('validateConvergeInputs', () => {
   it('handles multi-level paths (condition -> task -> task -> converge)', () => {
     const activities: Activity[] = [
       { type: 'condition', id: 'C1', name: 'Condition 1', parameters: { condition: 'x > 10' } },
-      { type: 'script', id: 'T1', name: 'Task 1', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T2', name: 'Task 2', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T3', name: 'Task 3', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T4', name: 'Task 4', parameters: { language: 'python', code: '' } },
+      { type: 'script_python', id: 'T1', name: 'Task 1', parameters: { code: '' } },
+      { type: 'script_python', id: 'T2', name: 'Task 2', parameters: { code: '' } },
+      { type: 'script_python', id: 'T3', name: 'Task 3', parameters: { code: '' } },
+      { type: 'script_python', id: 'T4', name: 'Task 4', parameters: { code: '' } },
       { type: 'converge', id: 'J1', name: 'Join 1', parameters: { strategy: 'all' } },
     ]
 
@@ -89,16 +88,17 @@ describe('validateConvergeInputs', () => {
 
     const result = validateConvergeInputs(activities, edges)
     expect(result).toHaveLength(1)
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    expect(result[0]).toMatchObject({ severity: 'error', nodeIds: expect.arrayContaining(['J1', 'C1']) })
+    expect(result[0]?.severity).toBe('error')
+    expect(result[0]?.nodeIds).toContain('J1')
+    expect(result[0]?.nodeIds).toContain('C1')
   })
 
   it('allows converge with only one branch from a condition', () => {
     const activities: Activity[] = [
       { type: 'condition', id: 'C1', name: 'Condition 1', parameters: { condition: 'x > 10' } },
-      { type: 'script', id: 'T1', name: 'Task 1', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T2', name: 'Task 2', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T3', name: 'Task 3', parameters: { language: 'python', code: '' } },
+      { type: 'script_python', id: 'T1', name: 'Task 1', parameters: { code: '' } },
+      { type: 'script_python', id: 'T2', name: 'Task 2', parameters: { code: '' } },
+      { type: 'script_python', id: 'T3', name: 'Task 3', parameters: { code: '' } },
       { type: 'converge', id: 'J1', name: 'Join 1', parameters: { strategy: 'all' } },
     ]
 
@@ -121,8 +121,8 @@ describe('validateConvergeInputs', () => {
   it('handles cycles in graph without infinite loop', () => {
     const activities: Activity[] = [
       { type: 'condition', id: 'C1', name: 'Condition 1', parameters: { condition: 'x > 10' } },
-      { type: 'script', id: 'T1', name: 'Task 1', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T2', name: 'Task 2', parameters: { language: 'python', code: '' } },
+      { type: 'script_python', id: 'T1', name: 'Task 1', parameters: { code: '' } },
+      { type: 'script_python', id: 'T2', name: 'Task 2', parameters: { code: '' } },
       { type: 'converge', id: 'J1', name: 'Join 1', parameters: { strategy: 'all' } },
     ]
 
@@ -139,8 +139,8 @@ describe('validateConvergeInputs', () => {
 
   it('uses condition ID as name when name is missing', () => {
     const activities: Activity[] = [
-      { type: 'condition', id: 'C1', parameters: { condition: 'x > 10' } } as Activity,
-      { type: 'converge', id: 'J1', parameters: { strategy: 'all' } } as Activity,
+      { type: 'condition', id: 'C1', parameters: { condition: 'x > 10' } },
+      { type: 'converge', id: 'J1', parameters: { strategy: 'all' } },
     ]
 
     const edges: EdgeConnection[] = [
@@ -155,8 +155,8 @@ describe('validateConvergeInputs', () => {
 
   it('ignores converge nodes with no condition ancestors', () => {
     const activities: Activity[] = [
-      { type: 'script', id: 'T1', name: 'Task 1', parameters: { language: 'python', code: '' } },
-      { type: 'script', id: 'T2', name: 'Task 2', parameters: { language: 'python', code: '' } },
+      { type: 'script_python', id: 'T1', name: 'Task 1', parameters: { code: '' } },
+      { type: 'script_python', id: 'T2', name: 'Task 2', parameters: { code: '' } },
       { type: 'converge', id: 'J1', name: 'Join 1', parameters: { strategy: 'all' } },
     ]
 

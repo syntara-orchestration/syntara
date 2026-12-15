@@ -15,8 +15,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import CheckConstraint, Column, DateTime, Field, Index, Relationship, SQLModel
 
 from syntara.core.constants import FieldLimits
+from syntara.core.jsonb_limits import validate_jsonb_size
 from syntara.core.models.base import UserOwnedResource
 from syntara.core.models.pagination import ResourcesResponse
+from syntara.core.models.user_reference import UserReference, UserReferenceFieldsMixin
 from syntara.core.utils.sqlmodel import postgres_enum_column
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 
@@ -62,6 +64,21 @@ TERMINAL_EXECUTION_STATUSES = frozenset(
         ExecutionStatus.CANCELLED,
     }
 )
+
+
+class RetryKind(StrEnum):
+    """Classification of retry execution type.
+
+    Used for retry telemetry and metrics. Inferred from execution metadata, not persisted.
+
+    Attributes:
+        STANDARD: Complete workflow retry via retry_execution() (same inputs, trigger node).
+        FROM_FAILURE: Replay-based retry via retry_from_failure() (from failed state, optional overrides).
+
+    """
+
+    STANDARD = "standard"
+    FROM_FAILURE = "from_failure"
 
 
 class Execution(UserOwnedResource, table=True):
@@ -303,6 +320,31 @@ class Execution(UserOwnedResource, table=True):
         ),
     )
 
+    @property
+    def inferred_retry_kind(self) -> str | None:
+        """Infer retry kind from execution metadata.
+
+        Classification rules:
+        - If retried_from_execution_id is None → not a retry (returns None)
+        - If retried_from_execution_id is set AND execution_metadata has 'eligible_point_ids' → 'from_failure'
+        - If retried_from_execution_id is set AND execution_metadata lacks 'eligible_point_ids' → 'standard'
+
+        Older retry executions do not have ``eligible_point_ids`` and are
+        intentionally classified as standard retries for compatibility.
+
+        Returns:
+            Retry kind value ('standard', 'from_failure') or None if not a retry
+
+        """
+        if self.retried_from_execution_id is None:
+            return None
+
+        # Check if execution_metadata contains eligible_point_ids
+        if self.execution_metadata and "eligible_point_ids" in self.execution_metadata:
+            return RetryKind.FROM_FAILURE.value
+
+        return RetryKind.STANDARD.value
+
     def __repr__(self) -> str:
         """Return string representation of Execution.
 
@@ -330,6 +372,12 @@ class ExecutionCreate(SQLModel):
     use_published: bool = Field(
         default=False, description="If true, run the published version instead of the current version"
     )
+
+    @field_validator("input_data", mode="before")
+    @classmethod
+    def validate_input_data_size(cls, v: dict[str, Any]) -> dict[str, Any]:
+        """Reject oversized input_data payloads."""
+        return validate_jsonb_size(v, field_name="input_data")
 
 
 class PreResolvedNodeOutput(SQLModel):
@@ -359,6 +407,20 @@ class TestExecutionCreate(SQLModel):
         "When True (default), target_node_id must not appear in pre_resolved_nodes.",
     )
     trigger_node_id: str = Field(description="Trigger node ID to start from")
+
+    @field_validator("pre_resolved_nodes", mode="before")
+    @classmethod
+    def validate_pre_resolved_nodes_payload(
+        cls, v: dict[str, PreResolvedNodeOutput]
+    ) -> dict[str, PreResolvedNodeOutput]:
+        """Reject oversized pre_resolved_nodes payloads."""
+        return validate_jsonb_size(v, field_name="pre_resolved_nodes")
+
+    @field_validator("trigger_inputs", mode="before")
+    @classmethod
+    def validate_trigger_inputs_size(cls, v: dict[str, Any]) -> dict[str, Any]:
+        """Reject oversized trigger_inputs payloads."""
+        return validate_jsonb_size(v, field_name="trigger_inputs")
 
     @field_validator("target_node_id")
     @classmethod
@@ -391,6 +453,79 @@ class TestExecutionCreate(SQLModel):
         return self
 
 
+#: Description for the retry_from_failure input-override map (SDP AC-14/R10c).
+_INPUT_PARAMETER_OVERRIDES_DESCRIPTION = (
+    "Input parameter overrides for the retry's starting nodes, keyed by node id then parameter name "
+    "(SDP AC-14/R10c). Each override replaces the value the node would otherwise receive, after upstream "
+    "outputs are injected, so the supplied value is what executes. Parameter names must already exist on "
+    "that node in the retained workflow version, and node ids must be among the retry's starting points; "
+    "anything else is rejected. Overrides apply to this retry run only — the workflow definition is never "
+    "modified, and a permanent change requires editing, saving, and publishing the workflow."
+)
+
+
+class RetryFailureRequest(SQLModel):
+    """Request body for POST /executions/{id}/retry_from_failure."""
+
+    __test__ = False  # Prevent pytest from collecting this as a test class
+
+    retry_point_ids: list[str] = Field(
+        default_factory=list,
+        description="Retry points to resume from (node IDs from the source execution). "
+        "A subset may be passed when multiple parallel branches failed; unselected branches reuse "
+        "their recorded output (completed results are retained, unselected failures stay failed). "
+        "Empty selects the default: all currently failed nodes. "
+        "This is what the caller asks for; the points that will actually run come back as "
+        "eligible_point_ids on the response, which can differ.",
+    )
+    input_parameter_overrides: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description=_INPUT_PARAMETER_OVERRIDES_DESCRIPTION,
+    )
+
+
+class RetryFromFailureValidationResponse(SQLModel):
+    """Retry preview (GET /executions/{id}/retry_from_failure_preview)."""
+
+    eligible: bool = Field(description="Whether the retry is allowed to proceed")
+    reason: str | None = Field(default=None, description="Rejection reason when eligible is false, null otherwise")
+    eligible_point_ids: list[str] = Field(
+        default_factory=list,
+        description="The retry points that will actually run, after cleanup (trimmed, deduped, sorted). "
+        "Equal to the requested retry_point_ids except where sanitized nodes are auto-included and "
+        "superseded failed points are dropped, so it is not always a verbatim echo of the request. "
+        "On a rejection it reports the pre-expansion selection that was assessed.",
+    )
+    sanitized_node_ids: list[str] = Field(
+        default_factory=list,
+        description="Upstream nodes with sanitized stored outputs referenced on the retry path. "
+        "Populated when the verdict rejects; empty on eligible verdicts (see auto_included_node_ids).",
+    )
+    auto_included_node_ids: list[str] = Field(
+        default_factory=list,
+        description="Sanitized nodes added as retry points so redacted outputs can be regenerated. "
+        "Set on the default path and when an explicit sanitized replacement still has further "
+        "sanitized ancestors. Empty when that chain was already selected, or when an explicit "
+        "failed node with sanitized dependencies is rejected.",
+    )
+    sanitized_replacements: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="For each currently-failed node, the sanitized nodes it must be replaced by, if any.",
+    )
+    step_count_by_eligible_point: dict[str, int] = Field(
+        default_factory=dict,
+        description="Re-run step count for each eligible retry point.",
+    )
+    total_step_count: int = Field(
+        default=0,
+        description="Deduplicated total of steps that will re-run across the eligible points.",
+    )
+    retained_result_count: int = Field(
+        default=0,
+        description="Number of completed activity results outside the selected retry paths that will be retained.",
+    )
+
+
 class CurrentActivity(SQLModel):
     """Currently executing activity information."""
 
@@ -411,7 +546,7 @@ class ActivityData(SQLModel):
     iteration: int | None = None
 
 
-class ExecutionRead(SQLModel):
+class ExecutionRead(UserReferenceFieldsMixin, SQLModel):
     """Schema for execution response (GET /executions/{id}).
 
     Includes database table fields plus computed fields (workflow_version,
@@ -435,11 +570,13 @@ class ExecutionRead(SQLModel):
     project_id: UUID
     temporal_workflow_id: str
     status: ExecutionStatus
-    created_by: UUID  # User who started the execution
+    created_by: UserReference | UUID | str | None = Field(default=None, description="User who started the execution")
     created_at: datetime  # Timestamp when execution was created/started
     completed_at: datetime | None
     updated_at: datetime
-    updated_by: UUID | None  # User who last modified the execution
+    updated_by: UserReference | UUID | str | None = Field(
+        default=None, description="User who last modified the execution"
+    )
     input_data: dict[str, Any]
     trigger_node_id: str | None = None
     error_details: str | None

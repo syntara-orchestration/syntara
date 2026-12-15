@@ -1,4 +1,3 @@
-import { zodResolver } from '@hookform/resolvers/zod'
 import {
   Alert,
   Button,
@@ -6,9 +5,6 @@ import {
   ClipboardCopy,
   Form,
   FormGroup,
-  FormHelperText,
-  HelperText,
-  HelperTextItem,
   MenuToggle,
   Modal,
   ModalBody,
@@ -16,18 +12,22 @@ import {
   ModalHeader,
   SelectList,
   SelectOption,
-  TextArea,
   TextInput,
 } from '@patternfly/react-core'
-import { RhUiAddIcon, RhUiErrorIcon } from '@patternfly/react-icons'
+import { RhUiAddIcon } from '@patternfly/react-icons'
 import { type FormEvent, type Ref, useCallback, useMemo, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { useWatch } from 'react-hook-form'
 
 import { tanstackRouter } from '../../../app/tanstackRouter'
-import { FormFieldError } from '../../../components/FormFieldError'
+import { FormFieldWarning } from '../../../components/FormFieldError'
+import { SynForm } from '../../../components/forms/SynForm'
+import { SynFormField } from '../../../components/forms/SynFormField'
+import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
+import { SynTextField } from '../../../components/forms/SynTextField'
 import { SynSelect } from '../../../components/SynSelect'
-import { useFormMutationErrorHandler } from '../../../hooks/useFormMutationErrorHandler'
-import { useAlerts } from '../../../providers/alerts'
+import { useCanI } from '../../../hooks/useCanI'
+import { useSynForm } from '../../../hooks/useSynForm'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { formatExpirationDate } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
 import { accessClient } from '../../access/accessClient'
@@ -36,7 +36,12 @@ import { getServiceAccountDetailPath } from '../accessManagementPaths'
 
 import { CredentialExpirationField } from './CredentialExpirationField'
 import { serviceAccountHelp } from './serviceAccountFieldHelp'
-import { createServiceAccountSchema, type CreateServiceAccountFormData } from './serviceAccountFormSchema'
+import {
+  createServiceAccountSchema,
+  globalServiceAccountSchema,
+  SERVICE_ACCOUNT_NAME_HINT,
+  type CreateServiceAccountFormData,
+} from './serviceAccountFormSchema'
 import { useCredentialExpirationDate } from './useCredentialExpirationDate'
 
 type CreateServiceAccountModalProps = {
@@ -200,13 +205,13 @@ function useCreateServiceAccountSubmit({
   )
 
   const submit = useCallback(
-    (formData: CreateServiceAccountFormData, handleError: ReturnType<typeof useFormMutationErrorHandler>) => {
+    (formData: CreateServiceAccountFormData, handleError: ReturnType<typeof useSynForm>['handleError']) => {
       createServiceAccount(
         {
           body: {
             name: formData.name,
             description: formData.description ?? undefined,
-            project_id: formData.project_id,
+            project_id: formData.project_id || null,
           },
         },
         {
@@ -268,6 +273,7 @@ function CreateServiceAccountFormPhase({
   onListRefresh: () => void
   maxLifetimeDays?: number
 }>) {
+  const { allowed: canCreateGlobal } = useCanI('create', 'service_account')
   const { projects } = useSelectableProjects()
   const {
     value: expiresAt,
@@ -280,19 +286,28 @@ function CreateServiceAccountFormPhase({
   const { submit, isPending } = useCreateServiceAccountSubmit({ expiresAt, onCreated, onCancel, onListRefresh })
 
   const projectOptions = useMemo(
-    () =>
-      projects
+    () => [
+      ...(canCreateGlobal ? [{ id: '', name: 'Global' }] : []),
+      ...projects
         .filter((p): p is typeof p & { id: string } => typeof p.id === 'string')
         .map((p) => ({ id: p.id, name: p.name })),
-    [projects]
+    ],
+    [projects, canCreateGlobal]
   )
 
-  const { control, handleSubmit, setError } = useForm<CreateServiceAccountFormData>({
-    resolver: zodResolver(createServiceAccountSchema, undefined, { mode: 'sync' }),
+  const form = useSynForm({
+    schema: canCreateGlobal ? globalServiceAccountSchema : createServiceAccountSchema,
     defaultValues: { name: '', description: '', project_id: '' },
+    onClose: onCancel,
   })
+  const { handleSubmit, handleError, handleClose } = form
+  const selectedProject = useWatch({ control: form.control, name: 'project_id' })
+  const projectCreate = useCanI('create', 'service_account', {
+    resourceProject: selectedProject,
+    enabled: Boolean(selectedProject),
+  })
+  const projectUnavailable = Boolean(selectedProject) && !projectCreate.allowed
 
-  const handleError = useFormMutationErrorHandler<CreateServiceAccountFormData>(setError)
   const onSubmit = useCallback(
     (formData: CreateServiceAccountFormData) => submit(formData, handleError),
     [submit, handleError]
@@ -300,82 +315,56 @@ function CreateServiceAccountFormPhase({
   const handleFormSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault()
-      if (!validateExpirationDate()) {
+      if (projectUnavailable || !validateExpirationDate()) {
         return
       }
       detachPromise(handleSubmit(onSubmit)())
     },
-    [validateExpirationDate, handleSubmit, onSubmit]
+    [projectUnavailable, validateExpirationDate, handleSubmit, onSubmit]
   )
 
   return (
     <>
       <ModalBody>
         <Form id="create-service-account-form" onSubmit={handleFormSubmit}>
-          <Controller
-            name="project_id"
-            control={control}
-            render={({ field, fieldState }) => (
-              <FormGroup label="Project" fieldId="sa-project" isRequired labelHelp={serviceAccountHelp.project}>
+          <SynForm form={form}>
+            <SynFormField
+              name="project_id"
+              label="Project"
+              fieldId="sa-project"
+              isRequired={!canCreateGlobal}
+              labelHelp={serviceAccountHelp.project}
+            >
+              {({ field }) => (
                 <ProjectSelect
-                  value={field.value}
+                  value={field.value as string}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
                   projects={projectOptions}
                 />
-                <FormFieldError message={fieldState.error?.message} />
-              </FormGroup>
+              )}
+            </SynFormField>
+            {projectUnavailable && !projectCreate.isChecking && (
+              <FormFieldWarning message="Choose a project where you can create service accounts." />
             )}
-          />
-          <Controller
-            name="name"
-            control={control}
-            render={({ field, fieldState }) => (
-              <FormGroup label="Name" fieldId="sa-name" isRequired labelHelp={serviceAccountHelp.name}>
-                <TextInput
-                  id="sa-name"
-                  aria-label="Name"
-                  placeholder="my-service-account"
-                  validated={fieldState.error ? 'error' : 'default'}
-                  value={field.value ?? ''}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  name={field.name}
-                />
-                <FormHelperText>
-                  <HelperText>
-                    <HelperTextItem
-                      variant={fieldState.error ? 'error' : 'default'}
-                      icon={fieldState.error ? <RhUiErrorIcon /> : undefined}
-                    >
-                      {fieldState.error?.message ??
-                        'Lowercase letters, numbers, and hyphens. Must start and end with a letter or number.'}
-                    </HelperTextItem>
-                  </HelperText>
-                </FormHelperText>
-              </FormGroup>
-            )}
-          />
-          <Controller
-            name="description"
-            control={control}
-            render={({ field, fieldState }) => (
-              <FormGroup label="Description" fieldId="sa-description" labelHelp={serviceAccountHelp.description}>
-                <TextArea
-                  id="sa-description"
-                  aria-label="Description"
-                  placeholder="Describe the purpose of this service account"
-                  validated={fieldState.error ? 'error' : 'default'}
-                  value={field.value ?? ''}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  name={field.name}
-                  rows={3}
-                />
-                <FormFieldError message={fieldState.error?.message} />
-              </FormGroup>
-            )}
-          />
+            <SynTextField
+              name="name"
+              label="Name"
+              fieldId="sa-name"
+              isRequired
+              placeholder="my-service-account"
+              hint={SERVICE_ACCOUNT_NAME_HINT}
+              labelHelp={serviceAccountHelp.name}
+            />
+            <SynTextAreaField
+              name="description"
+              label="Description"
+              fieldId="sa-description"
+              placeholder="Describe the purpose of this service account"
+              rows={3}
+              labelHelp={serviceAccountHelp.description}
+            />
+          </SynForm>
           <CredentialExpirationField
             selectedDate={expiresAt}
             onDateChange={handleDateChange}
@@ -393,13 +382,13 @@ function CreateServiceAccountFormPhase({
           variant="primary"
           type="submit"
           form="create-service-account-form"
-          isDisabled={isPending}
+          isDisabled={isPending || projectUnavailable}
           isLoading={isPending}
           icon={<RhUiAddIcon />}
         >
           Create service account
         </Button>
-        <Button variant="link" onClick={onCancel} isDisabled={isPending}>
+        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
         </Button>
       </ModalFooter>

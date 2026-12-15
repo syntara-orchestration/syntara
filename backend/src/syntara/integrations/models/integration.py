@@ -19,6 +19,7 @@ from syntara.core.models.base.named import NamedResource
 from syntara.core.models.base.query_params import BaseListParams
 from syntara.core.models.base.user_owned import UserOwnedResource
 from syntara.core.models.pagination import ResourcesResponse
+from syntara.core.models.user_reference import UserReference, UserReferenceFieldsMixin
 from syntara.core.utils.sqlmodel import DiscriminatedJSONB, postgres_enum_column
 from syntara.integrations.models.integration_configuration import (
     IntegrationConfiguration,
@@ -36,6 +37,7 @@ class IntegrationType(StrEnum):
     MCP_SERVER = "mcp_server"
     LLM_PROVIDER = "llm_provider"
     ANSIBLE_AUTOMATION_PLATFORM = "ansible_automation_platform"
+    OPENSHIFT = "openshift"
 
 
 class IntegrationStatus(StrEnum):
@@ -160,6 +162,19 @@ class Integration(NamedResource, UserOwnedResource, table=True):
         sa_type=DateTime(timezone=True),  # type: ignore[call-overload]
     )
 
+    # Validation/refresh are background-worker writes, not user edits; don't bump updated_at for them.
+    __updated_at_exempt_fields__: ClassVar[frozenset[str]] = frozenset(
+        {
+            "validation_status",
+            "validation_error",
+            "last_validated_at",
+            "refresh_status",
+            "refresh_error",
+            "last_refreshed_at",
+            "last_successful_refresh_at",
+        }
+    )
+
     __filterable_fields__: ClassVar[list[str]] = [
         *NamedResource.__filterable_fields__,
         *UserOwnedResource.__filterable_fields__,
@@ -181,6 +196,12 @@ class Integration(NamedResource, UserOwnedResource, table=True):
 
     __table_args__ = (
         UniqueConstraint("name", name="uq_integrations_name"),
+        Index(
+            "uq_integrations_single_openshift",
+            "integration_type",
+            unique=True,
+            postgresql_where=text("integration_type = 'openshift'"),
+        ),
         Index("ix_integrations_created_at_id", "created_at", "id"),
         Index("ix_integrations_labels", "labels", postgresql_using="gin"),
     )
@@ -371,20 +392,17 @@ class IntegrationCreate(SQLModel):
         return self
 
 
-class IntegrationRead(NamedResource, UserOwnedResource):
+class IntegrationRead(UserReferenceFieldsMixin, NamedResource, UserOwnedResource):
     """Schema for integration API responses."""
 
-    created_by: str | UUID | None = Field(description="Username or UUID of the creator")  # type: ignore[assignment]
-    updated_by: str | UUID | None = Field(default=None, description="Username or UUID of the last modifier")  # type: ignore[assignment]
+    created_by: UserReference | UUID | str | None = Field(default=None, description="User who created the integration")  # type: ignore[assignment]
+    updated_by: UserReference | UUID | str | None = Field(
+        default=None, description="User who last modified the integration"
+    )  # type: ignore[assignment]
 
     FIELD_SCHEMA_EXTRAS: ClassVar[dict[str, Any]] = {
         **NamedResource.FIELD_SCHEMA_EXTRAS,
         **UserOwnedResource.FIELD_SCHEMA_EXTRAS,
-        "created_by": {
-            **UserOwnedResource.FIELD_SCHEMA_EXTRAS["created_by"],
-            "type": "string",
-            "format": "uuid",
-        },
     }
 
     integration_type: IntegrationType

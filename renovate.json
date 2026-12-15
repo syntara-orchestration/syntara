@@ -4,7 +4,7 @@
     "github-actions[bot]",
     "41898282+github-actions[bot]@users.noreply.github.com"
   ],
-  "baseBranchPatterns": ["devel", "early-access"],
+  "baseBranchPatterns": ["devel"],
   "automerge": false,
   "vulnerabilityAlerts": {
     "enabled": true,
@@ -81,7 +81,21 @@
       "enabled": false
     },
     {
-      "description": "Do not let the bot bump the CI Python version.",
+      "description": "Group routine GitHub Actions updates into a single PR.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+      "groupName": "github actions",
+      "schedule": ["before 6am on Monday"]
+    },
+    {
+      "description": "Keep major GitHub Actions bumps in their own PR so a breaking runtime change cannot block routine digest and security updates",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "github actions (major)",
+      "schedule": ["before 6am on Monday"]
+    },
+    {
+      "description": "Do not let the bot bump the CI Python version. Keep this rule after the grouping rules above: enabled=false is not reset by a later rule that only sets groupName.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["actions/python-versions", "python"],
       "enabled": false
@@ -109,11 +123,6 @@
       "commitMessageTopic": "DOWNSTREAM_OVERRIDE digest",
       "commitMessageExtra": "in Tekton pipelines",
       "prBodyTemplate": "{{{header}}}## Summary\n\nUpdates the pinned `DOWNSTREAM_OVERRIDE` container digest in Tekton pipeline manifests.\n\nImage coordinates and digest values are intentionally omitted from this description. Review the file diff.\n\n## Test plan\n\n- [ ] UI and backend Konflux PipelineRuns succeed after merge\n- [ ] Downstream branding still applies in built images\n{{{controls}}}"
-    },
-    {
-      "description": "Disable all renovate updates on the early-access branch",
-      "matchBaseBranches": ["early-access"],
-      "enabled": false
     }
   ]
 }

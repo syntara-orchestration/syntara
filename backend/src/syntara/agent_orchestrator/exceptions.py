@@ -76,6 +76,15 @@ class CredentialResolutionError(AgentOrchestratorError):
     """
 
 
+class LLMResponseTooLargeError(AgentOrchestratorError):
+    """Raised when a streamed model response exceeds the configured byte limit."""
+
+    def __init__(self, max_bytes: int) -> None:
+        """Initialize the error with the configured response-size limit."""
+        self.max_bytes = max_bytes
+        super().__init__(f"LLM response too large: exceeded the configured response size limit of {max_bytes} bytes")
+
+
 class EmptyLLMResponseError(AgentOrchestratorError, RetryableError):
     """Raised when the LLM returns an empty response with no tool calls.
 
@@ -87,6 +96,21 @@ class EmptyLLMResponseError(AgentOrchestratorError, RetryableError):
     def __init__(self, invocation_id: str | None = None) -> None:
         """Initialize with optional invocation ID for context."""
         super().__init__("LLM returned empty response with no tool calls", invocation_id)
+
+
+class StructuredOutputValidationError(AgentOrchestratorError, RetryableError):
+    """Raised when structured output does not satisfy the response schema.
+
+    Retryable because OpenAI-compatible gateways return the structured result as
+    a tool call only intermittently, so a fresh attempt often parses cleanly.
+    MRO: StructuredOutputValidationError → AgentOrchestratorError → RetryableError → SyntaraError.
+    RetryableError is a pure marker (no __init__); super().__init__ chains through
+    AgentOrchestratorError to SyntaraError without conflict.
+    """
+
+    def __init__(self, invocation_id: str | None = None) -> None:
+        """Initialize with optional invocation ID for context."""
+        super().__init__("Structured output did not match the response schema", invocation_id)
 
 
 class InvocationCancelledError(AgentOrchestratorError):

@@ -10,6 +10,7 @@ from sqlmodel import Field, SQLModel
 from syntara.core.constants import FieldLimits
 from syntara.core.models.base.query_params import BaseListParams
 from syntara.core.models.pagination import ResourcesResponse
+from syntara.core.models.user_reference import UserReference, UserReferenceFieldsMixin
 from syntara.service_accounts.models.service_account import ServiceAccountStatus
 
 
@@ -27,7 +28,7 @@ class ServiceAccountCreate(SQLModel):
         max_length=2000,
         description="Optional description of the service account's purpose",
     )
-    project_id: UUID = Field(description="Project to create the service account in")
+    project_id: UUID | None = Field(default=None, description="Owning project, or null for a global service account")
 
 
 class ServiceAccountUpdate(SQLModel):
@@ -50,7 +51,7 @@ class ServiceAccountUpdate(SQLModel):
     )
 
 
-class ServiceAccountRead(SQLModel):
+class ServiceAccountRead(UserReferenceFieldsMixin, SQLModel):
     """Schema for service account responses."""
 
     model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)  # type: ignore[assignment]
@@ -59,12 +60,15 @@ class ServiceAccountRead(SQLModel):
     name: str
     description: str | None = None
     status: ServiceAccountStatus
-    project_id: UUID
+    project_id: UUID | None
     project_name: str | None = None
-    is_project_deleted: bool = False
     last_authenticated_at: datetime | None = None
-    created_by: UUID
-    updated_by: UUID | None = None
+    created_by: UserReference | UUID | str | None = Field(
+        default=None, description="User who created the service account"
+    )
+    updated_by: UserReference | UUID | str | None = Field(
+        default=None, description="User who last modified the service account"
+    )
     created_at: datetime
     updated_at: datetime
     labels: dict[str, str] = Field(default_factory=dict)
@@ -73,6 +77,9 @@ class ServiceAccountRead(SQLModel):
 class ServiceAccountListParams(BaseListParams):
     """Query parameters for listing service accounts."""
 
+    available_for_project: UUID | None = Field(
+        default=None, description="Return readable accounts owned by this project, plus readable global accounts"
+    )
     status: ServiceAccountStatus | None = Field(default=None, description="Filter by status")
     name: str | None = Field(default=None, description="Filter by name")
 

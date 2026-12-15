@@ -12,6 +12,7 @@
  * - UI-30: Self-contained — reject a pending approval and verify execution terminates
  */
 import { test, expect, toAppUrl } from '../fixtures'
+import { clickWhenEnabled } from '../helpers/patternfly'
 import { buildUniqueName } from '../helpers/workflows'
 import {
   apiRequest,
@@ -19,6 +20,7 @@ import {
   deleteWorkflowViaApi,
   getAuthToken,
   pollExecutionStatus,
+  pollPendingApprovalId,
   publishWorkflowViaApi,
 } from '../utils/api'
 
@@ -39,14 +41,14 @@ test.describe('Approval Side Panel', () => {
       const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
       const nodes = [
         { id: 'approval_1', type: 'approval', name: approvalName, parameters: {} },
-        { id: 'post_1', type: 'script', name: 'Post Approval', parameters: { language: 'python', code: 'pass' } },
+        { id: 'post_1', type: 'script_python', name: 'Post Approval', parameters: { code: 'pass' } },
       ]
       const edges = [
         { from: 'trigger_1', to: 'approval_1' },
         { from: 'approval_1', to: 'post_1', from_port: 'approved' },
       ]
 
-      const result = await createWorkflowViaApi(page, workflowName, triggers, nodes, edges)
+      const result = await createWorkflowViaApi({ app: page, name: workflowName, triggers, nodes, edges })
       workflowId = result.id
       await publishWorkflowViaApi(page, workflowId, result.versionNumber)
 
@@ -63,12 +65,7 @@ test.describe('Approval Side Panel', () => {
 
       await pollExecutionStatus(page, executionId, ['paused'], { token, timeout: 60_000 })
 
-      await expect(async () => {
-        const r = await apiRequest(page, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
-        const data = (await r.json()) as { resources?: Array<{ id: string }> }
-        approvalId = data.resources?.[0]?.id ?? ''
-        expect(approvalId).toBeTruthy()
-      }).toPass({ timeout: 30_000, intervals: [2_000] })
+      approvalId = await pollPendingApprovalId(page, { approvalName, executionId }, { token, timeout: 60_000 })
     } finally {
       await page.close()
     }
@@ -152,15 +149,18 @@ test.describe('Approval Side Panel', () => {
 
     test('run history and approval panel are mutually exclusive', async ({ app }) => {
       const historyHeading = app.getByRole('heading', { name: 'Run history' })
+      const reviewHeading = app.getByRole('heading', { name: 'Review Approval' })
+      const reviewBtn = app.getByRole('button', { name: 'Review approval' })
+
       await expect(historyHeading).not.toBeVisible()
 
       await app.getByRole('button', { name: /Run history/i }).click()
       await expect(historyHeading).toBeVisible()
-      await expect(app.getByRole('heading', { name: 'Review Approval' })).not.toBeVisible()
+      await expect(reviewHeading).not.toBeVisible()
 
-      const reviewBtn = app.getByRole('button', { name: 'Review approval' })
-      await reviewBtn.click()
-      await expect(app.getByRole('heading', { name: 'Review Approval' })).toBeVisible()
+      await clickWhenEnabled(reviewBtn)
+      await expect(reviewHeading).toBeVisible()
+
       await expect(historyHeading).not.toBeVisible()
     })
   })
@@ -188,20 +188,20 @@ test.describe('Approval Side Panel', () => {
       const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
       const nodes = [
         { id: 'approval_1', type: 'approval', name: localApprovalName, parameters: {} },
-        { id: 'post_1', type: 'script', name: 'Post Approval', parameters: { language: 'python', code: 'pass' } },
+        { id: 'post_1', type: 'script_python', name: 'Post Approval', parameters: { code: 'pass' } },
       ]
       const edges = [
         { from: 'trigger_1', to: 'approval_1' },
         { from: 'approval_1', to: 'post_1', from_port: 'approved' },
       ]
 
-      const { id: localWorkflowId, versionNumber } = await createWorkflowViaApi(
+      const { id: localWorkflowId, versionNumber } = await createWorkflowViaApi({
         app,
-        localWorkflowName,
+        name: localWorkflowName,
         triggers,
         nodes,
-        edges
-      )
+        edges,
+      })
 
       try {
         await publishWorkflowViaApi(app, localWorkflowId, versionNumber)
@@ -235,20 +235,20 @@ test.describe('Approval Side Panel', () => {
       const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
       const nodes = [
         { id: 'approval_1', type: 'approval', name: localApprovalName, parameters: {} },
-        { id: 'post_1', type: 'script', name: 'Post Approval', parameters: { language: 'python', code: 'pass' } },
+        { id: 'post_1', type: 'script_python', name: 'Post Approval', parameters: { code: 'pass' } },
       ]
       const edges = [
         { from: 'trigger_1', to: 'approval_1' },
         { from: 'approval_1', to: 'post_1', from_port: 'approved' },
       ]
 
-      const { id: localWorkflowId, versionNumber } = await createWorkflowViaApi(
+      const { id: localWorkflowId, versionNumber } = await createWorkflowViaApi({
         app,
-        localWorkflowName,
+        name: localWorkflowName,
         triggers,
         nodes,
-        edges
-      )
+        edges,
+      })
 
       try {
         await publishWorkflowViaApi(app, localWorkflowId, versionNumber)
@@ -265,15 +265,11 @@ test.describe('Approval Side Panel', () => {
 
         await pollExecutionStatus(app, localExecutionId, ['paused'], { token, timeout: 60_000 })
 
-        let localApprovalId: string | undefined
-        await expect(async () => {
-          const r = await apiRequest(app, 'get', `/approvals?execution_id=${localExecutionId}&status=pending`, {
-            token,
-          })
-          const body = (await r.json()) as { resources?: Array<{ id: string }> }
-          localApprovalId = body.resources?.[0]?.id
-          expect(localApprovalId).toBeTruthy()
-        }).toPass({ timeout: 30_000, intervals: [2_000] })
+        const localApprovalId = await pollPendingApprovalId(
+          app,
+          { approvalName: localApprovalName, executionId: localExecutionId },
+          { token, timeout: 60_000 }
+        )
 
         await app.goto(toAppUrl(`/executions/${localExecutionId}?approval=${localApprovalId}&history=closed`))
         await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })

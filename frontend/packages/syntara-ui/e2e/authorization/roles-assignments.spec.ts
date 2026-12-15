@@ -44,14 +44,24 @@ test.describe('AAP-76528: Roles & Assignments', () => {
     const project = await ensureProject(app)
     if (!project) throw new Error('Could not ensure project for SA assignment')
 
-    const assignment = await assignProjectRoleApi(app, project.id, sa.id, 'project-user')
+    const assignment = await assignProjectRoleApi({
+      page: app,
+      projectId: project.id,
+      userId: sa.id,
+      roleName: 'project-user',
+    })
     try {
       await app.goto(toAppUrl(`${ACCESS_URL}/assignments`))
       await expect(app.getByRole('heading', { level: 1, name: 'Access Management' })).toBeVisible()
 
       const table = app.getByRole('grid', { name: 'Role assignments' })
+      await expect(table).toBeVisible({ timeout: 20_000 })
+      const principalNameFilter = app.getByRole('textbox', { name: /principal name filter/i })
+      await principalNameFilter.fill(saName)
+      await principalNameFilter.press('Enter')
+
       const saRow = table.getByRole('row').filter({ hasText: saName })
-      await expect(saRow).toBeVisible()
+      await expect(saRow).toBeVisible({ timeout: 20_000 })
       await expect(saRow.getByText('Service account')).toBeVisible()
     } finally {
       await deleteRoleAssignmentViaApi(app, assignment.id)

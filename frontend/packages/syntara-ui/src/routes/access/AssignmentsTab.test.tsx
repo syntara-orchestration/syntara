@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { AlertProvider } from '../../providers/alerts'
+import { AlertProvider } from '../../providers/alerts/AlertProvider'
 
 import { accessClient, accessFetchClient } from './accessClient'
 import { AssignmentsTab } from './AssignmentsTab'
@@ -44,6 +44,8 @@ vi.mock('./useProjectNameMap', () => ({
 const mockPermissionsState = {
   canAssign: true,
   canRevoke: true,
+  canAssignSystem: true,
+  canRevokeSystem: true,
   isLoading: false,
   tooltips: { assign: 'No assign permission', revoke: 'No revoke permission' },
 }
@@ -53,7 +55,7 @@ vi.mock('./useAssignmentPermissions', () => ({
 }))
 
 vi.mock('./AssignRoleDialog', () => ({
-  AssignRoleDialog: (props: { onClose: () => void; onSuccess: () => void }) => (
+  AssignRoleDialog: (props: { canAssignSystem: boolean; onClose: () => void; onSuccess: () => void }) => (
     <div data-testid="assign-role-dialog">
       <span>Add Assignment</span>
       <button onClick={props.onClose}>Close assign</button>
@@ -174,6 +176,8 @@ describe('AssignmentsTab', () => {
     vi.clearAllMocks()
     mockPermissionsState.canAssign = true
     mockPermissionsState.canRevoke = true
+    mockPermissionsState.canAssignSystem = true
+    mockPermissionsState.canRevokeSystem = true
     setupAssignmentsQuery([])
 
     vi.mocked(accessClient.useMutation).mockReturnValue({
@@ -193,7 +197,7 @@ describe('AssignmentsTab', () => {
       variables: undefined,
       status: 'idle',
       isPaused: false,
-    } as never)
+    })
 
     vi.mocked(accessFetchClient.GET).mockResolvedValue({ data: { resources: [] } } as never)
   })
@@ -563,7 +567,7 @@ describe('AssignmentsTab', () => {
       await user.click(deleteOption)
 
       await waitFor(() => {
-        expect(screen.getByText('Remove assignment?')).toBeInTheDocument()
+        expect(screen.getByText('Delete assignment?')).toBeInTheDocument()
       })
     })
   })
@@ -573,7 +577,7 @@ describe('AssignmentsTab', () => {
       setupAssignmentsQuery(sampleAssignments)
     })
 
-    it('shows the delete modal with Remove and Cancel buttons', async () => {
+    it('shows the delete modal with Delete assignment and Cancel buttons', async () => {
       const user = userEvent.setup()
       render(<AssignmentsTab />, { wrapper })
 
@@ -584,8 +588,8 @@ describe('AssignmentsTab', () => {
       await user.click(deleteOption)
 
       await waitFor(() => {
-        expect(screen.getByText('Remove assignment?')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
+        expect(screen.getByText('Delete assignment?')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Delete assignment' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
       })
     })
@@ -605,7 +609,7 @@ describe('AssignmentsTab', () => {
       })
     })
 
-    it('calls delete mutation when Remove button is clicked', async () => {
+    it('calls delete mutation when Delete assignment button is clicked', async () => {
       const user = userEvent.setup()
       render(<AssignmentsTab />, { wrapper })
 
@@ -615,8 +619,8 @@ describe('AssignmentsTab', () => {
       const deleteOption = await screen.findByRole('menuitem', { name: /Delete assignment/i })
       await user.click(deleteOption)
 
-      const removeButton = await screen.findByRole('button', { name: 'Remove' })
-      await user.click(removeButton)
+      const deleteButton = await screen.findByRole('button', { name: 'Delete assignment' })
+      await user.click(deleteButton)
 
       expect(mockDeleteMutate).toHaveBeenCalled()
     })
@@ -631,12 +635,12 @@ describe('AssignmentsTab', () => {
       const deleteOption = await screen.findByRole('menuitem', { name: /Delete assignment/i })
       await user.click(deleteOption)
 
-      const dialog = await screen.findByRole('dialog', { name: /Remove assignment/i })
+      const dialog = await screen.findByRole('dialog', { name: /Delete assignment/i })
 
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: /Remove assignment/i })).not.toBeInTheDocument()
+        expect(screen.queryByRole('dialog', { name: /Delete assignment/i })).not.toBeInTheDocument()
       })
     })
   })
@@ -818,7 +822,7 @@ describe('AssignmentsTab', () => {
       await user.click(deleteOption)
 
       await waitFor(() => {
-        expect(screen.getByText('Remove assignment?')).toBeInTheDocument()
+        expect(screen.getByText('Delete assignment?')).toBeInTheDocument()
       })
       return user
     }
@@ -826,7 +830,7 @@ describe('AssignmentsTab', () => {
     it('calls delete mutation for project-scoped assignment', async () => {
       const user = await openDeleteDialog()
 
-      await user.click(screen.getByRole('button', { name: 'Remove' }))
+      await user.click(screen.getByRole('button', { name: 'Delete assignment' }))
 
       expect(mockDeleteMutate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -839,7 +843,7 @@ describe('AssignmentsTab', () => {
     it('refetches assignments on successful delete', async () => {
       const user = await openDeleteDialog()
 
-      await user.click(screen.getByRole('button', { name: 'Remove' }))
+      await user.click(screen.getByRole('button', { name: 'Delete assignment' }))
 
       const callbacks = mockDeleteMutate.mock.calls[0][1] as {
         onSuccess: () => void
@@ -852,14 +856,14 @@ describe('AssignmentsTab', () => {
 
       expect(mockRefetch).toHaveBeenCalled()
       await waitFor(() => {
-        expect(screen.queryByText('Remove assignment?')).not.toBeInTheDocument()
+        expect(screen.queryByText('Delete assignment?')).not.toBeInTheDocument()
       })
     })
 
     it('closes dialog on failed delete', async () => {
       const user = await openDeleteDialog()
 
-      await user.click(screen.getByRole('button', { name: 'Remove' }))
+      await user.click(screen.getByRole('button', { name: 'Delete assignment' }))
 
       const callbacks = mockDeleteMutate.mock.calls[0][1] as {
         onError: (error: unknown) => void
@@ -871,7 +875,7 @@ describe('AssignmentsTab', () => {
       })
 
       await waitFor(() => {
-        expect(screen.queryByText('Remove assignment?')).not.toBeInTheDocument()
+        expect(screen.queryByText('Delete assignment?')).not.toBeInTheDocument()
         expect(screen.getByText('Failed to remove assignment')).toBeInTheDocument()
       })
     })
@@ -890,10 +894,10 @@ describe('AssignmentsTab', () => {
       await user.click(deleteOption)
 
       await waitFor(() => {
-        expect(screen.getByText('Remove assignment?')).toBeInTheDocument()
+        expect(screen.getByText('Delete assignment?')).toBeInTheDocument()
       })
 
-      await user.click(screen.getByRole('button', { name: 'Remove' }))
+      await user.click(screen.getByRole('button', { name: 'Delete assignment' }))
 
       expect(mockDeleteMutate).toHaveBeenCalledWith(
         expect.objectContaining({ params: { path: { assignment_id: 'sur1' } } }),
@@ -1103,6 +1107,8 @@ describe('AssignmentsTab', () => {
 
   describe('Disabled permissions', () => {
     beforeEach(() => {
+      mockPermissionsState.canAssignSystem = false
+      mockPermissionsState.canRevokeSystem = false
       mockPermissionsState.canAssign = false
       mockPermissionsState.canRevoke = false
       setupAssignmentsQuery(sampleAssignments)
@@ -1185,7 +1191,7 @@ describe('AssignmentsTab', () => {
       await user.click(deleteOption)
 
       await waitFor(() => {
-        expect(screen.getByText('Remove assignment?')).toBeInTheDocument()
+        expect(screen.getByText('Delete assignment?')).toBeInTheDocument()
         expect(screen.queryByText(/in project/)).not.toBeInTheDocument()
       })
     })
@@ -1227,7 +1233,7 @@ describe('AssignmentsTab', () => {
           project_name: null,
           created_at: '2024-06-01T00:00:00Z',
         },
-      ] as unknown as RoleAssignmentRead[]
+      ]
       setupAssignmentsQuery(fullRow)
       const user = userEvent.setup()
       render(<AssignmentsTab />, { wrapper })
@@ -1257,7 +1263,7 @@ describe('AssignmentsTab', () => {
           project_name: null,
           created_at: '2024-01-01T00:00:00Z',
         },
-      ] as unknown as RoleAssignmentRead[]
+      ]
       setupAssignmentsQuery(minimalRow)
       render(<AssignmentsTab />, { wrapper })
 
@@ -1364,6 +1370,43 @@ describe('AssignmentsTab', () => {
   })
 
   describe('Partial permission states', () => {
+    it('keeps system assignment actions disabled for a project-only assigner', async () => {
+      mockPermissionsState.canAssign = true
+      mockPermissionsState.canRevoke = true
+      mockPermissionsState.canAssignSystem = false
+      mockPermissionsState.canRevokeSystem = false
+      setupAssignmentsQuery(sampleAssignments)
+      const user = userEvent.setup()
+      render(<AssignmentsTab />, { wrapper })
+
+      const systemRow = screen.getByRole('row', { name: /bob.*Viewer.*System/i })
+      await user.click(within(systemRow).getByRole('button', { name: 'Kebab toggle' }))
+
+      expect(await screen.findByRole('menuitem', { name: /Edit assignment/i })).toHaveAttribute('aria-disabled', 'true')
+      expect(await screen.findByRole('menuitem', { name: /Delete assignment/i })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    })
+
+    it('opens the add dialog for a system-only assigner', async () => {
+      mockPermissionsState.canAssign = false
+      mockPermissionsState.canRevoke = false
+      mockPermissionsState.canAssignSystem = true
+      mockPermissionsState.canRevokeSystem = true
+      setupAssignmentsQuery(sampleAssignments)
+      const user = userEvent.setup()
+      render(<AssignmentsTab />, { wrapper })
+
+      const addButton = screen.getByRole('button', { name: /Add assignment/i })
+      expect(addButton).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(addButton)
+
+      await waitFor(() => {
+        expect(screen.getByTestId('assign-role-dialog')).toBeInTheDocument()
+      })
+    })
+
     it('disables only edit when canAssign is false but canRevoke is true', async () => {
       mockPermissionsState.canAssign = false
       mockPermissionsState.canRevoke = true
@@ -1412,7 +1455,7 @@ describe('AssignmentsTab', () => {
           project_name: undefined,
           created_at: '2024-01-01T00:00:00Z',
         },
-      ] as unknown as RoleAssignmentRead[]
+      ]
       setupAssignmentsQuery(systemOnly)
       render(<AssignmentsTab />, { wrapper })
 
@@ -1435,7 +1478,7 @@ describe('AssignmentsTab', () => {
           project_name: 'Project Alpha',
           created_at: '2024-05-01T00:00:00Z',
         },
-      ] as unknown as RoleAssignmentRead[]
+      ]
       setupAssignmentsQuery(groupRow)
       const user = userEvent.setup()
       render(<AssignmentsTab />, { wrapper })

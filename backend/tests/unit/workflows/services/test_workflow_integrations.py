@@ -1,5 +1,6 @@
 """Unit tests for workflow reference validation (extraction + type collection)."""
 
+from typing import Any
 from uuid import UUID, uuid4
 
 from syntara.workflows.validators.workflow_integrations import (
@@ -7,6 +8,7 @@ from syntara.workflows.validators.workflow_integrations import (
     _extract_integration_ids,
     _extract_llm_model_ids,
     _extract_tool_ids,
+    _sanitize_webhook_service_accounts,
 )
 
 
@@ -191,7 +193,7 @@ class TestCollectExpectedIntegrationTypes:
         assert result[UUID(mcp_id)] == "mcp_server"
 
     def test_script_node_ignored(self) -> None:
-        definition = {"nodes": [{"type": "script", "parameters": {"language": "python"}}]}
+        definition = {"nodes": [{"type": "script_python", "parameters": {}}]}
         result = _collect_expected_integration_types(definition)
         assert result == {}
 
@@ -330,3 +332,65 @@ class TestExtractToolIds:
         }
         result = _extract_tool_ids(definition)
         assert result == {t1, t2}
+
+
+def _webhook_definition(
+    sa_ids: list[str],
+    *,
+    trigger_type: str = "webhook_trigger",
+    trigger_id: str = "snow_trigger",
+) -> dict[str, Any]:
+    return {
+        "triggers": [
+            {
+                "id": trigger_id,
+                "type": trigger_type,
+                "parameters": {"webhook_path": "hook", "authorized_service_account_ids": sa_ids},
+            }
+        ],
+        "nodes": [],
+        "edges": [],
+    }
+
+
+class TestSanitizeWebhookServiceAccounts:
+    """Import sanitizer strips SA IDs that are not in the target project."""
+
+    def test_strips_all_foreign_ids(self) -> None:
+        foreign = str(uuid4())
+        definition = _webhook_definition([foreign])
+        findings = _sanitize_webhook_service_accounts(definition, set())
+        assert len(findings) == 1
+        assert "service account(s)" in findings[0].message
+        assert findings[0].node_id == "snow_trigger"
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
+
+    def test_keeps_project_sa_and_drops_foreign(self) -> None:
+        project_sa = uuid4()
+        foreign = str(uuid4())
+        definition = _webhook_definition([foreign, str(project_sa)])
+        findings = _sanitize_webhook_service_accounts(definition, {project_sa})
+        assert len(findings) == 1
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(project_sa)]
+
+    def test_no_op_when_all_in_project(self) -> None:
+        project_sa = uuid4()
+        definition = _webhook_definition([str(project_sa)])
+        findings = _sanitize_webhook_service_accounts(definition, {project_sa})
+        assert findings == []
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(project_sa)]
+
+    def test_keeps_uppercase_uuid_when_sa_in_project(self) -> None:
+        project_sa = uuid4()
+        definition = _webhook_definition([str(project_sa).upper()])
+        findings = _sanitize_webhook_service_accounts(definition, {project_sa})
+        assert findings == []
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(project_sa)]
+
+    def test_eda_trigger_strips_foreign_ids(self) -> None:
+        foreign = str(uuid4())
+        definition = _webhook_definition([foreign], trigger_type="eda_trigger", trigger_id="eda_1")
+        findings = _sanitize_webhook_service_accounts(definition, set())
+        assert len(findings) == 1
+        assert findings[0].node_id == "eda_1"
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []

@@ -29,6 +29,16 @@ async def _seed_data(_seed_integration_data: None) -> None:
     """Opt into shared authz + builtin workflow seeding."""
 
 
+@pytest.fixture(autouse=True)
+def _require_runtime_settings(ensure_runtime_settings: None) -> None:
+    """Opt into a guaranteed SettingsCache for tests that construct agents directly.
+
+    GenericAgent reads runtime settings (for example the agentic system
+    prompt) even when a test never starts the app, so the directory needs the
+    singleton regardless of test order; see ``ensure_runtime_settings``.
+    """
+
+
 @pytest_asyncio.fixture
 async def test_project_id(test_db_session: AsyncSession) -> UUID:
     """Create a test project and return its ID.
@@ -59,8 +69,8 @@ async def _ao_test_client(
     Shared by both auth_client_with_mocked_llm and
     auth_client_with_tool_aware_mocked_llm.
     """
+    from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
     from syntara.workflows.executions_router import get_temporal_execution_service
-    from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
 
     token_service = TokenService()
     access_token = token_service.create_access_token(

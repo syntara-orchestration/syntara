@@ -52,6 +52,10 @@ export interface paths {
     /**
      * Update integration
      * @description Update an integration.
+     *
+     *     OpenShift updates to cluster-synchronized fields require Execution Plane acceptance
+     *     before persistence. A protected default cluster returns 409; unavailability returns
+     *     503. Both failures leave the integration unchanged.
      */
     patch: operations['update_integration']
     trace?: never
@@ -310,7 +314,7 @@ export interface components {
      * @description Type of external integration.
      * @enum {string}
      */
-    IntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform'
+    IntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform' | 'openshift'
     /**
      * IntegrationStatus
      * @description Validation status of an integration.
@@ -381,6 +385,7 @@ export interface components {
         | components['schemas']['MCPServerConfigurationInput']
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
       /**
        * Management Credential Id
        * @description Optional credential for admin operations
@@ -503,6 +508,7 @@ export interface components {
             | components['schemas']['MCPServerConfigurationInput']
             | components['schemas']['LLMProviderConfiguration']
             | components['schemas']['AAPConfiguration']
+            | components['schemas']['OpenShiftConfiguration']
           )
         | null
       /**
@@ -540,6 +546,7 @@ export interface components {
         | components['schemas']['MCPServerConfigurationInput']
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
       /**
        * Credential Id
        * @description Credential to use for the connection test
@@ -547,79 +554,79 @@ export interface components {
       credential_id?: string | null
     }
     /** @description Schema for integration API responses. */
-    IntegrationRead: components['schemas']['UserOwnedResource'] &
-      components['schemas']['NamedResource'] & {
-        /**
-         * Created By
-         * @description Username or UUID of the creator
-         */
-        created_by?: string | null
-        /**
-         * Updated By
-         * @description Username or UUID of the last modifier
-         */
-        updated_by?: string | null
-        integration_type: components['schemas']['IntegrationType']
-        /**
-         * Enabled
-         * @default true
-         */
-        enabled?: boolean
-        /** @default unknown */
-        validation_status?: components['schemas']['IntegrationStatus']
-        /** @default global */
-        scope?: components['schemas']['IntegrationScope']
-        /**
-         * Configuration
-         * @description Integration-specific configuration
-         */
-        configuration:
-          | components['schemas']['MCPServerConfigurationInput']
-          | components['schemas']['LLMProviderConfiguration']
-          | components['schemas']['AAPConfiguration']
-        /** Last Validated At */
-        last_validated_at?: string | null
-        /** Management Credential Id */
-        management_credential_id?: string | null
-        /** Validation Error */
-        validation_error?: string | null
-        refresh_status?: components['schemas']['IntegrationRefreshStatus'] | null
-        /** Last Refreshed At */
-        last_refreshed_at?: string | null
-        /** Last Successful Refresh At */
-        last_successful_refresh_at?: string | null
-        /** Refresh Error */
-        refresh_error?: string | null
-        /**
-         * Project Ids
-         * @description IDs of projects this integration is assigned to (empty for global scope)
-         */
-        project_ids?: string[]
-        /**
-         * Total Tool Count
-         * @description Total number of tools linked to this integration
-         * @default 0
-         */
-        total_tool_count?: number
-        /**
-         * Enabled Tool Count
-         * @description Number of enabled tools linked to this integration
-         * @default 0
-         */
-        enabled_tool_count?: number
-        /**
-         * Total Model Count
-         * @description Total number of models linked to this integration
-         * @default 0
-         */
-        total_model_count?: number
-        /**
-         * Enabled Model Count
-         * @description Number of enabled models linked to this integration
-         * @default 0
-         */
-        enabled_model_count?: number
-      }
+    IntegrationRead: components['schemas']['NamedResource'] & {
+      /**
+       * Created By
+       * @description User who created the integration
+       */
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the integration
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
+      integration_type: components['schemas']['IntegrationType']
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled?: boolean
+      /** @default unknown */
+      validation_status?: components['schemas']['IntegrationStatus']
+      /** @default global */
+      scope?: components['schemas']['IntegrationScope']
+      /**
+       * Configuration
+       * @description Integration-specific configuration
+       */
+      configuration:
+        | components['schemas']['MCPServerConfigurationInput']
+        | components['schemas']['LLMProviderConfiguration']
+        | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
+      /** Last Validated At */
+      last_validated_at?: string | null
+      /** Management Credential Id */
+      management_credential_id?: string | null
+      /** Validation Error */
+      validation_error?: string | null
+      refresh_status?: components['schemas']['IntegrationRefreshStatus'] | null
+      /** Last Refreshed At */
+      last_refreshed_at?: string | null
+      /** Last Successful Refresh At */
+      last_successful_refresh_at?: string | null
+      /** Refresh Error */
+      refresh_error?: string | null
+      /**
+       * Project Ids
+       * @description IDs of projects this integration is assigned to (empty for global scope)
+       */
+      project_ids?: string[]
+      /**
+       * Total Tool Count
+       * @description Total number of tools linked to this integration
+       * @default 0
+       */
+      total_tool_count?: number
+      /**
+       * Enabled Tool Count
+       * @description Number of enabled tools linked to this integration
+       * @default 0
+       */
+      enabled_tool_count?: number
+      /**
+       * Total Model Count
+       * @description Total number of models linked to this integration
+       * @default 0
+       */
+      total_model_count?: number
+      /**
+       * Enabled Model Count
+       * @description Number of enabled models linked to this integration
+       * @default 0
+       */
+      enabled_model_count?: number
+    }
     /**
      * MCPServerConfigurationInput
      * @description Admin-provided fields for MCP server integrations (used by create/patch).
@@ -638,7 +645,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -680,7 +687,7 @@ export interface components {
       base_url?: string | null
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -714,7 +721,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -729,6 +736,40 @@ export interface components {
        * @description PEM-encoded CA certificate to trust for this integration's TLS connections.
        */
       ca_certificate?: string | null
+    }
+    /**
+     * OpenShiftConfiguration
+     * @description Non-secret connection settings for an OpenShift cluster.
+     */
+    OpenShiftConfiguration: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      integration_type: 'openshift'
+      /**
+       * Base Url
+       * Format: uri
+       * @description OpenShift Kubernetes API URL
+       */
+      base_url: string
+      /**
+       * Allow Http
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
+       * @default false
+       */
+      allow_http?: boolean
+      /**
+       * Insecure Skip Tls Verify
+       * @description Disable TLS certificate verification for connections to this integration.
+       * @default false
+       */
+      insecure_skip_tls_verify?: boolean
+      /**
+       * Ca Certificate
+       * @description PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
+       */
+      ca_certificate: string
     }
     /**
      * DiscoveredLLMModel
@@ -1041,51 +1082,60 @@ export interface components {
        */
       resources: components['schemas']['ToolWithParameters'][]
     }
-    ToolWithParameters: components['schemas']['UserOwnedResource'] &
-      components['schemas']['NamedResource'] & {
-        /**
-         * Integration Id
-         * Format: uuid
-         * @description UUID of the owning Integration (mcp_server)
-         */
-        integration_id: string
-        /**
-         * Namespaced Name
-         * @description Unique namespaced name for the tool
-         */
-        namespaced_name: string
-        /**
-         * Enabled
-         * @description Whether the tool is enabled
-         * @default true
-         */
-        enabled?: boolean
-        /**
-         * @description Current status of the tool
-         * @default available
-         */
-        status?: components['schemas']['ToolStatus']
-        /**
-         * Last Executed At
-         * @description Timestamp of last execution
-         */
-        last_executed_at?: string | null
-        /**
-         * Last Refreshed At
-         * @description Timestamp of last refresh from provider
-         */
-        last_refreshed_at?: string | null
-        /**
-         * Refresh Error
-         * @description Error message from last refresh attempt
-         */
-        refresh_error?: string | null
-        /**
-         * Parameters
-         * @description Tool parameters
-         */
-        parameters: components['schemas']['ToolParameter'][]
-      }
+    ToolWithParameters: components['schemas']['NamedResource'] & {
+      /**
+       * Created By
+       * @description User who created the tool
+       */
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the tool
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
+      /**
+       * Integration Id
+       * Format: uuid
+       * @description UUID of the owning Integration (mcp_server)
+       */
+      integration_id: string
+      /**
+       * Namespaced Name
+       * @description Unique namespaced name for the tool
+       */
+      namespaced_name: string
+      /**
+       * Enabled
+       * @description Whether the tool is enabled
+       * @default true
+       */
+      enabled?: boolean
+      /**
+       * @description Current status of the tool
+       * @default available
+       */
+      status?: components['schemas']['ToolStatus']
+      /**
+       * Last Executed At
+       * @description Timestamp of last execution
+       */
+      last_executed_at?: string | null
+      /**
+       * Last Refreshed At
+       * @description Timestamp of last refresh from provider
+       */
+      last_refreshed_at?: string | null
+      /**
+       * Refresh Error
+       * @description Error message from last refresh attempt
+       */
+      refresh_error?: string | null
+      /**
+       * Parameters
+       * @description Tool parameters
+       */
+      parameters: components['schemas']['ToolParameter'][]
+    }
     /**
      * ToolUpdate
      * @description Model for updating tool configuration.
@@ -1220,21 +1270,6 @@ export interface components {
         [key: string]: string
       }
     }
-    UserOwnedResource: components['schemas']['BaseResource'] & {
-      /**
-       * Created By
-       * Format: uuid
-       * @description User (or automation) that created the resource
-       * @example 770e8400-e29b-41d4-a716-446655440000
-       */
-      readonly created_by: string
-      /**
-       * Updated By
-       * @description User (or automation) that last updated the resource
-       * @example 880e8400-e29b-41d4-a716-446655440000
-       */
-      readonly updated_by?: string | null
-    }
     NamedResource: components['schemas']['BaseResource'] & {
       /**
        * Name
@@ -1248,6 +1283,34 @@ export interface components {
        * @example Handles user authentication and authorization workflows
        */
       description?: string | null
+    }
+    /**
+     * UserReferenceType
+     * @description Kind of principal a UserReference points at.
+     *
+     *     Only ``user`` references have a user detail page. ``deleted_user`` and
+     *     ``deleted_service_account`` mark principals that were hard-deleted but are
+     *     still recorded as the actor.
+     * @enum {string}
+     */
+    UserReferenceType: 'user' | 'service_account' | 'service' | 'system' | 'deleted_user' | 'deleted_service_account'
+    /**
+     * UserReference
+     * @description Minimal user identification for embedding in other resources.
+     *     The name is resolved from the database when the response is built, not
+     *     stored alongside the id, so it always reflects the principal's current
+     *     name. Renaming a user therefore changes the name shown for their past actions.
+     */
+    UserReference: {
+      /**
+       * Format: uuid
+       * @description User's unique identifier
+       */
+      id: string
+      /** @description Principal's current display name, resolved when the response is built. Not a username: for a user this is their first and last name, falling back to the username when both are blank; for a service account it is the account name; for an internal service it is derived from the certificate CN. */
+      name: string
+      /** @description Kind of principal this reference points at. Only `user` references have a user detail page; `deleted_user` / `deleted_service_account` are hard-deleted principals that are still recorded as the actor. */
+      type: components['schemas']['UserReferenceType']
     }
     /**
      * ErrorData
@@ -1513,6 +1576,42 @@ export interface components {
         'application/problem+json': components['schemas']['ErrorData']
       }
     }
+    /** @description Bad Gateway */
+    BadGatewayError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/provider-error",
+         *       "title": "Provider Error",
+         *       "detail": "An upstream provider rejected the request or returned an invalid response",
+         *       "code": "PROVIDER_ERROR",
+         *       "retryable": false
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
+    /** @description Service Unavailable */
+    ServiceUnavailableError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/service-unavailable",
+         *       "title": "Service Unavailable",
+         *       "detail": "The service is temporarily unavailable. Try again later",
+         *       "code": "SERVICE_UNAVAILABLE",
+         *       "retryable": true
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
   }
   parameters: {
     /** @description Maximum number of results per page */
@@ -1667,6 +1766,8 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      502: components['responses']['BadGatewayError']
+      503: components['responses']['ServiceUnavailableError']
     }
   }
   update_integration: {
@@ -1701,6 +1802,24 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      /** @description Execution Plane rejected the command or returned an invalid response */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Execution Plane unavailable; the integration update was not saved */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
     }
   }
   discover_integration_connection: {

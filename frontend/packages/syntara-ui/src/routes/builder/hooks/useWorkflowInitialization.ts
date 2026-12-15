@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import { nodesHaveCompleteStoredPositions } from '../utils/storedLayoutCoverage'
 
 type UseWorkflowInitializationOptions = {
   nodes: NodeType[]
   workflowVersion: number
   onLayout: (options?: { markDirty?: boolean }) => void
   onVersionChange?: () => void
-  /** When true, skip the automatic layout after initialization (e.g. undo/redo with stored positions). */
-  hasStoredPositions?: boolean
   /** Called after the first automatic layout completes (useful for clearing undo history). */
   onAfterInitialLayout?: () => void
 }
@@ -27,18 +27,22 @@ export function useWorkflowInitialization({
   workflowVersion,
   onLayout,
   onVersionChange,
-  hasStoredPositions = false,
   onAfterInitialLayout,
 }: UseWorkflowInitializationOptions) {
   const [isInitialized, setIsInitialized] = useState(false)
   const hasRunInitialLayoutRef = useRef(false)
   const workflowVersionRef = useRef(workflowVersion)
 
-  // Store latest callbacks in refs to avoid them being dependencies
+  // Store latest callbacks/nodes in refs to avoid them being dependencies
   const onLayoutRef = useRef(onLayout)
   useEffect(() => {
     onLayoutRef.current = onLayout
   }, [onLayout])
+
+  const nodesRef = useRef(nodes)
+  useEffect(() => {
+    nodesRef.current = nodes
+  }, [nodes])
 
   const onAfterInitialLayoutRef = useRef(onAfterInitialLayout)
   useEffect(() => {
@@ -71,10 +75,13 @@ export function useWorkflowInitialization({
   }, [nodes, isInitialized])
 
   // Run layout once after initialization completes.
-  // Skip when positions are already stored (undo/redo restores exact positions).
+  // Skip when every real node already has a persisted position (loaded workflow, import, undo).
   useEffect(() => {
     if (isInitialized && !hasRunInitialLayoutRef.current) {
       hasRunInitialLayoutRef.current = true
+      const { nodePositions, currentWorkflow } = useWorkflowStore.getState()
+      const triggers = currentWorkflow?.triggers ?? []
+      const hasStoredPositions = nodesHaveCompleteStoredPositions(nodesRef.current, nodePositions, triggers)
       if (hasStoredPositions) {
         onAfterInitialLayoutRef.current?.()
         return
@@ -85,7 +92,7 @@ export function useWorkflowInitialization({
       }, 50)
       return () => clearTimeout(timer)
     }
-  }, [isInitialized, hasStoredPositions])
+  }, [isInitialized])
 
   return {
     isInitialized,

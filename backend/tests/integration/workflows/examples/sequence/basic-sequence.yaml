@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: basic-sequence-test
 description: Test basic sequence activity type - executes steps in order
 
@@ -10,41 +10,32 @@ triggers:
 nodes:
   - id: step1
     name: First Step
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Step 1: Starting"
         sleep 1
         echo "Step 1: Complete"
-    outputs:
-      result: $.stdout
 
   - id: step2
     name: Second Step
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Step 2: Starting"
         sleep 1
         echo "Step 2: Complete"
-    outputs:
-      result: $.stdout
 
   - id: step3
     name: Third Step
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Step 3: Starting"
         sleep 1
         echo "Step 3: Complete"
-    outputs:
-      result: $.stdout
 edges:
-  - source: step1
-    target: step2
-  - source: step2
-    target: step3
+  - from: step1
+    to: step2
+  - from: step2
+    to: step3

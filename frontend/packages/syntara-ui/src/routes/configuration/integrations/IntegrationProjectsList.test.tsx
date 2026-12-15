@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { credentialsClient, integrationsClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 
 import { IntegrationDetail } from './IntegrationDetail'
 
@@ -65,6 +65,7 @@ vi.mock('./useIntegrationModelsState', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
@@ -72,6 +73,7 @@ vi.mock('@tanstack/react-router', async () => {
         {children}
       </a>
     ),
+    createLink: mockCreateLink,
     useNavigate: () => vi.fn(),
     useParams: vi.fn(() => ({ integrationId: 'int-1' })),
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -152,7 +154,7 @@ const baseIntegration: IntegrationRead = {
   total_tool_count: 0,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
-  created_by: 'user-1',
+  created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
   labels: {},
 }
 
@@ -194,7 +196,7 @@ function setupMocks(overrides?: {
     isPending: false,
     isError: false,
     error: null,
-  } as never)
+  })
 
   vi.mocked(integrationsClient.useMutation).mockImplementation((_method: string, path: string) => {
     if (path === '/integrations/{integration_id}/tools/bulk_update') {

@@ -124,7 +124,7 @@ def _make_workflow_def(
     if triggers is None:
         triggers = [{"id": "t", "type": "manual_trigger", "parameters": {}}]
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "migration-test",
         "triggers": triggers,
         "nodes": nodes,

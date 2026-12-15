@@ -10,13 +10,13 @@ from syntara.telemetry.events.workflow_emitters import (
     _map_execution_status_to_telemetry,
     emit_activities,
 )
-from syntara.workflows.audit.node_execution import NodeExecutedEvent
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import ExecutionStatus
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.models import (
     ActivityTerminalStatus,
     WorkflowTerminalStatus,
 )
+from syntara.workflows.audit.node_execution import NodeExecutedEvent
+from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
+from syntara.workflows.models.execution import ExecutionMode, ExecutionStatus
 
 
 class TestEmitActivities:
@@ -27,7 +27,7 @@ class TestEmitActivities:
         *,
         status: ActivityStatus,
         activity_name: str = "script-1",
-        node_type: str = "script",
+        node_type: str = "script_python",
         started_at: datetime | None = None,
         completed_at: datetime | None = None,
     ) -> MagicMock:
@@ -53,7 +53,7 @@ class TestEmitActivities:
 
         emit_activities(
             execution_id=execution_id,
-            activity_definitions_map={"script-1": {"type": "script", "name": "test"}},
+            activity_definitions_map={"script-1": {"type": "script_python", "name": "test"}},
             updated_activities=[(activity, old_values)],
             request_id=request_id,
         )
@@ -62,11 +62,30 @@ class TestEmitActivities:
         event = mock_dispatcher.dispatch.call_args[0][0]
         assert isinstance(event, NodeExecutedEvent)
         assert event.execution_id == execution_id
-        assert event.node_type == "script"
+        assert event.node_type == "script_python"
         assert event.status == ActivityTerminalStatus.COMPLETED
         assert event.duration_ms is not None
         assert event.error_type is None
         assert event.request_id == request_id
+
+    @patch("syntara.telemetry.events.workflow_emitters.AuditEventDispatcher")
+    def test_forwards_workflow_id_and_mode(self, mock_dispatcher: MagicMock) -> None:
+        """AAP-92215: emit_activities threads workflow_id and mode into the node event."""
+        activity = self._make_activity(status=ActivityStatus.COMPLETED)
+        old_values = {"status": ActivityStatus.RUNNING}
+        workflow_id = uuid4()
+
+        emit_activities(
+            execution_id=uuid4(),
+            activity_definitions_map={"script-1": {"type": "script_python"}},
+            updated_activities=[(activity, old_values)],
+            workflow_id=workflow_id,
+            mode=ExecutionMode.STANDARD,
+        )
+
+        event = mock_dispatcher.dispatch.call_args[0][0]
+        assert event.workflow_id == workflow_id
+        assert event.mode == ExecutionMode.STANDARD
 
     @patch("syntara.telemetry.events.workflow_emitters.AuditEventDispatcher")
     def test_dispatches_failed_with_error_type(self, mock_dispatcher: MagicMock) -> None:
@@ -75,7 +94,7 @@ class TestEmitActivities:
 
         emit_activities(
             execution_id=uuid4(),
-            activity_definitions_map={"script-1": {"type": "script"}},
+            activity_definitions_map={"script-1": {"type": "script_python"}},
             updated_activities=[(activity, old_values)],
         )
 
@@ -117,7 +136,7 @@ class TestEmitActivities:
 
         emit_activities(
             execution_id=uuid4(),
-            activity_definitions_map={"script-1": {"type": "script"}},
+            activity_definitions_map={"script-1": {"type": "script_python"}},
             updated_activities=[(activity, old_values)],
         )
 

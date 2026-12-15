@@ -1,12 +1,12 @@
-import { Button, Content, Switch, Tooltip, Truncate } from '@patternfly/react-core'
+import { Button, Content, Switch, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { IconLabel } from '../../../components/IconLabel'
-import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
 import type { KebabAction } from '../../../components/SynKebabMenu'
@@ -79,6 +79,17 @@ function getRowActions(
   ]
 }
 
+/** Renders the owning-project cell: project link when the name is known, the raw ID when it is not, or Global. */
+function renderOwningProject(sa: ServiceAccountRead): ReactNode {
+  if (sa.project_id && sa.project_name) {
+    return <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
+  }
+  if (sa.project_id) {
+    return <Truncate content={sa.project_id} />
+  }
+  return 'Global'
+}
+
 function ServiceAccountRow({
   sa,
   onToggleStatus,
@@ -91,7 +102,7 @@ function ServiceAccountRow({
   onDelete: (sa: ServiceAccountRead) => void
 }>) {
   const permissions = useServiceAccountPermissions({
-    resourceProject: sa.project_id || sa.project_name || undefined,
+    resourceProject: sa.project_id,
   })
 
   return (
@@ -101,26 +112,7 @@ function ServiceAccountRow({
           <Truncate content={sa.name} />
         </SynLink>
       </Td>
-      <Td dataLabel="Owning project">
-        {sa.project_name && !sa.is_project_deleted ? (
-          <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
-        ) : (
-          <>
-            {sa.project_name ?? sa.project_id}
-            {sa.is_project_deleted && (
-              <>
-                {' '}
-                <Tooltip content="The owning project for this service account has been deleted">
-                  {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-                  <span tabIndex={0}>
-                    <SynLabel color="grey">Deleted</SynLabel>
-                  </span>
-                </Tooltip>
-              </>
-            )}
-          </>
-        )}
-      </Td>
+      <Td dataLabel="Owning project">{renderOwningProject(sa)}</Td>
       <Td dataLabel="Created">
         <DateCell dateString={sa.created_at} />
       </Td>
@@ -134,7 +126,7 @@ function ServiceAccountRow({
           isChecked={sa.status === 'active'}
           // Gate with isDisabled (not a missing onChange) so useCanI's safe-false
           // window can't swallow clicks before permission resolves.
-          isDisabled={!permissions.canUpdate}
+          isDisabled={sa.status === 'active' ? !permissions.canDisable : !permissions.canEnable}
           onChange={() => onToggleStatus(sa)}
           aria-label={`Toggle ${sa.name} status`}
         />
@@ -169,6 +161,21 @@ function ServiceAccountTableBody({
   )
 }
 
+function useDeleteServiceAccount(onSuccess: () => void, onSettled: () => void) {
+  const { mutate: deleteServiceAccount } = accessClient.useMutation('delete', '/service_accounts/{service_account_id}')
+
+  return useDeleteAction({
+    deleteFn: deleteServiceAccount,
+    buildParams: (sa: ServiceAccountRead) => ({
+      params: { path: { service_account_id: sa.id } },
+    }),
+    entityLabel: 'service account',
+    getItemName: (sa: ServiceAccountRead) => sa.name,
+    onSuccess,
+    onSettled,
+  })
+}
+
 export function ServiceAccountsTab() {
   const permissions = useServiceAccountPermissions()
 
@@ -199,23 +206,20 @@ export function ServiceAccountsTab() {
   const serviceAccounts = query.data?.resources ?? []
   const refetch = useCallback(() => detachPromise(query.refetch()), [query])
 
-  useCursorReset(serviceAccounts.length, hasActiveFilters, cursor, query.isFetching, resetPagination)
+  useCursorReset({
+    itemCount: serviceAccounts.length,
+    hasActiveFilters,
+    cursor,
+    isFetching: query.isFetching,
+    resetPagination,
+  })
 
   const createDialog = useDialogState()
   const deleteDialog = useDialogState<ServiceAccountRead>()
   const editDialog = useDialogState<ServiceAccountRead>()
   const disableDialog = useDialogState<ServiceAccountRead>()
 
-  const { mutate: deleteServiceAccount } = accessClient.useMutation('delete', '/service_accounts/{service_account_id}')
-
-  const handleDelete = useDeleteAction({
-    deleteFn: deleteServiceAccount,
-    buildParams: (sa: ServiceAccountRead) => ({ params: { path: { service_account_id: sa.id } } }),
-    entityLabel: 'service account',
-    getItemName: (sa: ServiceAccountRead) => sa.name,
-    onSuccess: refetch,
-    onSettled: deleteDialog.close,
-  })
+  const handleDelete = useDeleteServiceAccount(refetch, deleteDialog.close)
 
   const handleMutationError = useMutationErrorHandler()
 
@@ -308,12 +312,18 @@ export function ServiceAccountsTab() {
             <SynListPanelTable caption="Service accounts" footer={getFooterProps(query.data)}>
               <Thead>
                 <Tr>
-                  <Th sort={getSortParams(0)}>Name</Th>
-                  <Th>Owning project</Th>
-                  <Th sort={getSortParams(1)}>Created</Th>
-                  <Th sort={getSortParams(2)}>Last authenticated</Th>
-                  <Th>State</Th>
-                  <Th screenReaderText="Actions" />
+                  <Th width={20} sort={getSortParams(0)}>
+                    Name
+                  </Th>
+                  <Th width={20}>Owning project</Th>
+                  <Th width={20} sort={getSortParams(1)}>
+                    Created
+                  </Th>
+                  <Th width={20} sort={getSortParams(2)}>
+                    Last authenticated
+                  </Th>
+                  <Th width={10}>State</Th>
+                  <Th width={10} screenReaderText="Actions" />
                 </Tr>
               </Thead>
               <ServiceAccountTableBody
@@ -348,7 +358,7 @@ export function ServiceAccountsTab() {
         onClose={deleteDialog.close}
         onConfirm={() => handleDelete(deleteDialog.item)}
         title="Delete service account?"
-        confirmLabel="Delete"
+        confirmLabel="Delete service account"
         confirmVariant="danger"
         titleIconVariant="warning"
         destructiveAcknowledgement={{
@@ -364,7 +374,7 @@ export function ServiceAccountsTab() {
         onClose={disableDialog.close}
         onConfirm={handleDisable}
         title="Disable service account?"
-        confirmLabel="Disable"
+        confirmLabel="Disable service account"
         confirmVariant="primary"
       >
         You are about to disable the service account <strong>{disableDialog.item?.name}</strong>. You can re-enable the

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { identityProvidersClient } from '../../../../client'
-import { AlertProvider } from '../../../../providers/alerts'
+import { AlertProvider } from '../../../../providers/alerts/AlertProvider'
 
 import { EditIdentityProvider } from './EditIdentityProvider'
 
@@ -24,10 +24,11 @@ vi.mock('../../../../hooks/routing/useLocation', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { MockLink } = await import('../../../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useParams: () => ({ providerId: 'provider-1' }),
   }
 })
@@ -70,11 +71,11 @@ function setupMocks() {
     isError: false,
     error: null,
     refetch: vi.fn(),
-  } as never)
+  })
   vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
     mutate: vi.fn(),
     isPending: false,
-  } as never)
+  })
 }
 
 describe('EditIdentityProvider', () => {
@@ -111,11 +112,11 @@ describe('EditIdentityProvider', () => {
       isError: true,
       error: notFoundError,
       refetch: vi.fn(),
-    } as never)
+    })
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
-    } as never)
+    })
 
     render(<EditIdentityProvider />, { wrapper })
 

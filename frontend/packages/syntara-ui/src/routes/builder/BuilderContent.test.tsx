@@ -8,10 +8,12 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
 import { approvalsClient, executionsClient, workflowClient, workflowFetchClient } from '../../client'
 import * as useCursorPaginationModule from '../../hooks/useCursorPagination'
-import { AlertProvider } from '../../providers/alerts'
+import { AlertProvider } from '../../providers/alerts/AlertProvider'
+import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
 import { ColorSchemeProvider } from '../../providers/theme/ColorSchemeProvider'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { routerTestState } from '../../test/setup'
+import { toFeatureFlagKey } from '../../utils/feature-flags'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
 
 type WorkflowWithVersion = WorkflowAPI.components['schemas']['WorkflowReadWithVersion']
@@ -86,6 +88,10 @@ vi.mock('./useBuilderPermissions', () => ({
   useBuilderPermissions: () => mockBuilderPermissions,
 }))
 
+vi.mock('../../hooks/useCanI', () => ({
+  useCanI: vi.fn(() => ({ allowed: true, isChecking: false, isError: false })),
+}))
+
 import { BuilderContent } from './BuilderContent'
 
 const queryClient = new QueryClient({
@@ -96,13 +102,17 @@ const queryClient = new QueryClient({
   },
 })
 
+const workflowBuilderImprovementsFlagStorageKey = toFeatureFlagKey('workflow_builder_qol')
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={queryClient}>
-    <AlertProvider>
-      <ColorSchemeProvider>
-        <ReactFlowProvider>{children}</ReactFlowProvider>
-      </ColorSchemeProvider>
-    </AlertProvider>
+    <FeatureFlagsProvider>
+      <AlertProvider>
+        <ColorSchemeProvider>
+          <ReactFlowProvider>{children}</ReactFlowProvider>
+        </ColorSchemeProvider>
+      </AlertProvider>
+    </FeatureFlagsProvider>
   </QueryClientProvider>
 )
 
@@ -135,11 +145,11 @@ describe('BuilderContent', () => {
     labels: {},
     created_at: '2023-01-01T00:00:00Z',
     updated_at: '2023-01-02T00:00:00Z',
-    created_by: 'user-1',
+    created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
     current_version: 1,
     version: {
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test Workflow',
         description: 'Test Description',
         triggers: [],
@@ -156,16 +166,16 @@ describe('BuilderContent', () => {
       ...mockWorkflow,
       version: {
         workflow_definition: {
-          schema_version: '2.0.0' as const,
+          schema_version: '2.1.0' as const,
           name: 'Test Workflow',
           description: 'Test Description',
           triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
           nodes: [
             {
-              type: 'script' as const,
+              type: 'script_python' as const,
               id: 'task-1',
               name: 'Task 1',
-              parameters: { language: 'python', code: '' },
+              parameters: { code: '' },
             },
           ],
           edges: [],
@@ -196,10 +206,10 @@ describe('BuilderContent', () => {
           ],
           nodes: [
             {
-              type: 'script' as const,
+              type: 'script_python' as const,
               id: 'task-1',
               name: 'Task 1',
-              parameters: { language: 'python', code: 'print("hello")' },
+              parameters: { code: 'print("hello")' },
             },
           ],
           edges: [
@@ -246,6 +256,7 @@ describe('BuilderContent', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    globalThis.localStorage.removeItem(workflowBuilderImprovementsFlagStorageKey)
     queryClient.clear()
 
     vi.mocked(approvalsClient.useQuery).mockReturnValue({ data: undefined, refetch: vi.fn() })
@@ -301,7 +312,7 @@ describe('BuilderContent', () => {
     vi.mocked(executionsClient.useMutation).mockReturnValue(createMockMutation())
 
     vi.mocked(workflowFetchClient.GET).mockResolvedValue({
-      data: { current_version: 1, version: { version: 1 } } as WorkflowWithVersion,
+      data: { current_version: 1, version: { version: 1 } },
       error: undefined,
       response: new Response(),
     })
@@ -313,6 +324,7 @@ describe('BuilderContent', () => {
   })
 
   afterEach(() => {
+    globalThis.localStorage.removeItem(workflowBuilderImprovementsFlagStorageKey)
     vi.restoreAllMocks()
   })
 
@@ -714,8 +726,9 @@ describe('BuilderContent', () => {
       await user.click(screen.getByRole('button', { name: 'Run' }))
 
       await waitFor(() => {
-        expect(screen.getByText(/Run Test Workflow\?/)).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Run now' })).toBeInTheDocument()
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByRole('heading', { name: 'Run workflow?' })).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Run now' })).toBeInTheDocument()
       })
     })
 
@@ -727,12 +740,12 @@ describe('BuilderContent', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
       await waitFor(() => {
-        expect(screen.queryByText(/Run Test Workflow\?/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/Run workflow\?/)).not.toBeInTheDocument()
       })
     })
 
@@ -759,7 +772,7 @@ describe('BuilderContent', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
       await user.click(screen.getByRole('button', { name: 'Run now' }))
       await screen.findByText(/Set mock output data for/)
       await user.click(screen.getByRole('button', { name: 'Run' }))
@@ -793,7 +806,7 @@ describe('BuilderContent', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
       await user.click(screen.getByRole('button', { name: 'Run now' }))
       await screen.findByText(/Set mock output data for/)
       await user.click(screen.getByRole('button', { name: 'Run' }))
@@ -811,12 +824,12 @@ describe('BuilderContent', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
       await waitFor(() => {
-        expect(screen.queryByText(/Run Test Workflow\?/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/Run workflow\?/)).not.toBeInTheDocument()
       })
     })
 
@@ -829,7 +842,7 @@ describe('BuilderContent', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
       await user.click(screen.getByRole('button', { name: 'Run now' }))
       await screen.findByText(/Set mock output data for/)
 
@@ -1112,7 +1125,7 @@ describe('BuilderContent', () => {
       })
     })
 
-    it('navigates to execution page on execution selection', async () => {
+    it('keeps run history open when navigating from builder history to an execution', async () => {
       vi.mocked(executionsClient.useQuery).mockImplementation((method, path) => {
         if (method === 'get' && path === '/executions') {
           return {
@@ -1154,7 +1167,7 @@ describe('BuilderContent', () => {
       expect(row).toBeInTheDocument()
       await user.click(row)
       await waitFor(() => {
-        expect(mockRequestNavigation).toHaveBeenCalledWith('/executions/exec-1')
+        expect(mockRequestNavigation).toHaveBeenCalledWith('/executions/exec-1?history=open')
       })
     })
   })
@@ -1266,10 +1279,10 @@ describe('BuilderContent', () => {
       await screen.findByText('Delete workflow?')
       await user.click(
         screen.getByRole('checkbox', {
-          name: /I understand this workflow will be deleted and any in-progress runs will stop immediately/,
+          name: /I understand this workflow will be deleted and any in-progress runs will stop immediately\. I also understand its run history will be permanently deleted/,
         })
       )
-      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      await user.click(screen.getByRole('button', { name: 'Delete workflow' }))
 
       await waitFor(() => {
         expect(mockDeleteMutate).toHaveBeenCalled()
@@ -1300,10 +1313,10 @@ describe('BuilderContent', () => {
       await screen.findByText('Delete workflow?')
       await user.click(
         screen.getByRole('checkbox', {
-          name: /I understand this workflow will be deleted and any in-progress runs will stop immediately/,
+          name: /I understand this workflow will be deleted and any in-progress runs will stop immediately\. I also understand its run history will be permanently deleted/,
         })
       )
-      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      await user.click(screen.getByRole('button', { name: 'Delete workflow' }))
 
       await waitFor(() => {
         expect(mockDeleteMutate).toHaveBeenCalled()
@@ -1342,16 +1355,16 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Test Workflow',
             description: 'Test Description',
             triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
             nodes: [
               {
-                type: 'script' as const,
+                type: 'script_python' as const,
                 id: 'task-1',
                 name: 'Task 1',
-                parameters: { language: 'python', code: '' },
+                parameters: { code: '' },
               },
             ],
             edges: [],
@@ -1374,16 +1387,16 @@ describe('BuilderContent', () => {
         description: 'Test parallel',
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Parallel Workflow',
             description: 'Test parallel',
             triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
             nodes: [
               {
-                type: 'script' as const,
+                type: 'script_python' as const,
                 id: 'branch-task-1',
                 name: 'Branch Task',
-                parameters: { language: 'python', code: '' },
+                parameters: { code: '' },
               },
             ],
             edges: [],
@@ -1522,7 +1535,7 @@ describe('BuilderContent', () => {
         act(() => {
           useWorkflowStore.getState().markDirty()
         })
-        const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent
+        const event = new Event('beforeunload', { cancelable: true })
         act(() => {
           handler(event)
         })
@@ -1554,8 +1567,8 @@ describe('BuilderContent', () => {
   // ============================================================================
 
   describe('Context Providers', () => {
-    it('provides NodeExpandedAllContext to children', async () => {
-      // The component provides NodeExpandedAllContext
+    it('provides SynStepExpandedAllContext to children', async () => {
+      // The component provides SynStepExpandedAllContext
       await renderBuilder({ workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' })
       expect(screen.getByPlaceholderText('Workflow name')).toBeInTheDocument()
     })
@@ -1586,7 +1599,7 @@ describe('BuilderContent', () => {
       }
 
       await renderBuilder({
-        workflow: workflowNoDescription as WorkflowWithVersion,
+        workflow: workflowNoDescription,
         isNew: false,
         workflowId: 'workflow-1',
       })
@@ -1702,16 +1715,16 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Test Workflow',
             description: '',
             triggers: [],
             nodes: [
               {
-                type: 'script' as const,
+                type: 'script_python' as const,
                 id: 'task-1',
                 name: 'Task 1',
-                parameters: { language: 'python', code: '' },
+                parameters: { code: '' },
               },
             ],
             edges: [],
@@ -2052,7 +2065,7 @@ describe('BuilderContent', () => {
         name: 'Condition Workflow',
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Condition Workflow',
             description: '',
             triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
@@ -2082,7 +2095,7 @@ describe('BuilderContent', () => {
         name: 'Loop Workflow',
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Loop Workflow',
             description: '',
             triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
@@ -2112,7 +2125,7 @@ describe('BuilderContent', () => {
         name: 'Nested Workflow',
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Nested Workflow',
             description: '',
             triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
@@ -2124,10 +2137,10 @@ describe('BuilderContent', () => {
                 parameters: { condition: 'true' },
               },
               {
-                type: 'script' as const,
+                type: 'script_python' as const,
                 id: 'task-inner',
                 name: 'Inner Task',
-                parameters: { language: 'python', code: '' },
+                parameters: { code: '' },
               },
             ],
             edges: [{ from: 'cond-1', to: 'task-inner', from_port: 'true' }],
@@ -2223,7 +2236,7 @@ describe('BuilderContent', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
       await user.click(screen.getByRole('button', { name: 'Run now' }))
       await screen.findByText(/Set mock output data for/)
       await user.click(screen.getByRole('button', { name: 'Run' }))
@@ -2246,7 +2259,7 @@ describe('BuilderContent', () => {
         name: 'Metadata Test',
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Metadata Test',
             description: 'Metadata Description',
             triggers: [],
@@ -2271,7 +2284,7 @@ describe('BuilderContent', () => {
         description: 'Top Level Description',
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             name: 'Description Test',
             description: 'Metadata Description',
             triggers: [],
@@ -2448,10 +2461,10 @@ describe('BuilderContent', () => {
       // Acknowledge and confirm delete
       await user.click(
         screen.getByRole('checkbox', {
-          name: /I understand this workflow will be deleted and any in-progress runs will stop immediately/,
+          name: /I understand this workflow will be deleted and any in-progress runs will stop immediately\. I also understand its run history will be permanently deleted/,
         })
       )
-      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      await user.click(screen.getByRole('button', { name: 'Delete workflow' }))
 
       await waitFor(() => {
         expect(mockDeleteMutate).toHaveBeenCalled()
@@ -2484,7 +2497,7 @@ describe('BuilderContent', () => {
 
       // Click Run → confirmation dialog → input modal → confirm
       await user.click(screen.getByRole('button', { name: 'Run' }))
-      await screen.findByText(/Run Test Workflow\?/)
+      await screen.findByText(/Run workflow\?/)
       await user.click(screen.getByRole('button', { name: 'Run now' }))
       await screen.findByText(/Set mock output data for/)
       await user.click(screen.getByRole('button', { name: 'Run' }))
@@ -2502,10 +2515,14 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             triggers: [{ id: 'webhook_trigger_1', type: 'webhook', parameters: {} as Record<string, never> }],
             nodes: [
-              { id: 'task-1', type: 'script', parameters: { code: 'print("hello")' } as Record<string, unknown> },
+              {
+                id: 'task-1',
+                type: 'script_python',
+                parameters: { code: 'print("hello")' } as Record<string, unknown>,
+              },
             ],
             edges: [{ from: 'webhook_trigger_1', to: 'task-1' }],
             $defs: {},
@@ -2549,7 +2566,7 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             triggers: [
               { type: 'manual_trigger', parameters: {} as Record<string, never> }, // No id field
             ],
@@ -2594,11 +2611,11 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             triggers: [{ id: 'trigger-1', type: 'manual_trigger', parameters: {} as Record<string, never> }],
             nodes: [
               { id: 'cond-1', type: 'condition', parameters: { condition: 'true' } as Record<string, unknown> },
-              { id: 'task-true', type: 'script', parameters: { code: '' } as Record<string, unknown> },
+              { id: 'task-true', type: 'script_python', parameters: { code: '' } as Record<string, unknown> },
             ],
             edges: [
               { from: 'trigger-1', to: 'cond-1' },
@@ -2645,11 +2662,11 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             triggers: [],
             nodes: [
-              { id: 'task-1', type: 'script', parameters: { code: '' } as Record<string, unknown> },
-              { id: 'task-2', type: 'script', parameters: { code: '' } as Record<string, unknown> },
+              { id: 'task-1', type: 'script_python', parameters: { code: '' } as Record<string, unknown> },
+              { id: 'task-2', type: 'script_python', parameters: { code: '' } as Record<string, unknown> },
             ],
             edges: [
               { from: 'task-1', to: 'task-2' }, // No to_port
@@ -2694,11 +2711,11 @@ describe('BuilderContent', () => {
         ...mockWorkflow,
         version: {
           workflow_definition: {
-            schema_version: '2.0.0' as const,
+            schema_version: '2.1.0' as const,
             triggers: [],
             nodes: [
               { id: 'loop-1', type: 'loop', parameters: { type: 'for_each', items: '[]' } as Record<string, unknown> },
-              { id: 'loop-body', type: 'script', parameters: { code: '' } as Record<string, unknown> },
+              { id: 'loop-body', type: 'script_python', parameters: { code: '' } as Record<string, unknown> },
             ],
             edges: [
               { from: 'loop-1', to: 'loop-body', from_port: 'iterate' }, // v2 name
@@ -2906,27 +2923,25 @@ describe('BuilderContent', () => {
         id: 'ver-2',
         workflow_id: 'workflow-1',
         version: 2,
-        schema_version: '2.0.0',
-        workflow_definition: { schema_version: '2.0.0', name: 'v2', triggers: [], nodes: [], edges: [] },
+        schema_version: '2.1.0',
+        workflow_definition: { schema_version: '2.1.0', name: 'v2', triggers: [], nodes: [], edges: [] },
         created_at: '2026-05-19T14:30:00.000Z',
         change_description: 'Second version',
         status: 'draft',
         name: null,
-        created_by: 'user-1',
-        created_by_username: 'sarah.chen',
+        created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'sarah.chen', type: 'user' },
       },
       {
         id: 'ver-1',
         workflow_id: 'workflow-1',
         version: 1,
-        schema_version: '2.0.0',
-        workflow_definition: { schema_version: '2.0.0', name: 'v1', triggers: [], nodes: [], edges: [] },
+        schema_version: '2.1.0',
+        workflow_definition: { schema_version: '2.1.0', name: 'v1', triggers: [], nodes: [], edges: [] },
         created_at: '2026-05-18T10:00:00.000Z',
         change_description: 'First version',
         status: 'published',
         name: null,
-        created_by: 'user-1',
-        created_by_username: 'marcus.williams',
+        created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'marcus.williams', type: 'user' },
       },
     ]
 
@@ -3118,7 +3133,7 @@ describe('BuilderContent', () => {
       })
 
       const user = userEvent.setup()
-      await user.click(screen.getByRole('button', { name: 'Collapse version history' }))
+      await user.click(screen.getByRole('button', { name: 'Close version history' }))
 
       await waitFor(() => {
         expect(screen.queryByRole('heading', { level: 2, name: 'Version history' })).not.toBeInTheDocument()
@@ -3149,7 +3164,7 @@ describe('BuilderContent', () => {
         ...mockWorkflow.version,
         version: 3,
       },
-    } as unknown as WorkflowWithVersion
+    }
 
     function setupConflictOnSave() {
       const mockUpdateMutate = vi.fn((_params: unknown, callbacks?: MutationCallbacks) => {
@@ -3380,27 +3395,25 @@ describe('BuilderContent', () => {
         id: 'ver-2',
         workflow_id: 'workflow-1',
         version: 2,
-        schema_version: '2.0.0',
-        workflow_definition: { schema_version: '2.0.0', name: 'v2', triggers: [], nodes: [], edges: [] },
+        schema_version: '2.1.0',
+        workflow_definition: { schema_version: '2.1.0', name: 'v2', triggers: [], nodes: [], edges: [] },
         created_at: '2026-05-19T14:30:00.000Z',
         change_description: 'Second version',
         status: 'draft',
         name: null,
-        created_by: 'user-1',
-        created_by_username: 'sarah.chen',
+        created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'sarah.chen', type: 'user' },
       },
       {
         id: 'ver-1',
         workflow_id: 'workflow-1',
         version: 1,
-        schema_version: '2.0.0',
-        workflow_definition: { schema_version: '2.0.0', name: 'v1', triggers: [], nodes: [], edges: [] },
+        schema_version: '2.1.0',
+        workflow_definition: { schema_version: '2.1.0', name: 'v1', triggers: [], nodes: [], edges: [] },
         created_at: '2026-05-18T10:00:00.000Z',
         change_description: 'First version',
         status: 'published',
         name: null,
-        created_by: 'user-1',
-        created_by_username: 'marcus.williams',
+        created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'marcus.williams', type: 'user' },
       },
     ]
 
@@ -3475,14 +3488,13 @@ describe('BuilderContent', () => {
         id: 'ver-2',
         workflow_id: 'workflow-1',
         version: 2,
-        schema_version: '2.0.0',
-        workflow_definition: { schema_version: '2.0.0', name: 'v2', triggers: [], nodes: [], edges: [] },
+        schema_version: '2.1.0',
+        workflow_definition: { schema_version: '2.1.0', name: 'v2', triggers: [], nodes: [], edges: [] },
         created_at: '2026-05-19T14:30:00.000Z',
         change_description: 'Second version',
         status: 'draft',
         name: null,
-        created_by: 'user-1',
-        created_by_username: 'sarah.chen',
+        created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'sarah.chen', type: 'user' },
       },
     ]
 
@@ -3518,7 +3530,7 @@ describe('BuilderContent', () => {
       const workflowWithProject = {
         ...mockWorkflow,
         project_id: 'project-1',
-      } as unknown as WorkflowWithVersion
+      }
 
       await renderBuilder({ workflow: workflowWithProject, isNew: false, workflowId: 'workflow-1' })
 
@@ -3554,7 +3566,7 @@ describe('BuilderContent', () => {
       const workflowWithProject = {
         ...mockWorkflow,
         project_id: 'project-1',
-      } as unknown as WorkflowWithVersion
+      }
 
       await renderBuilder({ workflow: workflowWithProject, isNew: false, workflowId: 'workflow-1' })
 
@@ -3581,7 +3593,7 @@ describe('BuilderContent', () => {
       const workflowWithProject = {
         ...mockWorkflow,
         project_id: 'project-1',
-      } as unknown as WorkflowWithVersion
+      }
 
       await renderBuilder({ workflow: workflowWithProject, isNew: false, workflowId: 'workflow-1' })
 

@@ -37,8 +37,8 @@ test.describe('Integration Edit, Delete & Enable/Disable', () => {
       await row.getByRole('link', { name: originalName }).click()
       await expect(app.getByRole('heading', { name: originalName })).toBeVisible({ timeout: 15_000 })
 
-      // Open the edit form via the Edit button
-      await app.getByRole('button', { name: /Edit/i }).click()
+      // Open the edit form via the detail toolbar Edit link (SynDetailEditLink)
+      await app.getByRole('link', { name: 'Edit integration' }).click()
 
       // Verify the name field is pre-populated
       const nameInput = app.getByRole('textbox', { name: /name/i })
@@ -92,7 +92,7 @@ test.describe('Integration Edit, Delete & Enable/Disable', () => {
       await expect(modal.getByText(new RegExp(integrationName))).toBeVisible()
 
       // Delete button should be disabled before checkbox
-      const deleteButton = modal.getByRole('button', { name: 'Delete' })
+      const deleteButton = modal.getByRole('button', { name: 'Delete integration' })
       await expect(deleteButton).toBeDisabled()
 
       // Check the acknowledgement checkbox
@@ -144,8 +144,8 @@ test.describe('Integration Edit, Delete & Enable/Disable', () => {
       // Confirm disable in the dialog
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
-      await expect(dialog.getByText(/Disable integration/i)).toBeVisible()
-      await dialog.getByRole('button', { name: 'Disable' }).click()
+      await expect(dialog.getByRole('heading', { name: /Disable integration/i })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Disable integration' }).click()
       await expect(dialog).not.toBeVisible()
 
       // Verify the toggle shows disabled state

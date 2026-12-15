@@ -13,7 +13,7 @@ from syntara.telemetry.events.workflow_execution import (
     WorkflowExecutionStartEvent,
 )
 from syntara.telemetry.events.workflow_version import WorkflowVersionCreatedEvent
-from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName
+from syntara.workflow_core.models import ActivityName
 
 # Import shared test data from unit telemetry conftest
 from tests.unit.telemetry.conftest import (
@@ -38,7 +38,7 @@ class TestWorkflowExecutionStartEventSchema:
             entitlement_id="",
             trigger_type=ActivityName.MANUAL_TRIGGER,
         )
-        event_dict = event.model_dump()
+        event_dict = event.model_dump(mode="json")
         jsonschema.validate(instance=event_dict, schema=schema)
         # Segment event must be JSON-serializable
         assert json.dumps(event.to_segment_event())
@@ -66,7 +66,7 @@ class TestWorkflowExecutionCompletedEventSchema:
             error_type=None,
             entitlement_id="",
         )
-        event_dict = event.model_dump()
+        event_dict = event.model_dump(mode="json")
         jsonschema.validate(instance=event_dict, schema=schema)
         # Segment event must be JSON-serializable
         assert json.dumps(event.to_segment_event())
@@ -86,13 +86,13 @@ class TestNodeExecutionEventSchema:
         schema = NodeExecutionEvent.model_json_schema()
         event = NodeExecutionEvent(
             workflow_execution_id=VALID_WORKFLOW_EXECUTION_ID,
-            node_type="script",
+            node_type="script_python",
             node_hash=VALID_NODE_HASH,
             status="completed",
             error_type=None,
             entitlement_id="",
         )
-        event_dict = event.model_dump()
+        event_dict = event.model_dump(mode="json")
         jsonschema.validate(instance=event_dict, schema=schema)
         # Segment event must be JSON-serializable
         assert json.dumps(event.to_segment_event())
@@ -108,7 +108,8 @@ class TestNodeExecutionEventSchema:
             "agentic",
             "approval",
             "http_request",
-            "script",
+            "script_python",
+            "script_bash",
         ]:
             event = NodeExecutionEvent(
                 workflow_execution_id=VALID_WORKFLOW_EXECUTION_ID,
@@ -117,7 +118,7 @@ class TestNodeExecutionEventSchema:
                 status="completed",
                 entitlement_id="",
             )
-            event_dict = event.model_dump()
+            event_dict = event.model_dump(mode="json")
             jsonschema.validate(instance=event_dict, schema=schema)
 
 
@@ -137,6 +138,6 @@ class TestWorkflowVersionCreatedEventSchema:
             version=3,
             entitlement_id="",
         )
-        event_dict = event.model_dump()
+        event_dict = event.model_dump(mode="json")
         jsonschema.validate(instance=event_dict, schema=schema)
         assert json.dumps(event.to_segment_event())

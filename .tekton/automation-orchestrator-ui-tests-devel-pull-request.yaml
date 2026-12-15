@@ -10,8 +10,11 @@ metadata:
     pipelinesascode.tekton.dev/cancel-in-progress: "true"
     pipelinesascode.tekton.dev/max-keep-runs: "3"
     pipelinesascode.tekton.dev/on-cel-expression: >-
-      event == "pull_request" && target_branch == "devel" &&
+      event == "pull_request" &&
+      (target_branch == "devel" || target_branch.startsWith("feature/") || target_branch.startsWith("feat/") ||
+      target_branch == "foundations" || target_branch.startsWith("fix/week-of-")) &&
       (files.all.exists(x, x.startsWith("frontend/")) || files.all.exists(x, x.startsWith("backend/")) ||
+      files.all.exists(x, x.startsWith("tools/")) ||
       ".tekton/automation-orchestrator-ui-tests-devel-pull-request.yaml".pathChanged())
   creationTimestamp: null
   labels:
@@ -36,12 +39,20 @@ spec:
       value: '{{revision}}'
     - name: pipeline-github-pr-number
       value: '{{pull_request_number}}'
+    - name: ep-git-url
+      value: https://github.com/syntara-orchestration/syntara-execution-plane.git
+    - name: ep-revision
+      value: v0.1.32
+    - name: step-types-git-url
+      value: https://github.com/syntara-orchestration/syntara-step-types.git
+    - name: step-types-revision
+      value: devel
   pipelineRef:
     params:
       - name: name
         value: ao-ui-tests
       - name: bundle
-        value: quay.io/aap-ci/tekton-catalog/pipeline/test/ao-ui-tests:0.1@sha256:6c0d7789dc359c71ec5ae986e28ce15e386a686e0b4bcefe9979e8efcd425a60
+        value: quay.io/aap-ci/tekton-catalog/pipeline/test/ao-ui-tests:0.1
       - name: kind
         value: pipeline
       - name: secret

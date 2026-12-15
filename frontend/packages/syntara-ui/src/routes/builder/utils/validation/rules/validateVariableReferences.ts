@@ -1,12 +1,69 @@
-import type { Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, EdgeHandleEnum, type Activity } from '@syntara/contracts'
 
 import type { EdgeConnection } from '../../../types/edge'
 import { getUpstreamNodeIds } from '../../edgeHelpers'
 import type { ValidationContext, ValidationError } from '../types'
 
-// Keep in sync with BUILTIN_SCOPES in backend/src/syntara/workflows/validators/template_expressions.py
-const KNOWN_NAMESPACES = new Set(['trigger', 'workflow', 'workflow_context'])
+// Keep in sync with BUILTIN_SCOPES in backend/src/syntara/workflows/validators/template_expressions.py.
+// The loop scope is handled separately because it is only valid in loop bodies.
+const KNOWN_NAMESPACES = new Set(['trigger', 'workflow_context', 'loop'])
 const VARIABLE_REF_PATTERN = /\$\{([^}]+)\}/g
+
+type LoopBodyGraph = {
+  adjacency: Map<string, string[]>
+  feedbackEdges: Set<string>
+  iterateSuccessorsByLoop: Map<string, string[]>
+}
+
+function buildLoopBodyGraph(edges: EdgeConnection[], loopNodeIds: Set<string>): LoopBodyGraph {
+  const adjacency = new Map<string, string[]>()
+  const feedbackEdges = new Set<string>()
+  const iterateSuccessorsByLoop = new Map<string, string[]>()
+
+  for (const edge of edges) {
+    if (edge.targetHandle === EdgeHandleEnum.END) {
+      feedbackEdges.add(`${edge.source}->${edge.target}`)
+      continue
+    }
+    adjacency.set(edge.source, [...(adjacency.get(edge.source) ?? []), edge.target])
+    if (loopNodeIds.has(edge.source) && edge.sourceHandle === EdgeHandleEnum.LOOP) {
+      iterateSuccessorsByLoop.set(edge.source, [...(iterateSuccessorsByLoop.get(edge.source) ?? []), edge.target])
+    }
+  }
+
+  return { adjacency, feedbackEdges, iterateSuccessorsByLoop }
+}
+
+function collectLoopBody(loopId: string, seeds: string[], graph: LoopBodyGraph, loopBodyNodeIds: Set<string>): void {
+  const queue = [...seeds]
+  while (queue.length > 0) {
+    const nodeId = queue.shift()
+    if (nodeId === undefined || loopBodyNodeIds.has(nodeId) || nodeId === loopId) continue
+    loopBodyNodeIds.add(nodeId)
+    for (const successor of graph.adjacency.get(nodeId) ?? []) {
+      if (!graph.feedbackEdges.has(`${nodeId}->${successor}`)) queue.push(successor)
+    }
+  }
+}
+
+/**
+ * Identifies nodes inside a loop body, mirroring the backend's
+ * `_identify_loop_body_nodes` in template_expressions.py: walks edges from each
+ * loop node's `loop` (iterate) handle via BFS, stopping at feedback edges back
+ * to the loop (`targetHandle === EdgeHandleEnum.END`).
+ */
+function identifyLoopBodyNodeIds(activities: Activity[], edges: EdgeConnection[]): Set<string> {
+  const loopNodeIds = new Set(activities.filter((a) => a.type === ActivityTypeEnum.LOOP).map((a) => a.id))
+  if (loopNodeIds.size === 0) return new Set()
+
+  const graph = buildLoopBodyGraph(edges, loopNodeIds)
+  const loopBodyNodeIds = new Set<string>()
+  for (const [loopId, seeds] of graph.iterateSuccessorsByLoop) {
+    collectLoopBody(loopId, seeds, graph, loopBodyNodeIds)
+  }
+
+  return loopBodyNodeIds
+}
 
 type VariableReference = {
   namespace: string
@@ -54,13 +111,14 @@ function getWorkflowInputNames(triggers: Activity[] | undefined): Set<string> {
   return names
 }
 
-function checkSchemaFieldReference(
-  ref: VariableReference,
-  activity: Activity,
-  fields: Set<string>,
-  namespace: string,
+function checkSchemaFieldReference(params: {
+  ref: VariableReference
+  activity: Activity
+  fields: Set<string>
+  namespace: string
   suggestionText: string
-): ValidationError | null {
+}): ValidationError | null {
+  const { ref, activity, fields, namespace, suggestionText } = params
   const fieldPath = ref.fullRef.substring(ref.namespace.length + 1)
   if (!fieldPath) return null
   const topLevelField = fieldPath.split('.')[0]
@@ -79,16 +137,16 @@ function checkSchemaFieldReference(
 function checkNodeReference(
   ref: VariableReference,
   activity: Activity,
-  activityIds: Set<string>,
+  referenceTargetIds: Set<string>,
   upstreamIds: Set<string>
 ): ValidationError | null {
   const stepName = activity.name ?? activity.id
-  if (!activityIds.has(ref.namespace)) {
+  if (!referenceTargetIds.has(ref.namespace)) {
     return {
       id: `var-ref-node-${activity.id}-${ref.namespace}`,
       severity: 'error',
       rule: 'variable-references',
-      message: `Step "${stepName}" references \${${ref.fullRef}} but node "${ref.namespace}" does not exist in this workflow`,
+      message: `Step "${stepName}" references \${${ref.fullRef}} but node or trigger "${ref.namespace}" does not exist in this workflow`,
       nodeId: activity.id,
       suggestion: 'Check the node ID for typos, or add the referenced node to the workflow',
     }
@@ -109,15 +167,34 @@ function checkNodeReference(
 type RefContext = {
   schemaFields: Set<string>
   schemaSuggestion: string
-  activityIds: Set<string>
+  referenceTargetIds: Set<string>
   upstreamIds: Set<string>
+  loopBodyIds: Set<string>
 }
 
 function validateRef(ref: VariableReference, activity: Activity, ctx: RefContext): ValidationError | null {
   if (ref.namespace === 'trigger')
-    return checkSchemaFieldReference(ref, activity, ctx.schemaFields, ref.namespace, ctx.schemaSuggestion)
+    return checkSchemaFieldReference({
+      ref,
+      activity,
+      fields: ctx.schemaFields,
+      namespace: ref.namespace,
+      suggestionText: ctx.schemaSuggestion,
+    })
+  if (ref.namespace === 'loop') {
+    if (ctx.loopBodyIds.has(activity.id)) return null
+
+    return {
+      id: `var-ref-loop-${activity.id}`,
+      severity: 'error',
+      rule: 'variable-references',
+      message: `Step "${activity.name ?? activity.id}" references \${${ref.fullRef}} but loop scope is only available inside a loop body`,
+      nodeId: activity.id,
+      suggestion: 'Move the step into a loop body before referencing loop.item or loop.index',
+    }
+  }
   if (KNOWN_NAMESPACES.has(ref.namespace)) return null
-  return checkNodeReference(ref, activity, ctx.activityIds, ctx.upstreamIds)
+  return checkNodeReference(ref, activity, ctx.referenceTargetIds, ctx.upstreamIds)
 }
 
 export function validateVariableReferences(
@@ -128,18 +205,24 @@ export function validateVariableReferences(
   const errors: ValidationError[] = []
   const seenIds = new Set<string>()
   const activityIds = new Set(activities.map((a) => a.id))
+  const triggerIds = new Set(context?.triggers?.map((t) => t.id) ?? [])
+  const referenceTargetIds = new Set([...activityIds, ...triggerIds])
   const schemaFields = getWorkflowInputNames(context?.triggers)
   const available = [...schemaFields].sort((a, b) => a.localeCompare(b)).join(', ')
   const schemaSuggestion = available ? `Available fields: ${available}` : 'Define fields in the trigger configuration'
+  const loopBodyIds = identifyLoopBodyNodeIds(activities, edges)
 
   for (const activity of activities) {
     const paramStrings = collectStringValues(activity.parameters)
     const refs = paramStrings.flatMap(extractVariableReferences)
     if (refs.length === 0) continue
 
-    const needsUpstream = refs.some((r) => !KNOWN_NAMESPACES.has(r.namespace))
+    const inLoopBody = loopBodyIds.has(activity.id)
+    const needsUpstream = refs.some(
+      (ref) => !KNOWN_NAMESPACES.has(ref.namespace) && !(ref.namespace === 'loop' && inLoopBody)
+    )
     const upstreamIds = needsUpstream ? getUpstreamNodeIds(activity.id, edges) : new Set<string>()
-    const ctx: RefContext = { schemaFields, schemaSuggestion, activityIds, upstreamIds }
+    const ctx: RefContext = { schemaFields, schemaSuggestion, referenceTargetIds, upstreamIds, loopBodyIds }
 
     for (const ref of refs) {
       const error = validateRef(ref, activity, ctx)

@@ -134,23 +134,6 @@ class FakeSettingsCache:
         """No-op in tests."""
 
 
-@contextmanager
-def enable_script_nodes() -> Generator[None, None, None]:
-    """Enable script nodes by toggling the frozen Pydantic Settings field.
-
-    Use as a context manager in fixtures that need script node execution enabled.
-    """
-    from syntara.core.config.base import get_settings
-
-    settings = get_settings()
-    original = settings.script_nodes_enabled
-    object.__setattr__(settings, "script_nodes_enabled", True)
-    try:
-        yield
-    finally:
-        object.__setattr__(settings, "script_nodes_enabled", original)
-
-
 @pytest.fixture
 def override_settings() -> Callable[..., AbstractContextManager[object]]:
     """Fixture for temporarily overriding settings in tests.
@@ -211,6 +194,37 @@ def override_runtime_settings() -> Callable[..., AbstractContextManager[FakeSett
             _mod._runtime_settings = original
 
     return _override
+
+
+@pytest.fixture
+def ensure_runtime_settings() -> Generator[None, None, None]:
+    """Guarantee that the process-wide SettingsCache singleton is set.
+
+    GenericAgent and other runtime settings readers call
+    ``get_runtime_settings()``, which raises unless a cache was registered at
+    startup. In a full test session the test app's lifespan usually does that
+    first, but tests that construct agents directly must not depend on that
+    side effect: run in isolation, or in an xdist worker where no app-based
+    test has run yet, the singleton is unset and every agent call fails with
+    "SettingsCache has not been initialised".
+
+    Installs a FakeSettingsCache (seeded from SETTINGS_CATALOG defaults, like
+    the real cache) for the duration of the test when no cache is registered,
+    and restores the previous state afterwards. An already-initialised cache
+    is left untouched.
+    """
+    import syntara.settings.cache.settings_cache as _mod
+
+    original = _mod._runtime_settings
+    if original is not None:
+        yield
+        return
+
+    _mod._runtime_settings = FakeSettingsCache()  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        _mod._runtime_settings = original
 
 
 @pytest.fixture

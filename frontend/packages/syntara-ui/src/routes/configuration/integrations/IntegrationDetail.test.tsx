@@ -8,7 +8,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { credentialsClient, integrationsClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { formatDateTime } from '../../../utils/dateUtils'
 
 import { IntegrationDetail } from './IntegrationDetail'
@@ -37,32 +37,22 @@ vi.mock('./useItemSelection', () => ({
     mockUseItemSelection(...args) as ReturnType<typeof import('./useItemSelection').useItemSelection>,
 }))
 
+const mockUseIntegrationModelsState = vi.fn()
+
+const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
+
 vi.mock('./useIntegrationModelsState', () => ({
-  useIntegrationModelsState: () => ({
-    models: [],
-    isLoading: false,
-    error: null,
-    refetchModels: vi.fn().mockResolvedValue(undefined),
-    enabledModelIds: new Set<string>(),
-    enabledCount: 0,
-    allSelected: false,
-    isDirty: false,
-    isSaving: false,
-    handleSave: vi.fn(),
-    handleSelectAll: vi.fn(),
-    defaultModelId: null,
-    handleSelectWithDefaultClear: vi.fn(),
-    handleSetDefault: vi.fn(),
-    handleRemoveDefault: vi.fn(),
-    resetSelectionToServer: vi.fn(),
-    resetDefault: vi.fn(),
-  }),
+  useIntegrationModelsState: (...args: unknown[]) =>
+    mockUseIntegrationModelsState(...args) as ReturnType<
+      typeof import('./useIntegrationModelsState').useIntegrationModelsState
+    >,
 }))
 
 const mockNavigate = vi.fn()
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
@@ -70,6 +60,7 @@ vi.mock('@tanstack/react-router', async () => {
         {children}
       </a>
     ),
+    createLink: mockCreateLink,
     useNavigate: () => mockNavigate,
     useParams: vi.fn(() => ({ integrationId: 'int-1' })),
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -170,7 +161,7 @@ const mockIntegration: IntegrationRead = {
   total_tool_count: 2,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
-  created_by: 'user-1',
+  created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
   labels: {},
 }
 
@@ -193,7 +184,7 @@ describe('IntegrationDetail', () => {
       isError: overrides?.isError ?? false,
       error: overrides?.isError ? new Error('Load failed') : null,
       refetch: mockRefetch,
-    } as never)
+    })
 
     vi.mocked(credentialsClient.useQuery).mockReturnValue({
       data: integration.management_credential_id
@@ -206,7 +197,7 @@ describe('IntegrationDetail', () => {
       isPending: false,
       isError: false,
       error: null,
-    } as never)
+    })
 
     const baseMutationResult = {
       isPending: false,
@@ -257,6 +248,25 @@ describe('IntegrationDetail', () => {
       handleSelectAll: vi.fn(),
       handleSelectItem: vi.fn(),
       resetToServer: vi.fn(),
+    })
+    mockUseIntegrationModelsState.mockReturnValue({
+      models: [],
+      isLoading: false,
+      error: null,
+      refetchModels: vi.fn().mockResolvedValue(undefined),
+      enabledModelIds: new Set<string>(),
+      enabledCount: 0,
+      allSelected: false,
+      isDirty: false,
+      isSaving: false,
+      handleSave: vi.fn(),
+      handleSelectAll: vi.fn(),
+      defaultModelId: null,
+      handleSelectWithDefaultClear: vi.fn(),
+      handleSetDefault: vi.fn(),
+      handleRemoveDefault: vi.fn(),
+      resetSelectionToServer: vi.fn(),
+      resetDefault: vi.fn(),
     })
   })
 
@@ -484,25 +494,89 @@ describe('IntegrationDetail', () => {
       expect(screen.getByText('Disabled')).toBeInTheDocument()
     })
 
-    it('shows Edit integration as a primary button in toolbar', () => {
+    it('shows Edit integration as a primary link to the edit route', () => {
       render(<IntegrationDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Edit integration' })).toBeInTheDocument()
-    })
-
-    it('navigates to edit page when Edit integration is clicked', async () => {
-      const user = userEvent.setup()
-      render(<IntegrationDetail />, { wrapper })
-
-      await user.click(screen.getByRole('button', { name: 'Edit integration' }))
-
-      expect(mockNavigate).toHaveBeenCalledWith({ to: '/configuration/integrations/int-1/edit' })
+      const editLink = screen.getByRole('link', { name: 'Edit integration' })
+      expect(editLink).toHaveClass('pf-m-primary')
+      expect(editLink).toHaveAttribute('href', '/configuration/integrations/int-1/edit')
     })
 
     it('shows kebab menu', () => {
       render(<IntegrationDetail />, { wrapper })
 
       expect(screen.getByRole('button', { name: 'Integration actions' })).toBeInTheDocument()
+    })
+
+    it('hides the enable switch for OpenShift integrations', () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Execution plane State field', () => {
+    it('shows enabled state for OpenShift integrations with the same label and tooltip', async () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          enabled: true,
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      const user = userEvent.setup()
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByText('State')).toBeInTheDocument()
+      expect(screen.getByText('Enabled')).toBeInTheDocument()
+
+      await user.hover(screen.getByText('Enabled'))
+      expect(
+        await screen.findByText(
+          /Execution plane infrastructure must stay enabled so execution targets can use the cluster/
+        )
+      ).toBeInTheDocument()
+    })
+
+    it('shows Disabled when the OpenShift integration is disabled', () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          enabled: false,
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByText('State')).toBeInTheDocument()
+      expect(screen.getByText('Disabled')).toBeInTheDocument()
+    })
+
+    it('does not show State for non-OpenShift integrations', () => {
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.queryByText('State')).not.toBeInTheDocument()
     })
   })
 
@@ -517,6 +591,61 @@ describe('IntegrationDetail', () => {
     })
 
     it('shows Delete integration menu item', async () => {
+      const user = userEvent.setup()
+      render(<IntegrationDetail />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Integration actions' }))
+
+      expect(await screen.findByRole('menuitem', { name: /delete integration/i })).toBeInTheDocument()
+    })
+
+    it('hides Delete for execution plane infrastructure integrations', async () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      const user = userEvent.setup()
+      render(<IntegrationDetail />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Integration actions' }))
+
+      expect(await screen.findByRole('menuitem', { name: /validate integration/i })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: /delete integration/i })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      {
+        name: 'LLM Provider',
+        integration_type: 'llm_provider' as const,
+        configuration: {
+          integration_type: 'llm_provider' as const,
+          provider_hint: 'openai' as const,
+          base_url: 'https://api.openai.com/v1',
+        },
+      },
+      {
+        name: 'Ansible Automation Platform',
+        integration_type: 'ansible_automation_platform' as const,
+        configuration: {
+          integration_type: 'ansible_automation_platform' as const,
+          base_url: 'https://gateway.example.com',
+        },
+      },
+    ])('shows Delete for $name integrations', async ({ name, integration_type, configuration }) => {
+      setupDefaultMocks({
+        integration: {
+          name,
+          integration_type,
+          configuration,
+        },
+      })
       const user = userEvent.setup()
       render(<IntegrationDetail />, { wrapper })
 
@@ -556,7 +685,7 @@ describe('IntegrationDetail', () => {
 
       await waitFor(() => {
         const dialog = screen.getByRole('dialog')
-        expect(within(dialog).getByText(/delete integration/i)).toBeInTheDocument()
+        expect(within(dialog).getByRole('heading', { name: /delete integration/i })).toBeInTheDocument()
         expect(within(dialog).getByRole('checkbox')).toBeInTheDocument()
         expect(within(dialog).getByText(/permanently deleted/i)).toBeInTheDocument()
       })
@@ -614,22 +743,22 @@ describe('IntegrationDetail', () => {
         isError: true,
         error: retryableError,
         refetch: mockRefetch,
-      } as never)
+      })
       vi.mocked(credentialsClient.useQuery).mockReturnValue({
         data: undefined,
         isPending: false,
         isError: false,
         error: null,
-      } as never)
+      })
       vi.mocked(integrationsClient.useMutation).mockReturnValue({
         mutate: mockMutate,
         isPending: false,
-      } as never)
+      })
       vi.mocked(integrationsClient.useMutation).mockReturnValue({
         mutateAsync: vi.fn().mockResolvedValue({}),
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
       mockRefetch.mockResolvedValue({ data: mockIntegration })
       const user = userEvent.setup()
       render(<IntegrationDetail />, { wrapper })
@@ -646,26 +775,38 @@ describe('IntegrationDetail', () => {
       render(<IntegrationDetail />, { wrapper })
 
       expect(mockRegisterDirtyCheck).toHaveBeenCalledOnce()
-      const opts = mockRegisterDirtyCheck.mock.lastCall?.[0] as unknown as Record<string, unknown> | undefined
+      const opts = mockRegisterDirtyCheck.mock.lastCall?.[0]
       expect(opts).toBeDefined()
       expect(typeof opts!.check).toBe('function')
       expect(typeof opts!.saveAndExit).toBe('function')
       expect(typeof opts!.exitWithoutSaving).toBe('function')
       expect(opts!.title).toBe('Save resource changes?')
       expect(opts!.body).toBe('You have unsaved changes to enabled resources. Would you like to save before leaving?')
-      expect(opts!.saveLabel).toBe('Save changes')
+      expect(opts!.saveLabel).toBe('Save resources')
     })
 
     it('shows save button disabled on resources tab when no changes are made', () => {
       mockActiveTab = 'resources'
+      mockUseAllIntegrationTools.mockReturnValue({
+        tools: [{ id: 't1', name: 'tool-1', description: 'A tool', status: 'available' }],
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
       render(<IntegrationDetail />, { wrapper })
 
-      const saveButton = screen.getByRole('button', { name: 'Save changes' })
+      const saveButton = screen.getByRole('button', { name: 'Save tools' })
       expect(saveButton).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('shows save button enabled on resources tab when changes are made', () => {
       mockActiveTab = 'resources'
+      mockUseAllIntegrationTools.mockReturnValue({
+        tools: [{ id: 't1', name: 'tool-1', description: 'A tool', status: 'available' }],
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
       mockUseItemSelection.mockReturnValue({
         enabledIds: new Set(['t1']),
         enabledCount: 1,
@@ -677,7 +818,7 @@ describe('IntegrationDetail', () => {
       })
       render(<IntegrationDetail />, { wrapper })
 
-      const saveButton = screen.getByRole('button', { name: 'Save changes' })
+      const saveButton = screen.getByRole('button', { name: 'Save tools' })
       expect(saveButton).not.toHaveAttribute('aria-disabled', 'true')
     })
 
@@ -685,7 +826,7 @@ describe('IntegrationDetail', () => {
       mockActiveTab = 'details'
       render(<IntegrationDetail />, { wrapper })
 
-      expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save tools' })).not.toBeInTheDocument()
     })
   })
 
@@ -748,7 +889,7 @@ describe('IntegrationDetail', () => {
       const user = userEvent.setup()
       render(<IntegrationDetail />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await user.click(screen.getByRole('button', { name: 'Save tools' }))
 
       await waitFor(() => {
         expect(mockMutateAsync).toHaveBeenCalledWith({
@@ -766,7 +907,7 @@ describe('IntegrationDetail', () => {
       const user = userEvent.setup()
       render(<IntegrationDetail />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await user.click(screen.getByRole('button', { name: 'Save tools' }))
 
       await waitFor(() => {
         expect(screen.getByText('Changes saved')).toBeInTheDocument()
@@ -778,7 +919,7 @@ describe('IntegrationDetail', () => {
       const user = userEvent.setup()
       render(<IntegrationDetail />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await user.click(screen.getByRole('button', { name: 'Save tools' }))
 
       await waitFor(() => {
         expect(screen.getByText('Save failed')).toBeInTheDocument()
@@ -1096,12 +1237,12 @@ describe('IntegrationDetail', () => {
   })
 
   describe('Permission gating', () => {
-    it('disables Edit button when canUpdate is false', () => {
+    it('disables Edit link when canUpdate is false', () => {
       mockPermissions.canUpdate = false
       render(<IntegrationDetail />, { wrapper })
 
-      const editButton = screen.getByRole('button', { name: 'Edit integration' })
-      expect(editButton).toHaveAttribute('aria-disabled', 'true')
+      const editLink = screen.getByRole('link', { name: 'Edit integration' })
+      expect(editLink).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('disables toggle switch with correct label when canUpdate is false', () => {
@@ -1152,7 +1293,7 @@ describe('IntegrationDetail', () => {
     })
 
     it('shows invalid integration error when integrationId is empty', () => {
-      vi.mocked(useParams).mockReturnValue({ integrationId: '' } as never)
+      vi.mocked(useParams).mockReturnValue({ integrationId: '' })
       render(<IntegrationDetail />, { wrapper })
 
       expect(screen.getByText('Invalid integration')).toBeInTheDocument()
@@ -1299,19 +1440,59 @@ describe('IntegrationDetail', () => {
       enabled_tool_count: 0,
     }
 
-    it('shows Save model changes button on LLM resources tab', () => {
+    it('shows Save model changes button on LLM resources tab when models exist', () => {
+      setupDefaultMocks({ integration: llmIntegration })
+      mockUseIntegrationModelsState.mockReturnValue({
+        models: [{ id: 'm1', name: 'model-1' }],
+        isLoading: false,
+        error: null,
+        refetchModels: vi.fn().mockResolvedValue(undefined),
+        enabledModelIds: new Set<string>(['m1']),
+        enabledCount: 1,
+        allSelected: false,
+        isDirty: false,
+        isSaving: false,
+        handleSave: vi.fn(),
+        handleSelectAll: vi.fn(),
+        defaultModelId: null,
+        handleSelectWithDefaultClear: vi.fn(),
+        handleSetDefault: vi.fn(),
+        handleRemoveDefault: vi.fn(),
+        resetSelectionToServer: vi.fn(),
+        resetDefault: vi.fn(),
+      })
+      mockActiveTab = 'resources'
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByRole('button', { name: 'Save models' })).toBeInTheDocument()
+    })
+
+    it('hides Save models footer on LLM resources tab when no models discovered', () => {
       setupDefaultMocks({ integration: llmIntegration })
       mockActiveTab = 'resources'
       render(<IntegrationDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Save model changes' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save models' })).not.toBeInTheDocument()
     })
 
-    it('shows Save changes button on MCP server resources tab', () => {
+    it('shows Save tools button on MCP server resources tab when tools exist', () => {
+      mockUseAllIntegrationTools.mockReturnValue({
+        tools: [{ id: 't1', name: 'tool-1', description: 'A tool', status: 'available' }],
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
       mockActiveTab = 'resources'
       render(<IntegrationDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save tools' })).toBeInTheDocument()
+    })
+
+    it('hides Save tools footer on MCP resources tab when no tools discovered', () => {
+      mockActiveTab = 'resources'
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.queryByRole('button', { name: 'Save tools' })).not.toBeInTheDocument()
     })
   })
 })

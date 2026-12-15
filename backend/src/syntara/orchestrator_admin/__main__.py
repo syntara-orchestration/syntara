@@ -2,16 +2,18 @@
 
 Usage::
 
-    orchestrator-admin enable-user --username alice --yes
+    automation-orchestrator-admin reconcile-clusters [--integration-id UUID]
 
-    orchestrator-admin reset-password --username alice
-    orchestrator-admin reset-password --username alice --yes
+    automation-orchestrator-admin enable-user --username alice --yes
+
+    automation-orchestrator-admin reset-password --username alice
+    automation-orchestrator-admin reset-password --username alice --yes
 
     # Non-interactive: provide password via flag (visible in process list)
-    orchestrator-admin reset-password --username alice --password 'MySecureP@ss1'
+    automation-orchestrator-admin reset-password --username alice --password 'MySecureP@ss1'
 
     # Non-interactive: provide password via stdin (recommended)
-    cat /run/secrets/admin-password | orchestrator-admin reset-password --username alice --password-stdin
+    cat /run/secrets/admin-password | automation-orchestrator-admin reset-password --username alice --password-stdin
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import os
 import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated
+from uuid import UUID  # noqa: TC003 — Typer resolves command annotations at runtime.
 
 import typer
 
@@ -37,7 +40,7 @@ if TYPE_CHECKING:
 _product_name = _get_settings().product_name
 
 app = typer.Typer(
-    name="orchestrator-admin",
+    name="automation-orchestrator-admin",
     help=f"{_product_name} production administrative operations.",
     no_args_is_help=True,
     add_completion=False,
@@ -54,7 +57,7 @@ def _get_actor() -> str:
     try:
         return os.getlogin()
     except OSError:
-        return "orchestrator-admin"
+        return "automation-orchestrator-admin"
 
 
 def _validate_password(password: str) -> tuple[bool, str | None]:
@@ -128,7 +131,6 @@ async def _lookup_local_user(username: str) -> User:
         result = await session.exec(
             select(User).filter(
                 User.username == username.lower(),  # type: ignore[arg-type]
-                User.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
         user = result.one_or_none()
@@ -207,7 +209,7 @@ async def _enable_user_async(username: str, actor: str) -> None:
     typer.echo(f"User '{user.username}' has been re-enabled.\nActor: {actor}")
     if user.auth_type == AuthType.LOCAL:
         typer.echo(
-            f"\nConsider running 'orchestrator-admin reset-password --username {user.username}' "
+            f"\nConsider running 'automation-orchestrator-admin reset-password --username {user.username}' "
             f"if a password reset is also needed."
         )
 
@@ -323,6 +325,29 @@ def reset_password(
 def main() -> None:
     """Entry point for ``python -m syntara.orchestrator_admin``."""
     app()
+
+
+async def _reconcile_clusters_async(integration_id: UUID | None) -> dict[str, int]:
+    from syntara.core.database.session import AsyncSessionLocal, engine  # noqa: PLC0415
+    from syntara.execution_plane.integration_sync import reconcile_integration_clusters  # noqa: PLC0415
+
+    try:
+        return await reconcile_integration_clusters(AsyncSessionLocal, integration_id)
+    finally:
+        await engine.dispose()
+
+
+@app.command()
+def reconcile_clusters(
+    integration_id: Annotated[
+        UUID | None, typer.Option("--integration-id", help="Reconcile one integration; omit for all.")
+    ] = None,
+) -> None:
+    """Apply current integration configuration to EP clusters once."""
+    result = asyncio.run(_reconcile_clusters_async(integration_id))
+    typer.echo(f"Synced: {result['synced']}; failed: {result['failed']}; skipped: {result['skipped']}")
+    if result["failed"] or result["skipped"]:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

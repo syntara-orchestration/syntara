@@ -13,7 +13,7 @@ import { ExecutionsAPI } from '@syntara/contracts'
 import { useState, useCallback, useRef, useEffect } from 'react'
 
 import { workflowFetchClient } from '../../../client'
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -80,11 +80,15 @@ function buildTriggerMockJson(
 ): string {
   const triggerTemplate = schemaToTemplateData(triggerInputSchema)
   const nonTriggerPreds = predecessors.filter((p) => !p.isTrigger)
-  if (nonTriggerPreds.length === 0) return JSON.stringify(triggerTemplate, null, 2)
+  if (nonTriggerPreds.length === 0) {
+    const triggerPred = predecessors.find((p) => p.isTrigger)
+    const triggerData = (triggerPred && pinnedMockData?.[triggerPred.id]) ?? triggerTemplate
+    return JSON.stringify(triggerData, null, 2)
+  }
 
   const keyed: Record<string, Record<string, unknown>> = {}
   for (const pred of predecessors) {
-    keyed[pred.id] = pred.isTrigger ? triggerTemplate : (pinnedMockData?.[pred.id] ?? {})
+    keyed[pred.id] = pred.isTrigger ? (pinnedMockData?.[pred.id] ?? triggerTemplate) : (pinnedMockData?.[pred.id] ?? {})
   }
   return JSON.stringify(keyed, null, 2)
 }
@@ -462,7 +466,16 @@ export function RunStepDialog({
     detachPromise(executeTestRun({ preResolvedNodes: {}, triggerInputs: {} }))
   }, [executeTestRun])
 
+  const hasPinnedData = pinnedMockData && Object.keys(pinnedMockData).length > 0
+
   const handleRunWithMockData = useCallback(async () => {
+    if (!mockJson.trim() && hasPinnedData) {
+      setJsonError(
+        'Mock data cannot be empty when pinned data is configured. Enter JSON or cancel to keep the pinned data.'
+      )
+      return
+    }
+
     let parsedMock: Record<string, unknown> = {}
     if (mockJson.trim()) {
       try {
@@ -476,9 +489,7 @@ export function RunStepDialog({
 
     clearMocksRef.current = false
     await executeTestRun(buildMockSubmission(parsedMock, predecessors))
-  }, [mockJson, predecessors, executeTestRun])
-
-  const hasPinnedData = pinnedMockData && Object.keys(pinnedMockData).length > 0
+  }, [mockJson, hasPinnedData, predecessors, executeTestRun])
 
   if (dialogView === 'choice') {
     return (

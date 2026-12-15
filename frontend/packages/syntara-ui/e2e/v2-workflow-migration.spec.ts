@@ -5,7 +5,7 @@
  * workflows using the v2 schema format.
  *
  * V2 schema key differences from v1:
- *   - schema_version: "2.0.0" (was schemaVersion: "1.0.0")
+ *   - schema_version: "2.1.0" (was schemaVersion: "1.0.0")
  *   - Top-level arrays: triggers[], nodes[], edges[]
  *   - No nested workflow.activities wrapper
  *   - Each executor is its own node type ("script", "http_request", …)
@@ -24,24 +24,30 @@
 import { test, expect, toAppUrl } from './fixtures'
 import {
   addManualTrigger,
-  addScriptNode,
-  addHttpRequestNode,
-  addAgenticNode,
-  addAapNode,
-  addApprovalNodeWithBranch,
-  addConditionNodeWithBranch,
-  addLoopNodeWithBody,
-  addScriptOnHandle,
+  addPythonScriptStep,
+  addHttpRequestStep,
+  addAgenticStep,
+  addAapStep,
+  addApprovalStepWithBranch,
+  addConditionStepWithBranch,
+  addLoopStepWithBody,
+  addPythonScriptStepOnHandle,
   createLlmIntegration,
   deleteLlmIntegration,
-} from './helpers/v2-nodes'
-import { addConvergeNode } from './helpers/v2-nodes-converge'
-import { buildUniqueName, selectProjectIfRequired, deleteWorkflow, triggerLayout } from './helpers/workflows'
-import { apiRequest, createWorkflowViaApi, deleteWorkflowViaApi } from './utils/api'
+} from './helpers/v2-steps'
+import { addConvergeStep } from './helpers/v2-steps-converge'
+import {
+  buildUniqueName,
+  clickSaveAndWait,
+  selectProjectIfRequired,
+  deleteWorkflow,
+  triggerLayout,
+} from './helpers/workflows'
+import { apiRequest, createWorkflowViaApi, deleteWorkflowViaApi, ensureProject } from './utils/api'
 
 /** Inline v2 schema type (formerly in toV2Definition.ts stub, now replaced by generated contracts). */
 type V2WorkflowDefinition = {
-  schema_version: '2.0.0'
+  schema_version: '2.1.0'
   name: string
   description?: string
   triggers: { id: string; type: string; name?: string; parameters: Record<string, unknown> }[]
@@ -56,7 +62,7 @@ type V2WorkflowDefinition = {
 /** Assert a workflow_definition payload follows the v2 schema structure. */
 function expectV2SchemaStructure(def: V2WorkflowDefinition) {
   // Must use v2 schema version
-  expect(def.schema_version).toBe('2.0.0')
+  expect(def.schema_version).toBe('2.1.0')
 
   // Must have v2 top-level arrays
   expect(Array.isArray(def.triggers)).toBe(true)
@@ -73,6 +79,13 @@ function expectV2SchemaStructure(def: V2WorkflowDefinition) {
 function getV2DefFromRequest(request: { postDataJSON: () => unknown }): V2WorkflowDefinition {
   const payload = request.postDataJSON() as { workflow_definition: V2WorkflowDefinition }
   return payload.workflow_definition
+}
+
+/** POST /workflows create only — excludes /validate and /{id}/… sub-resources. */
+function isWorkflowCreateRequest(request: { url: () => string; method: () => string }): boolean {
+  if (request.method() !== 'POST') return false
+  const path = new URL(request.url()).pathname.replace(/\/$/, '')
+  return path.endsWith('/workflows')
 }
 
 /** Extract v2 workflow definition from an API response body. */
@@ -99,13 +112,13 @@ test.describe('V2 Workflow Schema Migration', () => {
 
     // Build a minimal workflow: manual trigger → script
     await addManualTrigger(app)
-    await addScriptNode(app, 'Validate input', 'print("validating")')
+    await addPythonScriptStep(app, 'Validate input', 'print("validating")')
 
     // Intercept the POST /workflows request (select project first to avoid name reset)
-    const saveRequestPromise = app.waitForRequest((req) => req.url().includes('/workflows') && req.method() === 'POST')
+    const saveRequestPromise = app.waitForRequest(isWorkflowCreateRequest)
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save' }).click()
+    await clickSaveAndWait(app)
     const saveRequest = await saveRequestPromise
     const def = getV2DefFromRequest(saveRequest)
 
@@ -121,9 +134,9 @@ test.describe('V2 Workflow Schema Migration', () => {
     expect(def.triggers[0]).toHaveProperty('id')
     expect(def.triggers[0]).toHaveProperty('parameters')
 
-    // Script node: v2 uses type "script" directly (not v1 task wrapper)
+    // Python script node: v2 uses a direct executor type (not a v1 task wrapper)
     expect(def.nodes).toHaveLength(1)
-    expect(def.nodes[0].type).toBe('script')
+    expect(def.nodes[0].type).toBe('script_python')
     expect(def.nodes[0]).toHaveProperty('id')
     expect(def.nodes[0]).toHaveProperty('parameters')
     expect(def.nodes[0]).not.toHaveProperty('task') // no v1 task wrapper
@@ -141,21 +154,23 @@ test.describe('V2 Workflow Schema Migration', () => {
   test('creates and saves all v2 executor node types', async ({ app }) => {
     test.setTimeout(120_000)
     const workflowName = buildUniqueName('v2-all-executors')
-    await app.goto(toAppUrl('/workflow-builder/new'))
-
-    // Create LLM integration for agentic node
+    // Create the LLM integration before opening the builder so the first
+    // integrations fetch already includes it (avoids a stale model dropdown).
     const llmIntegrationName = buildUniqueName('test-llm-integration')
+    const project = await ensureProject(app)
     const llmIntegration = await createLlmIntegration(app, llmIntegrationName)
 
     try {
+      await app.goto(toAppUrl('/workflow-builder/new'))
+
       // Manual trigger + all 5 executor types
       // Note: Approval node must have a branch completed to be valid
       await addManualTrigger(app, 'Start workflow')
-      await addScriptNode(app, 'Run script', 'echo "hello"')
-      await addHttpRequestNode(app, 'Fetch data', 'https://api.example.com/data')
-      await addAgenticNode(app, 'AI analysis', 'Analyze the fetched data')
-      await addAapNode(app, 'Deploy with Ansible')
-      await addApprovalNodeWithBranch(app, 'Approve deployment')
+      await addPythonScriptStep(app, 'Run script', 'echo "hello"')
+      await addHttpRequestStep(app, 'Fetch data', 'https://api.example.com/data')
+      await addAgenticStep(app, 'AI analysis', 'Analyze the fetched data', llmIntegrationName)
+      await addAapStep(app, 'Deploy with Ansible')
+      await addApprovalStepWithBranch(app, 'Approve deployment')
       // After approval, the workflow ends (the WithBranch helper adds a script on approved branch)
       await triggerLayout(app)
 
@@ -163,9 +178,14 @@ test.describe('V2 Workflow Schema Migration', () => {
       const saveRequestPromise = app.waitForRequest(
         (req) => req.url().includes('/workflows') && req.method() === 'POST'
       )
-      await selectProjectIfRequired(app)
+      // Pin the workflow to the LLM credential's project. `createLlmIntegration`
+      // seeds the credential under `ensureProject`'s `default`, while an unnamed
+      // `selectProjectIfRequired` picks whichever project the dropdown lists
+      // first — and the backend rejects the save with "One or more credential
+      // references are invalid or belong to a different project" when they differ.
+      await selectProjectIfRequired(app, project?.name)
       await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await app.getByRole('button', { name: 'Save' }).click()
+      await clickSaveAndWait(app)
       const saveRequest = await saveRequestPromise
       const def = getV2DefFromRequest(saveRequest)
 
@@ -174,7 +194,7 @@ test.describe('V2 Workflow Schema Migration', () => {
 
       // All 5 executor node types must be present
       const nodeTypes = def.nodes.map((n) => n.type)
-      expect(nodeTypes).toContain('script')
+      expect(nodeTypes).toContain('script_python')
       expect(nodeTypes).toContain('http_request')
       expect(nodeTypes).toContain('agentic')
       expect(nodeTypes).toContain('aap_job_template')
@@ -192,8 +212,8 @@ test.describe('V2 Workflow Schema Migration', () => {
       // Edges form a chain: trigger → script → http → ai → aap → approval
       expect(def.edges.length).toBeGreaterThanOrEqual(5)
 
-      // Verify workflow appears in workflows list
-      await expect(app).toHaveURL(/workflow-builder\/.+/)
+      // Must leave /new — `.+` alone matches "new" and navigates before save finishes
+      await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/, { timeout: 15_000 })
       await app.goto(toAppUrl('/workflows'))
       await app.getByPlaceholder('Filter by name').fill(workflowName)
       await app.getByRole('button', { name: 'Apply filter' }).click()
@@ -216,19 +236,16 @@ test.describe('V2 Workflow Schema Migration', () => {
     try {
       // Manual trigger + all 3 control flow types
       await addManualTrigger(app, 'Start')
-      await addConditionNodeWithBranch(app, 'Check condition')
-      await addLoopNodeWithBody(app, 'Iterate items')
-      await addConvergeNode(app, 'Merge branches', 'done')
+      await addConditionStepWithBranch(app, 'Check condition')
+      await addLoopStepWithBody(app, 'Iterate items')
+      await addConvergeStep(app, 'Merge branches', 'done')
       // Attach the unused false stub last, when it is the unique remaining branch port.
-      await addScriptOnHandle(app, 'false', 'Check condition - false action', 'print("condition is false")')
+      await addPythonScriptStepOnHandle(app, 'false', 'Check condition - false action', 'print("condition is false")')
 
-      // Intercept save
-      const saveRequestPromise = app.waitForRequest(
-        (req) => req.url().includes('/workflows') && req.method() === 'POST'
-      )
+      const saveRequestPromise = app.waitForRequest(isWorkflowCreateRequest)
       await selectProjectIfRequired(app)
       await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await app.getByRole('button', { name: 'Save' }).click()
+      await clickSaveAndWait(app)
       const saveRequest = await saveRequestPromise
       const def = getV2DefFromRequest(saveRequest)
 
@@ -283,16 +300,16 @@ test.describe('V2 Workflow Schema Migration', () => {
     const workflowName = buildUniqueName('v2-comprehensive')
 
     // Create workflow via API with all 9 v2 node types
-    const { id: workflowId } = await createWorkflowViaApi(
+    const { id: workflowId } = await createWorkflowViaApi({
       app,
-      workflowName,
-      [{ id: 'trigger_1', type: 'manual_trigger', name: 'Start workflow', parameters: {} }],
-      [
+      name: workflowName,
+      triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Start workflow', parameters: {} }],
+      nodes: [
         {
           id: 'node_1',
-          type: 'script',
+          type: 'script_python',
           name: 'Validate input',
-          parameters: { language: 'python', code: 'print("validating")' },
+          parameters: { code: 'print("validating")' },
         },
         {
           id: 'node_2',
@@ -307,13 +324,13 @@ test.describe('V2 Workflow Schema Migration', () => {
         { id: 'node_7', type: 'loop', name: 'Process items', parameters: { list: '{{ items }}' } },
         {
           id: 'node_7_body',
-          type: 'script',
+          type: 'script_python',
           name: 'Process items - loop body',
-          parameters: { language: 'python', code: 'print("processing item")' },
+          parameters: { code: 'print("processing item")' },
         },
         { id: 'node_8', type: 'converge', name: 'Merge results', parameters: { strategy: 'all' } },
       ],
-      [
+      edges: [
         { from: 'trigger_1', to: 'node_1' },
         { from: 'node_1', to: 'node_2' },
         { from: 'node_2', to: 'node_3' },
@@ -323,8 +340,8 @@ test.describe('V2 Workflow Schema Migration', () => {
         { from: 'node_6', to: 'node_7', from_port: 'true' },
         { from: 'node_7', to: 'node_7_body', from_port: 'iterate' },
         { from: 'node_7', to: 'node_8', from_port: 'complete' },
-      ]
-    )
+      ],
+    })
 
     try {
       const getResp = await apiRequest(app, 'get', `/workflows/${workflowId}`)
@@ -333,10 +350,10 @@ test.describe('V2 Workflow Schema Migration', () => {
       // Navigate to the workflow in the builder
       await app.goto(toAppUrl('/workflow-builder/' + workflowId))
 
-      // Every node should be present on the canvas after loading.
+      // Every step should be present on the canvas after loading.
       // Use accessible group names (not getByText) since React Flow may
       // not render text labels at small zoom levels with many nodes.
-      const nodeNames = [
+      const stepNames = [
         'Start workflow',
         'Validate input',
         'Fetch API data',
@@ -347,10 +364,10 @@ test.describe('V2 Workflow Schema Migration', () => {
         'Process items',
         'Merge results',
       ]
-      for (const nodeName of nodeNames) {
+      for (const stepName of stepNames) {
         await expect(
-          app.locator('.react-flow').getByRole('button', { name: new RegExp(`^${nodeName}(,|$)`) }),
-          `node "${nodeName}" should be present after reload`
+          app.locator('.react-flow').getByRole('button', { name: new RegExp(`^${stepName}(,|$)`) }),
+          `step "${stepName}" should be present after reload`
         ).toBeAttached({ timeout: 15_000 })
       }
     } finally {
@@ -368,11 +385,11 @@ test.describe('V2 Workflow Schema Migration', () => {
 
     // Create and save a simple workflow (select project first to avoid name reset)
     await addManualTrigger(app)
-    await addScriptNode(app, 'Test script', 'print("test")')
+    await addPythonScriptStep(app, 'Test script', 'print("test")')
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save' }).click()
-    await expect(app).toHaveURL(/workflow-builder\/.+/)
+    await clickSaveAndWait(app)
+    await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/, { timeout: 15_000 })
 
     // Navigate to workflows list, find the saved workflow, and reopen it.
     // This is more reliable than page.reload() which can lose session context.
@@ -411,7 +428,7 @@ test.describe('V2 Workflow Schema Migration', () => {
 
     // Verify specific v2 node types are preserved
     expect(def.triggers[0].type).toBe('manual_trigger')
-    expect(def.nodes[0].type).toBe('script')
+    expect(def.nodes[0].type).toBe('script_python')
     expect(def.nodes[0]).not.toHaveProperty('task')
   })
 
@@ -426,18 +443,17 @@ test.describe('V2 Workflow Schema Migration', () => {
     try {
       // Create a simple workflow
       await addManualTrigger(app)
-      await addScriptNode(app, 'Original script', 'print("original")')
+      await addPythonScriptStep(app, 'Original script', 'print("original")')
       await selectProjectIfRequired(app)
       await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await app.getByRole('button', { name: 'Save' }).click()
-      await expect(app).toHaveURL(/workflow-builder\/(?!new)/)
+      await clickSaveAndWait(app)
 
       // Add a second node (edit the workflow)
-      await addScriptNode(app, 'Added script', 'print("added")')
+      await addPythonScriptStep(app, 'Added script', 'print("added")')
 
       // Re-save and capture the PATCH payload
       const patchPromise = app.waitForRequest((req) => req.url().includes('/workflows/') && req.method() === 'PATCH')
-      await app.getByRole('button', { name: 'Save' }).click()
+      await clickSaveAndWait(app)
       const patchRequest = await patchPromise
       const editedDef = getV2DefFromRequest(patchRequest)
 
@@ -446,9 +462,9 @@ test.describe('V2 Workflow Schema Migration', () => {
 
       // Both original and added nodes should be in the definition
       expect(editedDef.nodes.length).toBeGreaterThanOrEqual(2)
-      const nodeNames = editedDef.nodes.map((n) => n.name)
-      expect(nodeNames).toContain('Original script')
-      expect(nodeNames).toContain('Added script')
+      const stepNames = editedDef.nodes.map((n) => n.name)
+      expect(stepNames).toContain('Original script')
+      expect(stepNames).toContain('Added script')
 
       // Edges should connect trigger → original → added
       expect(editedDef.edges.length).toBeGreaterThanOrEqual(2)
@@ -468,13 +484,13 @@ test.describe('V2 Workflow Schema Migration', () => {
     try {
       // Create a workflow with a condition node (produces true/false port edges)
       await addManualTrigger(app)
-      await addConditionNodeWithBranch(app, 'Branch check')
+      await addConditionStepWithBranch(app, 'Branch check')
 
       // Save
-      const savePromise = app.waitForRequest((req) => req.url().includes('/workflows') && req.method() === 'POST')
+      const savePromise = app.waitForRequest(isWorkflowCreateRequest)
       await selectProjectIfRequired(app)
       await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await app.getByRole('button', { name: 'Save' }).click()
+      await clickSaveAndWait(app)
       const saveRequest = await savePromise
       const savedDef = getV2DefFromRequest(saveRequest)
 
@@ -484,7 +500,6 @@ test.describe('V2 Workflow Schema Migration', () => {
       expect(conditionEdges.length).toBeGreaterThanOrEqual(1)
 
       // Navigate away and reload the workflow
-      await expect(app).toHaveURL(/workflow-builder\/(?!new)/)
       await app.goto(toAppUrl('/workflows'))
       await app.getByPlaceholder('Filter by name').fill(workflowName)
       await app.getByRole('button', { name: 'Apply filter' }).click()

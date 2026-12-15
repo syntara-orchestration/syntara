@@ -20,11 +20,11 @@ import pytest
 from pydantic import SecretStr, ValidationError
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.workflow_engine import constants
-from syntara.workflows.workflow_engine.activities.aap_job_template_activity import (
+from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+from syntara.workflow_runtime.engines.temporal import constants
+from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import (
     execute_aap_job_template_activity,
 )
-from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
 
 # Test constants
 TEST_AAP_URL = "http://test.aap"
@@ -738,11 +738,11 @@ class TestAAPJobTemplatePollResilience:
             patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
             patch("httpx.AsyncClient.get", new_callable=AsyncMock, side_effect=poll_error),
             patch(
-                "syntara.workflows.workflow_engine.activities.aap_job_template_activity.time",
+                "syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity.time",
                 time=fake_time,
             ),
             patch(
-                "syntara.workflows.workflow_engine.activities.aap_common.time",
+                "syntara.workflow_runtime.engines.temporal.activities.aap_common.time",
                 time=fake_time,
             ),
         ):
@@ -1463,8 +1463,8 @@ class TestBuildLaunchBody:
 
     def test_includes_inventory_when_provided(self) -> None:
         """Should include inventory ID in body when provided."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1)
         body = _build_launch_body(config, inventory_id=42)
@@ -1473,8 +1473,8 @@ class TestBuildLaunchBody:
 
     def test_skips_inventory_when_none(self) -> None:
         """Should not include inventory in body when None."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1)
         body = _build_launch_body(config, inventory_id=None)
@@ -1483,9 +1483,9 @@ class TestBuildLaunchBody:
 
     def test_includes_verbosity_zero(self) -> None:
         """Should include verbosity=0 (NORMAL level) in body."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
-        from syntara.workflows.workflow_engine.models.workflow_definition import AAPVerbosity
+        from syntara.workflow_core.models import AAPVerbosity
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1, verbosity=AAPVerbosity.NORMAL)
         body = _build_launch_body(config, inventory_id=None)
@@ -1494,8 +1494,8 @@ class TestBuildLaunchBody:
 
     def test_skips_empty_job_credentials_list(self) -> None:
         """Should not include credentials when empty list."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1, job_credentials=[])
         body = _build_launch_body(config, inventory_id=None)
@@ -1504,8 +1504,8 @@ class TestBuildLaunchBody:
 
     def test_includes_non_empty_job_credentials_list(self) -> None:
         """Should include credentials in AAP API body when job_credentials provided."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1, job_credentials=[1, 2, 3])
         body = _build_launch_body(config, inventory_id=None)
@@ -1514,8 +1514,8 @@ class TestBuildLaunchBody:
 
     def test_accepts_job_credentials_field(self) -> None:
         """Should accept job_credentials field directly."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters.model_validate({"job_template_id": 1, "job_credentials": [5, 6]})
         body = _build_launch_body(config, inventory_id=None)
@@ -1524,8 +1524,8 @@ class TestBuildLaunchBody:
 
     def test_skips_empty_extra_vars_dict(self) -> None:
         """Should not include extra_vars when empty dict."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1, extra_vars={})
         body = _build_launch_body(config, inventory_id=None)
@@ -1534,8 +1534,8 @@ class TestBuildLaunchBody:
 
     def test_includes_non_empty_extra_vars_dict(self) -> None:
         """Should include extra_vars when non-empty dict."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(job_template_id=1, extra_vars={"key": "value"})
         body = _build_launch_body(config, inventory_id=None)
@@ -1544,9 +1544,9 @@ class TestBuildLaunchBody:
 
     def test_includes_all_fields_when_provided(self) -> None:
         """Should include all fields when provided with truthy values."""
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _build_launch_body
-        from syntara.workflows.workflow_engine.models import AAPJobTemplateExecutorParameters
-        from syntara.workflows.workflow_engine.models.workflow_definition import AAPJobType, AAPVerbosity
+        from syntara.workflow_core.models import AAPJobType, AAPVerbosity
+        from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _build_launch_body
 
         config = AAPJobTemplateExecutorParameters(
             job_template_id=1,
@@ -1582,13 +1582,13 @@ class TestValidateConfig:
     """Tests for _validate_config helper."""
 
     def test_validate_config_success(self) -> None:
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _validate_config
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _validate_config
 
         config = _validate_config({"job_template_id": 42})
         assert config.job_template_id == 42
 
     def test_validate_config_failure(self) -> None:
-        from syntara.workflows.workflow_engine.activities.aap_job_template_activity import _validate_config
+        from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import _validate_config
 
         with pytest.raises(ApplicationError) as exc_info:
             _validate_config({"invalid_field_only": True})
@@ -1711,3 +1711,70 @@ class TestAuditEventIntegration:
         assert isinstance(call_args[0], AAPJobLaunchedEvent)
         assert isinstance(call_args[1], AAPJobFailedEvent)
         assert call_args[1].job_status == "canceled"
+
+
+class TestCredentialLeakageRegression:
+    """Regression tests: artifacts must not leak credentials in audit events."""
+
+    @pytest.mark.asyncio
+    async def test_job_template_completion_audit_excludes_artifacts_with_credentials(
+        self, mock_activity_context: object
+    ) -> None:
+        """Job template completion audit events must not include artifacts (may contain credentials)."""
+        from syntara.workflows.audit.aap_job_execution import AAPJobCompletedEvent, AAPJobCompletedHandler
+
+        # Fake token appearing both standalone and embedded in longer strings
+        fake_token = "DEMO_AUDIT_TOKEN"  # noqa: S105
+        launch_response = create_http_response(200, {"id": 123, "url": "/api/v2/jobs/123/"})
+        status_response = create_job_status_response(
+            job_id=123,
+            artifacts={
+                "result": fake_token,
+                "message": f"Authentication successful using token {fake_token} for deployment",
+                "stats": {"deployed": 5},
+            },
+        )
+
+        with (
+            patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+            patch(_AUDIT_PATCH) as mock_dispatcher,
+        ):
+            activity_config = build_activity_config(job_template_id=42)
+            result = await execute_aap_job_template_activity(
+                activity_config, None, execution_id="12345678-1234-5678-1234-567812345678"
+            )
+
+            # Find the completion event
+            completed_events = [
+                call.args[0]
+                for call in mock_dispatcher.dispatch.call_args_list
+                if isinstance(call.args[0], AAPJobCompletedEvent)
+            ]
+            assert len(completed_events) == 1
+
+            # Pass through the real audit handler
+            handler = AAPJobCompletedHandler()
+            audit_event = handler.handle(completed_events[0])
+
+            # Serialize the audit record
+            serialized = audit_event.model_dump_json()
+
+            # The fake token must NOT appear anywhere in the serialized audit record
+            assert fake_token not in serialized, (
+                f"Credential {fake_token} leaked into audit event: artifacts should be omitted"
+            )
+
+            # The artifact payload must NOT appear in the serialized audit record
+            structured_data = audit_event.model_dump()["structured_data"]
+            assert "artifacts" not in structured_data
+
+            # The audit record MUST contain expected job metadata
+            assert "123" in audit_event.event_message  # job_id appears in message
+            assert audit_event.execution_id == completed_events[0].execution_id
+            assert structured_data["job_status"] == "successful"
+            assert structured_data["duration_ms"] is not None
+            assert audit_event.resource_urn == "urn:syntara:aap:job:123"
+
+            # The activity result MUST still contain the harmless stats artifact
+            assert result["output"]["artifacts"]["stats"]["deployed"] == 5

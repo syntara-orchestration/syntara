@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { authClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { routerTestState } from '../../../test/setup'
 import type { DocKey } from '../../../utils/docs/types'
 import { accessClient } from '../../access/accessClient'
@@ -56,10 +56,11 @@ const mockUseParams = vi.fn(() => ({}))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
   // Import global setup's router mock
-  const { routerTestState, MockLink } = await import('../../../test/setup')
+  const { routerTestState, MockLink, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useParams: () => mockUseParams(),
     useNavigate: () => routerTestState.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -89,7 +90,7 @@ function setupCreateMocks(mutateOverrides?: Partial<ReturnType<typeof vi.fn>>) {
     error: null,
     isFetching: false,
     refetch: vi.fn(),
-  } as never)
+  })
   vi.mocked(accessClient.useQuery).mockReturnValue({
     data: undefined,
     isPending: false,
@@ -97,13 +98,13 @@ function setupCreateMocks(mutateOverrides?: Partial<ReturnType<typeof vi.fn>>) {
     error: null,
     isFetching: false,
     refetch: vi.fn(),
-  } as never)
+  })
   const mockMutate = vi.fn()
   vi.mocked(accessClient.useMutation).mockReturnValue({
     mutate: mockMutate,
     isPending: false,
     ...mutateOverrides,
-  } as never)
+  })
   return { mockMutate }
 }
 
@@ -125,7 +126,7 @@ function setupEditMocks(mutateOverrides?: Partial<ReturnType<typeof vi.fn>>) {
     error: null,
     isFetching: false,
     refetch: vi.fn(),
-  } as never)
+  })
   vi.mocked(accessClient.useQuery).mockReturnValue({
     data: mockUserData,
     isPending: false,
@@ -133,13 +134,13 @@ function setupEditMocks(mutateOverrides?: Partial<ReturnType<typeof vi.fn>>) {
     error: null,
     isFetching: false,
     refetch: vi.fn(),
-  } as never)
+  })
   const mockMutate = vi.fn()
   vi.mocked(accessClient.useMutation).mockReturnValue({
     mutate: mockMutate,
     isPending: false,
     ...mutateOverrides,
-  } as never)
+  })
   return { mockMutate }
 }
 
@@ -164,7 +165,7 @@ describe('UserForm', () => {
       render(<UserForm mode="create" />, { wrapper })
 
       const submit = screen.getByRole('button', { name: 'Create user' })
-      const cancel = screen.getByRole('button', { name: 'Cancel' })
+      const cancel = screen.getByRole('link', { name: 'Cancel' })
       expect(cancel).toHaveClass('pf-m-link')
       expect(submit.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -182,19 +183,14 @@ describe('UserForm', () => {
       )
     })
 
-    it('renders a Cancel button that navigates back to users list', async () => {
+    it('renders a Cancel link back to the users list', () => {
       setupCreateMocks()
-      const user = userEvent.setup()
       render(<UserForm mode="create" />, { wrapper })
 
-      const cancelButton = screen.getByRole('button', { name: 'Cancel' })
-      expect(cancelButton).toBeInTheDocument()
-
-      await user.click(cancelButton)
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({
-        to: '/system-administration/access-management/users',
-      })
+      expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
     })
 
     it('calls createUser mutation with form data on submit', async () => {
@@ -288,7 +284,7 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useQuery).mockReturnValue({
         data: undefined,
         isPending: false,
@@ -296,11 +292,11 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: true,
-      } as never)
+      })
 
       render(<UserForm mode="create" />, { wrapper })
 
@@ -347,20 +343,20 @@ describe('UserForm', () => {
   })
 
   describe('edit mode', () => {
-    it('renders with the user display name in the heading and "Save" submit button', () => {
+    it('renders with the user display name in the heading and "Save user" submit button', () => {
       setupEditMocks()
       render(<UserForm mode="edit" />, { wrapper })
 
       expect(screen.getByRole('heading', { name: 'Edit John Doe' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save user' })).toBeInTheDocument()
     })
 
     it('places Save to the left of Cancel', () => {
       setupEditMocks()
       render(<UserForm mode="edit" />, { wrapper })
 
-      const submit = screen.getByRole('button', { name: 'Save' })
-      const cancel = screen.getByRole('button', { name: 'Cancel' })
+      const submit = screen.getByRole('button', { name: 'Save user' })
+      const cancel = screen.getByRole('link', { name: 'Cancel' })
       expect(cancel).toHaveClass('pf-m-link')
       expect(submit.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -391,7 +387,7 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
 
       render(<UserForm mode="edit" />, { wrapper })
 
@@ -410,7 +406,7 @@ describe('UserForm', () => {
       await user.clear(emailInput)
       await user.type(emailInput, 'updated@example.com')
 
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: 'Save user' }))
 
       await waitFor(() => {
         expect(mockMutate).toHaveBeenCalled()
@@ -435,7 +431,7 @@ describe('UserForm', () => {
 
       await user.type(screen.getByLabelText('Password'), COMPLIANT_TEST_PASSWORD)
 
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: 'Save user' }))
 
       await waitFor(() => {
         expect(mockMutate).toHaveBeenCalled()
@@ -450,7 +446,7 @@ describe('UserForm', () => {
       const user = userEvent.setup()
       render(<UserForm mode="edit" />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: 'Save user' }))
 
       await waitFor(() => {
         expect(mockMutate).toHaveBeenCalled()
@@ -472,7 +468,7 @@ describe('UserForm', () => {
       const user = userEvent.setup()
       render(<UserForm mode="edit" />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: 'Save user' }))
 
       await waitFor(() => {
         expect(mockMutate).toHaveBeenCalled()
@@ -494,7 +490,7 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useQuery).mockReturnValue({
         data: undefined,
         isPending: false,
@@ -502,22 +498,24 @@ describe('UserForm', () => {
         error: new Error('Not found'),
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       render(<UserForm mode="edit" />, { wrapper })
 
       expect(screen.getByRole('heading', { name: 'Edit user' })).toBeInTheDocument()
       expect(screen.getByText('User not found')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Back to users/ })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Back to users/ })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
       expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument()
     })
 
-    it('navigates back when Back to users button is clicked in error state', async () => {
-      const user = userEvent.setup()
+    it('links back to users from the error state', () => {
       mockUseParams.mockReturnValue({ userId: VALID_UUID })
       vi.mocked(authClient.useQuery).mockReturnValue({
         data: undefined,
@@ -526,7 +524,7 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useQuery).mockReturnValue({
         data: undefined,
         isPending: false,
@@ -534,19 +532,18 @@ describe('UserForm', () => {
         error: new Error('Not found'),
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       render(<UserForm mode="edit" />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: /Back to users/ }))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({
-        to: '/system-administration/access-management/users',
-      })
+      expect(screen.getByRole('link', { name: /Back to users/ })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
     })
 
     it('calls refetch when Retry button is clicked in error state', async () => {
@@ -560,7 +557,7 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useQuery).mockReturnValue({
         data: undefined,
         isPending: false,
@@ -568,11 +565,11 @@ describe('UserForm', () => {
         error: new Error('Not found'),
         isFetching: false,
         refetch: mockRefetch,
-      } as never)
+      })
       vi.mocked(accessClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       render(<UserForm mode="edit" />, { wrapper })
 
@@ -590,7 +587,7 @@ describe('UserForm', () => {
         error: null,
         isFetching: false,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(accessClient.useQuery).mockReturnValue({
         data: undefined,
         isPending: true,
@@ -600,18 +597,18 @@ describe('UserForm', () => {
         refetch: vi.fn(),
         status: 'pending',
         fetchStatus: 'fetching',
-      } as never)
+      })
       vi.mocked(accessClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       render(<UserForm mode="edit" />, { wrapper })
 
       expect(screen.getByRole('heading', { name: 'Edit user' })).toBeInTheDocument()
       expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument()
       // The form submit button should not be visible in loading state
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save user' })).not.toBeInTheDocument()
     })
   })
 })

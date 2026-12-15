@@ -38,6 +38,10 @@ _BASE_SHARED_SCHEMAS_FILE = SCHEMAS_DIR / "base" / "shared-resources.openapi.yam
 # Folders in this set are skipped during discovery.
 _SKIP_DIRS = {
     "base",  # shared base schemas, not a domain spec
+    # EP spec has a different URL prefix (/api/execution_plane/v1) and is managed
+    # separately from the main bundle. See tools/export_openapi.py --ep and the
+    # api-spec-bundle-ep / api-spec-drift-ep Makefile targets.
+    "execution_plane",
 }
 
 # Domains containing internal-only endpoints (/_internal/*).
@@ -329,7 +333,7 @@ def _collect_tags(
 def _load_aggregator_metadata() -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return the fixed root info and servers for the merged spec."""
     root_info: dict[str, Any] = {
-        "title": "Orchestrator API",
+        "title": "Syntara API",
         "version": API_V1_VERSION,
         "description": "A distributed multi-agent workflow orchestration system",
     }

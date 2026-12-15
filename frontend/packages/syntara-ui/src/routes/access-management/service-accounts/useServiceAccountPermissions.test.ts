@@ -47,7 +47,7 @@ describe('useServiceAccountPermissions', () => {
   })
 
   it('hub chrome only checks create with check_any_project', async () => {
-    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } } as never)
+    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
 
     const { result } = renderHook(() => useServiceAccountPermissions(), { wrapper: createWrapper() })
 
@@ -65,7 +65,7 @@ describe('useServiceAccountPermissions', () => {
   })
 
   it('scopes destructive actions to resourceProject on detail/row screens', async () => {
-    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } } as never)
+    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
 
     const { result } = renderHook(() => useServiceAccountPermissions({ resourceProject: 'proj-1' }), {
       wrapper: createWrapper(),
@@ -96,6 +96,19 @@ describe('useServiceAccountPermissions', () => {
       >
     ).filter(([, options]) => options.body?.check_any_project === true)
     expect(anyProjectCalls).toHaveLength(0)
+  })
+
+  it('checks global account actions at system scope', async () => {
+    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
+    const { result } = renderHook(() => useServiceAccountPermissions({ resourceProject: null }), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.canRotateSecret).toBe(true))
+    for (const action of ['update', 'delete', 'enable', 'disable', 'rotate_secret']) {
+      expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
+        body: { action, resource_type: 'service_account' },
+      })
+    }
   })
 
   it('provides standardized tooltip messages', () => {
