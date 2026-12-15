@@ -52,17 +52,17 @@ describe('ExecutionHistoryCompactMeta', () => {
     expect(line).toHaveAttribute('title', '2m · 12345678')
   })
 
-  it('appends linked version name to the compact row', () => {
+  it('appends linked version name in a shrinkable slot beside the compact prefix', () => {
     render(
       <ExecutionHistoryCompactMeta
         elapsedLabel="Elapsed time: 30s"
-        runIdLabel={null}
+        runIdLabel="Run ID: abcd1234"
         versionHref="/workflows/wf/versions/3"
         versionName="prod"
       />
     )
 
-    expect(screen.getByText(/30s ·/)).toBeInTheDocument()
+    expect(screen.getByText('30s · abcd1234')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /prod/ })).toBeInTheDocument()
   })
 

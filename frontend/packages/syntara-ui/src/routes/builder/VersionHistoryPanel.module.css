@@ -36,6 +36,8 @@
 }
 
 .secondaryDatetime {
+  --pf-v6-c-content--small--MarginBlockEnd: 0;
+  --pf-v6-c-content--MarginBlockEnd: 0;
   margin: 0;
   color: var(--pf-t--global--text--color--subtle);
 }
@@ -57,6 +59,7 @@
 }
 
 .simpleListQol {
+  --pf-v6-c-simple-list__group-title--PaddingBlockEnd: var(--pf-t--global--spacer--xs);
   --pf-v6-c-simple-list__item-link--PaddingBlockStart: var(--pf-t--global--spacer--sm);
   --pf-v6-c-simple-list__item-link--PaddingBlockEnd: var(--pf-t--global--spacer--sm);
   --pf-v6-c-simple-list__item-link--PaddingInlineStart: var(--pf-t--global--spacer--md);

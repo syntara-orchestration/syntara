@@ -6,10 +6,15 @@ import { formatDateChipValue } from '../../utils/dateUtils'
 import { SynLabel } from '../labels/SynLabel'
 import { WorkflowName } from '../WorkflowName'
 
+import styles from './ActiveFilterChips.module.css'
+
+/** Truncate long chip text so the remove control stays on screen in narrow panels (e.g. builder side panels). */
+const ACTIVE_FILTER_CHIP_TEXT_MAX_WIDTH = '9.5rem'
+
 /** User-applied filter values use outlined compact labels. */
 function ActiveFilterValueLabel({ children, onClose }: Readonly<{ children: ReactNode; onClose: () => void }>) {
   return (
-    <SynLabel variant="outline" onClose={onClose}>
+    <SynLabel variant="outline" onClose={onClose} textMaxWidth={ACTIVE_FILTER_CHIP_TEXT_MAX_WIDTH}>
       {children}
     </SynLabel>
   )
@@ -119,7 +124,7 @@ export function ActiveFilterChips({
   )
 
   return (
-    <ToolbarItem>
+    <ToolbarItem className={styles.toolbarItem}>
       {Object.entries(filtersByField).map(([fieldKey, fieldFilters]) => {
         const field = fieldDefinitions.find((f) => f.key === fieldKey)
         const categoryName = field?.label ?? fieldKey
