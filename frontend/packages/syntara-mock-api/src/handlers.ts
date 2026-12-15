@@ -388,6 +388,7 @@ const knownFileMetadata: Record<
 }
 
 type WorkflowInvocationSchemaPath = WorkflowAPI.paths['/workflows/{workflow_id}/invocation_schema']
+type BreakingChangesResponse = WorkflowAPI.components['schemas']['BreakingChangesResponse']
 type WorkflowInvocationSchemaResponse =
   WorkflowInvocationSchemaPath['get']['responses']['200']['content']['application/json']
 type WorkflowInvocationSchemaTrigger = NonNullable<WorkflowInvocationSchemaResponse['triggers']>[number]
@@ -1878,6 +1879,203 @@ export const handlers = [
     }
     return HttpResponse.json(response)
   }),
+  // Pre-publish sub-workflow output-contract review. The publish flow calls this before every
+  // publish; without this handler mock mode 404s, the review resolves null, and publish aborts with
+  // an output-contract error. Restored from feature/ANSTRAT-2347-subworkflow-type: the devel merge
+  // dropped it and the sibling-restore commit missed it. It diffs the candidate definition's
+  // sub-workflow trigger output schemas against the currently published version in the mock version
+  // store (breaking changes plus non-breaking contract changes). An unknown/unpublished workflow has
+  // no baseline, so it reports no changes (a valid BreakingChangesResponse) rather than 404 — the
+  // original mock behaviour, which keeps publish unblocked in mock mode. parent_workflows is left
+  // empty, as in the original (the mock does not resolve referencing parents).
+  http.post(
+    '/api/v1/workflows/:workflowId/check_subworkflow_output_contract_changes',
+    async ({ params, request }) => {
+      const workflowId = String(params.workflowId)
+      const workflow = workflows.find((item) => item.id === workflowId)
+      const body = (await request.json()) as { workflow_definition?: unknown }
+      const definition = body.workflow_definition
+      const publishedVersionId = workflow?.published_version_id
+      const previousVersion =
+        workflow && typeof publishedVersionId === 'string'
+          ? getOrCreateVersionStore(workflowId, workflow).find((version) => version.id === publishedVersionId)
+          : undefined
+      const oldDefinition = previousVersion?.workflow_definition
+      const oldTriggers = new Map<string, Record<string, unknown>>()
+      const newTriggers = new Map<string, Record<string, unknown>>()
+      if (isRecord(oldDefinition) && Array.isArray(oldDefinition.triggers)) {
+        for (const trigger of oldDefinition.triggers) {
+          if (isRecord(trigger) && trigger.type === 'subworkflow_trigger' && typeof trigger.id === 'string') {
+            oldTriggers.set(trigger.id, trigger)
+          }
+        }
+      }
+      if (isRecord(definition) && Array.isArray(definition.triggers)) {
+        for (const trigger of definition.triggers) {
+          if (isRecord(trigger) && trigger.type === 'subworkflow_trigger' && typeof trigger.id === 'string') {
+            newTriggers.set(trigger.id, trigger)
+          }
+        }
+      }
+
+      const flattenSchema = (schema: unknown) => {
+        const fields = new Map<string, { type: string; required: boolean }>()
+        const visit = (current: unknown, prefix: string[] = [], parentRequired = true) => {
+          if (!isRecord(current) || !isRecord(current.properties)) return
+          const required = new Set(
+            Array.isArray(current.required) ? current.required.filter((name) => typeof name === 'string') : []
+          )
+          for (const [name, property] of Object.entries(current.properties)) {
+            if (!isRecord(property)) continue
+            const path = [...prefix, name]
+            const isRequired = parentRequired && required.has(name)
+            fields.set(path.join('.'), {
+              type: typeof property.type === 'string' ? property.type : 'unknown',
+              required: isRequired,
+            })
+            visit(property, path, isRequired)
+          }
+        }
+        visit(schema)
+        return fields
+      }
+
+      const changesByTrigger: Array<{
+        trigger_id: string
+        trigger_name: string | null
+        changes: Array<{
+          change_type: string
+          field_path: string
+          old_type: string | null
+          new_type: string | null
+          description: string
+        }>
+      }> = []
+      const contractChangesByTrigger: Array<{
+        trigger_id: string
+        trigger_name: string | null
+        changes: Array<{
+          change_type: string
+          field_path: string
+          old_type: string | null
+          new_type: string | null
+          description: string
+          is_breaking: boolean
+        }>
+      }> = []
+      for (const [triggerId, oldTrigger] of oldTriggers) {
+        const nextTrigger = newTriggers.get(triggerId)
+        const oldParameters = isRecord(oldTrigger.parameters) ? oldTrigger.parameters : {}
+        const oldFields = flattenSchema(oldParameters.output_schema)
+        const changes: (typeof changesByTrigger)[number]['changes'] = []
+        if (!nextTrigger) {
+          changes.push({
+            change_type: 'removed_trigger',
+            field_path: triggerId,
+            old_type: null,
+            new_type: null,
+            description: `Removed SubWorkflow Trigger: ${triggerId}`,
+          })
+        } else {
+          const newParameters = isRecord(nextTrigger.parameters) ? nextTrigger.parameters : {}
+          const newFields = flattenSchema(newParameters.output_schema)
+          for (const [path, oldField] of oldFields) {
+            const newField = newFields.get(path)
+            if (!newField) {
+              changes.push({
+                change_type: 'removed_output',
+                field_path: path,
+                old_type: oldField.type,
+                new_type: null,
+                description: `Removed output: ${path}`,
+              })
+            } else {
+              if (oldField.type !== newField.type) {
+                changes.push({
+                  change_type: 'type_change',
+                  field_path: path,
+                  old_type: oldField.type,
+                  new_type: newField.type,
+                  description: `Type changed: ${path} (${oldField.type} \u2192 ${newField.type})`,
+                })
+              }
+              if (!oldField.required && newField.required) {
+                changes.push({
+                  change_type: 'required_output',
+                  field_path: path,
+                  old_type: oldField.type,
+                  new_type: newField.type,
+                  description: `Output is now required: ${path}`,
+                })
+              }
+            }
+          }
+          for (const [path, newField] of newFields) {
+            if (newField.required && !oldFields.has(path)) {
+              changes.push({
+                change_type: 'new_required_output',
+                field_path: path,
+                old_type: null,
+                new_type: newField.type,
+                description: `New required output: ${path}`,
+              })
+            }
+          }
+        }
+        if (changes.length > 0) {
+          changesByTrigger.push({
+            trigger_id: triggerId,
+            trigger_name: typeof nextTrigger?.name === 'string' ? nextTrigger.name : null,
+            changes,
+          })
+        }
+        // Contract changes = all breaking changes (is_breaking: true) plus non-breaking additions.
+        const contractChanges = changes.map((change) => ({ ...change, is_breaking: true }))
+        if (nextTrigger) {
+          const newParameters = isRecord(nextTrigger.parameters) ? nextTrigger.parameters : {}
+          const newFields = flattenSchema(newParameters.output_schema)
+          for (const [path, newField] of newFields) {
+            if (!oldFields.has(path) && !newField.required) {
+              contractChanges.push({
+                change_type: 'added_output',
+                field_path: path,
+                old_type: null,
+                new_type: newField.type,
+                description: `Added optional output: ${path}`,
+                is_breaking: false,
+              })
+            }
+            const oldField = oldFields.get(path)
+            if (oldField?.required && !newField.required) {
+              contractChanges.push({
+                change_type: 'optional_output',
+                field_path: path,
+                old_type: oldField.type,
+                new_type: newField.type,
+                description: `Output is now optional: ${path}`,
+                is_breaking: false,
+              })
+            }
+          }
+        }
+        if (contractChanges.length > 0) {
+          contractChangesByTrigger.push({
+            trigger_id: triggerId,
+            trigger_name: typeof nextTrigger?.name === 'string' ? nextTrigger.name : null,
+            changes: contractChanges,
+          })
+        }
+      }
+
+      return HttpResponse.json({
+        has_breaking_changes: changesByTrigger.length > 0,
+        triggers: changesByTrigger,
+        has_contract_changes: contractChangesByTrigger.length > 0,
+        contract_changes: contractChangesByTrigger,
+        parent_workflows: [],
+      } satisfies BreakingChangesResponse)
+    }
+  ),
   http.get('/api/v1/workflows/:workflowId', (request) => {
     const workflowId = request.params.workflowId
     const body = workflows.find((w) => w.id === workflowId)
