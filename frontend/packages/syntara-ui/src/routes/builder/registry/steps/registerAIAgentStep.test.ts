@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RegistryStepId } from '../../../../constants/registryStepIds'
-import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
+import { createAgenticActivity, useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { StepRegistry } from '../StepRegistry'
 
 import registerAIAgentStep from './registerAIAgentStep'
@@ -67,6 +67,8 @@ describe('registerAIAgentStep', () => {
       prompt: 'Do something',
       model: 'claude-3',
       fileIds: ['file-1'],
+      max_model_calls: 8,
+      max_tool_calls: 12,
       credential_id: 'cred-1',
       parsedResponseSchema: undefined,
     }
@@ -74,6 +76,7 @@ describe('registerAIAgentStep', () => {
     registration?.onSubmit(formData, onSuccess, onError)
 
     expect(mockAddActivity).toHaveBeenCalled()
+    expect(createAgenticActivity).toHaveBeenCalledWith(expect.objectContaining({ maxModelCalls: 8, maxToolCalls: 12 }))
     expect(onSuccess).toHaveBeenCalledWith(expect.any(String))
     expect(onError).not.toHaveBeenCalled()
   })

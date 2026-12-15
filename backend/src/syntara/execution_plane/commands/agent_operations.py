@@ -145,13 +145,10 @@ class AgentOperationCommandHandler:
         input_data = ctx.input_data or {}
         max_model_calls = input_data.get("max_model_calls")
         turn_index = payload.get("turn_index")
-        if (
-            max_model_calls is not None
-            and (
-                type(max_model_calls) is not int
-                or max_model_calls < 1
-                or (type(turn_index) is int and not 1 <= turn_index <= max_model_calls)
-            )
+        if max_model_calls is not None and (
+            type(max_model_calls) is not int
+            or max_model_calls < 1
+            or (type(turn_index) is int and not 1 <= turn_index <= max_model_calls)
         ):
             raise CommandResourceStateError
 

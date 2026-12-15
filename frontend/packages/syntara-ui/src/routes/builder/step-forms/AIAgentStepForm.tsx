@@ -18,8 +18,8 @@ import { Controller, useFormContext, useFormState, useWatch } from 'react-hook-f
 
 import { AppRoute } from '../../../app/AppRoute'
 import { SynForm } from '../../../components/forms/SynForm'
-import { SynLink } from '../../../components/SynLink'
 import { SynTextField } from '../../../components/forms/SynTextField'
+import { SynLink } from '../../../components/SynLink'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useIntegrationPermissions } from '../../configuration/integrations/useIntegrationPermissions'
@@ -162,6 +162,41 @@ type AIAgentFormFieldsProps = Readonly<{
   hasNoIntegrations: boolean
 }>
 
+function TaskAgentLimitsFields({ isDisabled }: Readonly<{ isDisabled: boolean }>) {
+  return (
+    <StackItem>
+      <FormSection title="Task agent limits">
+        <Stack hasGutter>
+          <StackItem>
+            <SynTextField
+              name="max_model_calls"
+              label="Maximum model calls"
+              labelHelp={stepHelp.aiMaxModelCalls}
+              fieldId="agent-max-model-calls"
+              type="number"
+              min={1}
+              step={1}
+              isDisabled={isDisabled}
+            />
+          </StackItem>
+          <StackItem>
+            <SynTextField
+              name="max_tool_calls"
+              label="Maximum tool calls"
+              labelHelp={stepHelp.aiMaxToolCalls}
+              fieldId="agent-max-tool-calls"
+              type="number"
+              min={1}
+              step={1}
+              isDisabled={isDisabled}
+            />
+          </StackItem>
+        </Stack>
+      </FormSection>
+    </StackItem>
+  )
+}
+
 function AIAgentFormFields({
   onHeaderContentChange,
   projectId,
@@ -198,36 +233,7 @@ function AIAgentFormFields({
   const parametersContent = (
     <Stack hasGutter>
       <LLMSection isVersionView={isVersionView} projectId={projectId} />
-      <StackItem>
-        <FormSection title="Task agent limits">
-          <Stack hasGutter>
-            <StackItem>
-              <SynTextField
-                name="max_model_calls"
-                label="Maximum model calls"
-                labelHelp={stepHelp.aiMaxModelCalls}
-                fieldId="agent-max-model-calls"
-                type="number"
-                min={1}
-                step={1}
-                isDisabled={isVersionView}
-              />
-            </StackItem>
-            <StackItem>
-              <SynTextField
-                name="max_tool_calls"
-                label="Maximum tool calls"
-                labelHelp={stepHelp.aiMaxToolCalls}
-                fieldId="agent-max-tool-calls"
-                type="number"
-                min={1}
-                step={1}
-                isDisabled={isVersionView}
-              />
-            </StackItem>
-          </Stack>
-        </FormSection>
-      </StackItem>
+      <TaskAgentLimitsFields isDisabled={isVersionView} />
       <StackItem>
         <FormGroup label="Prompt" labelHelp={stepHelp.aiPrompt} fieldId="agent-prompt" isRequired>
           <DroppableField

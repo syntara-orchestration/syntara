@@ -6,7 +6,7 @@
       "runtime_kind": "custom-runner",
       "schema_digests": {
         "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
-        "input": "sha256:d249dd53decfb05a52e73695a84178b9878f841a8c6d8399d4791dd1d26aae64",
+        "input": "sha256:bfc227c023a89f75341772d20db825f667933551ae561348c2214c8e211ff10c",
         "output": "sha256:fed2ace7f9e7f76894bfa70fd845ae8e19917aaf89f7232084b614fd935e67ff"
       },
       "step_identity": "syntara.ao-task-agent.ao-task-agent",

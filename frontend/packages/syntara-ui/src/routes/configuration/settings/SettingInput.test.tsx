@@ -1,5 +1,5 @@
 import type { SettingsAPI } from '@syntara/contracts'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -117,6 +117,163 @@ describe('SettingInput', () => {
 
     await user.click(screen.getByRole('button', { name: /plus/i }))
     expect(onChange).toHaveBeenCalledWith('test.setting', 101)
+  })
+
+  it('starts an empty nullable number at its minimum when incremented', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const nullableSetting = { ...baseSetting, default_value: null }
+    render(
+      <SettingInput
+        setting={nullableSetting}
+        value={null}
+        numericBounds={{ min: 1, max: 1000 }}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    expect(screen.getByRole('spinbutton')).toHaveValue(null)
+    await user.click(screen.getByRole('button', { name: /plus/i }))
+    expect(onChange).toHaveBeenCalledWith('test.setting', 1)
+  })
+
+  it('allows clearing a nullable number', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const nullableSetting = { ...baseSetting, default_value: null }
+    render(
+      <SettingInput
+        setting={nullableSetting}
+        value={8}
+        numericBounds={{ min: 1, max: 1000 }}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    await user.clear(screen.getByRole('spinbutton'))
+    expect(onChange).toHaveBeenCalledWith('test.setting', null)
+  })
+
+  it('keeps a non-nullable number when its input is cleared', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <SettingInput
+        setting={baseSetting}
+        value={8}
+        numericBounds={null}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    await user.clear(screen.getByRole('spinbutton'))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('uses zero when a non-nullable number has no value', () => {
+    render(
+      <SettingInput
+        setting={baseSetting}
+        value={null}
+        numericBounds={null}
+        numericError={null}
+        onChange={vi.fn()}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    expect(screen.getByRole('spinbutton')).toHaveValue(0)
+  })
+
+  it('does not decrement or snap an empty nullable number', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const nullableSetting = { ...baseSetting, default_value: null }
+    render(
+      <SettingInput
+        setting={nullableSetting}
+        value={null}
+        numericBounds={{ min: 1, max: 1000 }}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: /minus/i }))
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.blur(screen.getByRole('spinbutton'))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('blur snaps a number to its maximum bound', () => {
+    const onChange = vi.fn()
+    render(
+      <SettingInput
+        setting={baseSetting}
+        value={105}
+        numericBounds={{ min: 0, max: 100 }}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    fireEvent.blur(screen.getByRole('spinbutton'))
+    expect(onChange).toHaveBeenCalledWith('test.setting', 100)
+  })
+
+  it('parses a typed float value', () => {
+    const onChange = vi.fn()
+    const floatSetting = { ...baseSetting, value_type: 'float' as const }
+    render(
+      <SettingInput
+        setting={floatSetting}
+        value={0.5}
+        numericBounds={null}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    // Send one input event because NumberInput is controlled and resets between keystrokes.
+    // eslint-disable-next-line testing-library/prefer-user-event
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1.25' } })
+    expect(onChange).toHaveBeenCalledWith('test.setting', 1.25)
+  })
+
+  it('parses a typed integer value', () => {
+    const onChange = vi.fn()
+    render(
+      <SettingInput
+        setting={baseSetting}
+        value={8}
+        numericBounds={null}
+        numericError={null}
+        onChange={onChange}
+        stringError={null}
+        onStringError={vi.fn()}
+      />
+    )
+
+    // Send one input event because NumberInput is controlled and resets between keystrokes.
+    // eslint-disable-next-line testing-library/prefer-user-event
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '14' } })
+    expect(onChange).toHaveBeenCalledWith('test.setting', 14)
   })
 
   it('float uses 0.1 step', async () => {

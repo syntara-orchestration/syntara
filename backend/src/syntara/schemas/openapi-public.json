@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.9.0",
+    "version": "1.8.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -53702,21 +53702,29 @@
             "title": "Tool Selections"
           },
           "max_model_calls": {
-            "type": [
-              "integer",
-              "null"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "minimum": 1,
-            "title": "Maximum Model Calls",
+            "title": "Max Model Calls",
             "description": "Step-level maximum model calls. Overrides the global task-agent limit when set."
           },
           "max_tool_calls": {
-            "type": [
-              "integer",
-              "null"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "minimum": 1,
-            "title": "Maximum Tool Calls",
+            "title": "Max Tool Calls",
             "description": "Step-level maximum MCP tool calls. Overrides the global task-agent limit when set."
           }
         },

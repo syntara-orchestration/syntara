@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import { stepSettingsSchema } from './shared/stepSettingsSchema'
 import { optionalNumber } from './shared/formSchemaUtils'
+import { stepSettingsSchema } from './shared/stepSettingsSchema'
 
 const positiveWholeNumber = optionalNumber
   .optional()

@@ -630,8 +630,7 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
         value_type=SettingValueType.INTEGER,
         default_value=None,
         description=(
-            "Global maximum number of model calls for one task-agent run. "
-            "A step-level value overrides this setting."
+            "Global maximum number of model calls for one task-agent run. A step-level value overrides this setting."
         ),
         helper_text="Leave blank for no global limit. Minimum: 1.",
         validation_schema={"min": 1},
