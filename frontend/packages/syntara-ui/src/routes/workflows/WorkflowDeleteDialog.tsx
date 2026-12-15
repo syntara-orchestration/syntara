@@ -7,7 +7,7 @@ import { useWorkflowUsedBy } from './useWorkflowUsedBy'
 import { WorkflowReferencedParentsAlert } from './WorkflowReferencedParentsAlert'
 
 const DELETE_WORKFLOW_ACK_LABEL =
-  'I understand this workflow will be deleted, any in-progress runs will stop immediately, its run history will be permanently deleted, and any workflows that use it as a sub-workflow will no longer be able to call it.'
+  'I understand this workflow will be deleted and any in-progress runs will stop immediately. I also understand its run history will be permanently deleted, and any workflows that use it as a sub-workflow will no longer be able to call it.'
 
 export type WorkflowDeleteDialogProps = Readonly<{
   isOpen: boolean
