@@ -100,7 +100,10 @@ export function mapUtilsValidationErrorsToBanner(
   }))
 }
 
-/** Publish/run gating uses error severity only; warnings stay visible on the banner. */
+/**
+ * Publish/run gating counts errors; warnings stay visible on the banner but do not block, unless a finding
+ * explicitly sets `blocksPublish` (true makes it blocking, false makes it advisory).
+ */
 export function countBlockingValidationErrors(errors: ReadonlyArray<BuilderValidationError>): number {
-  return errors.filter((error) => error.severity !== 'warning').length
+  return errors.filter((error) => error.blocksPublish ?? error.severity !== 'warning').length
 }

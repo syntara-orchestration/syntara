@@ -41,6 +41,7 @@ import { ActivityNameField } from './shared/ActivityNameField'
 import { StepFormContainer } from './shared/StepFormContainer'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
+import { SubWorkflowTriggerFields } from './SubWorkflowTriggerFields'
 import {
   TriggerFormFieldBuilderCommitRefContext,
   type TriggerFormFieldBuilderCommitHandlers,
@@ -250,6 +251,7 @@ function TriggerFormFields({
     interval?: { message?: string }
     cron?: { message?: string }
     inputSchema?: { message?: string }
+    outputSchema?: { message?: string }
     webhookPath?: { message?: string }
     form_definition?: { message?: string }
     message?: { message?: string }
@@ -266,6 +268,8 @@ function TriggerFormFields({
   const errors = validationErrors ?? contextErrors
   const triggerType = useWatch({ control, name: 'triggerType' })
   const scheduleType = useWatch({ control, name: 'scheduleType' })
+  const triggerId = useWatch({ control, name: 'triggerId' })
+  const triggerIndex = useWatch({ control, name: 'triggerIndex' })
 
   const isEndDateError = Boolean(errors.interval?.message?.toLowerCase().includes('end date'))
 
@@ -294,7 +298,7 @@ function TriggerFormFields({
   }, [nameField, onHeaderContentChange])
 
   const parametersContent = (
-    <Stack hasGutter className={stepFormStyles.nodeFormParametersStack}>
+    <Stack hasGutter className={`${stepFormStyles.nodeFormParametersStack} ${stepFormStyles.triggerFormContent}`}>
       <input type="hidden" {...register('triggerType')} />
 
       {triggerType === TriggerTypeEnum.MANUAL_TRIGGER && (
@@ -408,10 +412,61 @@ function TriggerFormFields({
           />
         </StackItem>
       )}
+      {triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER && (
+        <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
+          <SubWorkflowTriggerFields triggerId={triggerId ?? 'trigger-0'} triggerIndex={triggerIndex ?? 0} />
+        </fieldset>
+      )}
     </Stack>
   )
 
   return <StepFormTabsLayout parametersContent={parametersContent} hideSettingsTab />
+}
+
+function cleanScheduleFields(data: TriggerFormData): Partial<TriggerFormData> {
+  if (data.triggerType !== TriggerTypeEnum.SCHEDULED) return {}
+  return {
+    scheduleType: data.scheduleType,
+    interval: data.scheduleType === ScheduleTypeEnum.INTERVAL ? data.interval : undefined,
+    cron: data.scheduleType === ScheduleTypeEnum.CRON ? data.cron : undefined,
+    timezone: data.timezone,
+    missedSchedulePolicy: data.missedSchedulePolicy,
+  }
+}
+
+function cleanFormTriggerFields(data: TriggerFormData): Partial<TriggerFormData> {
+  if (data.triggerType !== TriggerTypeEnum.FORM_TRIGGER) return {}
+  return {
+    form_definition: data.form_definition,
+    message: data.message,
+    submit_label: data.submit_label,
+    success_message: data.success_message,
+  }
+}
+
+function cleanSubWorkflowFields(data: TriggerFormData): Partial<TriggerFormData> {
+  if (data.triggerType !== TriggerTypeEnum.SUBWORKFLOW_TRIGGER) return {}
+  return { outputSchema: data.outputSchema, outputFields: data.outputFields, outputMapping: data.outputMapping }
+}
+
+/** Drops fields that do not apply to the selected trigger type so stale values are never submitted. */
+function cleanTriggerFormData(data: TriggerFormData): TriggerFormData {
+  const isWebhookStyle = WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
+  const hasInputSchema =
+    data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER ||
+    isWebhookStyle ||
+    data.triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER
+
+  return {
+    name: data.name,
+    triggerType: data.triggerType,
+    inputSchema: hasInputSchema ? data.inputSchema : undefined,
+    webhookPath: isWebhookStyle ? normalizeWebhookPath(data.webhookPath ?? '') : undefined,
+    authorizedServiceAccountIds: isWebhookStyle ? data.authorizedServiceAccountIds : undefined,
+    ...cleanScheduleFields(data),
+    ...cleanFormTriggerFields(data),
+    ...cleanSubWorkflowFields(data),
+  }
 }
 
 export function TriggerStepForm({
@@ -464,28 +519,7 @@ export function TriggerStepForm({
 
   const handleSubmit = useCallback(
     (data: TriggerFormData) => {
-      const isManual = data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER
-      const isScheduled = data.triggerType === TriggerTypeEnum.SCHEDULED
-      const isWebhookStyle = WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
-      const isFormTrigger = data.triggerType === TriggerTypeEnum.FORM_TRIGGER
-
-      const cleanedData: TriggerFormData = {
-        name: data.name,
-        triggerType: data.triggerType,
-        inputSchema: isManual || isWebhookStyle ? data.inputSchema : undefined,
-        scheduleType: isScheduled ? data.scheduleType : undefined,
-        interval: isScheduled && data.scheduleType === ScheduleTypeEnum.INTERVAL ? data.interval : undefined,
-        cron: isScheduled && data.scheduleType === ScheduleTypeEnum.CRON ? data.cron : undefined,
-        timezone: isScheduled ? data.timezone : undefined,
-        missedSchedulePolicy: isScheduled ? data.missedSchedulePolicy : undefined,
-        webhookPath: isWebhookStyle ? normalizeWebhookPath(data.webhookPath ?? '') : undefined,
-        authorizedServiceAccountIds: isWebhookStyle ? data.authorizedServiceAccountIds : undefined,
-        form_definition: isFormTrigger ? data.form_definition : undefined,
-        message: isFormTrigger ? data.message : undefined,
-        submit_label: isFormTrigger ? data.submit_label : undefined,
-        success_message: isFormTrigger ? data.success_message : undefined,
-      }
-      onSubmit(cleanedData)
+      onSubmit(cleanTriggerFormData(data))
     },
     [onSubmit]
   )

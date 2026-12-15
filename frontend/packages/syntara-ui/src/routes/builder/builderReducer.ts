@@ -6,6 +6,8 @@ import { initWorkflowRunPanelState } from './builderReducerInitRunPanel'
 import type { FlowPosition } from './types'
 import { isFormDefinitionValidationFindingForNode } from './utils/validation/formDefinitionValidationFindings'
 
+export { countBlockingValidationErrors } from './utils/validation/mapFrontendValidationErrorsToBanner'
+
 export type ValidationSeverity = 'error' | 'warning'
 
 /** Whether findings came from advisory save or an explicit verify/publish check. */
@@ -19,6 +21,11 @@ export type ValidationError = {
   fieldPath?: string | null
   /** Canvas validation rule id when the finding came from frontend rules. */
   rule?: string | null
+  /**
+   * Overrides the severity-based default: `true` makes a warning block publish, `false` makes a finding advisory.
+   * When omitted, only errors block (warnings stay visible but advisory).
+   */
+  blocksPublish?: boolean
 }
 
 // Builder state interface

@@ -41,6 +41,10 @@ class BaseTelemetryEvent(SQLModel):
 
     model_config = {"frozen": True}
     entitlement_id: str = Field(..., description="Installation identifier")
+    cluster_id: str | None = Field(
+        default=None,
+        description="Stable opaque identifier for the runtime cluster emitting this event",
+    )
     request_id: UUID | None = Field(
         default=None,
         description="Optional X-Request-Id (UUID) from the originating HTTP request",
@@ -78,6 +82,8 @@ class BaseTelemetryEvent(SQLModel):
 
         """
         properties = self.model_dump(mode="json")
+        if properties.get("cluster_id") is None:
+            properties.pop("cluster_id", None)
         properties["container_image_version"] = _get_container_image_version()
         return {
             "event": self._get_event_name(),

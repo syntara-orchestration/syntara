@@ -28,24 +28,32 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
     const severity: ValidationSeverity = f.severity === 'warning' ? 'warning' : 'error'
     const nodeId = f.node_id ?? null
     const nodeName = lookupValidationNodeName(nodeId)
+    const fieldPath = f.field_path ?? null
     return {
       message: formatValidationFindingMessage(f.message, nodeId, nodeName),
       nodeId,
       nodeName,
       severity,
-      fieldPath: f.field_path ?? null,
+      fieldPath,
     }
   })
 }
 
-function applyValidationState(dispatch: (action: BuilderAction) => void, errors: ValidationError[]): void {
-  if (errors.length > 0) {
-    dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors })
-    useWorkflowStore.getState().setValidationErrorCount(errors.length)
+/**
+ * Verification gates on every finding (warnings included) unless it is explicitly advisory (`blocksPublish: false`).
+ * This differs from the client-side banner count (`countBlockingValidationErrors`), where warnings are advisory.
+ */
+function countVerificationBlockers(findings: readonly ValidationError[]): number {
+  return findings.filter((finding) => finding.blocksPublish !== false).length
+}
+
+function applyValidationState(dispatch: (action: BuilderAction) => void, findings: ValidationError[]): void {
+  if (findings.length > 0) {
+    dispatch({ type: 'SET_VALIDATION_ERRORS', payload: findings })
   } else {
     dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-    useWorkflowStore.getState().setValidationErrorCount(0)
   }
+  useWorkflowStore.getState().setValidationErrorCount(countVerificationBlockers(findings))
 }
 
 export function extractValidationErrors(err: Record<string, unknown> | undefined): ValidationError[] | null {
@@ -142,14 +150,15 @@ function processValidateResponse(
   const allIssues = [...frontendBanner, ...backendErrors]
   applyValidationState(dispatch, allIssues)
 
-  if (allIssues.length > 0) {
+  if (countVerificationBlockers(allIssues) > 0) {
     return
   }
 
   if (callbacks.onValid) {
     callbacks.onValid()
   } else if (!callbacks.silent) {
-    callbacks.showSuccess({ title: 'Workflow verified' })
+    const hasWarnings = allIssues.some((issue) => issue.severity === 'warning')
+    callbacks.showSuccess({ title: hasWarnings ? 'Workflow verified with warnings' : 'Workflow verified' })
   }
 }
 
@@ -159,9 +168,11 @@ type UseWorkflowVerificationOptions = Readonly<{
   dispatch: (action: BuilderAction) => void
   /** Flush open step editor state into the store before building the definition (matches save). */
   beforeVerify?: BeforeVerifyFn
+  /** Id of the workflow being edited; enables the self-reference verify rule (undefined for a new workflow). */
+  currentWorkflowId?: string
 }>
 
-export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowVerificationOptions) {
+export function useWorkflowVerification({ dispatch, beforeVerify, currentWorkflowId }: UseWorkflowVerificationOptions) {
   const { showError, showSuccess } = useAlerts()
   const { defaults } = useWorkflowEngineDefaults()
   const [isVerifying, setIsVerifying] = useState(false)
@@ -217,6 +228,7 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
         const frontendResult = validateWorkflow(activities, edges, {
           triggers,
           systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+          currentWorkflowId,
         })
         const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
         const frontendUtilsErrors: UtilsValidationError[] = [...frontendResult.errors, ...minimumErrors]
@@ -250,7 +262,7 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
 
       detachPromise(run())
     },
-    [beforeVerify, dispatch, showError, showSuccess, defaults?.continueOnFailure]
+    [beforeVerify, dispatch, showError, showSuccess, defaults?.continueOnFailure, currentWorkflowId]
   )
 
   const handleVerifySilent = useCallback(

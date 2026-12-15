@@ -79,6 +79,10 @@ class ExecutionMonitorMetadata:
     terminal_activity_ids: set[str] = field(default_factory=set)
     iteration_counters: dict[str, int] = field(default_factory=dict)
     loop_body_activity_ids: set[str] = field(default_factory=set)
+    # Maps a sub-workflow child's Temporal workflow id to its setup activity's
+    # scheduled-event id, so a non-looped sub-workflow node can be terminalized
+    # the moment its child workflow completes (its pending update is reused).
+    subworkflow_child_index: dict[str, int] = field(default_factory=dict)
     next_activity_index: int = 0
     workflow_id: UUID | None = None
     request_id: UUID | None = None

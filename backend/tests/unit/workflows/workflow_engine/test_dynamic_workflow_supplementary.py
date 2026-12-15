@@ -675,6 +675,7 @@ class TestAllowedTriggerTypes:
             ActivityName.EDA_TRIGGER,
             ActivityName.FORM_TRIGGER,
             ActivityName.SCHEDULED_TRIGGER,
+            ActivityName.SUBWORKFLOW_TRIGGER,
             ActivityName.WEBHOOK_TRIGGER,
         } == ALLOWED_TRIGGER_TYPES
 

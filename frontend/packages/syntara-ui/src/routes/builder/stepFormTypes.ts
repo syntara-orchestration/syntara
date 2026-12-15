@@ -1,6 +1,7 @@
 import { ExecutorTypeEnum, type FormDefinition, type MissedSchedulePolicy, type NodeSettings } from '@syntara/contracts'
 
 import type { ScriptAffinity } from './utils/scriptExecutionProfile'
+import type { SubWorkflowOutputField } from './utils/subWorkflowOutputContract'
 
 export type TriggerFormData = {
   name?: string
@@ -14,6 +15,12 @@ export type TriggerFormData = {
   eventType?: string
   webhookPath?: string
   inputSchema?: string
+  /** Sub-workflow trigger: JSON text of the public output schema. */
+  outputSchema?: string
+  outputFields?: SubWorkflowOutputField[]
+  outputMapping?: Record<string, string>
+  triggerId?: string
+  triggerIndex?: number
   authorizedServiceAccountIds?: string[]
   form_definition?: FormDefinition
   message?: string

@@ -1,16 +1,4 @@
-import {
-  Button,
-  Flex,
-  FlexItem,
-  Icon,
-  Spinner,
-  Stack,
-  StackItem,
-  Tab,
-  Tabs,
-  TabTitleText,
-  Tooltip,
-} from '@patternfly/react-core'
+import { Button, Flex, FlexItem, Icon, Spinner, Stack, StackItem, Tooltip } from '@patternfly/react-core'
 import {
   RhUiDislikeFillIcon,
   RhUiEditIcon,
@@ -20,7 +8,7 @@ import {
   RhUiWarningFillIcon,
 } from '@patternfly/react-icons'
 import { ActivityTypeEnum } from '@syntara/contracts'
-import { useMemo, useState, type ComponentType } from 'react'
+import { useId, useMemo, useState, type ComponentType } from 'react'
 
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynErrorState } from '../../components/states/SynErrorState'
@@ -32,6 +20,7 @@ import { formatElapsedTime } from '../../utils/dateUtils'
 import { detachPromise } from '../../utils/detachPromise'
 import type { PanelView } from '../builder/panels/ViewToggle'
 import { getRetryActivityMarkers } from '../builder/utils/replayedNodes'
+import { extractSubWorkflowChild } from '../workflows/execution/subWorkflowChild'
 import type { ActivityState } from '../workflows/execution/types'
 import { extractApprovalAudit, type ApprovalAudit } from '../workflows/execution/utils/activityState'
 
@@ -43,6 +32,8 @@ import { getEffectiveRetryInputs, getRetryInputEditorValue } from './retryInputO
 import { StepDetailsHeader } from './StepDetailsHeader'
 import { StepExecutionDataPane, type IoPaneLayout } from './StepExecutionDataPane'
 import styles from './StepExecutionDetailsPanel.module.css'
+import { StepDetailTabBar } from './StepExecutionDetailsViews'
+import { stepTabPanelAttrs } from './stepTabPanel'
 import { extractUsedTools, type UsedTool } from './utils/extractUsedTools'
 
 type StepExecutionDetailsPanelProps = {
@@ -310,6 +301,15 @@ export function StepExecutionDetailsPanel({
   retryInputOverride,
 }: Readonly<StepExecutionDetailsPanelProps>) {
   const [activeTab, setActiveTab] = useState<'io' | 'agent-steps'>('io')
+  const isAgenticStep = stepType === ActivityTypeEnum.AGENTIC
+  const isSubWorkflowStep = stepType === ActivityTypeEnum.SUB_WORKFLOW
+  // Tab/panel wiring: the Input/Output and Agent steps tabs render their content in a
+  // shared region below. Give that region role="tabpanel" with an aria-label (the active
+  // tab's key); PatternFly's tab-button ids carry an unpredictable internal counter, so
+  // aria-labelledby cannot reference them reliably. The tab points at this region via
+  // aria-controls (stepTabPanelId).
+  const hasStepTabs = isAgenticStep
+  const tabsBaseId = useId()
   const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(stepId, executionId, {
     activityStatus: stepState?.status,
     iteration: stepState?.iteration,
@@ -326,6 +326,11 @@ export function StepExecutionDetailsPanel({
   const stepElapsedLabel = elapsedMs === undefined ? undefined : formatElapsedTime(elapsedMs)
   const retryMarkers = getRetryActivityMarkers(stepState, replayBaselineAt, stepType)
 
+  // Link to the child execution for a sub-workflow step. runtimeMetadata comes from the live
+  // execution store (updated over the WebSocket while the step is still RUNNING, with no status
+  // change), so the link appears during the child's run; outputData is the terminal-state fallback.
+  const subWorkflowChild = isSubWorkflowStep ? extractSubWorkflowChild(stepState?.runtimeMetadata, outputData) : null
+
   return (
     <Stack className={styles.contentContainer}>
       <StepDetailsHeader
@@ -338,6 +343,7 @@ export function StepExecutionDetailsPanel({
         replayed={retryMarkers.replayed}
         retainedFailure={retryMarkers.retainedFailure}
         triggerInputReused={retryMarkers.triggerInputReused}
+        subWorkflowChild={subWorkflowChild}
       />
 
       {/* Approval audit strip (shown only for decided approval steps) */}
@@ -351,24 +357,25 @@ export function StepExecutionDetailsPanel({
 
       <AAPJobLink outputData={outputData} stepType={stepType} />
 
-      {/* Tab bar for agentic steps */}
-      {stepType === ActivityTypeEnum.AGENTIC && (
-        <StackItem className={styles.tabBar}>
-          <Tabs
-            activeKey={activeTab}
-            onSelect={(_e, key) => setActiveTab(key as 'io' | 'agent-steps')}
-            variant="default"
-          >
-            <Tab eventKey="io" title={<TabTitleText>Input/Output</TabTitleText>} />
-            <Tab eventKey="agent-steps" title={<TabTitleText>Agent steps</TabTitleText>} />
-          </Tabs>
-        </StackItem>
+      {/* Tab bar for agentic steps (Input/Output | Agent steps). Input/Output stays the default. */}
+      {hasStepTabs && (
+        <StepDetailTabBar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          isAgenticStep={isAgenticStep}
+          idBase={tabsBaseId}
+        />
       )}
 
-      <StackItem isFilled style={{ minHeight: 0, overflow: 'hidden' }}>
+      <StackItem
+        isFilled
+        className={styles.stepContentRegion}
+        {...stepTabPanelAttrs(hasStepTabs, tabsBaseId, activeTab)}
+      >
         <StepContentArea
           key={stepId}
           stepId={stepId}
+
           inputData={inputData}
           outputData={outputData}
           isLoading={isLoading}

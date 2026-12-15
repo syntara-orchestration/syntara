@@ -1,4 +1,4 @@
-import type { Activity, TaskActivity } from '@syntara/contracts'
+import { ActivityTypeEnum, type Activity, type TaskActivity } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -117,6 +117,12 @@ vi.mock('../step-forms/ActionStepForm', () => ({
         Cancel
       </button>
     </div>
+  ),
+}))
+
+vi.mock('./SubWorkflowStepDetails', () => ({
+  SubWorkflowStepDetails: ({ nodeId }: { nodeId: string }) => (
+    <div data-testid="subworkflow-step-details">{nodeId}</div>
   ),
 }))
 
@@ -297,6 +303,26 @@ describe('TaskStepDetails Component', () => {
         ...(options.settings ? { settings: options.settings } : {}),
       })
     )
+  })
+
+  it('routes Sub-workflow activities to their dedicated edit form', () => {
+    render(
+      <TaskStepDetails
+        taskData={
+          {
+            id: 'subworkflow-1',
+            type: ActivityTypeEnum.SUB_WORKFLOW,
+            name: 'Child call',
+            parameters: {},
+          } satisfies Activity
+        }
+        nodeId="subworkflow-1"
+        onClose={mockOnClose}
+        onHeaderContentChange={vi.fn()}
+      />
+    )
+
+    expect(screen.getByTestId('subworkflow-step-details')).toHaveTextContent('subworkflow-1')
   })
 
   it('renders ActionStepForm for script task', () => {

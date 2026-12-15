@@ -229,6 +229,7 @@ describe('getAddStepPanelColor', () => {
     expect(getAddStepPanelColor(RegistryStepId.ACTION)).toBe(STEP_TYPE_COLORS.actionScript)
     expect(getAddStepPanelColor(RegistryStepId.ACTION_SCRIPT_PYTHON)).toBe(STEP_TYPE_COLORS.actionScript)
     expect(getAddStepPanelColor(RegistryStepId.ACTION_API)).toBe(STEP_TYPE_COLORS.actionScript)
+    expect(getAddStepPanelColor(RegistryStepId.SUB_WORKFLOW)).toBe(STEP_TYPE_COLORS.actionScript)
   })
 
   it('returns actionAgentic color for agent', () => {

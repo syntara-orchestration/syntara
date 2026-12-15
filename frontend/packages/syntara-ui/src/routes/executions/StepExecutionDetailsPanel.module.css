@@ -130,3 +130,12 @@
   min-height: 0;
   min-width: 0;
 }
+
+.stepTitle {
+  margin: 0;
+}
+
+.stepContentRegion {
+  min-height: 0;
+  overflow: hidden;
+}

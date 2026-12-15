@@ -1,5 +1,5 @@
 import { Flex, FlexItem, Stack, StackItem, Tab, Tabs } from '@patternfly/react-core'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { SynPageBody } from '../../../../components/layout/SynPage'
@@ -41,6 +41,9 @@ export function StepFormTabsLayout({
 }: StepFormTabsLayoutProps) {
   const [activeTabKey, setActiveTabKey] = useState<StepFormTabKey>('parameters')
   const tabBarAction = useStepFormTabBar()
+  const tabsId = useId()
+  const tabId = (key: StepFormTabKey) => `${tabsId}-${key}-tab`
+  const panelId = (key: StepFormTabKey) => `${tabsId}-${key}-panel`
   const showExecutionTab = executionContent !== undefined
   const showSettingsTab = !hideSettingsTab && settingsContent !== undefined
 
@@ -50,20 +53,49 @@ export function StepFormTabsLayout({
         <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
           <FlexItem>
             <Tabs activeKey={activeTabKey} onSelect={(_event, key) => setActiveTabKey(key as StepFormTabKey)}>
-              <Tab eventKey="parameters" title="Parameters" />
-              {showExecutionTab && <Tab eventKey="execution" title="Execution" />}
-              {showSettingsTab && <Tab eventKey="settings" title="Settings" />}
+              <Tab
+                id={tabId('parameters')}
+                tabContentId={panelId('parameters')}
+                eventKey="parameters"
+                title="Parameters"
+                aria-controls={panelId('parameters')}
+              />
+              {showExecutionTab && (
+                <Tab
+                  id={tabId('execution')}
+                  tabContentId={panelId('execution')}
+                  eventKey="execution"
+                  title="Execution"
+                  aria-controls={panelId('execution')}
+                />
+              )}
+              {showSettingsTab && (
+                <Tab
+                  id={tabId('settings')}
+                  tabContentId={panelId('settings')}
+                  eventKey="settings"
+                  title="Settings"
+                  aria-controls={panelId('settings')}
+                />
+              )}
             </Tabs>
           </FlexItem>
           {tabBarAction && <FlexItem>{tabBarAction}</FlexItem>}
         </Flex>
       </StackItem>
       <SynPageBody className={stepFormStyles.nodeFormTabsBody}>
-        <Stack hasGutter className={stepFormStyles.nodeFormParametersStack}>
-          <StackItem className={stepFormStyles.nodeFormParametersItem}>
-            {tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}
-          </StackItem>
-        </Stack>
+        <div
+          id={panelId(activeTabKey)}
+          role="tabpanel"
+          aria-labelledby={`pf-tab-${activeTabKey}-${tabId(activeTabKey)}`}
+          className={stepFormStyles.nodeFormParametersStack}
+        >
+          <Stack hasGutter className={stepFormStyles.nodeFormParametersStack}>
+            <StackItem className={stepFormStyles.nodeFormParametersItem}>
+              {tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}
+            </StackItem>
+          </Stack>
+        </div>
       </SynPageBody>
     </Stack>
   )

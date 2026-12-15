@@ -46,7 +46,7 @@ type InputPanelProps = {
 }
 
 /** The source node is shown even when unnamed, so its id stands in for a missing name. */
-function toSourceStepInfo(node: { id: string; name?: string; type: string; parameters?: Record<string, unknown> }) {
+function toSourceStepInfo(node: { id: string; name?: string; type: string; parameters?: unknown }) {
   return { ...toUpstreamStepInfo(node), name: node.name ?? node.id }
 }
 
@@ -55,8 +55,8 @@ function computeEffectiveUpstream(params: {
   upstreamNodes: UpstreamStepInfo[]
   sourceNodeId: string | null | undefined
   sourceAncestors: UpstreamStepInfo[]
-  activities: { id: string; name?: string; type: string; parameters?: Record<string, unknown> }[] | undefined
-  triggers: { id: string; name?: string; type: string; parameters?: Record<string, unknown> }[] | undefined
+  activities: { id: string; name?: string; type: string; parameters?: unknown }[] | undefined
+  triggers: { id: string; name?: string; type: string; parameters?: unknown }[] | undefined
 }): UpstreamStepInfo[] {
   const { upstreamNodes, sourceNodeId, sourceAncestors, activities, triggers } = params
   if (upstreamNodes.length > 0) return upstreamNodes
@@ -359,21 +359,21 @@ export function InputPanel({
                 Input
               </Title>
             </FlexItem>
+            {hasUpstream && (
+              <FlexItem flex={{ default: 'flex_1' }}>
+                <SearchInput
+                  placeholder="Search fields"
+                  value={searchTerm}
+                  onChange={(_event, value) => setSearchTerm(value)}
+                  onClear={() => setSearchTerm('')}
+                  aria-label="Search input fields"
+                />
+              </FlexItem>
+            )}
             {hasData && (
-              <>
-                <FlexItem flex={{ default: 'flex_1' }}>
-                  <SearchInput
-                    placeholder="Search fields"
-                    value={searchTerm}
-                    onChange={(_event, value) => setSearchTerm(value)}
-                    onClear={() => setSearchTerm('')}
-                    aria-label="Search input fields"
-                  />
-                </FlexItem>
-                <FlexItem>
-                  <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
-                </FlexItem>
-              </>
+              <FlexItem>
+                <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
+              </FlexItem>
             )}
           </Flex>
         </StackItem>

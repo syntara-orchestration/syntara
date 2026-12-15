@@ -38,6 +38,7 @@ import {
 } from '../utils/aapHelpers'
 
 import { AIAgentStepDetails } from './AIAgentStepDetails'
+import { SubWorkflowStepDetails } from './SubWorkflowStepDetails'
 import { buildRegistryActionInitialData, buildRegistryActivityUpdate } from './taskStepSubmitHelpers'
 
 /**
@@ -320,6 +321,18 @@ export function TaskStepDetails({
   const { showError } = useAlerts()
   // Use action accessor - component won't re-render when store state changes
   const { updateActivity } = useWorkflowStoreActions()
+
+  if (taskData.type === ActivityTypeEnum.SUB_WORKFLOW) {
+    return (
+      <SubWorkflowStepDetails
+        taskData={taskData}
+        nodeId={nodeId}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+        projectId={projectId}
+      />
+    )
+  }
 
   // Don't show action form for approval nodes - they have their own form
   if (taskData.type === ActivityTypeEnum.APPROVAL) {

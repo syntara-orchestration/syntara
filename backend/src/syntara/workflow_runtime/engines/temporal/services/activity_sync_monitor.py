@@ -52,6 +52,8 @@ class ActivitySyncMonitorMixin:
     _sync_nodes_to_terminal_status: Any
     _sync_skipped_nodes: Any
     _sync_detached_nodes: Any
+    _sync_cancelled_step_nodes: Any
+    _query_completed_nodes: Any
     _update_execution_status_from_event: Any
     _schedule_describe_probe: Any
     _process_synthetic_activity_started: Any
@@ -60,6 +62,9 @@ class ActivitySyncMonitorMixin:
     _extract_failed_activities_from_event: Any
     _extract_failed_activity_inputs_from_event: Any
     _extract_failed_activity_occurrences_from_event: Any
+    _extract_cancelled_activities_from_event: Any
+    _extract_completed_nodes_from_event: Any
+    _sync_cancelled_step_fallback: Any
     temporal_client: Any
     _initialize_monitoring: Any
     _process_activity_scheduled: Any
@@ -68,6 +73,7 @@ class ActivitySyncMonitorMixin:
     _process_activity_failed: Any
     _process_activity_timed_out: Any
     _process_activity_canceled: Any
+    _process_child_workflow_completed: Any
 
     async def _is_retry_from_failure(
         self,
@@ -145,6 +151,16 @@ class ActivitySyncMonitorMixin:
             EventType.EVENT_TYPE_ACTIVITY_TASK_CANCELED,
         }:
             # Update metadata with the event ID before syncing
+            metadata.last_processed_event_id = event.event_id
+            await self._sync_activities_to_db(metadata, handle)
+            return event.event_id
+
+        # A sub-workflow node is terminalized mid-run when its child workflow
+        # completes successfully (see _process_child_workflow_completed). Sync so
+        # the COMPLETED status reaches the DB/UI immediately instead of waiting for
+        # parent finalization. A no-op when the child was a business failure,
+        # looped, or untracked (nothing was queued for sync).
+        if event.event_type == EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED:
             metadata.last_processed_event_id = event.event_id
             await self._sync_activities_to_db(metadata, handle)
             return event.event_id
@@ -313,7 +329,18 @@ class ActivitySyncMonitorMixin:
         self._record_form_prompt_resume_dispatch(event, metadata)
         return True
 
-    async def _process_history_event(
+    async def _sync_cancelled_nodes(
+        self,
+        metadata: ExecutionMonitorMetadata,
+        handle: WorkflowHandle[Any, Any],
+        event: HistoryEvent,
+    ) -> None:
+        """Sync cancelled step nodes, falling back to the completion payload on query failure."""
+        cancelled_node_map = await self._sync_cancelled_step_nodes(metadata, handle)
+        if cancelled_node_map is None:
+            await self._sync_cancelled_step_fallback(metadata, self._extract_cancelled_activities_from_event(event))
+
+    async def _process_history_event(  # noqa: C901
         self,
         event: HistoryEvent,
         metadata: ExecutionMonitorMetadata,
@@ -364,7 +391,11 @@ class ActivitySyncMonitorMixin:
                 failed_node_map = event_failed_node_map
             await self._sync_skipped_nodes(metadata, handle)
             await self._sync_detached_nodes(metadata, handle)
-            await self._update_execution_status_from_event(metadata, event, failed_node_map)
+            await self._sync_cancelled_nodes(metadata, handle, event)
+            completed_node_ids = await self._query_completed_nodes(metadata, handle)
+            if completed_node_ids is None:
+                completed_node_ids = self._extract_completed_nodes_from_event(event)
+            await self._update_execution_status_from_event(metadata, event, failed_node_map, completed_node_ids)
             metadata.last_processed_event_id = event.event_id
             return not self._shutdown
 
@@ -616,3 +647,5 @@ class ActivitySyncMonitorMixin:
             self._process_activity_timed_out(event, metadata)
         elif event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_CANCELED:
             self._process_activity_canceled(event, metadata)
+        elif event_type == EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED:
+            self._process_child_workflow_completed(event, metadata)

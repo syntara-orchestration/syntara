@@ -61,6 +61,11 @@ function getAddModeFormId(
   stepTypeId: string | null | undefined,
   stepSubtypeId: string | null | undefined
 ): string | undefined {
+  // Sub-workflow is an Action subtype with its own form
+  if (stepTypeId === RegistryStepId.ACTION && stepSubtypeId === RegistryStepId.SUB_WORKFLOW) {
+    return 'sub-workflow-step-form'
+  }
+
   // Simple step types without subtypes
   const simpleFormMap: Record<string, string> = {
     [RegistryStepId.TRIGGER]: 'trigger-step-form',
@@ -104,8 +109,12 @@ function getAddModeFormId(
 }
 
 /** Get formId for TASK nodes by checking executor type */
-function getTaskFormId(taskData: TaskActivity): string {
+function getTaskFormId(taskData: Activity): string {
   const executor = taskData.type
+
+  if (executor === ExecutorTypeEnum.SUB_WORKFLOW) {
+    return 'sub-workflow-node-form'
+  }
 
   // Check if it's an AAP job template task
   if (executor === ExecutorTypeEnum.AAP_JOB_TEMPLATE) {
@@ -146,7 +155,7 @@ function getEditModeFormId(node: Node<NodeType['data']> | undefined): string | u
   if (node.type === FlowNodeType.FORM_PROMPT) return 'form-prompt-step-form'
   if (node.type === FlowNodeType.SWITCH) return 'switch-step-form'
   if (node.type === FlowNodeType.TASK) {
-    return getTaskFormId(node.data as TaskActivity)
+    return getTaskFormId(node.data as Activity)
   }
   return undefined
 }

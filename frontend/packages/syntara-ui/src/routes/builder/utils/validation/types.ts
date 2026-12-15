@@ -51,6 +51,8 @@ export type ValidationContext = {
   triggers?: Activity[]
   /** Admin workflow_engine.continue_on_failure default (for form prompt timeout validation). */
   systemContinueOnFailure?: boolean
+  /** DB id of the workflow being edited; enables the self-reference check (undefined for a new, unsaved workflow). */
+  currentWorkflowId?: string
 }
 
 /**

@@ -34,6 +34,8 @@ export function getTaskIconDescriptor(taskData: TaskActivity): IconDescriptor {
     iconId = RegistryStepId.ACTION_API
   } else if (actualExecutor === ExecutorTypeEnum.SCRIPT_BASH) {
     iconId = RegistryStepId.ACTION_SCRIPT_BASH
+  } else if (actualExecutor === ExecutorTypeEnum.SUB_WORKFLOW) {
+    iconId = RegistryStepId.SUB_WORKFLOW
   }
   return { icon: executorMeta?.icon, id: iconId }
 }
@@ -51,6 +53,8 @@ function getTriggerIconDescriptor(triggerType: string | undefined): IconDescript
       return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
     case TriggerTypeEnum.FORM_TRIGGER:
       return { icon: stepMetadata.formTrigger.icon, id: RegistryStepId.TRIGGER_FORM }
+    case TriggerTypeEnum.SUBWORKFLOW_TRIGGER:
+      return { icon: stepMetadata.subWorkflowTrigger.icon, id: RegistryStepId.TRIGGER_SUBWORKFLOW }
     default:
       return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
   }

@@ -40,20 +40,71 @@ const TYPE_MAP = {
   array: 'array',
 }
 
-function mapType(jsonSchemaType) {
-  if (jsonSchemaType === undefined || jsonSchemaType === null) {
+function mapType(schema) {
+  const schemaType = Array.isArray(schema.type) ? schema.type.find((type) => type !== 'null') : schema.type
+  if (schemaType === undefined || schemaType === null) {
+    if (schema.properties || schema.additionalProperties) return 'object'
     return 'unknown'
   }
-  return TYPE_MAP[jsonSchemaType] ?? 'unknown'
+  return TYPE_MAP[schemaType] ?? 'unknown'
 }
 
 // ---------------------------------------------------------------------------
-// Extract output fields from a completed-result schema object
+// Resolve local schema references and extract output fields recursively
 // ---------------------------------------------------------------------------
 
-function extractFields(completedResult) {
-  const properties = completedResult.properties ?? {}
-  const required = completedResult.required ?? []
+function mergeSchemas(base, override) {
+  const merged = { ...base, ...override }
+  if (base.properties || override.properties) {
+    merged.properties = { ...(base.properties ?? {}), ...(override.properties ?? {}) }
+  }
+  if (base.required || override.required) {
+    merged.required = [...new Set([...(base.required ?? []), ...(override.required ?? [])])]
+  }
+  return merged
+}
+
+function resolveSchema(schema, root, resolving = new Set()) {
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return {}
+
+  let resolved = {}
+  const reference = schema.$ref
+  if (typeof reference === 'string' && reference.startsWith('#/$defs/')) {
+    if (resolving.has(reference)) {
+      // Circular reference detected - return a marker with the reference name
+      // instead of an empty object to preserve the schema intent
+      const definitionName = reference.slice('#/$defs/'.length).replace(/~1/g, '/').replace(/~0/g, '~')
+      return {
+        type: 'object',
+        description: `Circular reference to ${definitionName}`,
+        'x-syntara-circular-ref': reference,
+      }
+    }
+    const definitionName = reference.slice('#/$defs/'.length).replace(/~1/g, '/').replace(/~0/g, '~')
+    const definition = root.$defs?.[definitionName]
+    if (definition) {
+      const nextResolving = new Set(resolving)
+      nextResolving.add(reference)
+      resolved = resolveSchema(definition, root, nextResolving)
+    }
+  }
+
+  if (Array.isArray(schema.allOf)) {
+    for (const item of schema.allOf) {
+      resolved = mergeSchemas(resolved, resolveSchema(item, root, resolving))
+    }
+  }
+
+  const local = { ...schema }
+  delete local.$ref
+  delete local.allOf
+  return mergeSchemas(resolved, local)
+}
+
+function extractFields(schema, root, resolving = new Set()) {
+  const resolved = resolveSchema(schema, root, resolving)
+  const properties = resolved.properties ?? {}
+  const required = resolved.required ?? []
 
   // Build the ordered field list: required fields first (in order), then
   // remaining optional fields in their natural iteration order.
@@ -62,12 +113,18 @@ function extractFields(completedResult) {
   const orderedKeys = [...required, ...optionalKeys]
 
   return orderedKeys.map((name) => {
-    const prop = properties[name] ?? {}
-    return {
+    const prop = resolveSchema(properties[name] ?? {}, root, resolving)
+    const field = {
       name,
-      type: mapType(prop.type),
+      type: mapType(prop),
       description: prop.description ?? '',
     }
+
+    if (prop.properties) field.children = extractFields(prop, root, resolving)
+    if (prop.additionalProperties && typeof prop.additionalProperties === 'object') {
+      field.additionalProperties = extractFields(prop.additionalProperties, root, resolving)
+    }
+    return field
   })
 }
 
@@ -99,7 +156,7 @@ console.log(`Reading catalog: ${catalogPath}`)
 const catalog = JSON.parse(readFileSync(catalogPath, 'utf-8'))
 const catalogDir = dirname(catalogPath)
 
-/** @type {Record<string, Array<{name: string, type: string, description: string}>>} */
+/** @type {Record<string, Array<{name: string, type: string, description: string, children?: object[], additionalProperties?: object[]}>>} */
 const schemas = {}
 
 const realSchemasDir = realpathSync(schemasDir)
@@ -119,10 +176,11 @@ for (const nodeType of catalog.node_types) {
     continue
   }
 
-  const resultSchema =
-    typeof schema.resultSchema?.$ref === 'string'
+  const rawResultSchema =
+    typeof schema.resultSchema?.$ref === 'string' && !schema.resultSchema.$ref.startsWith('#')
       ? resolveLocalRef(schema.resultSchema.$ref, schemaPath, realSchemasDir)
       : schema.resultSchema
+  const resultSchema = rawResultSchema ? resolveSchema(rawResultSchema, schema) : rawResultSchema
   if (!resultSchema) {
     console.warn(`  WARN: No resultSchema in "${nodeType.type}", skipping.`)
     continue
@@ -137,7 +195,7 @@ for (const nodeType of catalog.node_types) {
     continue
   }
 
-  const fields = extractFields(completedResult)
+  const fields = extractFields(completedResult, schema)
   // The backend shares one result schema for both script types; stdout_json is emitted only by Python.
   const outputFields = nodeType.type === 'script_bash' ? fields.filter((field) => field.name !== 'stdout_json') : fields
   schemas[nodeType.type] = outputFields
@@ -154,7 +212,11 @@ function quote(s) {
 }
 
 function fieldToLiteral(f) {
-  return `{ name: ${quote(f.name)}, type: ${quote(f.type)}, description: ${quote(f.description)} }`
+  const children = f.children ? `, children: [${f.children.map(fieldToLiteral).join(', ')}]` : ''
+  const additionalProperties = f.additionalProperties
+    ? `, additionalProperties: [${f.additionalProperties.map(fieldToLiteral).join(', ')}]`
+    : ''
+  return `{ name: ${quote(f.name)}, type: ${quote(f.type)}, description: ${quote(f.description)}${children}${additionalProperties} }`
 }
 
 const entries = Object.entries(schemas)
@@ -170,6 +232,8 @@ export interface OutputFieldDef {
   name: string
   type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'unknown'
   description: string
+  children?: OutputFieldDef[]
+  additionalProperties?: OutputFieldDef[]
 }
 
 export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {\n`

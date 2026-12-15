@@ -31,6 +31,7 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   const isWebhook = triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER
   const isEda = triggerType === TriggerTypeEnum.EDA_TRIGGER
   const isForm = triggerType === TriggerTypeEnum.FORM_TRIGGER
+  const isSubworkflow = triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER
 
   let metadata = stepMetadata.trigger
   let iconId = 'trigger-manual'
@@ -46,6 +47,9 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   } else if (isForm) {
     metadata = stepMetadata.formTrigger
     iconId = 'trigger-form'
+  } else if (isSubworkflow) {
+    metadata = stepMetadata.subWorkflowTrigger
+    iconId = 'trigger-subworkflow'
   }
   const iconColor = getStepTypeColor(FlowNodeType.TRIGGER)
   const iconNode = renderStepIcon(metadata.icon, iconId, 'header', iconColor)
@@ -92,6 +96,8 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
   } else if (isForm) {
     triggerTypeLabel = 'Form trigger'
+  } else if (isSubworkflow) {
+    triggerTypeLabel = 'Workflow trigger'
   }
 
   return (

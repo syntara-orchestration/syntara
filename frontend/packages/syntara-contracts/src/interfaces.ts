@@ -30,6 +30,7 @@ export const ActivityTypeEnum = {
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
   APPROVAL: 'approval',
   FORM_PROMPT: 'form_prompt',
+  SUB_WORKFLOW: 'sub_workflow',
   CONDITION: 'condition',
   LOOP: 'loop',
   CONVERGE: 'converge',
@@ -48,6 +49,7 @@ export const TriggerTypeEnum = {
   EVENT: 'event',
   WEBHOOK_TRIGGER: 'webhook_trigger',
   EDA_TRIGGER: 'eda_trigger',
+  SUBWORKFLOW_TRIGGER: 'subworkflow_trigger',
 } as const
 
 export type TriggerType = (typeof TriggerTypeEnum)[keyof typeof TriggerTypeEnum]
@@ -121,6 +123,7 @@ export const ExecutorTypeEnum = {
   AAP_JOB_TEMPLATE: 'aap_job_template',
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
   APPROVAL: 'approval',
+  SUB_WORKFLOW: 'sub_workflow',
 } as const
 
 /**
@@ -269,6 +272,7 @@ export type HttpRequestConfig = WorkflowAPI.components['schemas']['APIExecutorPa
 export type AgenticConfig = WorkflowAPI.components['schemas']['AgenticExecutorParameters']
 export type AAPJobTemplateConfig = WorkflowAPI.components['schemas']['AAPJobTemplateExecutorParameters']
 export type AAPWorkflowJobTemplateConfig = WorkflowAPI.components['schemas']['AAPWorkflowJobTemplateExecutorParameters']
+export type SubWorkflowConfig = WorkflowAPI.components['schemas']['SubWorkflowExecutorParameters']
 export type ApprovalConfig = WorkflowAPI.components['schemas']['ApprovalNodeParameters']
 export type FormPromptConfig = WorkflowAPI.components['schemas']['FormPromptNodeParameters']
 export type FormDefinition = FormsAPI.components['schemas']['FormDefinition']
@@ -339,6 +343,12 @@ export interface AAPJobTemplateActivity extends ActivityBase {
 export interface AAPWorkflowJobTemplateActivity extends ActivityBase {
   type: 'aap_workflow_job_template'
   parameters: AAPWorkflowJobTemplateConfig & { [key: string]: unknown }
+}
+
+/** Sub-workflow executor node */
+export interface SubWorkflowActivity extends ActivityBase {
+  type: 'sub_workflow'
+  parameters: SubWorkflowConfig & { [key: string]: unknown }
 }
 
 /** Approval gate node */
@@ -420,6 +430,7 @@ export type TypedActivity =
   | AgenticActivity
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity
+  | SubWorkflowActivity
   | ApprovalActivity
   | FormPromptActivity
   | ConditionActivity
@@ -462,3 +473,4 @@ export type TaskActivity =
   | AgenticActivity
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity
+  | SubWorkflowActivity

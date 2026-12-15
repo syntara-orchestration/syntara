@@ -147,8 +147,10 @@ class TestEndToEndMiddleware:
             "response_time_ms",
             "request_payload_size",
             "entitlement_id",
+            "cluster_id",
         }
         assert set(props.keys()) == required_fields
+        assert props["cluster_id"] is None
 
     async def test_resource_id_in_endpoint_path(self, test_app: FastAPI, mock_registry: MagicMock) -> None:
         transport = ASGITransport(app=test_app)

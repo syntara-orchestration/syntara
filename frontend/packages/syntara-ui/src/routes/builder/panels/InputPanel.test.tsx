@@ -17,7 +17,7 @@ vi.mock('./hooks/useUpstreamSteps', () => ({
     mockUseUpstreamNodes(...args) as { id: string; name: string; type: string }[],
 }))
 
-const mockActivities = vi.fn<() => { id: string; name: string; type: string }[] | undefined>()
+const mockActivities = vi.fn<() => { id: string; name: string; type: string; parameters?: unknown }[] | undefined>()
 const mockTriggers = vi.fn<() => { id: string; name: string; type: string }[] | undefined>()
 vi.mock('../../../stores/useWorkflowStore', () => ({
   useWorkflowStore: (selector: (state: unknown) => unknown) =>
@@ -107,7 +107,7 @@ describe('InputPanel', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('Expected output fields (run step to see actual values)')).toBeInTheDocument()
+        expect(screen.getByText('Expected output fields')).toBeInTheDocument()
         expect(screen.getByRole('tree', { name: 'Schema preview' })).toBeInTheDocument()
         expect(screen.getByText('T stdout')).toBeInTheDocument()
         expect(screen.getByText('# return_code')).toBeInTheDocument()
@@ -145,7 +145,7 @@ describe('InputPanel', () => {
 
     render(<InputPanel nodeId="node-1" />)
 
-    expect(screen.getByText('Expected output fields (run step to see actual values)')).toBeInTheDocument()
+    expect(screen.getByText('Expected output fields')).toBeInTheDocument()
     expect(screen.getByText('T hostname')).toBeInTheDocument()
   })
 
@@ -279,7 +279,7 @@ describe('InputPanel', () => {
 
     render(<InputPanel nodeId="" sourceNodeId="source-1" />)
 
-    expect(screen.getByText('Expected output fields (run step to see actual values)')).toBeInTheDocument()
+    expect(screen.getByText('Expected output fields')).toBeInTheDocument()
     expect(screen.getByText('T stdout')).toBeInTheDocument()
     expect(screen.getByText('# return_code')).toBeInTheDocument()
   })
@@ -415,7 +415,7 @@ describe('InputPanel', () => {
       render(<InputPanel nodeId="node-e" />)
 
       // Shows schema preview for script node (Step D), no dropdown
-      expect(screen.getByText('Expected output fields (run step to see actual values)')).toBeInTheDocument()
+      expect(screen.getByText('Expected output fields')).toBeInTheDocument()
       expect(screen.getByText('T stdout')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Step A' })).not.toBeInTheDocument()
     })
@@ -433,7 +433,7 @@ describe('InputPanel', () => {
       render(<InputPanel nodeId="node-e" />)
 
       // All ancestors visible as expandable sections with schema previews
-      expect(screen.getAllByText('Expected output fields (run step to see actual values)').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('Expected output fields').length).toBeGreaterThan(0)
       expect(screen.getByRole('button', { name: 'Step D' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Step B' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Step A' })).toBeInTheDocument()
@@ -616,12 +616,12 @@ describe('InputPanel', () => {
   })
 
   describe('Search filtering', () => {
-    it('does not show search input when no data exists', () => {
+    it('shows search input for upstream nodes even when execution data is unavailable', () => {
       mockUseUpstreamNodes.mockReturnValue(upstreamNodes)
 
       render(<InputPanel nodeId="node-1" />)
 
-      expect(screen.queryByPlaceholderText('Search fields')).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Search input fields' })).toBeInTheDocument()
     })
 
     it('shows search input when execution data exists', () => {
@@ -1030,7 +1030,7 @@ describe('InputPanel', () => {
       mockUseUpstreamNodes.mockReturnValue([])
       mockActivities.mockReturnValue([
         { id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } },
-      ] as unknown as { id: string; name: string; type: string }[])
+      ])
 
       render(<InputPanel nodeId="" sourceNodeId="prompt-1" />)
 

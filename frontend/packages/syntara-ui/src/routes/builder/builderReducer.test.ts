@@ -3,7 +3,33 @@ import { describe, expect, it } from 'vitest'
 
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
-import { builderReducer, getInitialBuilderState, type BuilderAction, type BuilderState } from './builderReducer'
+import {
+  builderReducer,
+  countBlockingValidationErrors,
+  getInitialBuilderState,
+  type BuilderAction,
+  type BuilderState,
+} from './builderReducer'
+
+describe('countBlockingValidationErrors', () => {
+  it('treats warnings as advisory unless they explicitly block publish', () => {
+    expect(
+      countBlockingValidationErrors([
+        { message: 'Definition warning', nodeId: 'approval', severity: 'warning' },
+        {
+          message: 'Sub-workflow required input is missing',
+          nodeId: 'child',
+          severity: 'warning',
+          blocksPublish: false,
+        },
+        { message: 'Sub-workflow output contract is stale', nodeId: 'child', severity: 'warning', blocksPublish: true },
+        { message: 'Invalid configuration', nodeId: 'child', severity: 'error' },
+        { message: 'Severity defaults to error', nodeId: null },
+        { message: 'Advisory error', nodeId: null, severity: 'error', blocksPublish: false },
+      ])
+    ).toBe(3)
+  })
+})
 
 describe('builderReducer', () => {
   const initialState = getInitialBuilderState()

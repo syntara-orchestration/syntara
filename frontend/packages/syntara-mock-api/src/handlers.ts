@@ -102,6 +102,14 @@ type ApprovalsResponse = ApprovalsAPI.paths['/approvals']['get']['responses']['2
 type CreateWorkflowBody = WorkflowAPI.paths['/workflows']['post']['requestBody']['content']['application/json']
 type UpdateWorkflowBody =
   WorkflowAPI.paths['/workflows/{workflow_id}']['patch']['requestBody']['content']['application/json']
+type WorkflowInvocationSchemaPath = WorkflowAPI.paths['/workflows/{workflow_id}/invocation_schema']
+type WorkflowInvocationSchemaResponse =
+  WorkflowInvocationSchemaPath['get']['responses']['200']['content']['application/json']
+type WorkflowInvocationSchemaTrigger = NonNullable<WorkflowInvocationSchemaResponse['triggers']>[number]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 type MutableWorkflowWithVersion = { -readonly [K in keyof WorkflowWithVersion]: WorkflowWithVersion[K] }
 
@@ -176,7 +184,10 @@ function getOrCreateVersionStore(workflowId: string, workflow: WorkflowWithVersi
         workflow_id: workflowId,
         version: 1,
         schema_version: workflow.version?.schema_version ?? '2.1.0',
-        workflow_definition: workflow.version?.workflow_definition,
+        workflow_definition:
+          workflow.version?.workflow_definition === undefined
+            ? undefined
+            : JSON.parse(JSON.stringify(workflow.version.workflow_definition)),
         change_description: 'Initial version',
         status: 'draft',
         name: null,
@@ -466,6 +477,37 @@ function paginate<T>(items: T[], cursor: string | null, limit: number, includeTo
     prev,
     total: includeTotal ? items.length : null,
   }
+}
+
+/** A sub-workflow node in a (mock) workflow definition: references a child workflow by id. */
+type SubWorkflowNode = { type?: string; parameters?: { workflow_id?: string; trigger_node_id?: string } }
+
+/**
+ * Published workflows that use ``childId`` as a sub-workflow. When ``triggerNodeIds`` is non-empty,
+ * only parents invoking one of those child Subworkflow Triggers are returned. Mirrors the real
+ * Used-By semantics closely enough for mock mode so counts and the drill-down list render.
+ */
+function findPublishedParents(
+  childId: string,
+  triggerNodeIds: string[]
+): (WorkflowWithVersion & { project_id: string })[] {
+  return workflows.filter((workflow) => {
+    if (!workflow.published_version_id) return false
+    // Read the PUBLISHED version's nodes (via the version store), not workflow.version, which a
+    // draft edit (PATCH) replaces -- otherwise Used-By would reflect the draft, not what is live.
+    const publishedVersion = getOrCreateVersionStore(workflow.id, workflow).find(
+      (version) => version.id === workflow.published_version_id
+    )
+    const nodes = (publishedVersion?.workflow_definition as { nodes?: unknown } | undefined)?.nodes
+    const subNodes = Array.isArray(nodes) ? (nodes as SubWorkflowNode[]) : []
+    return subNodes.some(
+      (node) =>
+        node.type === 'sub_workflow' &&
+        node.parameters?.workflow_id === childId &&
+        (triggerNodeIds.length === 0 ||
+          (node.parameters?.trigger_node_id != null && triggerNodeIds.includes(node.parameters.trigger_node_id)))
+    )
+  })
 }
 
 /** Redact secret fields in a credential's inputs to match real API behavior */
@@ -1902,6 +1944,38 @@ export const handlers = [
     return HttpResponse.json({ is_valid: true, error_count: 0, warning_count: 0, findings: [] })
   }),
 
+  http.get('/api/v1/workflows/used_by_counts', ({ request }) => {
+    const url = new URL(request.url)
+    const ids = url.searchParams.getAll('workflow_ids')
+    const counts = ids.map((id) => ({ workflow_id: id, referencing_parent_count: findPublishedParents(id, []).length }))
+    return HttpResponse.json({ counts })
+  }),
+  http.get('/api/v1/workflows/:workflowId/used_by', ({ request, params }) => {
+    const workflowId = String(params.workflowId)
+    const url = new URL(request.url)
+    const cursor = url.searchParams.get('cursor')
+    const parsedLimit = Number.parseInt(url.searchParams.get('limit') ?? '20', 10)
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 20
+    const triggerNodeIds = url.searchParams.getAll('trigger_node_ids')
+    const parents = findPublishedParents(workflowId, triggerNodeIds)
+    const page = paginate(parents, cursor, limit, false)
+    const resources = page.resources.map((wf) => {
+      const version = getOrCreateVersionStore(wf.id, wf).find((v) => v.id === wf.published_version_id)
+      return {
+        ...wf,
+        published_version_name: version?.name ?? null,
+        published_version_published_at: version?.created_at ?? null,
+      }
+    })
+    return HttpResponse.json({
+      resources,
+      next: page.next,
+      prev: page.prev,
+      referencing_parent_count: parents.length,
+      // The mock applies no project-visibility filtering, so every referencing parent is visible.
+      visible_parent_count: parents.length,
+    })
+  }),
   http.get('/api/v1/workflows/:workflowId', (request) => {
     const workflowId = request.params.workflowId
     const body = workflows.find((w) => w.id === workflowId)
@@ -1919,6 +1993,73 @@ export const handlers = [
       )
     }
     return HttpResponse.json(body)
+  }),
+  http.get('/api/v1/workflows/:workflowId/invocation_schema', ({ params }) => {
+    const workflowId = String(params.workflowId)
+    const workflow = workflows.find((item) => item.id === workflowId)
+    const instance = `/api/v1/workflows/${workflowId}/invocation_schema`
+    if (!workflow) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/workflow-not-found',
+          title: 'Workflow Not Found',
+          detail: `Workflow with id '${workflowId}' not found`,
+          code: 'WORKFLOW_NOT_FOUND',
+          retryable: false,
+          instance,
+        },
+        { status: 404 }
+      )
+    }
+
+    const versions = getOrCreateVersionStore(workflowId, workflow)
+    const publishedVersionId = workflow.published_version_id
+    const selectedVersion =
+      typeof publishedVersionId === 'string'
+        ? versions.find((version) => version.id === publishedVersionId && version.status === 'published')
+        : undefined
+    if (!selectedVersion) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/version-not-found',
+          title: 'Published Version Not Found',
+          detail: 'Workflow has no published version',
+          code: 'WORKFLOW_NOT_PUBLISHED',
+          retryable: false,
+          instance,
+        },
+        { status: 404 }
+      )
+    }
+
+    const definition = selectedVersion.workflow_definition
+    const triggerDefinitions: unknown[] =
+      isRecord(definition) && Array.isArray(definition.triggers) ? definition.triggers : []
+    const triggers: WorkflowInvocationSchemaTrigger[] = []
+    for (const trigger of triggerDefinitions) {
+      if (!isRecord(trigger) || trigger.type !== 'subworkflow_trigger' || typeof trigger.id !== 'string') continue
+
+      const parameters = isRecord(trigger.parameters) ? trigger.parameters : {}
+      const inputSchema = isRecord(parameters.input_schema) ? parameters.input_schema : {}
+      const outputSchema = isRecord(parameters.output_schema) ? parameters.output_schema : null
+      triggers.push({
+        trigger_node_id: trigger.id,
+        name: typeof trigger.name === 'string' ? trigger.name : null,
+        input_schema: inputSchema,
+        ...(outputSchema ? { output_schema: outputSchema } : {}),
+      })
+    }
+
+    const response: WorkflowInvocationSchemaResponse = {
+      workflow_id: workflowId,
+      published_version_id: selectedVersion.id,
+      published_version: selectedVersion.version,
+      published_version_name: selectedVersion.name,
+      published_version_created_at: selectedVersion.created_at,
+      is_eligible: triggers.length > 0,
+      triggers,
+    }
+    return HttpResponse.json(response)
   }),
   http.patch('/api/v1/workflows/:workflowId', async (request) => {
     const workflowId = request.params.workflowId
@@ -2049,6 +2190,23 @@ export const handlers = [
       )
     }
 
+    const deleteConfirm = new URL(request.request.url).searchParams.get('confirm') === 'true'
+    const referencingParents = findPublishedParents(String(workflowId), [])
+    if (referencingParents.length > 0 && !deleteConfirm) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Workflow Deletion Requires Confirmation',
+          detail: `This workflow is referenced by ${referencingParents.length} published parent workflow(s).`,
+          code: 'WORKFLOW_REFERENCED_CONFIRMATION_REQUIRED',
+          retryable: false,
+          instance: `/api/v1/workflows/${String(workflowId)}`,
+          referencing_count: referencingParents.length,
+        } satisfies WorkflowAPI.components['schemas']['WorkflowReferencedConfirmationProblem'],
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } }
+      )
+    }
+
     workflows.splice(workflowIndex, 1)
 
     const removedExecutionIds: string[] = []
@@ -2153,6 +2311,193 @@ export const handlers = [
     })
   }),
 
+  http.post('/api/v1/workflows/:workflowId/check_subworkflow_output_contract_changes', async (request) => {
+    const workflowId = String(request.params.workflowId)
+    const workflow = workflows.find((item) => item.id === workflowId)
+    const body = (await request.request.json()) as { workflow_definition?: unknown }
+    const definition = body.workflow_definition
+    const publishedVersionId = workflow?.published_version_id
+    const previousVersion =
+      workflow && typeof publishedVersionId === 'string'
+        ? getOrCreateVersionStore(workflowId, workflow).find((version) => version.id === publishedVersionId)
+        : undefined
+    const oldDefinition = previousVersion?.workflow_definition
+    const oldTriggers = new Map<string, Record<string, unknown>>()
+    const newTriggers = new Map<string, Record<string, unknown>>()
+    if (isRecord(oldDefinition) && Array.isArray(oldDefinition.triggers)) {
+      for (const trigger of oldDefinition.triggers) {
+        if (isRecord(trigger) && trigger.type === 'subworkflow_trigger' && typeof trigger.id === 'string') {
+          oldTriggers.set(trigger.id, trigger)
+        }
+      }
+    }
+    if (isRecord(definition) && Array.isArray(definition.triggers)) {
+      for (const trigger of definition.triggers) {
+        if (isRecord(trigger) && trigger.type === 'subworkflow_trigger' && typeof trigger.id === 'string') {
+          newTriggers.set(trigger.id, trigger)
+        }
+      }
+    }
+
+    const flattenSchema = (schema: unknown) => {
+      const fields = new Map<string, { type: string; required: boolean }>()
+      const visit = (current: unknown, prefix: string[] = [], parentRequired = true) => {
+        if (!isRecord(current) || !isRecord(current.properties)) return
+        const required = new Set(
+          Array.isArray(current.required) ? current.required.filter((name) => typeof name === 'string') : []
+        )
+        for (const [name, property] of Object.entries(current.properties)) {
+          if (!isRecord(property)) continue
+          const path = [...prefix, name]
+          const isRequired = parentRequired && required.has(name)
+          fields.set(path.join('.'), {
+            type: typeof property.type === 'string' ? property.type : 'unknown',
+            required: isRequired,
+          })
+          visit(property, path, isRequired)
+        }
+      }
+      visit(schema)
+      return fields
+    }
+
+    const changesByTrigger: Array<{
+      trigger_id: string
+      trigger_name: string | null
+      changes: Array<{
+        change_type: string
+        field_path: string
+        old_type: string | null
+        new_type: string | null
+        description: string
+      }>
+    }> = []
+    const contractChangesByTrigger: Array<{
+      trigger_id: string
+      trigger_name: string | null
+      changes: Array<{
+        change_type: string
+        field_path: string
+        old_type: string | null
+        new_type: string | null
+        description: string
+        is_breaking: boolean
+      }>
+    }> = []
+    for (const [triggerId, oldTrigger] of oldTriggers) {
+      const nextTrigger = newTriggers.get(triggerId)
+      const oldParameters = isRecord(oldTrigger.parameters) ? oldTrigger.parameters : {}
+      const oldFields = flattenSchema(oldParameters.output_schema)
+      const changes: (typeof changesByTrigger)[number]['changes'] = []
+      if (!nextTrigger) {
+        changes.push({
+          change_type: 'removed_trigger',
+          field_path: triggerId,
+          old_type: null,
+          new_type: null,
+          description: `Removed SubWorkflow Trigger: ${triggerId}`,
+        })
+      } else {
+        const newParameters = isRecord(nextTrigger.parameters) ? nextTrigger.parameters : {}
+        const newFields = flattenSchema(newParameters.output_schema)
+        for (const [path, oldField] of oldFields) {
+          const newField = newFields.get(path)
+          if (!newField) {
+            changes.push({
+              change_type: 'removed_output',
+              field_path: path,
+              old_type: oldField.type,
+              new_type: null,
+              description: `Removed output: ${path}`,
+            })
+          } else {
+            if (oldField.type !== newField.type) {
+              changes.push({
+                change_type: 'type_change',
+                field_path: path,
+                old_type: oldField.type,
+                new_type: newField.type,
+                description: `Type changed: ${path} (${oldField.type} → ${newField.type})`,
+              })
+            }
+            if (!oldField.required && newField.required) {
+              changes.push({
+                change_type: 'required_output',
+                field_path: path,
+                old_type: oldField.type,
+                new_type: newField.type,
+                description: `Output is now required: ${path}`,
+              })
+            }
+          }
+        }
+        for (const [path, newField] of newFields) {
+          if (newField.required && !oldFields.has(path)) {
+            changes.push({
+              change_type: 'new_required_output',
+              field_path: path,
+              old_type: null,
+              new_type: newField.type,
+              description: `New required output: ${path}`,
+            })
+          }
+        }
+      }
+      if (changes.length > 0) {
+        changesByTrigger.push({
+          trigger_id: triggerId,
+          trigger_name: typeof nextTrigger?.name === 'string' ? nextTrigger.name : null,
+          changes,
+        })
+      }
+      const contractChanges = changes.map((change) => ({ ...change, is_breaking: true }))
+      if (nextTrigger) {
+        const newParameters = isRecord(nextTrigger.parameters) ? nextTrigger.parameters : {}
+        const newFields = flattenSchema(newParameters.output_schema)
+        const oldParameters = isRecord(oldTrigger.parameters) ? oldTrigger.parameters : {}
+        const oldFields = flattenSchema(oldParameters.output_schema)
+        for (const [path, newField] of newFields) {
+          if (!oldFields.has(path) && !newField.required) {
+            contractChanges.push({
+              change_type: 'added_output',
+              field_path: path,
+              old_type: null,
+              new_type: newField.type,
+              description: `Added optional output: ${path}`,
+              is_breaking: false,
+            })
+          }
+          const oldField = oldFields.get(path)
+          if (oldField?.required && !newField.required) {
+            contractChanges.push({
+              change_type: 'optional_output',
+              field_path: path,
+              old_type: oldField.type,
+              new_type: newField.type,
+              description: `Output is now optional: ${path}`,
+              is_breaking: false,
+            })
+          }
+        }
+      }
+      if (contractChanges.length > 0) {
+        contractChangesByTrigger.push({
+          trigger_id: triggerId,
+          trigger_name: typeof nextTrigger?.name === 'string' ? nextTrigger.name : null,
+          changes: contractChanges,
+        })
+      }
+    }
+
+    return HttpResponse.json({
+      has_breaking_changes: changesByTrigger.length > 0,
+      triggers: changesByTrigger,
+      has_contract_changes: contractChangesByTrigger.length > 0,
+      contract_changes: contractChangesByTrigger,
+      parent_workflows: [],
+    })
+  }),
+
   http.post('/api/v1/workflows/:workflowId/versions/:version/publish', async (request) => {
     const workflowId = request.params.workflowId
     const workflow = workflows.find((w) => w.id === workflowId)
@@ -2210,6 +2555,47 @@ export const handlers = [
         { status: 404 }
       )
     }
+    const publishConfirm = new URL(request.request.url).searchParams.get('confirm') === 'true'
+    const subworkflowTriggerIds = (definition: unknown): Set<string> => {
+      const ids = new Set<string>()
+      if (isRecord(definition) && Array.isArray(definition.triggers)) {
+        for (const trigger of definition.triggers) {
+          if (isRecord(trigger) && trigger.type === 'subworkflow_trigger' && typeof trigger.id === 'string') {
+            ids.add(trigger.id)
+          }
+        }
+      }
+      return ids
+    }
+    const previouslyPublishedId = workflow.published_version_id
+    const previouslyPublished =
+      typeof previouslyPublishedId === 'string'
+        ? getOrCreateVersionStore(String(workflowId), workflow).find((v) => v.id === previouslyPublishedId)
+        : undefined
+    if (previouslyPublished) {
+      const newTriggerIds = subworkflowTriggerIds(workflow.version?.workflow_definition)
+      const removedTriggerIds = [...subworkflowTriggerIds(previouslyPublished.workflow_definition)].filter(
+        (id) => !newTriggerIds.has(id)
+      )
+      if (removedTriggerIds.length > 0) {
+        const affectedParents = findPublishedParents(String(workflowId), removedTriggerIds)
+        if (affectedParents.length > 0 && !publishConfirm) {
+          return HttpResponse.json(
+            {
+              type: 'https://api.example.com/errors/conflict',
+              title: 'Publish Requires Confirmation',
+              detail: `Publishing removes a Subworkflow Trigger invoked by ${affectedParents.length} published workflow(s).`,
+              code: 'WORKFLOW_PUBLISH_TRIGGER_REMOVAL_CONFIRMATION_REQUIRED',
+              retryable: false,
+              instance: `/api/v1/workflows/${String(workflowId)}/versions/${String(request.params.version)}/publish`,
+              affected_count: affectedParents.length,
+            } satisfies WorkflowAPI.components['schemas']['WorkflowPublishTriggerRemovalConfirmationProblem'],
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } }
+          )
+        }
+      }
+    }
+
     const mutableWorkflow = workflow as MutableWorkflowWithVersion
     const versionObj = mutableWorkflow.version as Record<string, unknown>
     versionObj.name = body?.name ?? null

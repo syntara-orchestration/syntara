@@ -572,10 +572,11 @@ class TestAuditContext:
         assert isinstance(emitted_event.structured_data, AuditContextData)
         assert emitted_event.actor_type is None
         assert emitted_event.actor_username is None
-        # Should only have base fields (data_type, error_type, error_message with defaults)
+        # Should only have built-in fields, including cluster_id with its default.
         structured_dict = emitted_event.structured_data.model_dump()
-        expected_keys = {"data_type", "error_type", "error_message"}
+        expected_keys = {"data_type", "cluster_id", "error_type", "error_message"}
         assert set(structured_dict.keys()) == expected_keys
+        assert structured_dict["cluster_id"] is None
         assert structured_dict["error_type"] is None
         assert structured_dict["error_message"] is None
 

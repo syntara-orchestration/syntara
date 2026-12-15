@@ -1,6 +1,7 @@
 import { Content, ContentVariants } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import { Thead, Th, Tbody, Td, Tr } from '@patternfly/react-table'
+import { ActivityTypeEnum } from '@syntara/contracts'
 import type React from 'react'
 import { Fragment, useMemo } from 'react'
 
@@ -8,8 +9,11 @@ import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { SynScrollableTableContainer } from '../../components/table/SynScrollableTableContainer'
 import { extractAAPJobUrl, isAAPNodeType } from '../../utils/aapJobUrl'
 import { formatElapsedTime } from '../../utils/dateUtils'
+import { extractSubWorkflowChild } from '../workflows/execution/subWorkflowChild'
+import { SubWorkflowRunLink } from '../workflows/execution/SubWorkflowRunLink'
 import type { ActivityState } from '../workflows/execution/types'
 
+import styles from './ExecutionActivityTable.module.css'
 import { ActivityStatusLabel } from './ExecutionStatus'
 import { ACTIVITY_STATUS } from './utils/executionState/executionHelpers'
 import { getRetryActivityMarkers } from './utils/replayedNodes'
@@ -81,6 +85,28 @@ function AAPJobLink({ url }: Readonly<{ url: string }>) {
   )
 }
 
+function ActivityNameCell({
+  displayName,
+  type,
+  state,
+}: Readonly<{ displayName: string; type?: string; state?: ActivityState }>) {
+  const subWorkflowChild =
+    type === ActivityTypeEnum.SUB_WORKFLOW ? extractSubWorkflowChild(state?.runtimeMetadata, state?.outputData) : null
+  return (
+    <Td dataLabel="Name">
+      {displayName}
+      {subWorkflowChild && (
+        <div className={styles.childRunLink}>
+          <SubWorkflowRunLink
+            childExecutionId={subWorkflowChild.childExecutionId}
+            childName={subWorkflowChild.childName}
+          />
+        </div>
+      )}
+    </Td>
+  )
+}
+
 function ActivityErrorDetailsRow({
   errorDetails,
   executionError,
@@ -94,7 +120,7 @@ function ActivityErrorDetailsRow({
 
   return (
     <Tr>
-      <Td colSpan={columnCount} style={{ paddingTop: 0 }}>
+      <Td colSpan={columnCount} className={styles.errorCell}>
         <Content component={ContentVariants.small} style={ERROR_STYLE}>
           {errorDetails}
         </Content>
@@ -139,7 +165,7 @@ function ActivityRow({
         onRowClick={onRowClick ? () => onRowClick(id, displayName) : undefined}
         isRowSelected={isSelected}
       >
-        <Td dataLabel="Name">{displayName}</Td>
+        <ActivityNameCell displayName={displayName} type={type} state={state} />
         <Td dataLabel="Started">{state?.startedAt ? <ExecutionTimestamp dateString={state.startedAt} /> : DASH}</Td>
         <Td dataLabel="Ended">{state?.completedAt ? <ExecutionTimestamp dateString={state.completedAt} /> : DASH}</Td>
         <Td dataLabel="Elapsed time">{elapsedMs === undefined ? DASH : formatElapsedTime(elapsedMs)}</Td>
