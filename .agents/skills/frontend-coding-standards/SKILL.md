@@ -1398,8 +1398,8 @@ Before adding one, understand what the rule protects and consider semantic marku
 <div role="separator" tabIndex={0} onKeyDown={handleResize} />
 
 // ✅ GOOD — a test uses a low-level event to represent a mismatch a user-event cannot generate
-// eslint-disable-next-line testing-library/prefer-user-event -- this test must set React modifier fields without setting them on the native event
-fireEvent.click(link, { ctrlKey: true, nativeEvent: new Event('click') })
+// eslint-disable-next-line testing-library/prefer-user-event -- this focused test needs a ctrl+click whose modifier reaches React's synthetic event, which user-event cannot express
+fireEvent.click(link, { ctrlKey: true })
 ```
 
 ---

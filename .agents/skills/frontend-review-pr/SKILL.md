@@ -188,7 +188,7 @@ These commands find candidate lines for inspection; a match alone is not a revie
 
 Beyond the checklists, check for:
 
-- **State management preference order** — prefer `useReducer` first for interdependent or multi-step state: enumerate the states and the inputs so every observable situation maps to exactly one state ([Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer)). Use `useState` only for independent single values. Use `useEffect` last, and only to synchronize with external systems the component does not own (network, DOM, third-party widgets) — never to orchestrate state the component owns ([Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects), [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect)). Fetch `https://react.dev/llms.txt` (see `frontend-library-references`) when in doubt.
+- **State management preference order** — prefer `useReducer` first for interdependent or multi-step state: enumerate the states and the inputs so every observable situation maps to exactly one state ([Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer)). Use `useState` only for independent single values. Use `useEffect` last, and only to synchronize with external systems the component does not own (network, DOM, third-party widgets, a form library's store the component drives but does not own — as in the edit-modal `reset()` pattern in section 3a) — never to orchestrate state the component owns ([Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects), [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect)). Fetch `https://react.dev/llms.txt` (see `frontend-library-references`) when in doubt.
 - **Existing patterns** — does the PR introduce a pattern that already exists in the codebase, or duplicate an existing helper?
 - **Simpler alternatives** — could a native browser API, a library feature (TanStack Query `select`/`enabled`/`refetchInterval`, react-hook-form `useFieldArray`, Zod `.transform()`), or a repo helper replace custom code?
 - **Over-engineering** — premature abstractions or unnecessary error handling.
@@ -281,7 +281,7 @@ Ask the user (or, for self-review, do it yourself with a browser MCP) to confirm
 When reviewing your own work, all of these must hold before you commit or report done:
 
 1. `npm run check` and `npm test` pass; new features have new tests
-2. Sections 3a–3c are clean for the lines you changed
+2. Sections 3a and 3c are clean for the lines you changed; any section 3b findings are justified
 3. Every new suppression or disabled axe rule has a technically sound, specific rationale and the narrowest practical scope; no unjustified overrides
 4. No new ESLint warnings on changed lines; inspect `npm run lint` output even when `npm run check` passes
 5. UI verified in the browser for all states; WCAG 2.1 AA met
@@ -297,7 +297,7 @@ Report:
 1. **Scope** — commits and files reviewed
 2. **Summary** — what the PR does, in two or three sentences
 3. **Findings**, grouped by severity, each with `file:line` and a concrete fix:
-   - **Blocking** — must fix before merge (bugs, section 3b bypasses, missing gating, broken patterns)
+   - **Blocking** — must fix before merge (bugs, unjustified suppressions (section 3b), missing gating, broken patterns)
    - **Suggestion** — should fix (duplication, simpler alternatives, missing tests)
    - **Nitpick** — optional style points
 4. **Test coverage gaps**
