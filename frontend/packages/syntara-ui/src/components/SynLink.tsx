@@ -38,6 +38,7 @@ type SynLinkMenuProps = SynLinkHostCommonProps & {
   variant?: never
   icon?: never
   isAriaDisabled?: never
+  isInline?: never
 }
 
 type SynLinkHostProps = SynLinkButtonProps | SynLinkMenuProps
@@ -75,7 +76,7 @@ const RouterSynLink = createLink(SynLinkHost)
 /** TanStack link props accepted by menu-link adapters whose target comes from context. */
 export type SynLinkMenuItemProps = Omit<
   LinkComponentProps<typeof SynLinkHost>,
-  'to' | 'children' | 'asMenuItem' | 'variant' | 'icon' | 'isAriaDisabled' | 'type'
+  'to' | 'children' | 'asMenuItem' | 'variant' | 'icon' | 'isAriaDisabled' | 'isInline' | 'type'
 > & {
   children: ReactNode
 }

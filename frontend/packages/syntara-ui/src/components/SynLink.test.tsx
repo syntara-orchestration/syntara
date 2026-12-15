@@ -1,10 +1,11 @@
 import { RhUiEditIcon } from '@patternfly/react-icons'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { SynLink } from './SynLink'
+import type { SynLinkMenuItemProps } from './SynLink'
 
 describe('SynLink', () => {
   it('renders as an anchor tag with the correct href', () => {
@@ -40,6 +41,13 @@ describe('SynLink', () => {
     const link = screen.getByRole('link', { name: 'Link' })
     expect(link).toHaveClass('pf-v6-c-button', 'pf-m-link')
     expect(link).not.toHaveClass('pf-m-inline')
+  })
+
+  it('rejects button-only props on the menu item link type', () => {
+    expectTypeOf<SynLinkMenuItemProps>().not.toHaveProperty('isInline')
+    expectTypeOf<SynLinkMenuItemProps>().not.toHaveProperty('variant')
+    expectTypeOf<SynLinkMenuItemProps>().not.toHaveProperty('icon')
+    expectTypeOf<SynLinkMenuItemProps>().not.toHaveProperty('isAriaDisabled')
   })
 
   it('merges custom className with PatternFly classes', () => {
