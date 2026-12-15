@@ -495,7 +495,7 @@ test.describe('Approval Workflow Operations', () => {
     try {
       // Add approval node with a unique name so we can find it in the approvals list
       await addApprovalStepWithBranch(app, approvalNodeName)
-      await app.getByRole('button', { name: 'Save workflow' }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
       await runWorkflowFromBuilder(app)
       const executionId = app.url().match(/\/executions\/([^/?]+)/)?.[1]
       expect(executionId, 'Could not parse execution ID after run').toBeTruthy()
