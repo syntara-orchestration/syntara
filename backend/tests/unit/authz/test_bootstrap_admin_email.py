@@ -190,7 +190,8 @@ async def test_seed_leaves_stale_pre_marker_argon2_hash_without_realign_flag() -
     with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
         await _run_seed(session)
 
-    assert verify_password(old_secret, admin.password_hash)
+    assert admin.password_hash == stored_hash
+    assert verify_password(old_secret, stored_hash)
     assert "bootstrap_admin_secret_fingerprint" not in admin.preferences
 
 

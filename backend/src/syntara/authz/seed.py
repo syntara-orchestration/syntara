@@ -44,6 +44,7 @@ _SEED_RESET_ACTOR_USERNAME = "bootstrap-seed"
 _SEED_RESET_ACTOR_SOURCE = "seed"
 _ARGON2_MARKER_PREFIX = "$argon2"
 _KEYED_FINGERPRINT_HEX_LEN = 64
+_ADMIN_PASSWORD_FILE_NOT_READABLE_LOG = "Admin password file is not readable"  # noqa: S105
 
 
 def _is_duplicate_email_error(exc: IntegrityError) -> bool:
@@ -380,60 +381,81 @@ def _bootstrap_password_resync_enabled() -> bool:
     return "authz" in explicit
 
 
-async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR0911, PLR0912
+async def _maybe_install_bootstrap_password_from_mounted_secret(
     session: AsyncSession,
     admin_user: User,
+    secret_password: str,
+    *,
+    password_writes_enabled: bool,
+    reason: str,
 ) -> None:
-    """Align bootstrap admin password when the deployment secret changes."""
-    secret_password = _read_admin_password_plain()
-    if secret_password is None:
+    if password_writes_enabled:
+        await _install_bootstrap_password_from_mounted_secret(
+            session,
+            admin_user,
+            secret_password,
+            reason=reason,
+        )
+
+
+async def _resync_bootstrap_admin_without_marker(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+    *,
+    password_writes_enabled: bool,
+) -> None:
+    """Handle bootstrap admin alignment when no deployment marker is stored yet."""
+    if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+        await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         return
-
-    password_writes_enabled = _bootstrap_password_resync_enabled()
-    stored_marker = _get_bootstrap_secret_fingerprint(admin_user)
-
-    if stored_marker is None:
-        if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
-            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
-            return
-        # No API path sets password_hash to NULL; treat it as never seeded (e.g. secret absent
-        # on first deploy) rather than a deliberate operator password.
-        if admin_user.password_hash is None:
-            if password_writes_enabled:
-                await _install_bootstrap_password_from_mounted_secret(
-                    session,
-                    admin_user,
-                    secret_password,
-                    reason="never_seeded",
-                )
-            return
-        if not _bootstrap_admin_password_hash_is_usable(admin_user.password_hash):
-            if password_writes_enabled:
-                await _install_bootstrap_password_from_mounted_secret(
-                    session,
-                    admin_user,
-                    secret_password,
-                    reason="malformed_password_hash",
-                )
-            return
-        settings = get_settings()
-        if password_writes_enabled and settings.bootstrap_admin_realign_from_mounted_secret:
-            await _install_bootstrap_password_from_mounted_secret(
-                session,
-                admin_user,
-                secret_password,
-                reason="pre_marker_realign",
-            )
-            return
-        logger.warning(
-            "Bootstrap admin password does not match the mounted secret and no deployment "
-            "marker is stored; leaving the password unchanged. For one-time realignment after "
-            "upgrade set APP_BOOTSTRAP_ADMIN_REALIGN_FROM_MOUNTED_SECRET=true, or run "
-            "tools/set_admin_password.py or automation-orchestrator-admin reset-password.",
-            user_id=str(admin_user.id),
+    # No API path sets password_hash to NULL; treat it as never seeded (e.g. secret absent
+    # on first deploy) rather than a deliberate operator password.
+    if admin_user.password_hash is None:
+        await _maybe_install_bootstrap_password_from_mounted_secret(
+            session,
+            admin_user,
+            secret_password,
+            password_writes_enabled=password_writes_enabled,
+            reason="never_seeded",
         )
         return
+    if not _bootstrap_admin_password_hash_is_usable(admin_user.password_hash):
+        await _maybe_install_bootstrap_password_from_mounted_secret(
+            session,
+            admin_user,
+            secret_password,
+            password_writes_enabled=password_writes_enabled,
+            reason="malformed_password_hash",
+        )
+        return
+    settings = get_settings()
+    if password_writes_enabled and settings.bootstrap_admin_realign_from_mounted_secret:
+        await _install_bootstrap_password_from_mounted_secret(
+            session,
+            admin_user,
+            secret_password,
+            reason="pre_marker_realign",
+        )
+        return
+    logger.warning(
+        "Bootstrap admin password does not match the mounted secret and no deployment "
+        "marker is stored; leaving the password unchanged. For one-time realignment after "
+        "upgrade set APP_BOOTSTRAP_ADMIN_REALIGN_FROM_MOUNTED_SECRET=true, or run "
+        "tools/set_admin_password.py or automation-orchestrator-admin reset-password.",
+        user_id=str(admin_user.id),
+    )
 
+
+async def _resync_bootstrap_admin_with_marker(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+    stored_marker: str,
+    *,
+    password_writes_enabled: bool,
+) -> None:
+    """Handle bootstrap admin alignment when a deployment marker is already stored."""
     if _bootstrap_secret_marker_matches(secret_password, stored_marker):
         if not stored_marker.startswith(_ARGON2_MARKER_PREFIX):
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
@@ -468,6 +490,36 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR
         admin_user,
         secret_password,
         reason="deployment_secret_changed",
+    )
+
+
+async def _maybe_resync_bootstrap_admin_password_from_secret(
+    session: AsyncSession,
+    admin_user: User,
+) -> None:
+    """Align bootstrap admin password when the deployment secret changes."""
+    secret_password = _read_admin_password_plain()
+    if secret_password is None:
+        return
+
+    password_writes_enabled = _bootstrap_password_resync_enabled()
+    stored_marker = _get_bootstrap_secret_fingerprint(admin_user)
+
+    if stored_marker is None:
+        await _resync_bootstrap_admin_without_marker(
+            session,
+            admin_user,
+            secret_password,
+            password_writes_enabled=password_writes_enabled,
+        )
+        return
+
+    await _resync_bootstrap_admin_with_marker(
+        session,
+        admin_user,
+        secret_password,
+        stored_marker,
+        password_writes_enabled=password_writes_enabled,
     )
 
 
@@ -674,7 +726,7 @@ def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | No
     try:
         file_stat = os.lstat(path)
     except OSError:
-        logger.warning("Admin password file is not readable", path=configured_path)
+        logger.warning(_ADMIN_PASSWORD_FILE_NOT_READABLE_LOG, path=configured_path)
         return None
 
     read_path = path
@@ -694,7 +746,7 @@ def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | No
         try:
             target_stat = os.lstat(read_path)
         except OSError:
-            logger.warning("Admin password file is not readable", path=configured_path)
+            logger.warning(_ADMIN_PASSWORD_FILE_NOT_READABLE_LOG, path=configured_path)
             return None
         if not stat.S_ISREG(target_stat.st_mode):
             logger.warning(
@@ -736,7 +788,7 @@ def _read_admin_password_plain() -> str | None:
     try:
         password = read_path.read_text().strip()
     except (OSError, UnicodeDecodeError):
-        logger.warning("Admin password file is not readable", path=password_path)
+        logger.warning(_ADMIN_PASSWORD_FILE_NOT_READABLE_LOG, path=password_path)
         return None
     if not password:
         logger.warning("Admin password file is empty", path=password_path)

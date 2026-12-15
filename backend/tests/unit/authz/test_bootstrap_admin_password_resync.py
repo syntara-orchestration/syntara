@@ -313,7 +313,8 @@ async def test_maybe_resync_preserves_operator_password_when_marker_matches_moun
         await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
 
     mock_effects.assert_not_awaited()
-    assert verify_password(operator_password, admin.password_hash)
+    assert admin.password_hash == stored_hash
+    assert verify_password(operator_password, stored_hash)
 
 
 @pytest.mark.asyncio
@@ -378,7 +379,8 @@ async def test_maybe_resync_leaves_stale_pre_marker_hash_when_realign_disabled()
         await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
 
     mock_effects.assert_not_awaited()
-    assert verify_password(old_secret, admin.password_hash)
+    assert admin.password_hash == stored_hash
+    assert verify_password(old_secret, stored_hash)
 
 
 @pytest.mark.asyncio
