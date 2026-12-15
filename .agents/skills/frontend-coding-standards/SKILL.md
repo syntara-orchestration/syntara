@@ -1125,6 +1125,16 @@ const { projects } = useAllProjects()
 
 **ESLint enforcement**: `eslint-plugin-react-you-might-not-need-an-effect` is configured as `warn` for all 8 rules in `eslint.config.js`.
 
+### State management preference order
+
+When adding or restructuring component state, follow this order:
+
+1. **`useReducer` first for interdependent or multi-step state.** Enumerate the states (for example `idle | resolving | resolved | notFound`) and the inputs (for example `LIST_LOADING`, `LIST_LOADED`, `NAME_CHANGED`), so every observable situation maps to exactly one state and invalid transitions are impossible. This avoids implicit state machines, where "still loading" and "not found" are indistinguishable combinations of booleans, refs, or effect branches.
+2. **`useState` only for independent single values.** Simple, unrelated leaf state stays on `useState`.
+3. **`useEffect` last, and only to synchronize with external systems** the component does not own (network, DOM, third-party widgets). Never use it to orchestrate state the component owns (see the anti-patterns below).
+
+Reducers must be pure, and each action should describe a single user interaction. See [Extracting State Logic into a Reducer — React docs](https://react.dev/learn/extracting-state-logic-into-a-reducer) and [Choosing the State Structure — React docs](https://react.dev/learn/choosing-the-state-structure). Fetch `https://react.dev/llms.txt` (see `frontend-library-references`) when in doubt.
+
 ### When `useEffect` IS correct
 
 - **Subscriptions with cleanup**: event listeners, ResizeObserver, WebSocket connections
