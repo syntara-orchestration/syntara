@@ -5,9 +5,9 @@ user-invocable: false
 ---
 
 <!--
-  The repository source of truth is this skill. Local editor-specific mirrors
-  (for example Cursor rules under frontend/.cursor/) are private and are
-  not part of the upstream tree; update them only in local overlays if present.
+  SYNC NOTE: A condensed version of this file exists at frontend/.cursor/rules/patternfly-ux-design-system.mdc
+  (the Cursor rule). Both files are tracked in this repository — when updating one, update the other.
+  This file is the comprehensive source of truth. The Cursor rule is the lightweight version.
 -->
 
 # PatternFly UX Design System — Opinionated Implementation

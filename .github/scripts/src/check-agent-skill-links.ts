@@ -9,6 +9,8 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../.
 const agentSkillsDirectory = resolve(repositoryRoot, '.agents/skills')
 /** Directory containing Claude's symlinked skill entries. */
 const claudeSkillsDirectory = resolve(repositoryRoot, '.claude/skills')
+/** True on Windows, where default checkouts materialize symlinks as plain files. */
+const isWindows = process.platform === 'win32'
 
 /** Return true when a filesystem error indicates that a path does not exist. */
 function isMissingPath(error: unknown): error is NodeJS.ErrnoException {
@@ -50,6 +52,8 @@ async function main(): Promise<void> {
   const skillDirectories = new Map<string, string>()
   /** Collected errors printed together so one run reports every broken link. */
   const errors: string[] = []
+  /** Claude entries that checked out as plain files instead of symlinks. */
+  const plainFileEntries: string[] = []
 
   if (!(await isDirectory(agentSkillsDirectory))) {
     console.error(`Missing canonical skills directory: ${relative(repositoryRoot, agentSkillsDirectory)}`)
@@ -88,6 +92,10 @@ async function main(): Promise<void> {
 
     const linkInfo = await lstat(linkPath)
     if (!linkInfo.isSymbolicLink()) {
+      if (isWindows) {
+        plainFileEntries.push(relativeLinkPath)
+        continue
+      }
       errors.push(`Claude skill entry is not a symlink: ${relativeLinkPath}`)
       continue
     }
@@ -121,6 +129,24 @@ async function main(): Promise<void> {
         `Claude skill link has no canonical skill: ${relative(repositoryRoot, resolve(claudeSkillsDirectory, name))}`
       )
     }
+  }
+
+  // Windows checkouts with the default core.symlinks=false materialize the
+  // tracked symlinks as plain files, so the symlink contract cannot be
+  // verified locally. Warn and pass so `make lint` stays usable; CI and other
+  // platforms still enforce the links.
+  if (plainFileEntries.length > 0) {
+    console.warn(
+      `Skipping Claude skill symlink check on Windows: ${plainFileEntries.length} ` +
+        `entr${plainFileEntries.length === 1 ? 'y is' : 'ies are'} a plain file, not a symlink ` +
+        `(${plainFileEntries.join(', ')}).`
+    )
+    console.warn('Windows checkouts materialize tracked symlinks as plain files unless Git symlink support is enabled.')
+    console.warn(
+      'To enable it: turn on Windows Developer Mode (or run Git with administrator privileges), ' +
+        'set "git config --global core.symlinks true", then re-checkout the repository.'
+    )
+    return
   }
 
   if (errors.length > 0) {

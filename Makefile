@@ -61,6 +61,7 @@ _ensure-env:
 
 # --- Code quality ---
 
+# Requires real symlinks: Windows checkouts with core.symlinks=false skip this check with a warning (see .github/scripts/src/check-agent-skill-links.ts).
 check-agent-skill-links: ## Verify Claude skills link to canonical .agents skills
 	@cd .github/scripts && npm run check:agent-skill-links
 

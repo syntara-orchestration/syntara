@@ -36,6 +36,21 @@ events.
 Local-only hook experiments (if any) stay on the contributor machine and must
 never be committed.
 
+## Instruction loading: AGENTS.md and Claude Code version support
+
+This repository ships `AGENTS.md` files (root plus component directories) and
+no `CLAUDE.md` shims. Which clients receive project instructions depends on
+their native `AGENTS.md` support:
+
+- **Claude Code v2.1.277 or later** loads `AGENTS.md` directly when no
+  `CLAUDE.md` exists (default AGENTS.md loading). This is the supported setup;
+  contributors using Claude Code should upgrade to at least that version.
+- **Clients without native `AGENTS.md` support** (older Claude Code releases
+  and other tools that only read `CLAUDE.md`) receive **no project
+  instructions** from this repository.
+- Do not re-add `CLAUDE.md` shims to work around a missing client — that is
+  not permitted under this policy. Upgrade the client instead.
+
 ## Private local agent settings
 
 Local agent settings must not ship publicly. Root [`.gitignore`](../.gitignore)
