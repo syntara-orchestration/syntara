@@ -38,13 +38,16 @@ test.describe('Add OIDC provider Cancel navigation', () => {
 
     const authenticationPage = await clickOpensNewTab(app, cancelLink)
 
-    await expect(authenticationPage).toHaveURL(toAppUrl(AUTHENTICATION_URL))
-    await expect(authenticationPage.getByRole('heading', { level: 1, name: 'Identity Providers' })).toBeVisible()
-    await expect(app).toHaveURL(toAppUrl(ADD_PROVIDER_URL))
-    await expect(app.getByRole('heading', { level: 1, name: 'Add OIDC provider' })).toBeVisible()
-    await expect(app.getByRole('textbox', { name: /Provider name/i })).toHaveValue(providerName)
-    await expect(app.getByRole('dialog')).not.toBeVisible()
-
-    await authenticationPage.close()
+    try {
+      await authenticationPage.waitForLoadState('domcontentloaded')
+      await expect(authenticationPage).toHaveURL(toAppUrl(AUTHENTICATION_URL))
+      await expect(authenticationPage.getByRole('heading', { level: 1, name: 'Identity Providers' })).toBeVisible()
+      await expect(app).toHaveURL(toAppUrl(ADD_PROVIDER_URL))
+      await expect(app.getByRole('heading', { level: 1, name: 'Add OIDC provider' })).toBeVisible()
+      await expect(app.getByRole('textbox', { name: /Provider name/i })).toHaveValue(providerName)
+      await expect(app.getByRole('dialog')).not.toBeVisible()
+    } finally {
+      await authenticationPage.close()
+    }
   })
 })

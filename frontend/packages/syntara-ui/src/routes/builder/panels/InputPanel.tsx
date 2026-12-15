@@ -28,6 +28,8 @@ import { InputPanelExpandableSections } from './InputPanelExpandableSections'
 import { JsonFindControl } from './JsonFindControl'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
+import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
+import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
@@ -365,6 +367,7 @@ export function InputPanel({
   })
 
   const isVersionView = useIsVersionView()
+  const panelLayout = useStepEditorPanelLayoutContext()
 
   function handleSetMockData(predecessorId: string) {
     setEditingPredecessorId(predecessorId)
@@ -400,24 +403,29 @@ export function InputPanel({
       panelMainBodyProps={{ className: styles.panelBodyFlex }}
     >
       <Stack hasGutter className={styles.fillMinHeight}>
-        {/* Row 1: Title and view toggle */}
+        {/* Row 1: Title, expand, and view toggle */}
         <StackItem>
-          <Flex
-            alignItems={{ default: 'alignItemsCenter' }}
-            justifyContent={{ default: 'justifyContentSpaceBetween' }}
-            gap={{ default: 'gapMd' }}
-          >
-            <FlexItem>
+          <div className={styles.panelHeaderGrid}>
+            <div className={styles.panelHeaderTitle}>
               <Title headingLevel="h2" size="md">
                 Input
               </Title>
-            </FlexItem>
-            {hasUpstream && (
-              <FlexItem>
-                <ViewToggle activeView={activeView} onChange={handleViewChange} ariaLabel="Input view selection" />
-              </FlexItem>
+            </div>
+            {panelLayout?.isStepEditorPanelLayoutEnabled && (
+              <div className={styles.panelHeaderActions}>
+                <StepEditorPanelExpandButton
+                  section="input"
+                  sectionLayout={panelLayout.sectionLayout}
+                  onSectionLayoutChange={panelLayout.onSectionLayoutChange}
+                />
+              </div>
             )}
-          </Flex>
+            {hasUpstream && (
+              <div className={styles.viewToggleWrapper}>
+                <ViewToggle activeView={activeView} onChange={handleViewChange} ariaLabel="Input view selection" />
+              </div>
+            )}
+          </div>
         </StackItem>
 
         {/* Row 2: Mock data controls (only when hasUpstream, hidden in version view) */}

@@ -56,11 +56,11 @@ export function useBuilderLiveRunPanel({
     prevExecutionIdRef.current = mostRecentExecutionId
   }, [mostRecentExecutionId])
 
-  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  const isRunDetailsPanelExpandEnabled = useFeatureFlag('workflow_builder_qol')
   const { isPanelExpanded, panelExpandControl, collapsePanel } = useRunDetailsPanelExpand(
     mostRecentPanelHeight,
     setMostRecentPanelHeight,
-    isWorkflowBuilderQolEnabled
+    isRunDetailsPanelExpandEnabled
   )
 
   const isActive = mostRecentRunPanelOpen && !!mostRecentExecutionId
