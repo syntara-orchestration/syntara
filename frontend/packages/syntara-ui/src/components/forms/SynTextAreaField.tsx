@@ -101,7 +101,7 @@ export function SynTextAreaField<
       labelHelp={labelHelp}
       hint={hint}
     >
-      {({ field, fieldState }) => (
+      {({ field, fieldState, describedBy }) => (
         <TextArea
           className={className}
           id={resolvedFieldId}
@@ -119,6 +119,8 @@ export function SynTextAreaField<
           maxLength={maxLength}
           isDisabled={isDisabled}
           aria-label={ariaLabel}
+          aria-describedby={describedBy}
+          aria-required={isRequired ? true : undefined}
         />
       )}
     </SynFormField>
