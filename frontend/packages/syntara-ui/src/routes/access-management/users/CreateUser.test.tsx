@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { usersClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 
 import { CreateUser } from './CreateUser'
 
@@ -24,10 +24,11 @@ vi.mock('../../../hooks/routing/useLocation', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { MockLink } = await import('../../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useParams: () => ({}),
   }
 })
@@ -56,11 +57,11 @@ describe('CreateUser', () => {
       error: null,
       isFetching: false,
       refetch: vi.fn(),
-    } as never)
+    })
     vi.mocked(usersClient.useMutation).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
-    } as never)
+    })
 
     render(<CreateUser />, { wrapper })
 

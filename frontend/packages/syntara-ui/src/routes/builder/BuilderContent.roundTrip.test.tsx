@@ -6,10 +6,8 @@ import type { EdgeConnection } from './types/edge'
 import { convertV2Definition, parseNodePositions } from './utils/processExistingWorkflow'
 import { buildWorkflowDefinition } from './utils/workflowDefinitionBuilder'
 
-type V2Edge = { from: string; to: string; from_port?: string; to_port?: string }
-
 function makeActivity(overrides: Partial<Activity> & { id: string; type: string }): Activity {
-  return { name: overrides.id, parameters: {}, ...overrides } as Activity
+  return { name: overrides.id, parameters: {}, ...overrides }
 }
 
 function makeEdge(source: string, target: string, sourceHandle?: string, targetHandle?: string): EdgeConnection {
@@ -22,26 +20,33 @@ function makeEdge(source: string, target: string, sourceHandle?: string, targetH
   }
 }
 
-function roundTrip(
-  activities: Activity[],
-  triggers: Activity[],
-  edges: EdgeConnection[],
-  name = 'round-trip-test',
-  description = ''
-) {
-  const v2Def = buildWorkflowDefinition(name, description, activities, triggers, { edges })
+function roundTrip(params: {
+  activities: Activity[]
+  triggers: Activity[]
+  edges: EdgeConnection[]
+  name?: string
+  description?: string
+}) {
+  const { activities, triggers, edges, name = 'round-trip-test', description = '' } = params
+  const v2Def = buildWorkflowDefinition({
+    workflowName: name,
+    workflowDescription: description,
+    activities,
+    triggers,
+    edges,
+  })
 
   const {
     flattenedActivities,
     edges: loadedEdges,
     triggers: loadedTriggers,
-  } = convertV2Definition(
-    v2Def.nodes as Activity[],
-    v2Def.edges as V2Edge[],
-    v2Def.triggers as Array<Record<string, unknown>>
-  )
+  } = convertV2Definition(v2Def.nodes, v2Def.edges, v2Def.triggers)
 
-  const rebuilt = buildWorkflowDefinition(name, description, flattenedActivities, loadedTriggers, {
+  const rebuilt = buildWorkflowDefinition({
+    workflowName: name,
+    workflowDescription: description,
+    activities: flattenedActivities,
+    triggers: loadedTriggers,
     edges: loadedEdges,
   })
 
@@ -55,21 +60,24 @@ describe('V2 Workflow Definition Round-Trip', () => {
       const activities = [
         makeActivity({
           id: 'script_1',
-          type: ActivityTypeEnum.SCRIPT,
-          parameters: { language: 'python', code: 'print("hello")' },
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
+          parameters: { code: 'print("hello")' },
         }),
         makeActivity({
           id: 'script_2',
-          type: ActivityTypeEnum.SCRIPT,
-          parameters: { language: 'bash', code: 'echo done' },
+          type: ActivityTypeEnum.SCRIPT_BASH,
+          parameters: { code: 'echo done' },
         }),
       ]
       const edges = [makeEdge('trigger-0', 'script_1'), makeEdge('script_1', 'script_2')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
-      expect(rebuilt.schema_version).toBe('2.0.0')
+      expect(rebuilt.schema_version).toBe('2.1.0')
       expect(rebuilt.nodes).toHaveLength(original.nodes.length)
+      expect(rebuilt.nodes.map((node) => node.type)).toEqual(['script_python', 'script_bash'])
+      expect(rebuilt.nodes.map((node) => node.parameters)).toEqual([{ code: 'print("hello")' }, { code: 'echo done' }])
+      expect(JSON.stringify(rebuilt)).not.toContain('language')
       expect(rebuilt.edges).toHaveLength(original.edges.length)
       expect(rebuilt.triggers).toHaveLength(original.triggers.length)
     })
@@ -77,7 +85,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
     it('preserves node count and types across round-trip', () => {
       const triggers = [makeActivity({ id: 'trigger_manual', type: 'manual_trigger' })]
       const activities = [
-        makeActivity({ id: 'script_node', type: ActivityTypeEnum.SCRIPT }),
+        makeActivity({ id: 'script_node', type: ActivityTypeEnum.SCRIPT_PYTHON }),
         makeActivity({ id: 'http_node', type: ActivityTypeEnum.HTTP_REQUEST }),
         makeActivity({ id: 'condition_node', type: ActivityTypeEnum.CONDITION }),
       ]
@@ -87,7 +95,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeEdge('http_node', 'condition_node'),
       ]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       const originalTypes = original.nodes.map((n) => n.type).sort()
       const rebuiltTypes = rebuilt.nodes.map((n) => n.type).sort()
@@ -100,8 +108,8 @@ describe('V2 Workflow Definition Round-Trip', () => {
       const triggers = [makeActivity({ id: 'trigger_manual', type: 'manual_trigger' })]
       const activities = [
         makeActivity({ id: 'cond', type: ActivityTypeEnum.CONDITION, parameters: { condition: 'true' } }),
-        makeActivity({ id: 'true_branch', type: ActivityTypeEnum.SCRIPT }),
-        makeActivity({ id: 'false_branch', type: ActivityTypeEnum.SCRIPT }),
+        makeActivity({ id: 'true_branch', type: ActivityTypeEnum.SCRIPT_PYTHON }),
+        makeActivity({ id: 'false_branch', type: ActivityTypeEnum.SCRIPT_PYTHON }),
       ]
       const edges = [
         makeEdge('trigger-0', 'cond'),
@@ -109,7 +117,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeEdge('cond', 'false_branch', EdgeHandleEnum.FALSE),
       ]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       const originalCondEdges = original.edges.filter((e) => e.from === 'cond')
       const rebuiltCondEdges = rebuilt.edges.filter((e) => e.from === 'cond')
@@ -132,8 +140,8 @@ describe('V2 Workflow Definition Round-Trip', () => {
           type: ActivityTypeEnum.LOOP,
           parameters: { loop_type: 'for_each', items: '${trigger.items}' },
         }),
-        makeActivity({ id: 'loop_body', type: ActivityTypeEnum.SCRIPT }),
-        makeActivity({ id: 'after_loop', type: ActivityTypeEnum.SCRIPT }),
+        makeActivity({ id: 'loop_body', type: ActivityTypeEnum.SCRIPT_PYTHON }),
+        makeActivity({ id: 'after_loop', type: ActivityTypeEnum.SCRIPT_PYTHON }),
       ]
       const edges = [
         makeEdge('trigger-0', 'loop_node'),
@@ -141,7 +149,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeEdge('loop_node', 'after_loop', EdgeHandleEnum.DONE),
       ]
 
-      const { rebuilt } = roundTrip(activities, triggers, edges)
+      const { rebuilt } = roundTrip({ activities, triggers, edges })
 
       const rebuiltLoopEdges = rebuilt.edges.filter((e) => e.from === 'loop_node')
       expect(rebuiltLoopEdges).toHaveLength(2)
@@ -158,8 +166,8 @@ describe('V2 Workflow Definition Round-Trip', () => {
       const triggers = [makeActivity({ id: 'trigger_manual', type: 'manual_trigger' })]
       const activities = [
         makeActivity({ id: 'approval_node', type: ActivityTypeEnum.APPROVAL }),
-        makeActivity({ id: 'approved_action', type: ActivityTypeEnum.SCRIPT }),
-        makeActivity({ id: 'rejected_action', type: ActivityTypeEnum.SCRIPT }),
+        makeActivity({ id: 'approved_action', type: ActivityTypeEnum.SCRIPT_PYTHON }),
+        makeActivity({ id: 'rejected_action', type: ActivityTypeEnum.SCRIPT_PYTHON }),
       ]
       const edges = [
         makeEdge('trigger-0', 'approval_node'),
@@ -167,7 +175,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeEdge('approval_node', 'rejected_action', EdgeHandleEnum.REJECTED),
       ]
 
-      const { rebuilt } = roundTrip(activities, triggers, edges)
+      const { rebuilt } = roundTrip({ activities, triggers, edges })
 
       const rebuiltApprovalEdges = rebuilt.edges.filter((e) => e.from === 'approval_node')
       expect(rebuiltApprovalEdges).toHaveLength(2)
@@ -189,9 +197,9 @@ describe('V2 Workflow Definition Round-Trip', () => {
             ],
           },
         }),
-        makeActivity({ id: 'case_a_action', type: ActivityTypeEnum.SCRIPT }),
-        makeActivity({ id: 'case_b_action', type: ActivityTypeEnum.SCRIPT }),
-        makeActivity({ id: 'default_action', type: ActivityTypeEnum.SCRIPT }),
+        makeActivity({ id: 'case_a_action', type: ActivityTypeEnum.SCRIPT_PYTHON }),
+        makeActivity({ id: 'case_b_action', type: ActivityTypeEnum.SCRIPT_PYTHON }),
+        makeActivity({ id: 'default_action', type: ActivityTypeEnum.SCRIPT_PYTHON }),
       ]
       const edges = [
         makeEdge('trigger-0', 'switch_node'),
@@ -200,7 +208,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeEdge('switch_node', 'default_action', EdgeHandleEnum.DEFAULT),
       ]
 
-      const { rebuilt } = roundTrip(activities, triggers, edges)
+      const { rebuilt } = roundTrip({ activities, triggers, edges })
 
       const rebuiltSwitchEdges = rebuilt.edges.filter((e) => e.from === 'switch_node')
       expect(rebuiltSwitchEdges).toHaveLength(3)
@@ -213,10 +221,10 @@ describe('V2 Workflow Definition Round-Trip', () => {
   describe('trigger IDs preserved through round-trip', () => {
     it('preserves manual trigger ID', () => {
       const triggers = [makeActivity({ id: 'trigger_manual', type: 'manual_trigger' })]
-      const activities = [makeActivity({ id: 'script_1', type: ActivityTypeEnum.SCRIPT })]
+      const activities = [makeActivity({ id: 'script_1', type: ActivityTypeEnum.SCRIPT_PYTHON })]
       const edges = [makeEdge('trigger-0', 'script_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       expect(rebuilt.triggers[0].id).toBe(original.triggers[0].id)
       expect(rebuilt.triggers[0].type).toBe('manual_trigger')
@@ -227,10 +235,10 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeActivity({ id: 'trigger_manual', type: 'manual_trigger' }),
         makeActivity({ id: 'trigger_webhook', type: 'webhook_trigger', parameters: { path: '/test' } }),
       ]
-      const activities = [makeActivity({ id: 'script_1', type: ActivityTypeEnum.SCRIPT })]
+      const activities = [makeActivity({ id: 'script_1', type: ActivityTypeEnum.SCRIPT_PYTHON })]
       const edges = [makeEdge('trigger-0', 'script_1'), makeEdge('trigger-1', 'script_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       expect(rebuilt.triggers).toHaveLength(2)
       for (let i = 0; i < original.triggers.length; i++) {
@@ -246,13 +254,13 @@ describe('V2 Workflow Definition Round-Trip', () => {
       const activities = [
         makeActivity({
           id: 'script_1',
-          type: ActivityTypeEnum.SCRIPT,
-          parameters: { language: 'python', code: 'import json\nprint(json.dumps({"result": 42}))' },
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
+          parameters: { code: 'import json\nprint(json.dumps({"result": 42}))' },
         }),
       ]
       const edges = [makeEdge('trigger-0', 'script_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       const originalNode = original.nodes.find((n) => n.id === 'script_1')!
       const rebuiltNode = rebuilt.nodes.find((n) => n.id === 'script_1')!
@@ -274,7 +282,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
       ]
       const edges = [makeEdge('trigger-0', 'http_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       expect(rebuilt.nodes[0].parameters).toEqual(original.nodes[0].parameters)
     })
@@ -284,14 +292,14 @@ describe('V2 Workflow Definition Round-Trip', () => {
       const activities = [
         makeActivity({
           id: 'script_1',
-          type: ActivityTypeEnum.SCRIPT,
-          parameters: { language: 'python', code: 'print("hello")' },
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
+          parameters: { code: 'print("hello")' },
           outputs: { result: '$.stdout' },
         }),
       ]
       const edges = [makeEdge('trigger-0', 'script_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       expect(rebuilt.nodes[0].outputs).toEqual(original.nodes[0].outputs)
     })
@@ -312,7 +320,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
       ]
       const edges = [makeEdge('trigger-0', 'http_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       expect(rebuilt.nodes[0].settings).toEqual(original.nodes[0].settings)
     })
@@ -325,10 +333,10 @@ describe('V2 Workflow Definition Round-Trip', () => {
           parameters: { path: '/my-webhook', secret: 'test-secret' },
         }),
       ]
-      const activities = [makeActivity({ id: 'script_1', type: ActivityTypeEnum.SCRIPT })]
+      const activities = [makeActivity({ id: 'script_1', type: ActivityTypeEnum.SCRIPT_PYTHON })]
       const edges = [makeEdge('trigger-0', 'script_1')]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       expect(rebuilt.triggers[0].parameters).toEqual(original.triggers[0].parameters)
     })
@@ -336,8 +344,8 @@ describe('V2 Workflow Definition Round-Trip', () => {
     it('preserves converge node parameters', () => {
       const triggers = [makeActivity({ id: 'trigger_manual', type: 'manual_trigger' })]
       const activities = [
-        makeActivity({ id: 'branch_a', type: ActivityTypeEnum.SCRIPT }),
-        makeActivity({ id: 'branch_b', type: ActivityTypeEnum.SCRIPT }),
+        makeActivity({ id: 'branch_a', type: ActivityTypeEnum.SCRIPT_PYTHON }),
+        makeActivity({ id: 'branch_b', type: ActivityTypeEnum.SCRIPT_PYTHON }),
         makeActivity({
           id: 'converge_node',
           type: ActivityTypeEnum.CONVERGE,
@@ -351,7 +359,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
         makeEdge('branch_b', 'converge_node'),
       ]
 
-      const { original, rebuilt } = roundTrip(activities, triggers, edges)
+      const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
       const originalConverge = original.nodes.find((n) => n.id === 'converge_node')!
       const rebuiltConverge = rebuilt.nodes.find((n) => n.id === 'converge_node')!

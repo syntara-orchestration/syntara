@@ -6,9 +6,10 @@ import warnings
 from typing import TYPE_CHECKING
 
 import pytest
-from pydantic import HttpUrl, ValidationError
+from pydantic import AnyUrl, HttpUrl, ValidationError
 
-from syntara.core.config.base import Settings
+from syntara.core.config.base import Settings, validate_execution_plane_settings
+from syntara.core.constants import RequestLimits
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -327,6 +328,20 @@ class TestServerSettings:
         with pytest.raises(ValidationError, match="pattern"):
             Settings(_env_file=None)
 
+    def test_otel_service_name_derives_from_product_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """otel_service_name is slugified from product_name when not explicitly set."""
+        monkeypatch.setenv("APP_PRODUCT_NAME", "Automation Orchestrator")
+        monkeypatch.delenv("APP_OTEL_SERVICE_NAME", raising=False)
+        settings = Settings(_env_file=None)
+        assert settings.otel_service_name == "automation-orchestrator"
+
+    def test_explicit_default_otel_service_name_is_preserved(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An explicit OTEL service name matching the default is not derived over."""
+        monkeypatch.setenv("APP_PRODUCT_NAME", "Automation Orchestrator")
+        monkeypatch.setenv("APP_OTEL_SERVICE_NAME", "syntara")
+        settings = Settings(_env_file=None)
+        assert settings.otel_service_name == "syntara"
+
     def test_server_settings_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test server settings can be configured via environment."""
         monkeypatch.setenv("APP_SERVER_HOST", "127.0.0.1")
@@ -535,6 +550,78 @@ class TestTemporalSettings:
 
 
 # =============================================================================
+# Execution Plane transport security Tests
+# =============================================================================
+
+
+class TestExecutionPlaneTransportSecurity:
+    """Tests for the ep_api_url scheme and S2S TLS coupling."""
+
+    def test_missing_ep_url_fails_at_startup(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An unset Execution Plane endpoint is a deployment configuration error."""
+        monkeypatch.delenv("APP_EP_API_URL", raising=False)
+
+        settings = Settings(_env_file=None)
+
+        with pytest.raises(RuntimeError, match="APP_EP_API_URL"):
+            validate_execution_plane_settings(settings)
+
+    def test_unreachable_ep_url_does_not_block_settings_load(self, tmp_path: Path) -> None:
+        """Endpoint reachability is a runtime concern, not a startup condition."""
+        ca_path = tmp_path / "ca.pem"
+        cert_path = tmp_path / "backend.crt"
+        key_path = tmp_path / "backend.key"
+        for path in (ca_path, cert_path, key_path):
+            path.touch()
+
+        settings = Settings(
+            _env_file=None,
+            ep_api_url=AnyUrl("https://execution-plane-unreachable.test:8443"),
+            s2s_tls_enabled=True,
+            s2s_tls_ca_cert_path=str(ca_path),
+            s2s_tls_cert_path=str(cert_path),
+            s2s_tls_key_path=str(key_path),
+        )
+
+        validate_execution_plane_settings(settings)
+        assert str(settings.ep_api_url).startswith("https://execution-plane-unreachable.test")
+
+    def test_https_ep_url_with_tls_enabled_requires_cert_paths(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A configured EP URL forces the S2S TLS certificate validation at startup.
+
+        The coupling makes the existing path validation fail on incomplete
+        certificate configuration instead of deferring it to first use.
+        """
+        monkeypatch.delenv("APP_S2S_TLS_CA_CERT_PATH", raising=False)
+        monkeypatch.delenv("APP_S2S_TLS_CERT_PATH", raising=False)
+        monkeypatch.delenv("APP_S2S_TLS_KEY_PATH", raising=False)
+        with pytest.raises(ValidationError, match="s2s_tls_ca_cert_path"):
+            Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=True)
+
+    def test_http_ep_url_is_rejected(self) -> None:
+        """An http:// EP URL would send the service token in plaintext."""
+        with pytest.raises(ValidationError, match="url_scheme"):
+            # A raw string is deliberate: a pre-built AnyUrl skips the
+            # scheme constraints in this pydantic version, so the rejection
+            # must be exercised on the string input path.
+            Settings(_env_file=None, ep_api_url="http://execution-plane:8000", s2s_tls_enabled=True)  # type: ignore[arg-type]
+
+    def test_ep_url_with_tls_disabled_is_rejected(self) -> None:
+        """An https URL without S2S TLS still sends the token over an unverified channel."""
+        settings = Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=False)
+
+        with pytest.raises(RuntimeError, match="ep_api_url is configured but S2S TLS is disabled"):
+            validate_execution_plane_settings(settings)
+
+    def test_malformed_ep_url_is_rejected(self) -> None:
+        """A non-URL value must fail at settings load, not at first request."""
+        with pytest.raises(ValidationError):
+            # A raw string is deliberate: malformed input arrives as a string
+            # (env var, config file), and AnyUrl() cannot represent it.
+            Settings(_env_file=None, ep_api_url="not a url")  # type: ignore[arg-type]
+
+
+# =============================================================================
 # ServiceIdentitySettings Tests
 # =============================================================================
 
@@ -544,7 +631,7 @@ class TestServiceIdentitySettings:
 
     def test_service_identity_raises_when_tls_disabled(self) -> None:
         """Test that service_identity raises RuntimeError when S2S TLS is disabled."""
-        settings = Settings(_env_file=None, s2s_tls_enabled=False)
+        settings = Settings.model_construct(ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=False)
         with pytest.raises(RuntimeError, match="service_identity requires S2S TLS"):
             _ = settings.service_identity
 
@@ -699,6 +786,55 @@ class TestCorsProductionValidation:
         monkeypatch.setenv("APP_SERVER_SCHEME", "http")
         settings = Settings()
         assert settings.cookie_secure is False
+
+
+# =============================================================================
+# Multipart Body Limit Validation Tests
+# =============================================================================
+
+
+class TestMultipartBodyLimitValidation:
+    """Tests for startup warning when upload settings exceed the multipart ceiling."""
+
+    def test_warns_when_computed_multipart_limit_exceeds_ceiling(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("APP_FILE_UPLOAD_MAX_SIZE_MB", "500")
+        monkeypatch.setenv("APP_FILE_UPLOAD_MAX_FILES", "100")
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            Settings()
+
+        multipart_warnings = [x for x in w if "Request body: file upload settings would allow" in str(x.message)]
+        assert len(multipart_warnings) == 1
+
+    def test_no_warning_when_computed_multipart_limit_within_ceiling(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("APP_FILE_UPLOAD_MAX_SIZE_MB", "10")
+        monkeypatch.setenv("APP_FILE_UPLOAD_MAX_FILES", "10")
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            Settings()
+
+        multipart_warnings = [x for x in w if "Request body: file upload settings would allow" in str(x.message)]
+        assert len(multipart_warnings) == 0
+
+    def test_no_warning_when_computed_multipart_limit_equals_ceiling(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Exactly at the ceiling is allowed; only values above it warn."""
+        ceiling_mb = RequestLimits.MAX_MULTIPART_BODY_BYTES // (1024 * 1024)
+        # (19 * 10 + 1) = 191 MB; (20 * 10 + 1) = 201 MB when ceiling is 200 MB.
+        monkeypatch.setenv("APP_FILE_UPLOAD_MAX_SIZE_MB", "19")
+        monkeypatch.setenv("APP_FILE_UPLOAD_MAX_FILES", "10")
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            settings = Settings()
+
+        assert (
+            settings.file_upload_max_size_mb * settings.file_upload_max_files + 1
+        ) * 1024 * 1024 <= RequestLimits.MAX_MULTIPART_BODY_BYTES
+        assert ceiling_mb == 200
+        multipart_warnings = [x for x in w if "Request body: file upload settings would allow" in str(x.message)]
+        assert len(multipart_warnings) == 0
 
 
 # =============================================================================

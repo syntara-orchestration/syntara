@@ -6,11 +6,10 @@ import { DetectedExecutorType, detectTaskNodeType, type TaskActivityWithMetadata
 describe('detectTaskNodeType', () => {
   const createBaseTask = (overrides: Partial<TaskActivity> = {}): TaskActivity =>
     ({
-      type: 'script',
+      type: 'script_python',
       id: 'test-task-1',
       name: 'Test Task',
       parameters: {
-        language: 'python',
         code: 'print("hello")',
       },
       ...overrides,
@@ -22,9 +21,9 @@ describe('detectTaskNodeType', () => {
       const result = detectTaskNodeType(task)
 
       expect(result).toEqual({
-        detectedExecutorType: 'script',
+        detectedExecutorType: 'script_python',
         connectorData: null,
-        actualExecutor: 'script',
+        actualExecutor: 'script_python',
       })
     })
 
@@ -35,7 +34,7 @@ describe('detectTaskNodeType', () => {
           prompt: 'Do something',
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
       const result = detectTaskNodeType(task)
 
       expect(result.detectedExecutorType).toBe('agentic')
@@ -46,7 +45,7 @@ describe('detectTaskNodeType', () => {
       const task = createBaseTask({
         type: 'http_request',
         parameters: { method: 'GET', url: 'https://api.example.com' },
-      } as Partial<TaskActivity>)
+      })
       const result = detectTaskNodeType(task)
 
       expect(result.detectedExecutorType).toBe('http_request')
@@ -57,7 +56,7 @@ describe('detectTaskNodeType', () => {
       const task = createBaseTask({
         type: 'aap_job_template',
         parameters: { job_template_id: 123 },
-      } as Partial<TaskActivity>)
+      })
       const result = detectTaskNodeType(task)
 
       expect(result.detectedExecutorType).toBe('aap_job_template')
@@ -74,9 +73,9 @@ describe('detectTaskNodeType', () => {
 
       // SECURITY: Invalid executor types are rejected, falls back to task.type
       expect(result).toEqual({
-        detectedExecutorType: 'script',
+        detectedExecutorType: 'script_python',
         connectorData: null,
-        actualExecutor: 'script',
+        actualExecutor: 'script_python',
       })
     })
 
@@ -84,7 +83,7 @@ describe('detectTaskNodeType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: { prompt: 'test' },
-      } as Partial<TaskActivity>) as TaskActivityWithMetadata
+      }) as TaskActivityWithMetadata
       task.metadata = { __executorType: 'aap_job_template' }
 
       const result = detectTaskNodeType(task)
@@ -97,7 +96,7 @@ describe('detectTaskNodeType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: { prompt: 'test' },
-      } as Partial<TaskActivity>) as TaskActivityWithMetadata
+      }) as TaskActivityWithMetadata
       task.metadata = { __executorType: 'aap' }
 
       const result = detectTaskNodeType(task)
@@ -108,7 +107,14 @@ describe('detectTaskNodeType', () => {
     })
 
     it('accepts all valid executor types from ExecutorTypeEnum', () => {
-      const validTypes = ['script', 'http_request', 'agentic', 'aap_job_template', 'approval'] as const
+      const validTypes = [
+        'script_python',
+        'script_bash',
+        'http_request',
+        'agentic',
+        'aap_job_template',
+        'approval',
+      ] as const
 
       for (const executorType of validTypes) {
         const task = createBaseTask() as TaskActivityWithMetadata
@@ -137,7 +143,7 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -154,7 +160,7 @@ describe('detectTaskNodeType', () => {
           prompt: 'Run a job template on AAP',
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -175,7 +181,7 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -195,7 +201,7 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -210,7 +216,7 @@ describe('detectTaskNodeType', () => {
           prompt: '{ invalid json',
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -231,7 +237,7 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(maliciousPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -254,7 +260,7 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(maliciousPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -270,7 +276,7 @@ describe('detectTaskNodeType', () => {
           prompt: '"just a string"',
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -286,7 +292,7 @@ describe('detectTaskNodeType', () => {
           prompt: 'null',
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>)
+      })
 
       const result = detectTaskNodeType(task)
 
@@ -308,15 +314,15 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>) as TaskActivityWithMetadata
+      }) as TaskActivityWithMetadata
 
-      task.metadata = { __executorType: 'script' }
+      task.metadata = { __executorType: 'script_python' }
 
       const result = detectTaskNodeType(task)
 
       // Valid override should win over AAP detection
-      expect(result.detectedExecutorType).toBe('script')
-      expect(result.actualExecutor).toBe('script')
+      expect(result.detectedExecutorType).toBe('script_python')
+      expect(result.actualExecutor).toBe('script_python')
     })
 
     it('invalid metadata override is rejected and AAP connector is detected', () => {
@@ -332,7 +338,7 @@ describe('detectTaskNodeType', () => {
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
-      } as Partial<TaskActivity>) as TaskActivityWithMetadata
+      }) as TaskActivityWithMetadata
 
       task.metadata = { __executorType: 'invalid-type' }
 

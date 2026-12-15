@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { authClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { accessClient } from '../../access/accessClient'
 
 import { EditUser } from './EditUser'
@@ -35,10 +35,11 @@ vi.mock('../../../hooks/routing/useLocation', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { MockLink } = await import('../../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useParams: () => ({ userId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' }),
   }
 })
@@ -77,7 +78,7 @@ function setupSuccessMocks() {
     error: null,
     isFetching: false,
     refetch: vi.fn(),
-  } as never)
+  })
   vi.mocked(accessClient.useQuery).mockReturnValue({
     data: mockUserData,
     isPending: false,
@@ -85,11 +86,11 @@ function setupSuccessMocks() {
     error: null,
     isFetching: false,
     refetch: vi.fn(),
-  } as never)
+  })
   vi.mocked(accessClient.useMutation).mockReturnValue({
     mutate: vi.fn(),
     isPending: false,
-  } as never)
+  })
 }
 
 describe('EditUser', () => {
@@ -103,7 +104,7 @@ describe('EditUser', () => {
     render(<EditUser />, { wrapper })
 
     expect(screen.getByRole('heading', { name: 'Edit John Doe' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save user' })).toBeInTheDocument()
   })
 
   it('does not render the status toggle on the edit form', () => {

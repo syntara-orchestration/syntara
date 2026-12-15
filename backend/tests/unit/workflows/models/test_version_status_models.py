@@ -118,7 +118,7 @@ class TestWorkflowVersionReadFields:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -132,7 +132,7 @@ class TestWorkflowVersionReadFields:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -146,7 +146,7 @@ class TestWorkflowVersionReadFields:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -160,7 +160,7 @@ class TestWorkflowVersionReadFields:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -174,7 +174,7 @@ class TestWorkflowVersionReadFields:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -182,7 +182,6 @@ class TestWorkflowVersionReadFields:
         )
         assert read.status == "draft"
         assert read.name is None
-        assert read.created_by_username is None
 
 
 class TestWorkflowVersionUpdate:
@@ -261,7 +260,7 @@ class TestWorkflowVersionReadTimestamps:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -275,7 +274,7 @@ class TestWorkflowVersionReadTimestamps:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=now,
@@ -289,7 +288,7 @@ class TestWorkflowVersionReadTimestamps:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=datetime.now(UTC),
@@ -303,7 +302,7 @@ class TestWorkflowVersionReadTimestamps:
             id=uuid4(),
             workflow_id=uuid4(),
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={},
             created_by=uuid4(),
             created_at=now,

@@ -1,4 +1,5 @@
-import react from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import svgr from 'vite-plugin-svgr'
 
@@ -42,11 +43,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      react({
-        babel: {
-          plugins: [['babel-plugin-react-compiler']],
-        },
-      }),
+      react(),
+      babel({ presets: [reactCompilerPreset()] }),
       svgr(),
       {
         name: 'app-title',
@@ -59,6 +57,16 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         external: ['graphql', 'headers-polyfill'],
       },
+    },
+    optimizeDeps: {
+      include: [
+        '@shikijs/colorized-brackets',
+        '@shikijs/langs/json',
+        '@shikijs/themes/github-dark-high-contrast',
+        '@shikijs/themes/github-light-high-contrast',
+        'shiki/core',
+        'shiki/engine/javascript',
+      ],
     },
     server: {
       host: true,

@@ -1,5 +1,13 @@
-import { ActivityTypeEnum, EdgeHandleEnum, type Activity, type NodeSettings } from '@syntara/contracts'
+import {
+  ActivityTypeEnum,
+  EdgeHandleEnum,
+  type Activity,
+  type BashScriptActivity,
+  type NodeSettings,
+  type PythonScriptActivity,
+} from '@syntara/contracts'
 
+import { buildScriptExecutionProfile, type ScriptAffinity } from '../routes/builder/utils/scriptExecutionProfile'
 import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../utils/parseJsonEnvironment'
 
@@ -32,28 +40,48 @@ function copyDefinedValues(source: Record<string, unknown>, target: Record<strin
 export type CreateScriptActivityOptions = {
   id: string
   name: string
-  language?: string
-  code?: string
-  credentialId?: string
+  code: string
   environment?: string
+  affinity?: ScriptAffinity
+  executionTargetId?: string
   settings?: NodeSettings
 }
 
-/** Create a script node (v2). */
-export function createScriptActivity(options: CreateScriptActivityOptions): Activity {
-  const { id, name, language, code, credentialId, environment, settings } = options
+function createScriptParameters(
+  code: string,
+  environment?: string,
+  affinity?: ScriptAffinity,
+  executionTargetId?: string
+) {
   const parsedEnvironment = parseJsonEnvironment(environment)
+  const executionProfile = buildScriptExecutionProfile(affinity, executionTargetId)
+  return {
+    code,
+    ...(parsedEnvironment && { environment: parsedEnvironment }),
+    ...(executionProfile && { execution_profile: executionProfile }),
+  }
+}
 
+/** Create a Python script node. */
+export function createPythonScriptActivity(options: CreateScriptActivityOptions): PythonScriptActivity {
+  const { id, name, code, environment, affinity, executionTargetId, settings } = options
   return {
     id,
-    type: ActivityTypeEnum.SCRIPT,
+    type: ActivityTypeEnum.SCRIPT_PYTHON,
     name,
-    parameters: {
-      ...(language !== undefined && { language }),
-      ...(code !== undefined && { code }),
-      ...(credentialId && { credential_id: credentialId }),
-      ...(parsedEnvironment && { environment: parsedEnvironment }),
-    },
+    parameters: createScriptParameters(code, environment, affinity, executionTargetId),
+    ...(settings && { settings }),
+  }
+}
+
+/** Create a Bash script node. */
+export function createBashScriptActivity(options: CreateScriptActivityOptions): BashScriptActivity {
+  const { id, name, code, environment, affinity, executionTargetId, settings } = options
+  return {
+    id,
+    type: ActivityTypeEnum.SCRIPT_BASH,
+    name,
+    parameters: createScriptParameters(code, environment, affinity, executionTargetId),
     ...(settings && { settings }),
   }
 }
@@ -226,16 +254,19 @@ const aapConfigMapping: [keyof AAPJobTemplateConfig, string, 'truthy' | 'defined
   ['useInputVariables', 'use_input_variables', 'truthy'],
 ]
 
+export type CreateAAPJobTemplateActivityOptions = {
+  id: string
+  name: string
+  jobTemplateId?: number
+  config?: AAPJobTemplateConfig
+  settings?: NodeSettings
+}
+
 /**
  * Create an AAP Job Template node (v2).
  */
-export function createAAPJobTemplateActivity(
-  id: string,
-  name: string,
-  jobTemplateId?: number,
-  config?: AAPJobTemplateConfig,
-  settings?: NodeSettings
-): Activity {
+export function createAAPJobTemplateActivity(options: CreateAAPJobTemplateActivityOptions): Activity {
+  const { id, name, jobTemplateId, config, settings } = options
   const activityConfig: Record<string, unknown> = {
     ...(jobTemplateId !== undefined && { job_template_id: jobTemplateId }),
   }
@@ -281,18 +312,22 @@ export type AAPWorkflowTemplateConfig = {
   tags?: string
   skip_tags?: string
   labels?: string[] // AAP Controller label names (prompt-on-launch override, supports creating new labels)
+  use_input_variables?: boolean
+}
+
+export type CreateAAPWorkflowTemplateActivityOptions = {
+  id: string
+  name: string
+  workflowTemplateId?: number
+  config?: AAPWorkflowTemplateConfig
+  settings?: NodeSettings
 }
 
 /**
  * Create an AAP Workflow Template node (v2).
  */
-export function createAAPWorkflowTemplateActivity(
-  id: string,
-  name: string,
-  workflowTemplateId?: number,
-  config?: AAPWorkflowTemplateConfig,
-  settings?: NodeSettings
-): Activity {
+export function createAAPWorkflowTemplateActivity(options: CreateAAPWorkflowTemplateActivityOptions): Activity {
+  const { id, name, workflowTemplateId, config, settings } = options
   const activityConfig: Record<string, unknown> = {
     ...(workflowTemplateId !== undefined && { workflow_job_template_id: workflowTemplateId }),
   }
@@ -363,22 +398,25 @@ export function createConditionActivity(id: string, name: string, condition?: st
   }
 }
 
-/**
- * Create a loop node (v2).
- */
-export function createLoopActivity(
-  id: string,
-  name: string,
-  loopType: 'forEach' | 'while',
+export type CreateLoopActivityOptions = {
+  id: string
+  name: string
+  loopType: 'forEach' | 'while'
   config: {
     items?: string
     condition?: string
     maxIterations?: number
     indexVariable?: string
     itemVariable?: string
-  },
+  }
   settings?: NodeSettings
-): Activity {
+}
+
+/**
+ * Create a loop node (v2).
+ */
+export function createLoopActivity(options: CreateLoopActivityOptions): Activity {
+  const { id, name, loopType, config, settings } = options
   const maxIterations =
     config.maxIterations !== undefined && !Number.isNaN(config.maxIterations) ? config.maxIterations : undefined
 

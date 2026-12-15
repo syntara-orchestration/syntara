@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: aap-hello-world-by-name
 description: AAP job template workflow using name-based reference
 triggers:

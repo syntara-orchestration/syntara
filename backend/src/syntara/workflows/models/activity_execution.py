@@ -18,7 +18,7 @@ from sqlmodel import Field, Relationship
 from syntara.core.constants import FieldLimits
 from syntara.core.models.base import BaseResource
 from syntara.core.models.pagination import ResourcesResponse
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
+from syntara.workflow_core.models import NodeType
 
 if TYPE_CHECKING:
     from syntara.workflows.models.execution import Execution
@@ -163,6 +163,12 @@ class ActivityExecution(BaseResource, table=True):
     )
     output_data: dict[str, Any] | None = Field(
         default=None, sa_column=Column(JSONB), description="Activity results (if completed)"
+    )
+    control_data: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+        description="Internal activity routing data",
+        exclude=True,
     )
     error_details: str | None = Field(
         None,

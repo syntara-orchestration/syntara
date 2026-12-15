@@ -648,12 +648,12 @@ class TestQueryCredentialCountsRealDB:
         test_db_session.add(workflow)
 
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {"inputs": {}}}],
             "nodes": [
                 {"id": "node_1", "type": "agentic", "parameters": {"credential_id": cred_id_1}},
                 {"id": "node_2", "type": "http_request", "parameters": {"credential_id": cred_id_2}},
-                {"id": "node_3", "type": "script", "parameters": {"code": "print('hi')"}},
+                {"id": "node_3", "type": "script_python", "parameters": {"code": "print('hi')"}},
             ],
             "edges": [
                 {"from": "trigger_manual", "to": "node_1"},
@@ -664,7 +664,7 @@ class TestQueryCredentialCountsRealDB:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=definition,
             created_by=test_user.id,
         )
@@ -708,7 +708,7 @@ class TestQueryCredentialCountsRealDB:
             test_db_session.add(workflow)
 
             definition = {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {"inputs": {}}}],
                 "nodes": [
                     {"id": "node_1", "type": "agentic", "parameters": {"credential_id": cred_id}},
@@ -718,7 +718,7 @@ class TestQueryCredentialCountsRealDB:
             version = WorkflowVersion(
                 workflow_id=workflow.id,
                 version=1,
-                schema_version="2.0.0",
+                schema_version="2.1.0",
                 workflow_definition=definition,
                 created_by=test_user.id,
             )
@@ -761,7 +761,7 @@ class TestQueryCredentialCountsRealDB:
         test_db_session.add(workflow)
 
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {"inputs": {}}}],
             "nodes": [
                 {"id": "node_1", "type": "agentic", "parameters": {"credential_id": cred_id}},
@@ -771,7 +771,7 @@ class TestQueryCredentialCountsRealDB:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=definition,
             created_by=test_user.id,
         )

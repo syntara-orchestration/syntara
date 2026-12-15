@@ -1,10 +1,18 @@
 // Leave VITE_EXTENDED unset so unit tests stay on the community default title (Syntara).
 
+import { Modal } from '@patternfly/react-core'
 import '@testing-library/jest-dom/vitest'
 import 'vitest-axe/extend-expect'
 import { cleanup } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, afterAll, expect, vi } from 'vitest'
+
+// PF 6.7 enables modal close animations by default. The modal stays mounted for up to 300ms
+// while waiting for transitionend; happy-dom never fires that event, so synchronous
+// "modal is gone" assertions fail unless animations are disabled in tests.
+if (Modal.defaultProps) {
+  Modal.defaultProps.hasAnimations = false
+}
 
 const listeners = new Set<() => void>()
 function notifyListeners() {
@@ -38,6 +46,22 @@ export function MockLink({
   return React.createElement('a', { href: String(to), className, style, ...rest }, children)
 }
 
+/** Stand-in for TanStack `createLink` so `SynLink` renders without a live `RouterProvider`. */
+export function mockCreateLink(Host: React.ComponentType<Record<string, unknown>>) {
+  function MockCreatedLink({
+    to,
+    children,
+    ...rest
+  }: {
+    to: string
+    children?: React.ReactNode
+    [key: string]: unknown
+  }) {
+    return React.createElement(Host, { href: String(to), ...rest }, children)
+  }
+  return MockCreatedLink
+}
+
 export const routerTestState = {
   pathname: '/',
   searchStr: '',
@@ -58,6 +82,7 @@ vi.mock('@tanstack/react-router', async () => {
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useSearch: mockUseSearch,
     useNavigate: () => routerTestState.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -177,7 +202,7 @@ if (typeof globalThis !== 'undefined' && !globalThis.ResizeObserver) {
     disconnect() {
       // No-op in test environment
     }
-  } as typeof ResizeObserver
+  }
 }
 
 // Polyfill the `[hidden] { display: none }` UA-stylesheet rule (missing in happy-dom,

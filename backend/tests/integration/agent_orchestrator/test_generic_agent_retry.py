@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import openai
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.models.agent_state import AgentState
@@ -70,11 +70,10 @@ class TestSuccessfulRetryAfterTransientError:
                 )
 
             # Second call succeeds
-            mock_response = MagicMock()
-            mock_response.text = "I am Malenia, blade of Miquella."
-            mock_response.content = "I am Malenia, blade of Miquella."
-            mock_response.response_metadata = {"model": "test-model", "tokens": 10}
-            return mock_response
+            return AIMessage(
+                content="I am Malenia, blade of Miquella.",
+                response_metadata={"model": "test-model", "tokens": 10},
+            )
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
@@ -112,11 +111,10 @@ class TestSuccessfulRetryAfterTransientError:
             if call_count == 1:
                 raise openai.APIConnectionError(request=MagicMock())
 
-            mock_response = MagicMock()
-            mock_response.text = "Success after connection error."
-            mock_response.content = "Success after connection error."
-            mock_response.response_metadata = {"model": "test-model"}
-            return mock_response
+            return AIMessage(
+                content="Success after connection error.",
+                response_metadata={"model": "test-model"},
+            )
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
@@ -353,13 +351,9 @@ class TestConcurrentRequestsWithIndependentState:
         mock_llm.bind_tools.return_value = mock_llm_with_tools
         return mock_llm
 
-    def _create_success_response(self, content: str) -> MagicMock:
+    def _create_success_response(self, content: str) -> AIMessage:
         """Create a successful response mock."""
-        mock_response = MagicMock()
-        mock_response.text = content
-        mock_response.content = content
-        mock_response.response_metadata = {"model": "test"}
-        return mock_response
+        return AIMessage(content=content, response_metadata={"model": "test"})
 
     def _raise_service_unavailable_error(self) -> None:
         """Raise a service unavailable error."""

@@ -6,7 +6,7 @@ import { useApiErrorAlert } from './useApiErrorAlert'
 // Mock useAlerts
 const mockShowError = vi.fn()
 const mockShowWarning = vi.fn()
-vi.mock('../providers/alerts', () => ({
+vi.mock('../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showError: mockShowError,
     showWarning: mockShowWarning,
@@ -52,6 +52,12 @@ describe('useApiErrorAlert', () => {
     expect(mockShowError).toHaveBeenCalledWith({ title: 'Custom Title', description: 'Failed' })
   })
 
+  it('uses a supplied message instead of raw backend detail', () => {
+    renderHook(() => useApiErrorAlert({ status: 500, detail: 'Raw backend detail' }, { message: 'Try again.' }))
+
+    expect(mockShowError).toHaveBeenCalledWith({ title: 'Error', description: 'Try again.' })
+  })
+
   it('includes context in message when provided', () => {
     renderHook(() => useApiErrorAlert({ detail: 'Failed' }, { context: 'Loading data' }))
 
@@ -94,7 +100,7 @@ describe('useApiErrorAlert', () => {
 
   it('shows alert for different errors', () => {
     const { rerender } = renderHook(({ e }) => useApiErrorAlert(e), {
-      initialProps: { e: { detail: 'Error 1' } as unknown },
+      initialProps: { e: { detail: 'Error 1' } },
     })
 
     expect(mockShowError).toHaveBeenCalledTimes(1)
@@ -104,8 +110,10 @@ describe('useApiErrorAlert', () => {
   })
 
   it('resets deduplication when error becomes null', () => {
-    const { rerender } = renderHook(({ e }) => useApiErrorAlert(e), {
-      initialProps: { e: { detail: 'Error' } as unknown },
+    type ErrorProps = { e: { detail: string } | null }
+    const initialProps: ErrorProps = { e: { detail: 'Error' } }
+    const { rerender } = renderHook(({ e }: ErrorProps) => useApiErrorAlert(e), {
+      initialProps,
     })
 
     expect(mockShowError).toHaveBeenCalledTimes(1)

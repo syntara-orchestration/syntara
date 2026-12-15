@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 
-import { useAlerts } from '../providers/alerts'
+import { useAlerts } from '../providers/alerts/AlertContext'
 import { getErrorMessage } from '../utils/apiErrors'
+import { capitalize } from '../utils/capitalize'
 
 type UseDeleteActionOptions<T, P = unknown> = {
   /** Function that performs the delete mutation */
@@ -25,6 +26,8 @@ type UseDeleteActionOptions<T, P = unknown> = {
   onSettled?: () => void
   /** Override default success alert title */
   successTitle?: string
+  /** Override default success alert description. Receives the item display name. */
+  successDescription?: (itemName: string) => string
   /** Override default error alert title */
   errorTitle?: string
 }
@@ -64,6 +67,7 @@ export function useDeleteAction<T, P = unknown>({
   onSuccess,
   onSettled,
   successTitle,
+  successDescription,
   errorTitle,
 }: UseDeleteActionOptions<T, P>): (item: T | null) => void {
   const { showAlert } = useAlerts()
@@ -74,12 +78,15 @@ export function useDeleteAction<T, P = unknown>({
 
       const itemName = getItemName(item)
       const params = buildParams(item)
+      const capitalizedEntityLabel = capitalize(entityLabel)
 
       deleteFn(params, {
         onSuccess: () => {
           showAlert({
-            title: successTitle ?? `${entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1)} deleted`,
-            description: `${entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1)} "${itemName}" has been deleted successfully.`,
+            title: successTitle ?? `${capitalizedEntityLabel} deleted`,
+            description:
+              successDescription?.(itemName) ??
+              `${capitalizedEntityLabel} "${itemName}" has been deleted successfully.`,
             variant: 'success',
             autoDismiss: true,
           })
@@ -98,6 +105,17 @@ export function useDeleteAction<T, P = unknown>({
         },
       })
     },
-    [deleteFn, buildParams, entityLabel, getItemName, onSuccess, onSettled, successTitle, errorTitle, showAlert]
+    [
+      deleteFn,
+      buildParams,
+      entityLabel,
+      getItemName,
+      onSuccess,
+      onSettled,
+      successTitle,
+      successDescription,
+      errorTitle,
+      showAlert,
+    ]
   )
 }

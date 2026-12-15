@@ -109,14 +109,14 @@ def test_script_timeout_setting_affects_execution(
             "e2e-settings-script-timeout",
             {
                 "name": "runtime_setting",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "slow_script",
                         "name": "Slow Script",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "sleep 10 && echo done"},
+                        "type": "script_bash",
+                        "parameters": {"code": "sleep 10 && echo done"},
                     }
                 ],
                 "edges": [{"from": "trigger", "to": "slow_script"}],
@@ -153,7 +153,7 @@ def test_max_loop_iterations_setting_affects_execution(
             "e2e-settings-max-loop",
             {
                 "name": "runtime_setting",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -168,8 +168,8 @@ def test_max_loop_iterations_setting_affects_execution(
                     {
                         "id": "body",
                         "name": "Body",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "echo iteration"},
+                        "type": "script_bash",
+                        "parameters": {"code": "echo iteration"},
                     },
                 ],
                 "edges": [

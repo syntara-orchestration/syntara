@@ -22,6 +22,7 @@ from tests.helpers.workflow import (
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ep_deletion_acknowledged")
 async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project_id: UUID) -> None:  # noqa: PLR0915
     """Test complete workflow lifecycle from creation to deletion.
 
@@ -68,7 +69,7 @@ async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project
     assert "version" in workflow_with_version
     assert workflow_with_version["version"]["version"] == 1
     version_def = workflow_with_version["version"]["workflow_definition"]
-    assert version_def["schema_version"] == "2.0.0"
+    assert version_def["schema_version"] == "2.1.0"
     assert version_def["name"] == "lifecycle-test"
 
     # Step 2: Create version 2 via PATCH
@@ -104,18 +105,16 @@ async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project
                 {
                     "id": "activity_1",
                     "name": "Activity 1",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "print('activity 1')",
                     },
                 },
                 {
                     "id": "activity_2",
                     "name": "Activity 2",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "print('activity 2')",
                     },
                 },
@@ -293,6 +292,35 @@ async def test_workflow_version_immutability(jwt_client: AsyncClient, test_proje
     # But version 1 still has original definition
     v1_def = v1_again["workflow_definition"]
     assert v1_def["nodes"][0]["id"] == "immutable_activity"
+
+
+@pytest.mark.asyncio
+async def test_patch_workflow_metadata_bumps_updated_at(jwt_client: AsyncClient, test_project_id: UUID) -> None:
+    """PATCH workflow metadata must bump updated_at via the global before_flush hook."""
+    create_payload = {
+        "name": "updated-at-metadata-test",
+        "description": "Original description",
+        "project_id": str(test_project_id),
+        "workflow_definition": create_minimal_workflow_definition(
+            name="updated-at-metadata-test",
+            description="Original description",
+            activity_id="activity_1",
+        ),
+    }
+
+    create_response = await jwt_client.post("/api/v1/workflows", json=create_payload)
+    assert create_response.status_code == 201
+    created = create_response.json()
+    original_updated_at = created["updated_at"]
+
+    patch_response = await jwt_client.patch(
+        f"/api/v1/workflows/{created['id']}",
+        json={"description": "Patched description"},
+    )
+    assert patch_response.status_code == 200
+    patched = patch_response.json()
+    assert patched["description"] == "Patched description"
+    assert patched["updated_at"] > original_updated_at
 
 
 @pytest.mark.asyncio

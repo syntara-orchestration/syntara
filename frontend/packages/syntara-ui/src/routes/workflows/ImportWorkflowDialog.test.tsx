@@ -3,14 +3,22 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { getFileUploadInput } from '../../test/getFileUploadInput'
+import { WORKFLOW_IMPORT_FILE_TOO_LARGE_MESSAGE } from '../../utils/downloadWorkflowExport'
+
 import { ImportWorkflowDialog } from './ImportWorkflowDialog'
+import {
+  IMPORT_DEFAULT_ERROR_MESSAGE,
+  IMPORT_INVALID_FORMAT_MESSAGE,
+  IMPORT_NAME_CONFLICT_MESSAGE,
+} from './importWorkflowErrors'
 
 const mockShowAlert = vi.fn()
 const mockShowError = vi.fn()
 const mockPost = vi.fn<(...args: unknown[]) => Promise<{ data?: unknown; error?: unknown }>>()
 const mockNavigate = vi.fn()
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showAlert: mockShowAlert, showError: mockShowError }),
 }))
 
@@ -19,7 +27,8 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  return { ...actual, useNavigate: () => mockNavigate }
+  const { mockCreateLink } = await import('../../test/setup')
+  return { ...actual, createLink: mockCreateLink, useNavigate: () => mockNavigate }
 })
 
 vi.mock('../../client', () => ({
@@ -35,11 +44,15 @@ const defaultProjects = [
 let mockProjects = [...defaultProjects]
 let mockSelectedProjectId: string | null = 'p1'
 const mockOnProjectSelect = vi.fn()
+let mockHasValidationError = false
 
 vi.mock('../../hooks/useProjectSelector', () => ({
-  useProjectSelector: (options?: { onProjectSelect?: (project: unknown) => void }) => {
+  useProjectSelector: (options?: { onProjectSelect?: (project: unknown) => void; hasValidationError?: boolean }) => {
     if (options?.onProjectSelect) {
       mockOnProjectSelect.mockImplementation(options.onProjectSelect)
+    }
+    if (options?.hasValidationError !== undefined) {
+      mockHasValidationError = options.hasValidationError
     }
     return {
       selectedProject: mockProjects.find((p) => p.id === mockSelectedProjectId) ?? null,
@@ -47,7 +60,11 @@ vi.mock('../../hooks/useProjectSelector', () => ({
       stableProjectId: mockSelectedProjectId ?? undefined,
       isAllProjects: mockSelectedProjectId === null,
       projects: mockProjects,
-      ProjectSelector: <div data-testid="project-selector">Project Selector</div>,
+      ProjectSelector: (
+        <div data-testid="project-selector" data-has-validation-error={String(mockHasValidationError)}>
+          Project Selector
+        </div>
+      ),
     }
   },
 }))
@@ -59,21 +76,17 @@ describe('ImportWorkflowDialog', () => {
     onSuccess: vi.fn(),
   }
 
-  function getFileInput(): HTMLInputElement {
-    // eslint-disable-next-line testing-library/no-node-access -- PatternFly FileUpload renders a hidden file input; no accessible role or label is available by design
-    return document.querySelector('input[type="file"]') as HTMLInputElement
-  }
-
   beforeEach(() => {
     vi.clearAllMocks()
     mockSelectedProjectId = 'p1'
     mockProjects = [...defaultProjects]
+    mockHasValidationError = false
   })
 
   it('renders the dialog with required fields', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
-    expect(screen.getByText('Import workflow')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Import workflow' })).toBeInTheDocument()
     expect(screen.getByText('Workflow file')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Upload/i })).toBeInTheDocument()
     expect(screen.getByLabelText(/Workflow name/i)).toBeInTheDocument()
@@ -84,8 +97,8 @@ describe('ImportWorkflowDialog', () => {
     const user = userEvent.setup()
     render(<ImportWorkflowDialog {...defaultProps} />)
 
-    expect(screen.getByRole('button', { name: /^Import$/i })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    expect(screen.getByRole('button', { name: /^Import workflow$/i })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(screen.getByText('Workflow file is required')).toBeInTheDocument()
@@ -97,8 +110,8 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File(['{}'], 'test.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.upload(getFileUploadInput(), file)
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(screen.getByText('Workflow name is required')).toBeInTheDocument()
@@ -110,9 +123,9 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File(['{}'], 'test.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
 
-    expect(screen.getByRole('button', { name: /^Import$/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^Import workflow$/i })).toBeEnabled()
   })
 
   it('calls onClose when Cancel is clicked', async () => {
@@ -124,6 +137,26 @@ describe('ImportWorkflowDialog', () => {
     await user.click(screen.getByRole('button', { name: /Cancel/i }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears project validation state when the dialog is closed and reopened', async () => {
+    const user = userEvent.setup()
+    mockSelectedProjectId = null
+
+    render(<ImportWorkflowDialog isOpen onClose={vi.fn()} onSuccess={vi.fn()} />)
+
+    const file = new File(['{}'], 'test.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Imported WF')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('project-selector')).toHaveAttribute('data-has-validation-error', 'true')
+    })
+
+    await user.click(screen.getByRole('button', { name: /Cancel/i }))
+
+    expect(screen.getByTestId('project-selector')).toHaveAttribute('data-has-validation-error', 'false')
   })
 
   it('submits successfully with valid file and name', async () => {
@@ -141,9 +174,9 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} onSuccess={onSuccess} onClose={onClose} />)
 
     const file = new File([validContent], 'workflow.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Imported WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockPost).toHaveBeenCalled()
@@ -182,9 +215,9 @@ describe('ImportWorkflowDialog', () => {
     const file = new File([JSON.stringify(definition)], 'workflow.json', {
       type: 'application/json',
     })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockPost).toHaveBeenCalled()
@@ -208,9 +241,9 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File([validContent], 'workflow.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockPost).toHaveBeenCalled()
@@ -232,9 +265,9 @@ describe('ImportWorkflowDialog', () => {
 
     render(<ImportWorkflowDialog {...defaultProps} />)
 
-    await user.upload(getFileInput(), new File([validContent], 'wf.json'))
+    await user.upload(getFileUploadInput(), new File([validContent], 'wf.json'))
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockShowError).toHaveBeenCalledWith({
@@ -245,7 +278,7 @@ describe('ImportWorkflowDialog', () => {
     expect(mockPost).not.toHaveBeenCalled()
   })
 
-  it('shows API error via alert', async () => {
+  it('shows friendly default message for unknown API errors', async () => {
     const user = userEvent.setup()
     mockPost.mockResolvedValue({ error: { detail: 'Duplicate name' } })
 
@@ -258,31 +291,131 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File([validContent], 'wf.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockShowError).toHaveBeenCalledWith({
         title: 'Import failed',
-        description: 'Duplicate name',
+        description: IMPORT_DEFAULT_ERROR_MESSAGE,
       })
     })
   })
 
-  it('shows file validation error inline', async () => {
+  it('shows friendly message when API returns a name conflict', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValue({
+      error: {
+        code: 'WORKFLOW_NAME_CONFLICT',
+        detail: 'Workflow with name "Test" already exists in this project',
+      },
+    })
+
+    const validContent = JSON.stringify({
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    })
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(getFileUploadInput(), new File([validContent], 'wf.json', { type: 'application/json' }))
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    await waitFor(() => {
+      expect(mockShowError).toHaveBeenCalledWith({
+        title: 'Import failed',
+        description: IMPORT_NAME_CONFLICT_MESSAGE,
+      })
+    })
+  })
+
+  it('shows friendly message when API returns an invalid definition', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValue({
+      error: {
+        code: 'WORKFLOW_DEFINITION_INVALID',
+        detail: 'The workflow definition failed validation',
+      },
+    })
+
+    const validContent = JSON.stringify({
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    })
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(getFileUploadInput(), new File([validContent], 'wf.json', { type: 'application/json' }))
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test WF')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    await waitFor(() => {
+      expect(mockShowError).toHaveBeenCalledWith({
+        title: 'Import failed',
+        description: IMPORT_INVALID_FORMAT_MESSAGE,
+      })
+    })
+  })
+
+  it('shows file validation error inline with actionable parse details', async () => {
     const user = userEvent.setup()
 
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File(['not valid json'], 'bad.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(screen.getByText(/Unexpected token/i)).toBeInTheDocument()
     })
+  })
+
+  it('shows file size error inline when the uploaded file is too large', async () => {
+    const user = userEvent.setup()
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const oversizedContent = 'x'.repeat(11 * 1024 * 1024)
+    const file = new File([oversizedContent], 'large.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(WORKFLOW_IMPORT_FILE_TOO_LARGE_MESSAGE)).toBeInTheDocument()
+    })
+    expect(mockPost).not.toHaveBeenCalled()
+  })
+
+  it('shows default import error when the API request throws', async () => {
+    const user = userEvent.setup()
+    mockPost.mockRejectedValue(new Error('Network request failed'))
+
+    const validContent = JSON.stringify({
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    })
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(getFileUploadInput(), new File([validContent], 'wf.json', { type: 'application/json' }))
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test WF')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    await waitFor(() => {
+      expect(mockShowError).toHaveBeenCalledWith({
+        title: 'Import failed',
+        description: IMPORT_DEFAULT_ERROR_MESSAGE,
+      })
+    })
+    expect(screen.queryByText(IMPORT_INVALID_FORMAT_MESSAGE)).not.toBeInTheDocument()
   })
 
   it('registers onProjectSelect callback for clearing validation errors', () => {
@@ -324,9 +457,9 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} onSuccess={onSuccess} onClose={onClose} />)
 
     const file = new File([validContent], 'workflow.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Imported WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockShowAlert).toHaveBeenCalledWith(
@@ -360,9 +493,9 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File([validContent], 'workflow.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Imported WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockShowAlert).toHaveBeenCalledWith(
@@ -388,9 +521,9 @@ describe('ImportWorkflowDialog', () => {
     render(<ImportWorkflowDialog {...defaultProps} />)
 
     const file = new File([validContent], 'workflow.json', { type: 'application/json' })
-    await user.upload(getFileInput(), file)
+    await user.upload(getFileUploadInput(), file)
     await user.type(screen.getByLabelText(/Workflow name/i), 'Imported WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockShowAlert).toHaveBeenCalledWith(
@@ -411,7 +544,7 @@ describe('ImportWorkflowDialog', () => {
     expect(hasActionLink).toBe(true)
   })
 
-  it('shows import error when API returns a validation warning', async () => {
+  it('shows default import error when API returns an unmapped warning code', async () => {
     const user = userEvent.setup()
     mockPost.mockResolvedValue({ error: { code: 'WORKFLOW_DEFINITION_WARNINGS', detail: 'has warnings' } })
 
@@ -422,15 +555,15 @@ describe('ImportWorkflowDialog', () => {
       nodes: [{ id: 'n1', type: 'action' }],
       edges: [{ from: 't1', to: 'n1' }],
     })
-    await user.upload(getFileInput(), new File([validContent], 'wf.json', { type: 'application/json' }))
+    await user.upload(getFileUploadInput(), new File([validContent], 'wf.json', { type: 'application/json' }))
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test WF')
-    await user.click(screen.getByRole('button', { name: /^Import$/i }))
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
     await waitFor(() => {
       expect(mockShowError).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Import failed',
-          description: 'has warnings',
+          description: IMPORT_DEFAULT_ERROR_MESSAGE,
         })
       )
     })

@@ -1,10 +1,10 @@
 ---
 openapi: 3.1.0
 info:
-  title: Orchestrator Projects API
+  title: Syntara Projects API
   version: 1.0.0
   description: |
-    Project management and project-scoped resource access for the Orchestrator platform.
+    Project management and project-scoped resource access for the Syntara platform.
 
     Projects provide multi-tenant isolation for workflows, approvals, and other
     resources. Each project has its own role assignments for users and groups,
@@ -295,6 +295,10 @@ paths:
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
         "422":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "502":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadGatewayError"
+        "503":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ServiceUnavailableError"
         "500":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
         "429":

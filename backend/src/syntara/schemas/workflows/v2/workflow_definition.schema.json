@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://automation.example.com/schemas/workflows/v2/workflow_definition",
   "title": "Workflow Definition Schema v2",
-  "description": "JSON Schema for graph-based workflow definitions in the Orchestrator Workflow Engine v2",
+  "description": "JSON Schema for graph-based workflow definitions in the Syntara Workflow Engine v2",
   "type": "object",
   "required": [
     "schema_version",
@@ -13,7 +13,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "2.0.0",
+      "enum": ["2.0.0", "2.1.0"],
       "description": "Schema version that this workflow definition conforms to"
     },
     "name": {
@@ -42,6 +42,7 @@
     "nodes": {
       "type": "array",
       "description": "Execution and control nodes in the workflow graph",
+      "maxItems": 200,
       "items": {
         "$ref": "#/$defs/node"
       }
@@ -49,12 +50,39 @@
     "edges": {
       "type": "array",
       "description": "List of directed edges connecting triggers and nodes in the workflow graph",
+      "maxItems": 500,
       "items": {
         "$ref": "#/$defs/edge"
       }
     }
   },
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "2.0.0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "properties": {
+                "type": {
+                  "not": {
+                    "enum": ["script_python", "script_bash"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "node_base": {
       "type": "object",
@@ -292,7 +320,6 @@
           ]
         },
         {
-          "$comment": "TEMPORARY: Script node added for initial testing only",
           "allOf": [
             {
               "$ref": "#/$defs/node_base"
@@ -300,10 +327,30 @@
             {
               "properties": {
                 "type": {
-                  "const": "script"
+                  "const": "script_python"
                 },
                 "parameters": {
-                  "$ref": "executors/script.schema.json#/parameterSchema"
+                  "$ref": "executors/script_python.schema.json#/parameterSchema"
+                },
+                "settings": {
+                  "$ref": "common-definitions.schema.json#/$defs/nodeSettingsNoRetry"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/node_base"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "script_bash"
+                },
+                "parameters": {
+                  "$ref": "executors/script_bash.schema.json#/parameterSchema"
                 },
                 "settings": {
                   "$ref": "common-definitions.schema.json#/$defs/nodeSettingsNoRetry"

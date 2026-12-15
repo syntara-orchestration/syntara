@@ -21,6 +21,7 @@ from syntara.authz.engine import VisibilityResult
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.core.syntara_router import NO_PERMISSION, SyntaraRouter
+from syntara.workflow_runtime.execution import WorkflowExecutionService
 from syntara.workflows.error_handlers import build_validation_problem_response
 from syntara.workflows.exceptions import WorkflowDefinitionInvalidError
 from syntara.workflows.executions_router import get_temporal_execution_service
@@ -49,9 +50,7 @@ from syntara.workflows.models import (
 from syntara.workflows.models.execution import ExecutionRead, TestExecutionCreate
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.services import ExecutionService, WorkflowService
-from syntara.workflows.utils.serialization import deserialize_workflow_version
 from syntara.workflows.validators import get_system_continue_on_failure, workflow_validator
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
 
 
 def _has_validation_issues(result: ValidationResult) -> bool:
@@ -170,11 +169,12 @@ async def _build_workflow_with_version_response(
     warning: str | None = None,
     validation_result: "ValidationResult | None" = None,
 ) -> WorkflowReadWithVersion | PublishWorkflowVersionResponse:
-    workflow_read = WorkflowRead.model_validate(workflow, from_attributes=True)
+    workflow_read = await service.to_read(workflow)
     await _populate_published_version_number(workflow_read, workflow, version, service.session)
     ever_published, pub_ts = await service.get_publish_context([version.id])
     base = workflow_read.model_dump()
-    base["version"] = deserialize_workflow_version(version, workflow.published_version_id, ever_published, pub_ts)
+    version_read = await service.to_version_read(version, workflow.published_version_id, ever_published, pub_ts)
+    base["version"] = version_read.model_dump()
     if validation_result is not None and _has_validation_issues(validation_result):
         base["validation_result"] = validation_result.model_dump(mode="json")
     if warning is not None:
@@ -192,7 +192,7 @@ def _definition_to_dict(wf_def: WorkflowDefinition | dict[str, Any]) -> dict[str
     """
     if isinstance(wf_def, dict):
         return wf_def
-    return wf_def.model_dump(exclude_defaults=True)
+    return wf_def.model_dump(mode="json", exclude_defaults=True)
 
 
 # ============================================================================
@@ -217,7 +217,7 @@ def get_execution_service(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
     temporal_service: Annotated[
-        TemporalExecutionService | None,
+        WorkflowExecutionService | None,
         Depends(get_temporal_execution_service),
     ],
 ) -> ExecutionService:
@@ -290,7 +290,7 @@ async def create_workflow(
         project_id=request.project_id,
         is_import=request.is_import,
     )
-    read = WorkflowRead.model_validate(workflow, from_attributes=True)
+    read = await service.to_read(workflow)
     if _has_validation_issues(result):
         read.validation_result = result
     return read
@@ -388,6 +388,38 @@ async def update_workflow(
     dependencies=[Depends(_wf_perm_delete)],
     operation_id="delete_workflow",
     response_description="Workflow deleted",
+    responses={
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "Bad Gateway",
+            "content": {
+                "application/problem+json": {
+                    "schema": {"$ref": "#/components/schemas/ErrorData"},
+                    "example": {
+                        "type": "https://api.example.com/errors/provider-error",
+                        "title": "Provider Error",
+                        "detail": "An upstream provider rejected the request or returned an invalid response",
+                        "code": "PROVIDER_ERROR",
+                        "retryable": False,
+                    },
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Service Unavailable",
+            "content": {
+                "application/problem+json": {
+                    "schema": {"$ref": "#/components/schemas/ErrorData"},
+                    "example": {
+                        "type": "https://api.example.com/errors/service-unavailable",
+                        "title": "Service Unavailable",
+                        "detail": "The service is temporarily unavailable. Try again later",
+                        "code": "SERVICE_UNAVAILABLE",
+                        "retryable": True,
+                    },
+                }
+            },
+        },
+    },
 )
 async def delete_workflow(
     workflow_id: UUID,
@@ -496,9 +528,7 @@ async def get_workflow_version(
 
     ever_published, pub_ts = await service.get_publish_context([workflow_version.id])
 
-    return WorkflowVersionRead.model_validate(
-        deserialize_workflow_version(workflow_version, workflow.published_version_id, ever_published, pub_ts)
-    )
+    return await service.to_version_read(workflow_version, workflow.published_version_id, ever_published, pub_ts)
 
 
 @router.post(
@@ -542,7 +572,7 @@ async def unpublish_workflow(
 ) -> WorkflowRead:
     """Unpublish the currently published workflow version."""
     workflow = await service.unpublish_workflow(workflow_id=workflow_id)
-    return WorkflowRead.model_validate(workflow)
+    return await service.to_read(workflow)
 
 
 @router.post(
@@ -630,6 +660,4 @@ async def update_workflow_version_metadata(
         fields_set=request.model_fields_set,
     )
     ever_published, pub_ts = await service.get_publish_context([updated.id])
-    return WorkflowVersionRead.model_validate(
-        deserialize_workflow_version(updated, workflow.published_version_id, ever_published, pub_ts)
-    )
+    return await service.to_version_read(updated, workflow.published_version_id, ever_published, pub_ts)

@@ -1,13 +1,18 @@
 import { Divider, Dropdown, DropdownItem, DropdownList, MenuToggle } from '@patternfly/react-core'
 import type { MenuToggleElement, TooltipProps } from '@patternfly/react-core'
 import { RhUiEllipsisVerticalFillIcon } from '@patternfly/react-icons'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createContext, use, useCallback, useEffect, useId, useRef, useState } from 'react'
+
+import { SynLink } from './SynLink'
+import type { SynLinkMenuItemProps } from './SynLink'
 
 export type KebabAction = {
   /** Unique identifier for this action, used as the React `key`. */
   key: string
   /** Label content rendered inside the dropdown item. Omit for separators. */
   title?: React.ReactNode
+  /** In-app route for navigation actions (renders a router link when enabled). */
+  href?: string
   /** Callback fired when the item is clicked (ignored when `isAriaDisabled`). */
   onClick?: () => void
   /** Render a visual divider instead of a clickable item. */
@@ -26,10 +31,23 @@ type SynKebabMenuProps = Readonly<{
   actions: KebabAction[]
   /** Accessible label for the toggle button — must be unique per context (e.g. per table row). */
   'aria-label': string
+  /** Called when the dropdown opens or closes. */
+  onOpenChange?: (isOpen: boolean) => void
 }>
 
 /** Ensures only one SynKebabMenu is open at a time across the app. */
 const openMenuClosers = new Map<string, () => void>()
+const kebabMenuLinkTarget = createContext<string | null>(null)
+
+function SynKebabMenuLink({ children, ...linkProps }: SynLinkMenuItemProps) {
+  const to = use(kebabMenuLinkTarget) as string
+
+  return (
+    <SynLink to={to} asMenuItem {...linkProps}>
+      {children}
+    </SynLink>
+  )
+}
 
 function KebabToggle({
   toggleRef,
@@ -49,7 +67,7 @@ function KebabToggle({
   )
 }
 
-export function SynKebabMenu({ actions, 'aria-label': ariaLabel }: SynKebabMenuProps) {
+export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }: SynKebabMenuProps) {
   const menuId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const toggleRef = useRef<MenuToggleElement>(null)
@@ -71,18 +89,18 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel }: SynKebabMenuP
         }
       }
       setIsOpen(nextOpen)
+      onOpenChange?.(nextOpen)
     },
-    [menuId]
+    [menuId, onOpenChange]
   )
 
   const renderToggle = useCallback(
     (ref: React.Ref<MenuToggleElement>) => (
       <KebabToggle
         toggleRef={(node: MenuToggleElement | null) => {
-          ;(toggleRef as React.MutableRefObject<MenuToggleElement | null>).current = node
+          toggleRef.current = node
           if (typeof ref === 'function') ref(node)
-          else if (ref && typeof ref === 'object')
-            (ref as React.MutableRefObject<MenuToggleElement | null>).current = node
+          else if (ref && typeof ref === 'object') ref.current = node
         }}
         isExpanded={isOpen}
         ariaLabel={ariaLabel}
@@ -115,15 +133,26 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel }: SynKebabMenuP
           if (action.isSeparator) {
             return <Divider key={action.key} />
           }
+          const useRouterLink = Boolean(action.href) && !action.isAriaDisabled && !action.isDisabled
+          const menuItemProps = {
+            isDanger: action.isDanger && !action.isAriaDisabled,
+            isDisabled: action.isDisabled,
+            isAriaDisabled: action.isAriaDisabled,
+            tooltipProps: action.tooltipProps,
+          }
+
+          if (useRouterLink) {
+            return (
+              <kebabMenuLinkTarget.Provider key={action.key} value={action.href ?? null}>
+                <DropdownItem {...menuItemProps} component={SynKebabMenuLink} onClick={() => handleOpenChange(false)}>
+                  {action.title}
+                </DropdownItem>
+              </kebabMenuLinkTarget.Provider>
+            )
+          }
+
           return (
-            <DropdownItem
-              key={action.key}
-              isDanger={action.isDanger && !action.isAriaDisabled}
-              isDisabled={action.isDisabled}
-              isAriaDisabled={action.isAriaDisabled}
-              tooltipProps={action.tooltipProps}
-              onClick={() => handleItemClick(action)}
-            >
+            <DropdownItem key={action.key} {...menuItemProps} onClick={() => handleItemClick(action)}>
               {action.title}
             </DropdownItem>
           )

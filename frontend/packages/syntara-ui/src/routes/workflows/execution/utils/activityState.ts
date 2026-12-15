@@ -119,13 +119,19 @@ function resolveActivityId(
  * @param activityArray - Optional array for index-based lookups
  * @throws Error if operation is invalid or path doesn't exist
  */
-function applyAddOperation(
-  activities: Map<string, ActivityState>,
-  resolvedId: string,
-  field: string,
-  value: unknown,
+function applyAddOperation({
+  activities,
+  resolvedId,
+  field,
+  value,
+  existing,
+}: {
+  activities: Map<string, ActivityState>
+  resolvedId: string
+  field: string
+  value: unknown
   existing: ActivityState | undefined
-): void {
+}): void {
   if (value === undefined) {
     throw new Error(`Operation 'add' requires a value`)
   }
@@ -141,13 +147,19 @@ function applyAddOperation(
   activities.set(resolvedId, applyFieldUpdate(existing, field, value))
 }
 
-function applyReplaceOperation(
-  activities: Map<string, ActivityState>,
-  resolvedId: string,
-  field: string,
-  value: unknown,
+function applyReplaceOperation({
+  activities,
+  resolvedId,
+  field,
+  value,
+  existing,
+}: {
+  activities: Map<string, ActivityState>
+  resolvedId: string
+  field: string
+  value: unknown
   existing: ActivityState | undefined
-): void {
+}): void {
   if (value === undefined) {
     throw new Error(`Operation 'replace' requires a value`)
   }
@@ -224,10 +236,10 @@ export function applyOperation(
 
   switch (op) {
     case 'add':
-      applyAddOperation(activities, resolvedId, field, value, existing)
+      applyAddOperation({ activities, resolvedId, field, value, existing })
       break
     case 'replace':
-      applyReplaceOperation(activities, resolvedId, field, value, existing)
+      applyReplaceOperation({ activities, resolvedId, field, value, existing })
       break
     case 'remove':
       applyRemoveOperation(activities, resolvedId, field, existing)
@@ -346,7 +358,7 @@ export function buildActivityStateMap(
 }
 
 // Wire-format separator for per-iteration composite keys (e.g. "body-1#iter-2").
-// Mirrored in backend: src/syntara/workflows/workflow_engine/services/activity_sync_service.py
+// Mirrored in backend: src/syntara/workflow_runtime/engines/temporal/services/activity_sync_service.py
 const COMPOSITE_ITER_SEP = '#iter-'
 
 /**

@@ -17,10 +17,12 @@ from syntara.audit.models.audit_event import (
     EventStatus,
 )
 from syntara.audit.models.structured_data import AuditContextData
-from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName  # noqa: TC001
+from syntara.workflow_core.models import ActivityName  # noqa: TC001
 
 if TYPE_CHECKING:
     from uuid import UUID
+
+    from syntara.workflows.models.execution import ExecutionMode
 
 
 @dataclass
@@ -32,6 +34,10 @@ class WorkflowStartEvent:
     workflow_name: str
     trigger_type: ActivityName | None = field(default=None)
     interface: str | None = field(default=None)
+    mode: ExecutionMode | None = field(default=None)
+    workflow_version: int | None = field(default=None)
+    used_published: bool | None = field(default=None)
+    is_retry: bool = field(default=False)
     request_id: UUID | None = field(default=None)
 
 

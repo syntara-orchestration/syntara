@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -110,7 +111,7 @@ def _run_main(
     monkeypatch.setattr(
         check_breaking,
         "get_changelog_entries",
-        lambda *_args, **_kwargs: (changelog_entries if changelog_entries is not None else []),
+        lambda *_args, **_kwargs: changelog_entries if changelog_entries is not None else [],
     )
 
     argv = [
@@ -457,6 +458,18 @@ class TestEvaluateGate:
         assert decision.allowed is True
         assert decision.code == "breaking_approved"
 
+    def test_breaking_approved_minor_bump_allowed_when_expected_patch(self):
+        # oasdiff may miss a breaking change; leadership approval + minor bump is enough.
+        decision = self._decide(
+            has_breaking=False,
+            has_changes=True,
+            version_bump_type="minor",
+            expected_bump_type="patch",
+            breaking_approved=True,
+        )
+        assert decision.allowed is True
+        assert decision.code == "breaking_approved"
+
     def test_breaking_approved_with_major_bump_blocked(self):
         # An approved in-place breaking change must be a minor bump, not major.
         decision = self._decide(
@@ -542,6 +555,24 @@ class TestMainGate:
         assert result["breaking_approved"] is True
         assert result["version_bumped"] is True
         assert result["expected_bump_type"] == "minor"
+        assert result["gate_code"] == "breaking_approved"
+
+    def test_breaking_change_with_approval_label_minor_bump_not_flagged_breaking(self, monkeypatch, tmp_path):
+        code, result = _run_main(
+            monkeypatch,
+            tmp_path,
+            base_version="1.1.0",
+            head_version="1.2.0",
+            has_breaking=False,
+            changelog="",
+            changelog_entries=[],
+            head_description="approved change oasdiff did not flag as breaking",
+            pr_labels='["breaking-change-approved"]',
+        )
+        assert code == 0
+        assert result["breaking_approved"] is True
+        assert result["version_bump_type"] == "minor"
+        assert result["expected_bump_type"] == "patch"
         assert result["gate_code"] == "breaking_approved"
 
     def test_breaking_change_approved_but_major_bump_blocked(self, monkeypatch, tmp_path):
@@ -1269,27 +1300,60 @@ class TestPostBreakingChangesComment:
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
-LABEL_GUARD_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "breaking-change-label-guard.yml"
 
 
-class TestAckPathRemoved:
-    """The breaking-change-ack PR-body override must not remain as a bypass."""
+class TestLegacyOverrideRemoved:
+    """The removed PR-body override must not remain a bypass."""
 
-    def test_check_breaking_changes_has_no_pr_body_flag(self):
-        source = Path(check_breaking.__file__).read_text()
-        assert "--pr-body" not in source
-        assert "breaking-change-ack" not in source
+    def test_check_breaking_changes_rejects_the_removed_pr_body_flag(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(sys, "argv", [str(check_breaking.__file__), "--pr-body", "breaking-change-ack"])
 
-    def test_makefile_does_not_pass_pr_body_to_breaking_check(self):
-        makefile = (BACKEND_ROOT / "Makefile").read_text()
-        assert "--pr-body" not in makefile
+        with pytest.raises(SystemExit) as exc_info:
+            check_breaking.main()
 
-    def test_makefile_does_not_eval_untrusted_labels(self):
-        # Untrusted PR label text must not be re-parsed by the shell; the recipe
-        # invokes the checker directly (if/else), never via `eval`.
-        makefile = (BACKEND_ROOT / "Makefile").read_text()
-        assert "eval $$CMD" not in makefile
-        assert "eval $CMD" not in makefile
+        assert exc_info.value.code == 2
+
+    def test_makefile_passes_untrusted_labels_without_shell_evaluation(self, tmp_path: Path):
+        fake_bin = tmp_path / "bin"
+        fake_bin.mkdir()
+        capture = tmp_path / "uv-args.txt"
+        marker = tmp_path / "shell-evaluated"
+        malicious_label = f"$(touch {marker})"
+
+        fake_oasdiff = fake_bin / "oasdiff"
+        fake_oasdiff.write_text("#!/bin/sh\nexit 0\n")
+        fake_oasdiff.chmod(0o755)
+
+        fake_uv = fake_bin / "uv"
+        fake_uv.write_text('#!/bin/sh\nprintf \'<%s>\\n\' "$@" >> "$CAPTURE"\n')
+        fake_uv.chmod(0o755)
+
+        environment = {
+            **os.environ,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "CAPTURE": str(capture),
+            "OPENAPI_PR_LABELS": malicious_label,
+        }
+        make_path = shutil.which("make")
+        assert make_path is not None
+        result = subprocess.run(  # noqa: S603 - executable and arguments are fixed test inputs
+            [
+                make_path,
+                "--no-print-directory",
+                "-C",
+                str(BACKEND_ROOT),
+                "check-openapi-breaking",
+                "OPENAPI_BASE_REF=HEAD",
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert not marker.exists()
+        assert malicious_label in capture.read_text()
 
 
 class TestLabelInjectionSafety:
@@ -1297,75 +1361,78 @@ class TestLabelInjectionSafety:
 
     def test_workflow_passes_labels_via_env_not_interpolation(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml").read_text()
-        # Labels are forwarded through an env var, not substituted into the run
-        # script (which GitHub Actions would expand before the shell parses it).
-        assert "OPENAPI_PR_LABELS: ${{ steps.labels.outputs.labels }}" in workflow
-        assert '--pr-labels "$OPENAPI_PR_LABELS"' in workflow
-        assert '--pr-labels "${{ steps.labels.outputs.labels }}"' not in workflow
+        # The caller forwards no label text at all: label handling lives in the
+        # SHA-pinned reusable workflow, which reads labels from the event
+        # payload inside github-script rather than a shell. Untrusted label
+        # text therefore never reaches a shell in this workflow.
+        assert "uses: ansible/actions/.github/workflows/oasdiff-detect-breaking-changes.yml@" in workflow
+        assert "OPENAPI_PR_LABELS" not in workflow
+        assert "--pr-labels" not in workflow
+        assert "${{ github.event.pull_request.labels" not in workflow
 
-    def test_workflow_emits_labels_as_json_array(self):
-        workflow = (REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml").read_text()
-        assert "JSON.stringify(labels)" in workflow
-
-    def test_ci_backend_forwards_labels_as_json_array(self):
+    def test_ci_backend_keeps_labels_in_a_shell_safe_environment(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "ci-backend.yml").read_text()
         assert "toJSON(github.event.pull_request.labels.*.name)" in workflow
+        assert 'labels="$(jq -c . <<< "$PR_LABELS_FROM_EVENT")"' in workflow
+        assert "OPENAPI_PR_LABELS: ${{ steps.pr-labels.outputs.labels }}" in workflow
 
+    def test_ci_backend_wires_merge_group_resolver_labels_to_the_checker(self):
+        workflow = (REPO_ROOT / ".github" / "workflows" / "ci-backend.yml").read_text()
 
-class TestBreakingChangeLabelGuard:
-    """Contract tests for unauthorized label application being removed.
-
-    The guard is a pull_request_target GitHub Action (inline JS, no PR code
-    executed). These tests lock the workflow to: verify syntara-leads
-    membership, and on failure remove the label, comment, and fail the check.
-    """
-
-    def test_workflow_exists(self):
-        assert LABEL_GUARD_WORKFLOW.is_file()
-
-    def test_triggers_on_label_added(self):
-        text = LABEL_GUARD_WORKFLOW.read_text()
-        assert "pull_request_target:" in text
-        # Broadened so the guard reports a (skipped) check on every PR and can be
-        # made a required status check; the labeled event is what actually runs it.
-        assert "labeled" in text
-        assert "github.event.label.name == 'breaking-change-approved'" in text
-
-    def test_verifies_syntara_leads_membership(self):
-        text = LABEL_GUARD_WORKFLOW.read_text()
-        assert "syntara-leads" in text
-        assert "getMembershipForUserInOrg" in text
-        assert "res.data.state === 'active'" in text
-
-    def test_unauthorized_application_removed(self):
-        text = LABEL_GUARD_WORKFLOW.read_text()
-        assert "issues.removeLabel" in text
-        assert "issues.createComment" in text
-        assert "core.setFailed" in text
-        assert "label has been removed" in text
-
-    def test_fails_closed_without_org_token(self):
-        text = LABEL_GUARD_WORKFLOW.read_text()
-        assert "SYNTARA_LEADS_READ_TOKEN" in text
-        # A missing token fails fast in a preflight step rather than silently
-        # falling back to GITHUB_TOKEN (which cannot read team membership).
-        assert "Ensure org-read token is configured" in text
-        assert "secrets.GITHUB_TOKEN" not in text
-        assert "isMember = false" in text
-
-    def test_membership_check_uses_only_org_read_token(self):
-        text = LABEL_GUARD_WORKFLOW.read_text()
-        assert "github-token: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}" in text
+        assert "MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}" in workflow
+        assert "MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}" in workflow
+        assert "./scripts/openapi/resolve-merge-group-pr-labels.py" in workflow
+        assert "OPENAPI_PR_LABELS: ${{ steps.merge-group-pr.outputs.labels }}" in workflow
+        assert "MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha || '' }}" in workflow
+        assert "MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha || '' }}" in workflow
+        assert 'test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"' in workflow
+        assert 'make check-openapi-breaking OPENAPI_BASE_REF="$MERGE_GROUP_BASE_SHA"' in workflow
 
 
 class TestOpenapiBreakingChangesWorkflow:
-    """The CI job must surface spec, versions, and version_bumped on failure."""
+    """The CI job must surface spec, versions, and change records on failure."""
 
     def test_prints_results_json_on_failure(self):
         workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
         text = workflow.read_text()
-        assert "Show breaking-change results on failure" in text
-        assert "cat breaking-results.json" in text
-        assert "version_bumped" in text
-        assert "--pr-labels" in text
+        # Detection runs in the SHA-pinned reusable workflow, which uploads
+        # structured results (spec path, base ref, change records) as the
+        # breaking-change-results artifact instead of printing them to the
+        # job log.
+        assert "uses: ansible/actions/.github/workflows/oasdiff-detect-breaking-changes.yml@" in text
+        assert "spec-path: backend/src/syntara/schemas/openapi.yaml" in text
         assert "breaking-change-ack" not in text
+
+        # The companion comment workflow consumes that artifact and posts the
+        # results as a PR comment.
+        comment_workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes-comment.yml"
+        comment = comment_workflow.read_text()
+        assert "breaking-change-results" in comment
+        assert "comment:oasdiff-breaking-changes" in comment
+
+    def test_pins_override_label_to_policy(self):
+        workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
+        text = workflow.read_text()
+        # The breaking change policy allows exactly one override label,
+        # "breaking-change-approved". The gate must pass the override label
+        # explicitly so the shared workflow's default can never silently
+        # diverge from the policy.
+        assert "override-label: breaking-change-approved" in text
+
+    def test_comment_workflow_grants_checkout_read(self):
+        comment_workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes-comment.yml"
+        text = comment_workflow.read_text()
+        # Declaring `permissions` sets every unlisted scope to none, and the
+        # checkout of the comment script needs contents: read to fetch the
+        # repository — without it the commenter fails before posting.
+        assert "contents: read" in text
+
+    def test_skips_detection_for_non_override_label_events(self):
+        workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
+        text = workflow.read_text()
+        # The trigger includes labeled/unlabeled so applying the override
+        # label re-runs detection, but the job-level guard must filter out
+        # other label churn to avoid redundant detection runs.
+        assert "github.event.action != 'labeled'" in text
+        assert "github.event.action != 'unlabeled'" in text
+        assert "github.event.label.name == 'breaking-change-approved'" in text

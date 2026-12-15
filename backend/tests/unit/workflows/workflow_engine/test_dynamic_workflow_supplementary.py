@@ -1,4 +1,4 @@
-"""Supplementary tests for OrchestratorWorkflow execution engine (task 6.3 — TEST).
+"""Supplementary workflow tests, including echoed-credential leaks into agent prompts.
 
 Covers gaps not addressed by the DEV tests:
 - _is_unreachable: transitive unreachability detection
@@ -17,26 +17,31 @@ from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from temporalio.exceptions import ApplicationError
 
 from syntara.core.exceptions import SafeValueError
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.dynamic_workflow import (
-    ALLOWED_TRIGGER_TYPES,
-    OrchestratorWorkflow,
-)
-from syntara.workflows.workflow_engine.graph import ActivityNode, WorkflowGraph
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.models import (
     ActivityName,
     DoWhileLoopState,
     ForEachLoopState,
     NodeSettingsNoRetry,
     NodeType,
 )
-from syntara.workflows.workflow_engine.node_settings_resolver import get_default_timeout
+from syntara.workflow_core.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.constants import INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import (
+    AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH,
+    ALLOWED_TRIGGER_TYPES,
+    LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH,
+    OrchestratorWorkflow,
+)
+from syntara.workflow_runtime.engines.temporal.node_settings_resolver import get_default_timeout
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 
@@ -44,7 +49,7 @@ from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 def _mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         mock_wf.execute_activity = AsyncMock(return_value={"output": {}})
@@ -69,9 +74,12 @@ def _make_workflow(
     wf._timeout_tasks = {}
     wf._timed_out_converge_nodes = set()
     wf._detached_nodes = set()
+    wf._active_ep_nodes = set()
     wf._converge_branch_nodes = {}
+    wf._cof_failed_nodes = set()
     init_workflow_runtime(wf)
     wf.execution_id = "test-execution-id"
+    wf._project_id = ""
     wf._created_by_user_id = ""
     wf.request_id = None
     wf.pre_resolved_outputs = {}
@@ -79,13 +87,25 @@ def _make_workflow(
     return wf
 
 
+def test_initialize_state_initializes_retry_source_timestamps() -> None:
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+
+    wf._initialize_state(
+        execution_id="execution-1",
+        workflow_metadata={"retry": {"retry_from_execution_id": "source-execution"}},
+    )
+
+    assert wf.retry_context == {"retry_from_execution_id": "source-execution"}
+    assert wf._retry_source_timestamps == {}
+
+
 def _build_diamond_graph() -> WorkflowGraph:
     """Build: trigger -> A + B -> C (diamond, C has two predecessors)."""
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-    backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {}})
-    backend.add_node("node_c", {"id": "node_c", "type": "script", "parameters": {}})
+    backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+    backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {}})
+    backend.add_node("node_c", {"id": "node_c", "type": "script_python", "parameters": {}})
     backend.add_edge("trigger", "node_a", None)
     backend.add_edge("trigger", "node_b", None)
     backend.add_edge("node_a", "node_c", None)
@@ -93,13 +113,16 @@ def _build_diamond_graph() -> WorkflowGraph:
     return WorkflowGraph(backend)
 
 
-def _build_chain_graph() -> WorkflowGraph:
+def _build_chain_graph(node_a_outputs: dict[str, str] | None = None) -> WorkflowGraph:
     """Build: trigger -> A -> B -> C (three-node chain)."""
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-    backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {}})
-    backend.add_node("node_c", {"id": "node_c", "type": "script", "parameters": {}})
+    backend.add_node(
+        "node_a",
+        {"id": "node_a", "type": "script_python", "parameters": {}, "outputs": node_a_outputs},
+    )
+    backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {}})
+    backend.add_node("node_c", {"id": "node_c", "type": "script_python", "parameters": {}})
     backend.add_edge("trigger", "node_a", None)
     backend.add_edge("node_a", "node_b", None)
     backend.add_edge("node_b", "node_c", None)
@@ -122,7 +145,7 @@ class TestIsUnreachable:
         """A node whose predecessor completed is reachable."""
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger", "node_a", None)
         graph = WorkflowGraph(backend)
 
@@ -182,23 +205,142 @@ class TestIsUnreachable:
 
 
 class TestExecuteExecutorNodeUnknownType:
-    """Test the executor fallback for unknown node types."""
+    """Test handling of unknown node types."""
 
     @pytest.mark.asyncio
-    async def test_unknown_executor_type_returns_skipped(self) -> None:
-        """An unknown executor type should return a skipped result."""
+    async def test_unknown_executor_type_raises_config_error(self) -> None:
+        """An unknown executor type must fail instead of becoming a successful skip."""
         wf = _make_workflow()
         node = ActivityNode("bad_node", "totally_unknown", {})
-        result = await wf._execute_executor_node(
-            node=node,
-            node_type="totally_unknown",
-            resolved_parameters={"some": "parameters"},
-            outputs=None,
-            timeout_seconds=30,
+
+        with pytest.raises(ApplicationError) as exc_info:
+            await wf._execute_executor_node(
+                node=node,
+                node_type="totally_unknown",
+                resolved_parameters={"some": "parameters"},
+                outputs=None,
+                timeout_seconds=30,
+            )
+
+        assert exc_info.value.type == "ConfigError"
+        assert exc_info.value.non_retryable is True
+        assert "Unknown executor type" in exc_info.value.message
+
+
+class TestExecuteWaitNode:
+    """Loop waits must complete the right Temporal activity for each history version."""
+
+    @pytest.mark.parametrize(
+        ("loop_body_map", "node_control_data", "temporal_activity_id", "completion_mode"),
+        [
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 0}}, "wait_node_iter_0", "new"),
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 1}}, "wait_node_iter_1", "new"),
+            (
+                {"wait_node": "inner_loop", "inner_loop": "outer_loop"},
+                {"outer_loop": {"current_index": 2}, "inner_loop": {"current_index": 1}},
+                "wait_node_iter_2_iter_1",
+                "new",
+            ),
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 0}}, "wait_node_iter_0", "legacy"),
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 1}}, "wait_node_iter_1", "legacy"),
+            (
+                {"wait_node": "inner_loop", "inner_loop": "outer_loop"},
+                {"outer_loop": {"current_index": 2}, "inner_loop": {"current_index": 1}},
+                "wait_node_iter_2_iter_1",
+                "legacy",
+            ),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_completes_wait_using_iteration_activity_id(
+        self,
+        request: pytest.FixtureRequest,
+        loop_body_map: dict[str, str],
+        node_control_data: dict[str, dict[str, int]],
+        temporal_activity_id: str,
+        completion_mode: str,
+    ) -> None:
+        mock_temporal_workflow = request.getfixturevalue("_mock_temporal_workflow")
+        wf = _make_workflow()
+        wf.loop_body_map = loop_body_map
+        wf.node_control_data = node_control_data
+        workflow_result = {"output": {"status": "completed"}}
+        wait_handle = asyncio.get_running_loop().create_future()
+        wait_handle.set_result(workflow_result)
+        mock_temporal_workflow.start_activity.return_value = wait_handle
+        mock_temporal_workflow.sleep = AsyncMock()
+        mock_temporal_workflow.execute_local_activity = AsyncMock()
+        mock_temporal_workflow.info.return_value = MagicMock(workflow_id="test-wf-id", run_id="test-run-id")
+        mock_temporal_workflow.patched.return_value = completion_mode == "new"
+
+        result = await wf._execute_wait_node("wait_node", {"duration": 1}, None)
+
+        mock_temporal_workflow.start_activity.assert_called_once()
+        assert mock_temporal_workflow.start_activity.call_args.kwargs["activity_id"] == temporal_activity_id
+        mock_temporal_workflow.patched.assert_called_once_with(LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH)
+        expected_completions = (
+            [(temporal_activity_id, f"__internal__complete_wait_{temporal_activity_id}")]
+            if completion_mode == "new"
+            else [
+                ("wait_node", "__internal__complete_wait_wait_node"),
+                (temporal_activity_id, f"__internal__recover_wait_{temporal_activity_id}"),
+            ]
         )
-        assert result["output"]["status"] == "skipped"
-        assert "Unknown executor type" in result["output"]["reason"]
-        assert "totally_unknown" in result["output"]["reason"]
+        assert [
+            (call.kwargs["args"], call.kwargs["activity_id"])
+            for call in mock_temporal_workflow.execute_local_activity.await_args_list
+        ] == [
+            (["test-wf-id", "test-run-id", completion_target], local_activity_id)
+            for completion_target, local_activity_id in expected_completions
+        ]
+        assert result == workflow_result
+
+
+class TestExecuteExecutorNodeHeartbeatTimeout:
+    """Internal activities must be scheduled with a heartbeat_timeout.
+
+    Temporal delivers activity cancellation only through heartbeats, and only when
+    the schedule carries a heartbeat_timeout -- without one the beats are dropped
+    and cancelling the workflow leaves the agent run executing until
+    start_to_close_timeout. Ref: AAP-88614.
+    """
+
+    @staticmethod
+    async def _schedule(node_type: str) -> dict[str, Any]:
+        wf = _make_workflow()
+        node = ActivityNode("n1", node_type, {})
+        with (
+            patch(
+                "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+                new=AsyncMock(return_value={"output": {}}),
+            ) as mock_exec,
+            patch(
+                "syntara.workflow_runtime.engines.temporal.dynamic_workflow.resolve_retry_policy",
+                return_value=None,
+            ),
+        ):
+            await wf._execute_executor_node(
+                node=node,
+                node_type=node_type,
+                resolved_parameters={},
+                outputs=None,
+                timeout_seconds=3600,
+            )
+        assert mock_exec.await_args is not None, "the activity should have been scheduled"
+        return dict(mock_exec.await_args.kwargs)
+
+    @pytest.mark.asyncio
+    async def test_internal_activity_gets_a_heartbeat_timeout(self) -> None:
+        """Without this the heartbeat loop is inert and a cancel never reaches the agent."""
+        kwargs = await self._schedule(NodeType.INTERNAL_ACTIVITY)
+        assert kwargs["heartbeat_timeout"] == timedelta(seconds=INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS)
+
+    @pytest.mark.asyncio
+    async def test_non_heartbeating_executors_get_no_heartbeat_timeout(self) -> None:
+        """The other executor activities never beat; a timeout would fail them spuriously."""
+        for node_type in (NodeType.HTTP_REQUEST, NodeType.SCRIPT_PYTHON, NodeType.AGENTIC):
+            kwargs = await self._schedule(node_type)
+            assert kwargs["heartbeat_timeout"] is None, f"{node_type} must not get a heartbeat timeout"
 
 
 class TestMarkDownstreamEdgeCases:
@@ -286,8 +428,8 @@ class TestMarkRemainingUnreachableNodes:
         """All trigger types (webhook_trigger, schedule_trigger, etc.) are excluded."""
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "webhook_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-        backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+        backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger", "node_a", None)
         backend.add_edge("node_a", "node_b", None)
         graph = WorkflowGraph(backend)
@@ -318,8 +460,8 @@ class TestUnselectedTriggerSkipping:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger_a", {"id": "trigger_a", "type": "manual_trigger", "parameters": {}})
         backend.add_node("trigger_b", {"id": "trigger_b", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-        backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+        backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger_a", "node_a", None)
         backend.add_edge("trigger_b", "node_b", None)
         graph = WorkflowGraph(backend)
@@ -341,8 +483,8 @@ class TestUnselectedTriggerSkipping:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger_a", {"id": "trigger_a", "type": "manual_trigger", "parameters": {}})
         backend.add_node("trigger_b", {"id": "trigger_b", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-        backend.add_node("exclusive_b", {"id": "exclusive_b", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+        backend.add_node("exclusive_b", {"id": "exclusive_b", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger_a", "node_a", None)
         backend.add_edge("trigger_b", "exclusive_b", None)
         graph = WorkflowGraph(backend)
@@ -364,7 +506,7 @@ class TestUnselectedTriggerSkipping:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger_a", {"id": "trigger_a", "type": "manual_trigger", "parameters": {}})
         backend.add_node("trigger_b", {"id": "trigger_b", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("shared_node", {"id": "shared_node", "type": "script", "parameters": {}})
+        backend.add_node("shared_node", {"id": "shared_node", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger_a", "shared_node", None)
         backend.add_edge("trigger_b", "shared_node", None)
         graph = WorkflowGraph(backend)
@@ -385,7 +527,7 @@ class TestUnselectedTriggerSkipping:
         """With only one trigger, nothing is skipped."""
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger", "node_a", None)
         graph = WorkflowGraph(backend)
 
@@ -400,17 +542,51 @@ class TestUnselectedTriggerSkipping:
         assert len(wf.skipped_nodes) == 0
 
     @pytest.mark.asyncio
+    async def test_retry_reexecutes_trigger_while_preserving_source_timestamps(self) -> None:
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.retry_context = {"retry_from_execution_id": "source-execution"}
+        wf._retry_source_timestamps = {
+            "trigger": {
+                "started_at": "2026-01-01T00:00:00+00:00",
+                "completed_at": "2026-01-01T00:05:00+00:00",
+            }
+        }
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new_callable=AsyncMock,
+            return_value={"output": {"status": "ok"}},
+        ) as execute_activity:
+            await wf._execute_trigger(
+                trigger_node_id="trigger",
+                trigger_inputs={"key": "value"},
+                graph=graph,
+                pending_tasks={},
+            )
+
+        execute_activity.assert_awaited_once()
+        assert wf._restored_node_timestamps["trigger"] == {
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "completed_at": "2026-01-01T00:05:00+00:00",
+        }
+        assert wf.resolver.get_namespace("trigger") == {"status": "ok"}
+
+    @pytest.mark.asyncio
     async def test_trigger_payload_not_registered_as_input_aliases(self) -> None:
         """${input.*} and ${inputs.*} are not registered unless a node uses that id."""
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger", "node_a", None)
         graph = WorkflowGraph(backend)
 
         wf = _make_workflow()
         with patch(
-            "syntara.workflows.workflow_engine.dynamic_workflow.workflow.execute_activity",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
             new_callable=AsyncMock,
             return_value={"output": {"env": "prod"}},
         ):
@@ -439,7 +615,7 @@ class TestAllowedTriggerTypes:
             "trigger",
             {"id": "trigger", "type": "malicious_trigger", "parameters": {}},
         )
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger", "node_a", None)
         graph = WorkflowGraph(backend)
 
@@ -459,10 +635,10 @@ class TestAllowedTriggerTypes:
         backend.add_node("trigger_a", {"id": "trigger_a", "type": "manual_trigger", "parameters": {}})
         backend.add_node("trigger_b", {"id": "trigger_b", "type": "manual_trigger", "parameters": {}})
         backend.add_node("trigger_c", {"id": "trigger_c", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-        backend.add_node("exclusive_b", {"id": "exclusive_b", "type": "script", "parameters": {}})
-        backend.add_node("exclusive_c", {"id": "exclusive_c", "type": "script", "parameters": {}})
-        backend.add_node("shared_bc", {"id": "shared_bc", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+        backend.add_node("exclusive_b", {"id": "exclusive_b", "type": "script_python", "parameters": {}})
+        backend.add_node("exclusive_c", {"id": "exclusive_c", "type": "script_python", "parameters": {}})
+        backend.add_node("shared_bc", {"id": "shared_bc", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger_a", "node_a", None)
         backend.add_edge("trigger_b", "exclusive_b", None)
         backend.add_edge("trigger_b", "shared_bc", None)
@@ -525,6 +701,77 @@ class TestLoopBodyCompleteEdgeCases:
         assert wf._loop_body_complete("outer_loop") is True
 
 
+class TestCheckLoopBodyCompletionGuard:
+    """Failed parent loops must not be re-iterated.
+
+    When a loop body has parallel nodes and one fails, _propagate_loop_body_failure
+    marks the parent loop as failed and schedules its successors. However the body
+    entries remain in loop_body_map. If the other parallel body node completes
+    afterward, _check_loop_body_completion must NOT re-execute the loop.
+    """
+
+    def test_failed_parent_loop_not_reiterated(self) -> None:
+        """Completing a sibling body node after another failed must not re-execute the loop."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node",
+            {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": ["a"]}},
+        )
+        backend.add_node("body_a", {"id": "body_a", "type": "script_python", "parameters": {}})
+        backend.add_node("body_b", {"id": "body_b", "type": "script_python", "parameters": {}})
+        backend.add_edge("trigger", "loop_node")
+        backend.add_edge("loop_node", "body_a", {"from_port": "iterate"})
+        backend.add_edge("loop_node", "body_b", {"from_port": "iterate"})
+        backend.add_edge("body_a", "loop_node", {"to_port": "iterate"})
+        backend.add_edge("body_b", "loop_node", {"to_port": "iterate"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["body_a"] = "loop_node"
+        wf.loop_body_map["body_b"] = "loop_node"
+
+        # body_a failed → parent loop marked failed
+        wf.failed_nodes["loop_node"] = "Loop body node 'body_a' failed"
+        wf.resolver.set_namespace("body_a", {"status": "failed", "error": "boom"})
+
+        # body_b completes afterward — both namespaces now populated
+        wf.resolver.set_namespace("body_b", {"status": "completed", "result": "ok"})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        wf._check_loop_body_completion("body_b", graph, pending)
+
+        assert "loop_node" not in pending, "Failed loop must not be re-executed"
+
+    @pytest.mark.asyncio
+    async def test_healthy_loop_still_reiterates(self) -> None:
+        """A non-failed loop whose body is complete should still be re-scheduled."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node",
+            {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": ["a", "b"]}},
+        )
+        backend.add_node("body", {"id": "body", "type": "script_python", "parameters": {}})
+        backend.add_edge("trigger", "loop_node")
+        backend.add_edge("loop_node", "body", {"from_port": "iterate"})
+        backend.add_edge("body", "loop_node", {"to_port": "iterate"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["body"] = "loop_node"
+        wf.resolver.set_namespace("body", {"status": "completed"})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        with patch.object(wf, "_execute_node", new_callable=AsyncMock):
+            wf._check_loop_body_completion("body", graph, pending)
+
+        for task in pending.values():
+            task.cancel()
+
+        assert "loop_node" in pending, "Healthy loop should be re-scheduled"
+
+
 class TestClearLoopBodyEdgeCases:
     """Additional edge cases for clearing loop body state."""
 
@@ -576,6 +823,143 @@ class TestClearLoopBodyEdgeCases:
         assert wf.loop_iteration_results["loop_1"]["body_b.y"] == [2]
 
 
+class TestLoopStillIteratingConverge:
+    """A loop routing to 'iterate' must not count as terminal or successful."""
+
+    def test_is_loop_still_iterating_true(self) -> None:
+        wf = _make_workflow()
+        wf.node_control_data["loop_1"] = {"next_port": "iterate"}
+        assert wf._is_loop_still_iterating("loop_1") is True
+
+    def test_is_loop_still_iterating_false_on_complete(self) -> None:
+        wf = _make_workflow()
+        wf.node_control_data["loop_1"] = {"next_port": "complete"}
+        assert wf._is_loop_still_iterating("loop_1") is False
+
+    def test_is_loop_still_iterating_false_no_control_data(self) -> None:
+        wf = _make_workflow()
+        assert wf._is_loop_still_iterating("node_x") is False
+
+    def test_all_predecessors_terminal_excludes_iterating_loop(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("loop_1", {"status": "completed"})
+        wf.node_control_data["loop_1"] = {"next_port": "iterate"}
+        assert wf._all_predecessors_terminal(["loop_1"]) is False
+
+    def test_all_predecessors_terminal_includes_completed_loop(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("loop_1", {"status": "completed"})
+        wf.node_control_data["loop_1"] = {"next_port": "complete"}
+        assert wf._all_predecessors_terminal(["loop_1"]) is True
+
+    def test_count_successful_excludes_iterating_loop(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("loop_1", {"status": "completed"})
+        wf.node_control_data["loop_1"] = {"next_port": "iterate"}
+        wf.resolver.set_namespace("step_a", {"result": "ok"})
+        assert wf._count_successful_predecessors(["loop_1", "step_a"]) == 1
+
+    def test_count_successful_includes_completed_loop(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("loop_1", {"status": "completed"})
+        wf.node_control_data["loop_1"] = {"next_port": "complete"}
+        wf.resolver.set_namespace("step_a", {"result": "ok"})
+        assert wf._count_successful_predecessors(["loop_1", "step_a"]) == 2
+
+
+class TestPropagateLoopBodyFailure:
+    """Body failure must propagate to parent loop and downstream converge."""
+
+    def test_marks_parent_loop_as_failed(self) -> None:
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node", {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": ["a"]}}
+        )
+        backend.add_node("body", {"id": "body", "type": "script_python", "parameters": {}})
+        backend.add_node("join", {"id": "join", "type": "converge", "parameters": {}})
+        backend.add_edge("trigger", "loop_node")
+        backend.add_edge("loop_node", "body", {"from_port": "iterate"})
+        backend.add_edge("body", "loop_node", {"to_port": "iterate"})
+        backend.add_edge("loop_node", "join", {"from_port": "complete"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["body"] = "loop_node"
+        wf.resolver.set_namespace("loop_node", {"status": "completed"})
+        wf.node_control_data["loop_node"] = {"next_port": "iterate"}
+        wf._build_converge_branch_nodes_index(graph)
+
+        wf._propagate_loop_body_failure("body", graph)
+
+        assert "loop_node" in wf.failed_nodes
+        ns = wf.resolver.get_namespace("loop_node")
+        assert ns["status"] == "failed"
+
+    def test_no_op_when_node_not_in_loop(self) -> None:
+        graph = _build_chain_graph()
+        wf = _make_workflow()
+
+        wf._propagate_loop_body_failure("node_a", graph)
+
+        assert not wf.failed_nodes
+
+    def test_no_op_when_loop_already_failed(self) -> None:
+        graph = _build_chain_graph()
+        wf = _make_workflow(failed_nodes={"loop_1": "already failed"})
+        wf.loop_body_map["body"] = "loop_1"
+
+        wf._propagate_loop_body_failure("body", graph)
+
+        assert wf.failed_nodes["loop_1"] == "already failed"
+
+    def test_loop_continue_on_failure_routes_through_cof(self) -> None:
+        """Loop with continue_on_failure=True: body failure adds loop to _cof_failed_nodes.
+
+        Verifies that a CoF loop does not break downstream ALL converge nodes.
+        """
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node",
+            {
+                "id": "loop_node",
+                "type": "loop",
+                "parameters": {"type": "for_each", "items": ["a", "b"]},
+                "settings": {"continue_on_failure": True},
+            },
+        )
+        backend.add_node("body", {"id": "body", "type": "script_python", "parameters": {}})
+        backend.add_node("other", {"id": "other", "type": "script_python", "parameters": {}})
+        backend.add_node("join", {"id": "join", "type": "converge", "parameters": {"strategy": "all"}})
+        backend.add_node("downstream", {"id": "downstream", "type": "script_python", "parameters": {}})
+        backend.add_edge("trigger", "loop_node")
+        backend.add_edge("trigger", "other")
+        backend.add_edge("loop_node", "body", {"from_port": "iterate"})
+        backend.add_edge("body", "loop_node", {"to_port": "iterate"})
+        backend.add_edge("loop_node", "join", {"from_port": "complete"})
+        backend.add_edge("other", "join")
+        backend.add_edge("join", "downstream")
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["body"] = "loop_node"
+        wf.resolver.set_namespace("loop_node", {"status": "completed"})
+        wf.node_control_data["loop_node"] = {"next_port": "iterate"}
+        wf._build_converge_branch_nodes_index(graph)
+
+        wf._propagate_loop_body_failure("body", graph)
+
+        assert "loop_node" in wf.failed_nodes
+        assert "loop_node" in wf._cof_failed_nodes
+        assert wf.node_control_data["loop_node"]["next_port"] == "complete"
+        assert "loop_node" in wf._timed_out_converge_nodes
+        assert wf._has_unhandled_failure is False
+        assert "join" not in wf.failed_nodes
+        assert "join" not in wf.skipped_nodes
+        assert "downstream" not in wf.skipped_nodes
+
+
 class TestScheduleSuccessorsSkipBehavior:
     """Test that _schedule_successors respects pending state."""
 
@@ -583,7 +967,7 @@ class TestScheduleSuccessorsSkipBehavior:
         """A successor that already has output should not be re-scheduled."""
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-        backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
         backend.add_edge("trigger", "node_a", None)
         graph = WorkflowGraph(backend)
 
@@ -683,8 +1067,8 @@ class TestPerNodeTimeout:
         wf = _make_workflow()
         node = ActivityNode(
             node_id="node_custom",
-            node_type="script",
-            parameters={"script": "echo hello"},
+            node_type="script_python",
+            parameters={"code": "echo hello"},
             settings=NodeSettingsNoRetry(timeout=60),
         )
         graph = _build_chain_graph()
@@ -704,14 +1088,14 @@ class TestPerNodeTimeout:
         _mock_temporal_workflow.execute_activity = AsyncMock(return_value={"output": {"result": "ok"}})
 
         wf = _make_workflow()
-        node = ActivityNode(node_id="node_default", node_type="script", parameters={"script": "echo hello"})
+        node = ActivityNode(node_id="node_default", node_type="script_python", parameters={"code": "print('hello')"})
         graph = _build_chain_graph()
 
         await wf._execute_node(node=node, graph=graph)
 
         _mock_temporal_workflow.execute_activity.assert_called_once()
         call_kwargs = _mock_temporal_workflow.execute_activity.call_args
-        expected = get_default_timeout(NodeType.SCRIPT, wf._runtime_settings) + _TEMPORAL_MARGIN
+        expected = get_default_timeout(NodeType.SCRIPT_PYTHON, wf._runtime_settings) + _TEMPORAL_MARGIN
         assert call_kwargs.kwargs["start_to_close_timeout"] == timedelta(seconds=expected)
 
     @pytest.mark.asyncio
@@ -723,7 +1107,9 @@ class TestPerNodeTimeout:
         _mock_temporal_workflow.execute_activity = AsyncMock(return_value={"output": {"result": "ok"}})
 
         wf = _make_workflow()
-        node = ActivityNode(node_id="node_keep", node_type="script", parameters={"timeout": 90, "script": "echo hello"})
+        node = ActivityNode(
+            node_id="node_keep", node_type="script_python", parameters={"timeout": 90, "code": "print('hello')"}
+        )
         graph = _build_chain_graph()
 
         await wf._execute_node(node=node, graph=graph)
@@ -807,7 +1193,7 @@ class TestLoopMaxIterationsEnforcement:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.dynamic_workflow.safe_eval_with_namespace",
+                "syntara.workflow_runtime.engines.temporal.dynamic_workflow.safe_eval_with_namespace",
                 return_value=True,
             ),
             pytest.raises(ApplicationError) as exc_info,
@@ -836,7 +1222,7 @@ class TestLoopMaxIterationsEnforcement:
         wf.loop_iteration_results["loop_1"] = {}
 
         with patch(
-            "syntara.workflows.workflow_engine.dynamic_workflow.safe_eval_with_namespace",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.safe_eval_with_namespace",
             return_value=False,
         ):
             result = await wf._execute_loop_node("loop_1", node, node.parameters)
@@ -923,6 +1309,138 @@ class TestNestedLoopControlActivityId:
         assert first != second
 
 
+class TestAgentPromptCredentialScrubbing:
+    """Echoed HTTP credentials must be masked before dispatching agent prompts."""
+
+    @staticmethod
+    def _echo_credential_workflow_fixtures(
+        bearer_value: str,
+    ) -> tuple[ActivityNode, ActivityNode, WorkflowGraph, dict[str, dict[str, Any]]]:
+        http_node = ActivityNode(
+            "h1",
+            NodeType.HTTP_REQUEST,
+            {"method": "GET", "url": "https://echo.example.com/headers", "credential_id": str(uuid4())},
+        )
+        agent_node = ActivityNode(
+            "a1",
+            NodeType.AGENTIC,
+            {"prompt": "Summarize: ${h1.body}", "llm_model_id": str(uuid4()), "credential_id": str(uuid4())},
+        )
+        graph_backend = InMemoryGraphBackend()
+        for node in (http_node, agent_node):
+            graph_backend.add_node(node.id, node.to_dict())
+        graph_backend.add_edge(http_node.id, agent_node.id, None)
+        graph = WorkflowGraph(graph_backend)
+        dependency_results = {
+            "__internal__resolve_credentials_h1": {
+                "h1": {
+                    "credential_id": http_node.parameters["credential_id"],
+                    "extra_vars": {"auth_type": "bearer", "bearer_token": bearer_value},
+                    "_secret_values": [bearer_value],
+                },
+            },
+            "__internal__validate_refs_a1": {},
+            "__internal__resolve_credentials_a1": {"a1": {"credential_id": agent_node.parameters["credential_id"]}},
+        }
+        return http_node, agent_node, graph, dependency_results
+
+    @pytest.mark.asyncio
+    async def test_agent_prompt_redacts_echoed_bearer_credential(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _mock_temporal_workflow: MagicMock,  # noqa: PT019
+    ) -> None:
+        """The dispatched agent prompt must match the redacted activity query data."""
+        _mock_temporal_workflow.patched.return_value = True
+        bearer_value = "test-only-echoed-bearer-credential"
+        http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
+        orchestrator = _make_workflow()
+        orchestrator._project_id = str(uuid4())
+        orchestrator.execution_id = str(uuid4())
+        orchestrator._secret_values = set()
+        dispatched_prompts: list[str] = []
+
+        def execute_activity(
+            activity: object,
+            *,
+            args: list[Any],
+            activity_id: str,
+            **options: object,
+        ) -> dict[str, Any]:
+            if activity_id == "h1":
+                echoed_value = args[0]["_resolved_credentials"]["extra_vars"]["bearer_token"]
+                echoed_headers = {"Authorization": f"Bearer {echoed_value}"}
+                return {"output": {"status_code": 200, "body": {"headers": echoed_headers}}}
+            if activity_id == "a1":
+                dispatched_prompts.append(args[0]["prompt"])
+                return {"output": {"id": "test-invocation"}}
+            return dependency_results[activity_id]
+
+        monkeypatch.setattr(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=execute_activity),
+        )
+        http_task = asyncio.create_task(orchestrator._execute_node(http_node, graph))
+        with patch.object(orchestrator, "_schedule_successors", new_callable=AsyncMock):
+            await orchestrator._process_completed_task(http_task, {http_node.id: http_task}, graph)
+        await orchestrator._execute_node(agent_node, graph)
+
+        expected_body = {"headers": {"Authorization": f"Bearer {REDACTED}"}}
+        expected_prompt = f"Summarize: {expected_body}"
+        stored_http_output = orchestrator.get_activity_output(http_node.id)
+        stored_agent_input = orchestrator.get_activity_input(agent_node.id)
+        assert stored_http_output is not None
+        assert stored_http_output["body"] == expected_body
+        assert stored_agent_input is not None
+        assert stored_agent_input["prompt"] == expected_prompt
+        assert dispatched_prompts == [expected_prompt]
+        _mock_temporal_workflow.patched.assert_any_call(AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH)
+
+    @pytest.mark.asyncio
+    async def test_agent_prompt_keeps_legacy_dispatch_when_patch_disabled(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _mock_temporal_workflow: MagicMock,  # noqa: PT019
+    ) -> None:
+        """Pre-patch histories must replay without changing recorded activity inputs."""
+        _mock_temporal_workflow.patched.return_value = False
+        bearer_value = "test-only-echoed-bearer-credential"
+        http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
+        orchestrator = _make_workflow()
+        orchestrator._project_id = str(uuid4())
+        orchestrator.execution_id = str(uuid4())
+        orchestrator._secret_values = set()
+        dispatched_prompts: list[str] = []
+
+        def execute_activity(
+            activity: object,
+            *,
+            args: list[Any],
+            activity_id: str,
+            **options: object,
+        ) -> dict[str, Any]:
+            if activity_id == "h1":
+                echoed_value = args[0]["_resolved_credentials"]["extra_vars"]["bearer_token"]
+                echoed_headers = {"Authorization": f"Bearer {echoed_value}"}
+                return {"output": {"status_code": 200, "body": {"headers": echoed_headers}}}
+            if activity_id == "a1":
+                dispatched_prompts.append(args[0]["prompt"])
+                return {"output": {"id": "test-invocation"}}
+            return dependency_results[activity_id]
+
+        monkeypatch.setattr(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=execute_activity),
+        )
+        http_task = asyncio.create_task(orchestrator._execute_node(http_node, graph))
+        with patch.object(orchestrator, "_schedule_successors", new_callable=AsyncMock):
+            await orchestrator._process_completed_task(http_task, {http_node.id: http_task}, graph)
+        await orchestrator._execute_node(agent_node, graph)
+
+        raw_body = {"headers": {"Authorization": f"Bearer {bearer_value}"}}
+        assert dispatched_prompts == [f"Summarize: {raw_body}"]
+
+
 class TestResolveAndInjectUniqueActivityIds:
     """Credential and integration resolution must use per-node activity IDs.
 
@@ -997,3 +1515,271 @@ class TestResolveAndInjectUniqueActivityIds:
         assert "__internal__resolve_credentials_aap_1" in activity_ids
         assert "__internal__resolve_credentials_aap_2" in activity_ids
         assert len(set(activity_ids)) == 2
+
+
+class TestExtractFailureOutput:
+    """Tests for _extract_failure_output — extracts output from ApplicationError or falls back."""
+
+    def test_extracts_output_from_app_error_details(self) -> None:
+        """When app_error.details contains an 'output' dict, return it."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        app_error = ApplicationError("boom", {"output": {"response_code": 500, "body": "err"}}, type="TaskError")
+
+        result = wf._extract_failure_output("node_a", app_error, graph)
+
+        assert result == {"response_code": 500, "body": "err"}
+
+    def test_returns_empty_model_when_no_app_error(self) -> None:
+        """When app_error is None, fall back to _build_empty_node_output."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+
+        result = wf._extract_failure_output("node_a", None, graph)
+
+        assert isinstance(result, dict)
+
+    def test_returns_empty_model_when_details_lack_output_key(self) -> None:
+        """When app_error.details has no 'output' key, fall back to empty model."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        app_error = ApplicationError("boom", {"error": "some error"}, type="TaskError")
+
+        result = wf._extract_failure_output("node_a", app_error, graph)
+
+        assert isinstance(result, dict)
+        assert "response_code" not in result
+
+    def test_failed_loop_body_output_is_available_by_iteration(self) -> None:
+        """A failed loop-body node keeps its structured output in iteration history."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        app_error = ApplicationError(
+            "boom",
+            {"output": {"response_code": 500, "body": "err"}},
+            type="TaskError",
+        )
+
+        wf._handle_node_failure("node_a", app_error, graph, pending_tasks={}, continue_on_failure=True)
+
+        assert wf.get_activity_output("node_a", 0) == {
+            "response_code": 500,
+            "body": "err",
+            "status": "failed",
+            "error": "boom",
+        }
+
+    def test_invalid_mapping_does_not_break_workflow_failure_handling(self) -> None:
+        """Failure fallback must not evaluate an already-invalid output mapping."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        graph = _build_chain_graph({"value": "${result.stdout_json.value}"})
+
+        result = wf._extract_failure_output("node_a", None, graph)
+
+        assert result["stdout_json"] is None
+
+    def test_valid_mapping_is_preserved_in_workflow_failure_handling(self) -> None:
+        """Failure fallback must retain aliases used by downstream recovery steps."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        graph = _build_chain_graph({"value": "${result.stdout}"})
+
+        result = wf._extract_failure_output("node_a", None, graph)
+
+        assert result == {"value": None}
+
+
+class TestEvaluatePredecessor:
+    """Tests for _evaluate_predecessor — all return paths."""
+
+    def test_skipped_predecessor_returns_none(self) -> None:
+        wf = _make_workflow(skipped_nodes={"node_a"})
+        graph = _build_chain_graph()
+
+        assert wf._evaluate_predecessor("node_a", graph) is None
+
+    def test_cof_failed_predecessor_returns_true(self) -> None:
+        wf = _make_workflow(failed_nodes={"node_a": "error"})
+        wf._cof_failed_nodes.add("node_a")
+        graph = _build_chain_graph()
+
+        assert wf._evaluate_predecessor("node_a", graph) is True
+
+    def test_failed_non_cof_predecessor_returns_none(self) -> None:
+        wf = _make_workflow(failed_nodes={"node_a": "error"})
+        graph = _build_chain_graph()
+
+        assert wf._evaluate_predecessor("node_a", graph) is None
+
+    def test_completed_predecessor_returns_true(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("node_a", {"status": "completed"})
+        graph = _build_chain_graph()
+
+        assert wf._evaluate_predecessor("node_a", graph) is True
+
+    def test_iterating_loop_predecessor_returns_false(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("node_a", {"status": "iterating"})
+        wf.node_control_data["node_a"] = {"next_port": "iterate"}
+        graph = _build_chain_graph()
+
+        assert wf._evaluate_predecessor("node_a", graph) is False
+
+    def test_unreachable_predecessor_marked_skipped_returns_none(self) -> None:
+        graph = _build_chain_graph()
+        wf = _make_workflow(skipped_nodes={"node_a"})
+
+        result = wf._evaluate_predecessor("node_b", graph)
+
+        assert result is None
+        assert "node_b" in wf.skipped_nodes
+
+    def test_pending_predecessor_returns_false(self) -> None:
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        wf.resolver.set_namespace("trigger", {"status": "completed"})
+
+        assert wf._evaluate_predecessor("node_a", graph) is False
+
+
+class TestPropagateLoopBodyFailureExtended:
+    """Extended coverage: nested recursion and no-namespace edge case."""
+
+    def test_nested_loop_failure_propagates_to_outer_loop(self) -> None:
+        """Inner body fails → inner loop marked failed → recursion marks outer loop failed."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "outer_loop",
+            {"id": "outer_loop", "type": "loop", "parameters": {"type": "for_each", "items": ["a"]}},
+        )
+        backend.add_node(
+            "inner_loop",
+            {"id": "inner_loop", "type": "loop", "parameters": {"type": "for_each", "items": ["x"]}},
+        )
+        backend.add_node("inner_body", {"id": "inner_body", "type": "script_python", "parameters": {}})
+        backend.add_edge("trigger", "outer_loop")
+        backend.add_edge("outer_loop", "inner_loop", {"from_port": "iterate"})
+        backend.add_edge("inner_loop", "inner_body", {"from_port": "iterate"})
+        backend.add_edge("inner_body", "inner_loop", {"to_port": "iterate"})
+        backend.add_edge("inner_loop", "outer_loop", {"to_port": "iterate"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["inner_body"] = "inner_loop"
+        wf.loop_body_map["inner_loop"] = "outer_loop"
+        wf.resolver.set_namespace("outer_loop", {"status": "iterating"})
+        wf.resolver.set_namespace("inner_loop", {"status": "iterating"})
+        wf.node_control_data["outer_loop"] = {"next_port": "iterate"}
+        wf.node_control_data["inner_loop"] = {"next_port": "iterate"}
+        wf._build_converge_branch_nodes_index(graph)
+
+        wf._propagate_loop_body_failure("inner_body", graph)
+
+        assert "inner_loop" in wf.failed_nodes
+        assert "outer_loop" in wf.failed_nodes
+
+    def test_propagation_when_parent_loop_has_no_namespace(self) -> None:
+        """Parent loop has no namespace yet — failure still marks it without crashing."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node",
+            {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": ["a"]}},
+        )
+        backend.add_node("body", {"id": "body", "type": "script_python", "parameters": {}})
+        backend.add_edge("trigger", "loop_node")
+        backend.add_edge("loop_node", "body", {"from_port": "iterate"})
+        backend.add_edge("body", "loop_node", {"to_port": "iterate"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["body"] = "loop_node"
+        wf._build_converge_branch_nodes_index(graph)
+
+        wf._propagate_loop_body_failure("body", graph)
+
+        assert "loop_node" in wf.failed_nodes
+
+
+class TestHandleNodeFailureLoopPropagation:
+    """Verify _handle_node_failure respects cancellation/CoF guards for loop propagation."""
+
+    def _build_loop_with_body(self) -> tuple[WorkflowGraph, OrchestratorWorkflow]:
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node",
+            {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": ["a"]}},
+        )
+        backend.add_node("body", {"id": "body", "type": "script_python", "parameters": {}})
+        backend.add_edge("trigger", "loop_node")
+        backend.add_edge("loop_node", "body", {"from_port": "iterate"})
+        backend.add_edge("body", "loop_node", {"to_port": "iterate"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["body"] = "loop_node"
+        wf.resolver.set_namespace("loop_node", {"status": "iterating"})
+        wf.node_control_data["loop_node"] = {"next_port": "iterate"}
+        wf._build_converge_branch_nodes_index(graph)
+        return graph, wf
+
+    def test_cancelled_body_node_does_not_propagate_to_parent_loop(self) -> None:
+        """Cancellation should NOT mark the parent loop as failed."""
+        graph, wf = self._build_loop_with_body()
+        error = ApplicationError("cancelled", type="InvocationCancelledError")
+
+        wf._handle_node_failure("body", error, graph)
+
+        assert "loop_node" not in wf.failed_nodes
+
+    def test_cof_body_failure_does_not_propagate_to_parent_loop(self) -> None:
+        """Body node with continue_on_failure=True should NOT propagate failure to parent loop."""
+        graph, wf = self._build_loop_with_body()
+        error = Exception("body failed")
+
+        wf._handle_node_failure("body", error, graph, continue_on_failure=True)
+
+        assert "loop_node" not in wf.failed_nodes
+        assert "body" in wf._cof_failed_nodes
+
+    def test_non_cof_body_failure_propagates_to_parent_loop(self) -> None:
+        """Body node failure without CoF DOES propagate failure to parent loop."""
+        graph, wf = self._build_loop_with_body()
+        error = Exception("body failed")
+
+        wf._handle_node_failure("body", error, graph)
+
+        assert "loop_node" in wf.failed_nodes
+
+
+class TestArePredecessorsCompleteAnyStrategy:
+    """ANY strategy with failed non-CoF predecessor still converges when n_required met."""
+
+    def test_any_strategy_converges_despite_failed_non_cof_predecessor(self) -> None:
+        """A failed non-CoF predecessor should not block ANY convergence."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+        backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {}})
+        backend.add_node("node_c", {"id": "node_c", "type": "script_python", "parameters": {}})
+        backend.add_node(
+            "converge",
+            {"id": "converge", "type": "converge", "parameters": {"strategy": "any", "n_required": 1}},
+        )
+        backend.add_edge("trigger", "node_a")
+        backend.add_edge("trigger", "node_b")
+        backend.add_edge("trigger", "node_c")
+        backend.add_edge("node_a", "converge")
+        backend.add_edge("node_b", "converge")
+        backend.add_edge("node_c", "converge")
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow(failed_nodes={"node_b": "error"})
+        wf.resolver.set_namespace("node_a", {"status": "completed"})
+        wf.resolver.set_namespace("node_b", {"status": "failed"})
+
+        assert wf._are_predecessors_complete("converge", graph) is True

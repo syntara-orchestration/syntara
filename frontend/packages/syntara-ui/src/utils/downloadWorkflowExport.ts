@@ -61,11 +61,13 @@ export function downloadWorkflowDefinition(definition: Record<string, unknown>, 
   triggerDownload(blob, `${sanitizeFilename(workflowName)}.json`)
 }
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10 MB
+export const MAX_WORKFLOW_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+
+export const WORKFLOW_IMPORT_FILE_TOO_LARGE_MESSAGE = 'File is too large. Maximum size is 10 MB.'
 
 export function validateFileSize(file: File): void {
-  if (file.size > MAX_FILE_SIZE) {
-    throw new Error('File is too large. Maximum size is 10 MB.')
+  if (file.size > MAX_WORKFLOW_IMPORT_FILE_SIZE_BYTES) {
+    throw new Error(WORKFLOW_IMPORT_FILE_TOO_LARGE_MESSAGE)
   }
 }
 
@@ -99,8 +101,9 @@ export function parseWorkflowFile(content: string, filename: string): Record<str
 
   const definition = parsed as Record<string, unknown>
 
-  if (definition.schema_version && definition.schema_version !== '2.0.0') {
-    throw new Error(`Unsupported schema version: ${JSON.stringify(definition.schema_version)}. Expected 2.0.0`)
+  const supportedSchemaVersions = new Set<string>(['2.0.0', '2.1.0'])
+  if (typeof definition.schema_version === 'string' && !supportedSchemaVersions.has(definition.schema_version)) {
+    throw new Error(`Unsupported schema version: ${JSON.stringify(definition.schema_version)}. Expected 2.0.0 or 2.1.0`)
   }
 
   if (!Array.isArray(definition.triggers) || !Array.isArray(definition.nodes) || !Array.isArray(definition.edges)) {

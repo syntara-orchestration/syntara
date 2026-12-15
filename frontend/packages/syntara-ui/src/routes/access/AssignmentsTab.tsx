@@ -14,7 +14,7 @@ import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData
 import { useCursorReset } from '../../hooks/useCursorPagination'
 import { useDialogState } from '../../hooks/useDialogState'
 import { useExpandableRowIds } from '../../hooks/useExpandableRowIds'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import { FilterOperatorEnum, FilterTypeEnum } from '../../types/filters'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
@@ -93,20 +93,22 @@ function getAssignmentRowActions(
   onEdit: (row: PermissionRow) => void,
   onDelete: (row: PermissionRow) => void
 ): IAction[] {
+  const canManageAssignment = row.scopeType === 'system' ? permissions.canAssignSystem : permissions.canAssign
+  const canRevokeAssignment = row.scopeType === 'system' ? permissions.canRevokeSystem : permissions.canRevoke
   return [
     {
       title: <IconLabel icon={<RhUiEditFillIcon />}>Edit assignment</IconLabel>,
-      isAriaDisabled: !permissions.canAssign,
-      tooltipProps: permissions.canAssign ? undefined : { content: permissions.tooltips.assign },
-      onClick: permissions.canAssign ? () => onEdit(row) : undefined,
+      isAriaDisabled: !canManageAssignment,
+      tooltipProps: canManageAssignment ? undefined : { content: permissions.tooltips.assign },
+      onClick: canManageAssignment ? () => onEdit(row) : undefined,
     },
     { isSeparator: true },
     {
       title: <IconLabel icon={<RhUiTrashIcon />}>Delete assignment</IconLabel>,
       isDanger: true,
-      isAriaDisabled: !permissions.canRevoke,
-      tooltipProps: permissions.canRevoke ? undefined : { content: permissions.tooltips.revoke },
-      onClick: permissions.canRevoke ? () => onDelete(row) : undefined,
+      isAriaDisabled: !canRevokeAssignment,
+      tooltipProps: canRevokeAssignment ? undefined : { content: permissions.tooltips.revoke },
+      onClick: canRevokeAssignment ? () => onDelete(row) : undefined,
     },
   ]
 }
@@ -146,18 +148,22 @@ function AssignmentsTableBody({
             }}
             aria-label="Row expansion"
           />
-          <Th sort={getSortParams(1)}>Principal name</Th>
-          <Th sort={getSortParams(2)} modifier="nowrap">
+          <Th width={20} sort={getSortParams(1)}>
+            Principal name
+          </Th>
+          <Th width={15} sort={getSortParams(2)} modifier="nowrap">
             Principal type
           </Th>
-          <Th sort={getSortParams(3)}>Role name</Th>
-          <Th sort={getSortParams(4)} modifier="nowrap">
+          <Th width={15} sort={getSortParams(3)}>
+            Role name
+          </Th>
+          <Th width={15} sort={getSortParams(4)} modifier="nowrap">
             Scope
           </Th>
-          <Th sort={getSortParams(5)} modifier="nowrap">
+          <Th width={15} sort={getSortParams(5)} modifier="nowrap">
             Project
           </Th>
-          <Th screenReaderText="Actions" />
+          <Th width={10} screenReaderText="Actions" />
         </Tr>
       </Thead>
       {rows.map((row, rowIndex) => {
@@ -262,7 +268,7 @@ export function AssignmentsTab() {
   const { expandedRows, allRowsExpanded, handleToggleRow, handleCollapseAll } = useExpandableRowIds(rowIds)
   const refetch = useCallback(() => detachPromise(assignmentsQuery.refetch()), [assignmentsQuery])
 
-  useCursorReset(rows.length, hasActiveFilters, cursor, isFetching, resetPagination)
+  useCursorReset({ itemCount: rows.length, hasActiveFilters, cursor, isFetching, resetPagination })
 
   const { mutate: deleteRoleAssignment } = accessClient.useMutation('delete', '/role_assignments/{assignment_id}')
   const { mutate: deleteProjectRoleAssignment } = accessClient.useMutation(
@@ -289,7 +295,8 @@ export function AssignmentsTab() {
     }
   }
 
-  const openAddDialog = permissions.canAssign ? () => setIsAddDialogOpen(true) : undefined
+  const canOpenAssign = (permissions.canAssign || permissions.canAssignSystem) && !permissions.isLoading
+  const openAddDialog = canOpenAssign ? () => setIsAddDialogOpen(true) : undefined
   const showToolbar = rows.length > 0 || hasActiveFilters
   const deleteItem = deleteDialog.item
   const editItem = editDialog.item
@@ -322,11 +329,11 @@ export function AssignmentsTab() {
               onFilterChange={handleFilterChange}
               clearAllFilters={handleClearAllFilters}
               actions={
-                <DisabledWithTooltip isDisabled={!permissions.canAssign} content={permissions.tooltips.assign}>
+                <DisabledWithTooltip isDisabled={!canOpenAssign} content={permissions.tooltips.assign}>
                   <Button
                     variant="primary"
                     icon={<RhUiAddIcon />}
-                    isAriaDisabled={!permissions.canAssign}
+                    isAriaDisabled={!canOpenAssign}
                     onClick={openAddDialog}
                   >
                     Add assignment
@@ -361,15 +368,22 @@ export function AssignmentsTab() {
         }
       />
 
-      {isAddDialogOpen && <AssignRoleDialog onClose={() => setIsAddDialogOpen(false)} onSuccess={refetch} />}
+      {isAddDialogOpen && canOpenAssign && (
+        <AssignRoleDialog
+          key={String(permissions.canAssignSystem)}
+          canAssignSystem={permissions.canAssignSystem}
+          onClose={() => setIsAddDialogOpen(false)}
+          onSuccess={refetch}
+        />
+      )}
 
       {deleteItem != null && (
         <SynConfirmationDialog
           isOpen={deleteDialog.isOpen}
           onClose={deleteDialog.close}
           onConfirm={() => handleDelete(deleteItem)}
-          title="Remove assignment?"
-          confirmLabel="Remove"
+          title="Delete assignment?"
+          confirmLabel="Delete assignment"
           confirmVariant="danger"
           titleIconVariant="warning"
         >

@@ -14,12 +14,13 @@ import {
   clickAddConnectedStep,
   selectProjectIfRequired,
   selectFirstProject,
-  closeNodeEditorPanel,
+  closeStepEditorPanel,
   startWorkflowWithTrigger,
   saveWorkflow,
-  verifyNodeVisible,
+  verifyStepVisible,
   waitForUIReady,
 } from './helpers/workflows'
+import { openWorkflowsImportDialog } from './helpers/workflows-list-page'
 import { ensureProject } from './utils/api'
 
 async function downloadAndParseWorkflow(
@@ -67,7 +68,7 @@ async function importFromWorkflowsList(
   // intercept pointer events, silently swallowing the 'Import workflow' click.
   await waitForUIReady(app)
 
-  await app.getByRole('button', { name: 'Import workflow' }).click()
+  await openWorkflowsImportDialog(app)
   const dialog = app.getByRole('dialog')
   await expect(dialog).toBeVisible()
 
@@ -89,7 +90,7 @@ async function importFromWorkflowsList(
     }
   }
 
-  await dialog.getByRole('button', { name: /^Import$/i }).click()
+  await dialog.getByRole('button', { name: /^Import workflow$/i }).click()
 
   await expect(dialog).not.toBeVisible({ timeout: 15_000 })
 }
@@ -137,7 +138,7 @@ test.describe('Workflow Import/Export', () => {
     const workflowName = buildUniqueName('import-list')
     const workflowDef = {
       triggers: [{ id: 'trigger_manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-      nodes: [{ id: 'n1', type: 'script', name: 'Script', parameters: { language: 'python', code: 'print("test")' } }],
+      nodes: [{ id: 'n1', type: 'script_python', name: 'Script', parameters: { code: 'print("test")' } }],
       edges: [{ from: 'trigger_manual', to: 'n1' }],
     } as unknown as V2WorkflowDefinition
 
@@ -175,9 +176,9 @@ test.describe('Workflow Import/Export', () => {
       nodes: [
         {
           id: 'n1',
-          type: 'script',
+          type: 'script_python',
           name: 'Imported Script',
-          parameters: { language: 'python', code: 'print("imported")' },
+          parameters: { code: 'print("imported")' },
         },
       ],
       edges: [{ from: 'triggers/0', to: 'n1' }],
@@ -192,8 +193,8 @@ test.describe('Workflow Import/Export', () => {
       await app.getByLabel('Workflow actions').click()
       await app.getByRole('menuitem', { name: 'Import workflow' }).click()
 
-      await verifyNodeVisible(app, 'Imported Trigger')
-      await verifyNodeVisible(app, 'Imported Script')
+      await verifyStepVisible(app, 'Imported Trigger')
+      await verifyStepVisible(app, 'Imported Script')
 
       await saveWorkflow(app, workflowName)
     } finally {
@@ -228,9 +229,9 @@ test.describe('Workflow Import/Export', () => {
       nodes: [
         {
           id: 'n1',
-          type: 'script',
+          type: 'script_python',
           name: 'Positioned Script',
-          parameters: { language: 'python', code: 'print("positioned")' },
+          parameters: { code: 'print("positioned")' },
           position: { x: 400, y: 300 },
         },
       ],
@@ -246,8 +247,8 @@ test.describe('Workflow Import/Export', () => {
       await app.getByLabel('Workflow actions').click()
       await app.getByRole('menuitem', { name: 'Import workflow' }).click()
 
-      await verifyNodeVisible(app, 'Manual trigger')
-      await verifyNodeVisible(app, 'Positioned Script')
+      await verifyStepVisible(app, 'Manual trigger')
+      await verifyStepVisible(app, 'Positioned Script')
 
       const exportedDef = await downloadAndParseWorkflow(app, async () => {
         await app.getByLabel('Workflow actions').click()
@@ -296,7 +297,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(credToggle).toContainText(credName)
 
       await app.getByRole('button', { name: 'Create' }).click()
-      await closeNodeEditorPanel(app)
+      await closeStepEditorPanel(app)
       await saveWorkflow(app, workflowName)
 
       const exportedDef = await exportFromWorkflowsList(app, workflowName)
@@ -333,7 +334,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -344,7 +345,7 @@ test.describe('Workflow Import/Export', () => {
         buffer: Buffer.from('{not valid json!!!}'),
       })
       await dialog.getByLabel(/Workflow name/i).fill(buildUniqueName('invalid-import'))
-      await dialog.getByRole('button', { name: /^Import$/i }).click()
+      await dialog.getByRole('button', { name: /^Import workflow$/i }).click()
 
       await expect(dialog.getByText(/Expected property name|Unexpected token/i)).toBeVisible()
       await expect(dialog).toBeVisible()
@@ -365,7 +366,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -376,7 +377,7 @@ test.describe('Workflow Import/Export', () => {
         buffer: Buffer.from(JSON.stringify({ foo: 'bar' })),
       })
       await dialog.getByLabel(/Workflow name/i).fill(buildUniqueName('invalid-import'))
-      await dialog.getByRole('button', { name: /^Import$/i }).click()
+      await dialog.getByRole('button', { name: /^Import workflow$/i }).click()
 
       await expect(
         dialog.getByText('File is missing required workflow definition fields (triggers, nodes, edges must be arrays)')
@@ -399,7 +400,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -415,7 +416,7 @@ test.describe('Workflow Import/Export', () => {
         buffer: Buffer.from(JSON.stringify(definition)),
       })
       await dialog.getByLabel(/Workflow name/i).fill(buildUniqueName('invalid-import'))
-      await dialog.getByRole('button', { name: /^Import$/i }).click()
+      await dialog.getByRole('button', { name: /^Import workflow$/i }).click()
 
       await expect(dialog.getByText(/Each node must have "id" and "type" field/)).toBeVisible()
       await expect(dialog).toBeVisible()
@@ -436,14 +437,14 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
       const definition = {
         schema_version: '1.0.0',
         triggers: [{ type: 'manual_trigger' }],
-        nodes: [{ id: 'n1', type: 'script' }],
+        nodes: [{ id: 'n1', type: 'script_python' }],
         edges: [],
       }
       const fileInput = app.locator('input[type="file"]')
@@ -453,7 +454,7 @@ test.describe('Workflow Import/Export', () => {
         buffer: Buffer.from(JSON.stringify(definition)),
       })
       await dialog.getByLabel(/Workflow name/i).fill(buildUniqueName('invalid-import'))
-      await dialog.getByRole('button', { name: /^Import$/i }).click()
+      await dialog.getByRole('button', { name: /^Import workflow$/i }).click()
 
       await expect(dialog.getByText(/Unsupported schema version.*Expected 2\.0\.0/)).toBeVisible()
       await expect(dialog).toBeVisible()
@@ -475,7 +476,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -486,7 +487,7 @@ test.describe('Workflow Import/Export', () => {
         buffer: Buffer.from('{bad json}'),
       })
       await dialog.getByLabel(/Workflow name/i).fill(buildUniqueName('invalid-import'))
-      await dialog.getByRole('button', { name: /^Import$/i }).click()
+      await dialog.getByRole('button', { name: /^Import workflow$/i }).click()
       await expect(dialog.getByText(/Expected property name|Unexpected token/i)).toBeVisible()
 
       await dialog.getByRole('button', { name: 'Clear' }).click()
@@ -497,7 +498,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(dialog).not.toBeVisible()
       const validDef = await exportFromWorkflowsList(app, seedName)
 
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const retryDialog = app.getByRole('dialog')
       await expect(retryDialog).toBeVisible()
 
@@ -509,7 +510,7 @@ test.describe('Workflow Import/Export', () => {
         await selectFirstProject(app)
       }
 
-      await retryDialog.getByRole('button', { name: /^Import$/i }).click()
+      await retryDialog.getByRole('button', { name: /^Import workflow$/i }).click()
       await expect(retryDialog).not.toBeVisible({ timeout: 15_000 })
 
       await app.getByPlaceholder('Filter by name').fill(workflowName)

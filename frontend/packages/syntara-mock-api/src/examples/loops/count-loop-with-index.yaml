@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: '2.1.0'
 name: count-loop-index-test
 description: Test count loop with custom indexVariable
 triggers:
@@ -15,15 +15,12 @@ nodes:
       indexVariable: iteration_num
 
   - id: indexed_task
-    type: script
+    type: script_bash
     parameters:
-      language: bash
+      environment:
+        INPUT_ITERATION_NUM: ${loop.index}
       code: |
         echo "Iteration number: ${INPUT_ITERATION_NUM}"
-    inputs:
-      iteration_num: ${iteration_num}
-    outputs:
-      result: $.stdout
 edges:
   - from: trigger_manual
     to: count_with_index

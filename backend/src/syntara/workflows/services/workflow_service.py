@@ -26,11 +26,22 @@ from syntara.core.exceptions import SafeValueError, assert_project_id_unchanged
 from syntara.core.models import User
 from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin
+from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
 from syntara.credentials.lib.auth_types import AUTH_TYPE_URL
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.execution_plane.deletion import delete_execution_plane_work_items
+from syntara.execution_plane.registry.repository import (
+    execution_plane_plugin_credential_recipe_ids,
+    get_execution_plane_plugin_by_node_type,
+)
+from syntara.integrations.lib.infrastructure_credentials import (
+    INFRASTRUCTURE_CREDENTIAL_MESSAGE,
+    find_infrastructure_credential_ids,
+)
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
+from syntara.workflow_core.models import TEMPLATE_PATTERN
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -67,11 +78,12 @@ from syntara.workflows.services.workflow_diff import generate_change_summary
 from syntara.workflows.validators import (
     get_system_continue_on_failure,
     validate_workflow_references,
+    validate_workflow_service_accounts,
     workflow_validator,
 )
 
 if TYPE_CHECKING:
-    from syntara.workflows.models import WorkflowVersionListResponse
+    from syntara.workflows.models import WorkflowVersionListResponse, WorkflowVersionRead
     from syntara.workflows.utils.serialization import VersionPublishTimestamps
 
 logger = structlog.stdlib.get_logger(__name__)
@@ -122,7 +134,7 @@ class WorkflowConvertResourceMixin(ConvertResourceMixin):
         return WorkflowRead.model_validate(resource)
 
 
-class WorkflowService(BaseService):
+class WorkflowService(UserReferenceResolverMixin, BaseService):
     """Service for workflow business logic.
 
     This service encapsulates all workflow-related business operations,
@@ -145,6 +157,7 @@ class WorkflowService(BaseService):
         error_type: str | None = None,
         new_version_created: bool = False,
         change_summary: dict[str, Any] | None = None,
+        user_id: UUID | None = None,
     ) -> None:
         AuditEventDispatcher.dispatch(
             WorkflowLifecycleEvent(
@@ -163,6 +176,7 @@ class WorkflowService(BaseService):
                     workflow_name=workflow_name,
                     version=version,
                     change_summary=change_summary,
+                    user_id=user_id,
                 )
             )
 
@@ -209,7 +223,7 @@ class WorkflowService(BaseService):
         if current_version:
             try:
                 stored_normalized = WorkflowDefinition.model_validate(current_version.workflow_definition).model_dump(
-                    exclude_defaults=True
+                    mode="json", exclude_defaults=True
                 )
             except Exception:  # noqa: BLE001
                 stored_normalized = current_version.workflow_definition
@@ -377,6 +391,7 @@ class WorkflowService(BaseService):
         Extracts from:
         - node.parameters.credential_id (HTTP request, AAP, etc.)
         - node.parameters.integration_connections[].credential_id (Task Agent)
+        - node.parameters.credential_bindings[].credential_ref
         """
         cred_ids: set[str] = set()
         for node in workflow_definition.get("nodes", []):
@@ -386,6 +401,16 @@ class WorkflowService(BaseService):
             for conn in params.get("integration_connections") or []:
                 if cred_id := conn.get("credential_id"):
                     cred_ids.add(cred_id)
+            for binding in params.get("credential_bindings") or []:
+                if not isinstance(binding, dict):
+                    logger.warning(
+                        "Invalid credential binding shape",
+                        node_id=node.get("id"),
+                        binding_type=type(binding).__name__,
+                    )
+                    continue
+                if cred_id := binding.get("credential_ref"):
+                    cred_ids.add(str(cred_id))
         return cred_ids
 
     async def _validate_credential_project_scope(
@@ -431,7 +456,37 @@ class WorkflowService(BaseService):
             msg = "One or more credential references are invalid or belong to a different project."
             raise SafeValueError(msg)
 
+        if await find_infrastructure_credential_ids(self.session, [row[0] for row in rows]):
+            raise SafeValueError(INFRASTRUCTURE_CREDENTIAL_MESSAGE)
+
         await self._check_credential_use_permission(credential_ids, previous_credential_ids, project_id)
+
+    async def _validate_credential_binding_recipes(self, workflow_definition: dict[str, Any]) -> None:
+        """Reject concrete binding recipes that the node plugin cannot request."""
+        for node in workflow_definition.get("nodes", []):
+            bindings = (node.get("parameters") or {}).get("credential_bindings") or []
+            if not bindings:
+                continue
+            node_name = node.get("name") or node.get("id") or "unknown"
+            plugin = await get_execution_plane_plugin_by_node_type(self.session, node.get("type"))
+            if plugin is None:
+                msg = f"Node '{node_name}' has credential bindings but no registered Execution Plane plugin."
+                raise SafeValueError(msg)
+            try:
+                recipe_ids = await execution_plane_plugin_credential_recipe_ids(self.session, plugin)
+            except ValueError as error:
+                msg = f"Node '{node_name}' has an invalid Execution Plane plugin contract: {error}"
+                raise SafeValueError(msg) from error
+            for binding in bindings:
+                recipe_id = binding.get("credential_recipe_id") if isinstance(binding, dict) else None
+                if (
+                    isinstance(recipe_id, str)
+                    and recipe_id
+                    and recipe_id not in recipe_ids
+                    and not TEMPLATE_PATTERN.search(recipe_id)
+                ):
+                    msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
+                    raise SafeValueError(msg)
 
     async def _check_credential_use_permission(
         self,
@@ -574,8 +629,9 @@ class WorkflowService(BaseService):
             labels: Optional key-value labels
             workflow_definition: V2 workflow definition as dict (triggers + nodes + edges)
             project_id: Project to assign workflow to
-            is_import: When True, missing LLM models are cleared with warnings
-                instead of raising errors (allows import of workflows from other instances)
+            is_import: When True, missing LLM models and webhook/EDA service
+                accounts are cleared with warnings instead of raising errors
+                (allows import of workflows from other instances)
 
         Returns:
             Tuple of (created workflow, initial version, validation result)
@@ -619,9 +675,15 @@ class WorkflowService(BaseService):
             raise BuiltinProtectionError(msg)
 
         await self._validate_credential_project_scope(workflow_definition, project_id)
+        await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
-            self.session, workflow_definition, project_id, is_import=is_import
+            self.session,
+            workflow_definition,
+            project_id,
+            is_import=is_import,
+            user=self.user,
+            evaluator=self.opa_client,
         )
         if ref_findings:
             result = ValidationResult.from_findings([*result.findings, *ref_findings])
@@ -712,6 +774,7 @@ class WorkflowService(BaseService):
             version=version.version,
             project_id=workflow.project_id,
             new_version_created=True,
+            user_id=self.user.id,
         )
 
         return workflow, version, result
@@ -801,7 +864,6 @@ class WorkflowService(BaseService):
         workflow = await self.get_workflow_by_id(workflow_id)
         published_version_id = workflow.published_version_id
 
-        username_map: dict[UUID, str] = {}
         ever_published_ids: set[UUID] = set()
         publish_ts: dict[UUID, VersionPublishTimestamps] = {}
 
@@ -809,23 +871,16 @@ class WorkflowService(BaseService):
             nonlocal ever_published_ids
             if not versions:
                 return
-            user_ids = {v.created_by for v in versions if v.created_by is not None}
-            if user_ids:
-                rows = await self.session.exec(
-                    select(User.id, User.username).where(User.id.in_(user_ids))  # type: ignore[attr-defined]
-                )
-                username_map.update({row[0]: row[1] for row in rows})
-
             version_ids = [v.id for v in versions]
             batch_published, batch_ts = await self.get_publish_context(version_ids)
             ever_published_ids.update(batch_published)
             publish_ts.update(batch_ts)
 
         def convert_version(version: WorkflowVersion) -> WorkflowVersionRead:
+            # created_by is left as a raw id here; BaseService resolves every
+            # declared user-reference field after conversion.
             version_dict = deserialize_workflow_version(version, published_version_id, ever_published_ids, publish_ts)
-            version_read = WorkflowVersionRead.model_validate(version_dict)
-            version_read.created_by_username = username_map.get(version.created_by)
-            return version_read
+            return WorkflowVersionRead.model_validate(version_dict)
 
         merged_params = [("workflow_id", str(workflow_id))]
         if query_params_items:
@@ -842,6 +897,37 @@ class WorkflowService(BaseService):
             query_params_items=merged_params,
             include_total=include_total,
         )
+
+    async def to_version_read(
+        self,
+        version: "WorkflowVersion",
+        published_version_id: UUID | None,
+        ever_published: set[UUID],
+        publish_ts: dict[UUID, "VersionPublishTimestamps"],
+    ) -> "WorkflowVersionRead":
+        """Convert a WorkflowVersion to its response model, with user references resolved.
+
+        Single-version responses are built here rather than in the router so no
+        endpoint can hand back a version whose created_by is still a raw id.
+        """
+        from syntara.workflows.models import WorkflowVersionRead  # noqa: PLC0415
+        from syntara.workflows.utils.serialization import deserialize_workflow_version  # noqa: PLC0415
+
+        read = WorkflowVersionRead.model_validate(
+            deserialize_workflow_version(version, published_version_id, ever_published, publish_ts)
+        )
+        await self.resolve_user_references([read])
+        return read
+
+    async def to_read(self, workflow: Workflow) -> WorkflowRead:
+        """Convert a Workflow to its response model, with user references resolved.
+
+        Every single-workflow response is built here so no endpoint can return a
+        WorkflowRead whose created_by/updated_by are still raw principal ids.
+        """
+        read = WorkflowRead.model_validate(workflow, from_attributes=True)
+        await self.resolve_user_references([read])
+        return read
 
     async def populate_published_version_numbers(self, workflows: list[WorkflowRead]) -> None:
         """Batch-populate published_version_number on WorkflowRead objects."""
@@ -925,12 +1011,6 @@ class WorkflowService(BaseService):
         When the workflow is currently published, returns the published version's definition
         rather than the new draft being saved. This preserves live webhook behaviour during
         saves so that in-flight requests are not affected by an unfinished draft.
-
-        Consequence: existing published workflows whose trigger configuration contains an
-        empty ``authorized_service_account_ids`` list cannot be *saved* while published —
-        the sync validates the OLD published JSON and 422s. The repair path is to add a
-        service account to the trigger and then **Publish** the updated definition directly
-        (the Publish flow supplies the new definition inline, bypassing this lookup).
         """
         if workflow.published_version_id is not None:
             pub_result = await self.session.exec(
@@ -1170,14 +1250,24 @@ class WorkflowService(BaseService):
             )
 
         if workflow.project_id is not None:
+            previous_definition = None
             previous_cred_ids: set[str] | None = None
             if workflow.current_version is not None:
                 prev_version = await self._get_version_or_none(workflow.id, workflow.current_version)
                 if prev_version and prev_version.workflow_definition:
-                    previous_cred_ids = self._extract_credential_ids(prev_version.workflow_definition)
+                    previous_definition = prev_version.workflow_definition
+                    previous_cred_ids = self._extract_credential_ids(previous_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
+            await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
-            ref_findings = await validate_workflow_references(self.session, workflow_definition, workflow.project_id)
+            ref_findings = await validate_workflow_references(
+                self.session,
+                workflow_definition,
+                workflow.project_id,
+                user=self.user,
+                evaluator=self.opa_client,
+                previous_definition=previous_definition,
+            )
             if ref_findings:
                 result = ValidationResult.from_findings([*result.findings, *ref_findings])
                 workflow.has_validation_issues = True
@@ -1300,9 +1390,24 @@ class WorkflowService(BaseService):
             project_id=workflow.project_id,
             new_version_created=new_version is not None,
             change_summary=change_summary,
+            user_id=self.user.id,
         )
 
         return workflow, current_version, validation_result
+
+    async def _validate_publish_account_bindings(self, workflow: Workflow, target: WorkflowVersion) -> None:
+        """Check bindings newly activated by publishing an already saved version."""
+        if workflow.project_id is None or workflow.published_version_id == target.id:
+            return
+        live_definition = await self._get_webhook_sync_definition(workflow.id, workflow, {})
+        await validate_workflow_service_accounts(
+            self.session,
+            target.workflow_definition,
+            workflow.project_id,
+            self.user,
+            self.opa_client,
+            previous_definition=live_definition,
+        )
 
     async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
@@ -1336,6 +1441,7 @@ class WorkflowService(BaseService):
         if not target_version:
             raise WorkflowVersionNotFoundError(workflow_id, version)
 
+        previous_definition = target_version.workflow_definition
         if workflow_definition is not None:
             target_version = await self._create_and_flush_version(
                 workflow, target_version, workflow_definition, change_description
@@ -1371,10 +1477,18 @@ class WorkflowService(BaseService):
             await self._validate_credential_project_scope(
                 workflow_definition, workflow.project_id, previous_credential_ids=None
             )
+            await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             stale_tool_findings = await validate_workflow_references(
-                self.session, workflow_definition, workflow.project_id
+                self.session,
+                workflow_definition,
+                workflow.project_id,
+                user=self.user,
+                evaluator=self.opa_client,
+                previous_definition=previous_definition,
             )
+
+        await self._validate_publish_account_bindings(workflow, target_version)
 
         if workflow.published_version_id is not None and workflow.published_version_id != target_version.id:
             unpublish_event = WorkflowPublishEvent(
@@ -1422,6 +1536,8 @@ class WorkflowService(BaseService):
                     version=target_version.version,
                     workflow_name=workflow.name,
                     project_id=workflow.project_id,
+                    published_version_id=target_version.id,
+                    user_id=self.user.id,
                     error_type=type(exc).__name__,
                 )
             )
@@ -1454,6 +1570,8 @@ class WorkflowService(BaseService):
                 version=target_version.version,
                 workflow_name=workflow.name,
                 project_id=workflow.project_id,
+                published_version_id=target_version.id,
+                user_id=self.user.id,
             )
         )
 
@@ -1621,6 +1739,7 @@ class WorkflowService(BaseService):
             project_id=workflow.project_id,
             new_version_created=True,
             change_summary=restore_change_summary,
+            user_id=self.user.id,
         )
         AuditEventDispatcher.dispatch(
             WorkflowVersionRestoredEvent(
@@ -1662,6 +1781,8 @@ class WorkflowService(BaseService):
         )
         if non_terminal_count:
             raise WorkflowHasActiveExecutionsError(non_terminal_count, workflow_id=workflow_id)
+
+        await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
 
         # Explicit cleanup retained so trigger deletion is logged individually
         # (delete_triggers_for_workflow logs each removal); DB CASCADE would also
