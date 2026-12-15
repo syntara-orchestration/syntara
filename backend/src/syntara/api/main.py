@@ -14,7 +14,7 @@ from typing import Annotated, Any, cast
 
 import structlog
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
@@ -53,20 +53,18 @@ from syntara.authz.exceptions import (  # noqa: F401
 )
 from syntara.core.api_deprecation import (
     IdentityLinkingDeprecationMiddleware,
-    add_identity_linking_deprecation_notice,
-    is_identity_linking_attach_request,
+    identity_linking_generic_exception_handler,
 )
 from syntara.core.config.base import get_settings, validate_encryption_key_at_startup, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal, engine
 from syntara.core.error_handlers import (
-    generic_exception_handler,
+    http_exception_handler as core_http_exception_handler,
+)
+from syntara.core.error_handlers import (
     integrity_error_handler,
     problem_details_response_map,
     validation_error_handler,
     value_error_handler,
-)
-from syntara.core.error_handlers import (
-    http_exception_handler as core_http_exception_handler,
 )
 from syntara.core.exception_registry import register_exceptions
 from syntara.core.logging.logging import apply_runtime_log_level, build_uvicorn_logging_config
@@ -531,15 +529,7 @@ app.add_exception_handler(HTTPException, core_http_exception_handler)  # type: i
 app.add_exception_handler(BodyTooLargeError, body_too_large_exception_handler)  # type: ignore[arg-type]
 
 
-def _generic_exception_handler_with_identity_linking_notice(request: Request, exc: Exception) -> Response:
-    """Include the identity-linking deprecation notice on unexpected endpoint errors."""
-    response = generic_exception_handler(request, exc)
-    if is_identity_linking_attach_request(request):
-        add_identity_linking_deprecation_notice(response)
-    return response
-
-
-app.add_exception_handler(Exception, _generic_exception_handler_with_identity_linking_notice)
+app.add_exception_handler(Exception, identity_linking_generic_exception_handler)
 
 # Routers are automatically discovered and registered via router_discovery system
 # See lifespan function above for router registration logic

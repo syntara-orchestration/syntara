@@ -4,6 +4,7 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from syntara.api.constants import API_V1_PATH_PREFIX
+from syntara.core.error_handlers import generic_exception_handler
 
 IDENTITY_LINKING_DEPRECATION_NOTICE = (
     "Identity linking and transfer are deprecated and unsupported. Existing identity links are unaffected."
@@ -45,3 +46,11 @@ class IdentityLinkingDeprecationMiddleware(BaseHTTPMiddleware):
         if is_identity_linking_attach_request(request):
             add_identity_linking_deprecation_notice(response)
         return response
+
+
+def identity_linking_generic_exception_handler(request: Request, exc: Exception) -> Response:
+    """Attach the deprecation notice to unexpected identity-attach errors."""
+    response = generic_exception_handler(request, exc)
+    if is_identity_linking_attach_request(request):
+        add_identity_linking_deprecation_notice(response)
+    return response

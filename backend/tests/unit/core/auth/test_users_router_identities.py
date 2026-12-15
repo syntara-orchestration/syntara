@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from fastapi import Response
 
 from syntara.auth.exceptions import UserIdentityNotFoundError
 from syntara.core.models.user_identity_schemas import UserIdentityAttach, UserIdentityListResponse, UserIdentityRead
@@ -79,12 +78,9 @@ class TestAttachUserIdentity:
         db = AsyncMock()
 
         request = UserIdentityAttach(identity_id=identity_id)
-        response = Response()
-        result = await attach_user_identity(user_id, request, service, db, response)
+        result = await attach_user_identity(user_id, request, service, db)
 
         assert result.id == identity_id
-        assert response.headers["X-API-Deprecation-Notice"]
-        assert response.headers["Link"].endswith('; rel="deprecation"')
         service.attach_identity.assert_called_once_with(identity_id, user_id)
         db.commit.assert_called_once()
 
