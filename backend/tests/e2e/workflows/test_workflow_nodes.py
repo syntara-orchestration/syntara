@@ -380,7 +380,7 @@ def test_any_converge_inside_loop_body_completes_all_iterations(syntara_api: Syn
         "e2e-any-converge-in-loop-body",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
