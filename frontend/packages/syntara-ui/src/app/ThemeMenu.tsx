@@ -123,7 +123,7 @@ export function ThemeMenu(props: Readonly<{ showTooltip: boolean }>) {
           setIsOpen(false)
         }}
         onDocumentKeyDown={(event) => {
-          if (event?.key === 'Escape') {
+          if (event?.key === 'Escape' && isOpen) {
             setIsOpen(false)
             toggleRef.current?.focus()
           }

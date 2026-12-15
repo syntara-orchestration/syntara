@@ -113,6 +113,22 @@ describe('ThemeMenu', () => {
     expect(highContrast).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('does not move focus when Escape is pressed while the disclosure is closed', async () => {
+    const user = userEvent.setup()
+    renderThemeMenu()
+    const beforeTheme = screen.getByRole('button', { name: 'Before theme' })
+    const themeButton = screen.getByRole('button', { name: THEME_BUTTON })
+
+    beforeTheme.focus()
+    expect(beforeTheme).toHaveFocus()
+    expect(themeButton).toHaveAttribute('aria-expanded', 'false')
+
+    await user.keyboard('{Escape}')
+
+    expect(beforeTheme).toHaveFocus()
+    expect(themeButton).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('hides the dock tooltip while the disclosure is open', async () => {
     const user = userEvent.setup()
     renderThemeMenu(true)
