@@ -1643,11 +1643,11 @@ class JWTSettings(BaseSettings):
         description="Path to file containing the bootstrap admin password (e.g., /run/secrets/admin-password)",
     )
     bootstrap_admin_auto_resync: bool = Field(
-        default=True,
+        default=False,
         description=(
-            "When true, seeding may rewrite the bootstrap admin password_hash from the mounted "
-            "secret when the deployment fingerprint changes. Set false for hardened installs "
-            "that realign only via automation-orchestrator-admin reset-password."
+            "When true, the bootstrap_admin_sync seeder may rewrite the bootstrap admin "
+            "password_hash from the mounted secret when the deployment fingerprint changes. "
+            "Set true on deployment hosts that run `python -m syntara.seed --only bootstrap_admin_sync`."
         ),
     )
     bootstrap_admin_realign_from_mounted_secret: bool = Field(

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 from sqlalchemy.exc import IntegrityError
 
 from syntara.auth.exceptions import AdminModifyError
@@ -13,13 +18,16 @@ from syntara.auth.passwords import hash_password, verify_password
 from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_EMAIL,
     BOOTSTRAP_ADMIN_FIRST_NAME,
+    BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
     _bootstrap_secret_marker,
     _bootstrap_secret_marker_matches,
     _seed_assignments_and_admin,
+    seed_bootstrap_admin_password_sync,
     try_set_bootstrap_admin_email,
 )
 from syntara.core.models import User
+from syntara.core.seed_context import current_seeder_context_var
 from syntara.users.services.user_service import UNSET, UsersService
 
 
@@ -88,6 +96,31 @@ def _mock_seed_session(*, admin: User | None) -> AsyncMock:
     session.add = MagicMock()
     _add_begin_nested(session)
     return session
+
+
+@contextmanager
+def _bootstrap_admin_sync_context() -> Iterator[None]:
+    token = current_seeder_context_var.set(BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME)
+    try:
+        yield
+    finally:
+        current_seeder_context_var.reset(token)
+
+
+async def _run_bootstrap_password_sync(session: AsyncMock, *, auto_resync: bool = True) -> None:
+    mock_settings = MagicMock()
+    mock_settings.bootstrap_admin_auto_resync = auto_resync
+    mock_settings.bootstrap_admin_realign_from_mounted_secret = False
+    mock_store = MagicMock()
+    mock_store.revoke_all_for_user = AsyncMock(return_value=0)
+    mock_store.increment_token_version = AsyncMock()
+    with (
+        _bootstrap_admin_sync_context(),
+        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
+        patch("syntara.auth.session.create_session_store", return_value=mock_store),
+        patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch"),
+    ):
+        await seed_bootstrap_admin_password_sync(session)
 
 
 async def _run_seed(session: AsyncMock) -> None:
@@ -210,7 +243,7 @@ async def test_seed_adopts_mounted_secret_when_admin_password_hash_is_null() -> 
     session = _mock_seed_session(admin=admin)
 
     with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
-        await _run_seed(session)
+        await _run_bootstrap_password_sync(session, auto_resync=False)
 
     assert admin.password_hash is not None
     assert verify_password(_BOOTSTRAP_TEST_PASSWORD, admin.password_hash)
@@ -244,7 +277,7 @@ async def test_seed_resyncs_legacy_row_with_malformed_hash_and_no_fingerprint() 
             mock_effects,
         ),
     ):
-        await _run_seed(session)
+        await _run_bootstrap_password_sync(session)
 
     mock_effects.assert_awaited_once()
     assert admin.password_hash is not None
@@ -267,7 +300,7 @@ async def test_seed_skips_password_resync_when_hash_verifies_secret() -> None:
     session = _mock_seed_session(admin=admin)
 
     with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
-        await _run_seed(session)
+        await _run_bootstrap_password_sync(session, auto_resync=False)
 
     assert admin.password_hash == stored_hash
     marker = admin.preferences["bootstrap_admin_secret_fingerprint"]
@@ -323,22 +356,17 @@ async def test_seed_resyncs_when_deployment_secret_fingerprint_changes() -> None
     mock_store.increment_token_version = AsyncMock()
     mock_dispatch = MagicMock()
 
-    auth_group = MagicMock()
-    admin_group = MagicMock()
-    auditors_group = MagicMock()
-    users_group = MagicMock()
-    default_project = MagicMock()
-    default_project.id = uuid4()
+    mock_settings = MagicMock()
+    mock_settings.bootstrap_admin_auto_resync = True
+    mock_settings.bootstrap_admin_realign_from_mounted_secret = False
     with (
-        patch("syntara.authz.seed._ensure_role_assignment", new_callable=AsyncMock),
-        patch("syntara.authz.seed._ensure_group_membership", new_callable=AsyncMock),
+        _bootstrap_admin_sync_context(),
+        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
         patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
         patch("syntara.auth.session.create_session_store", return_value=mock_store),
         patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch", mock_dispatch),
     ):
-        await _seed_assignments_and_admin(
-            session, auth_group, admin_group, auditors_group, users_group, default_project
-        )
+        await seed_bootstrap_admin_password_sync(session)
 
     assert admin.password_hash is not None
     assert verify_password(new_secret, admin.password_hash)

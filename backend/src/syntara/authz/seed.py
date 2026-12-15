@@ -25,7 +25,7 @@ from syntara.authz.models.project import Project
 from syntara.core.config.base import get_settings
 from syntara.core.models import User
 from syntara.core.models.group import Group, user_groups
-from syntara.core.seed_context import explicit_seeders_context_var
+from syntara.core.seed_context import current_seeder_context_var
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -36,6 +36,7 @@ BOOTSTRAP_ADMIN_USERNAME = "admin"
 BOOTSTRAP_ADMIN_FIRST_NAME = "Administrator"
 # Placeholder only — operators should change this after install (self email update is allowed).
 BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
+BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME = "bootstrap_admin_sync"
 _BOOTSTRAP_SECRET_FINGERPRINT_PREF = "bootstrap_admin_secret_fingerprint"  # noqa: S105
 _BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF = "bootstrap_admin_secret_markers_history"  # noqa: S105
 _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE = b"syntara-bootstrap-admin-secret-v1"
@@ -98,6 +99,19 @@ async def seed_groups_project_admin(session: AsyncSession) -> None:
     ) = await _seed_groups_and_project(session)
     await session.flush()
     await _seed_assignments_and_admin(session, auth_group, admin_group, auditors_group, users_group, default_project)
+    await session.commit()
+
+
+async def seed_bootstrap_admin_password_sync(session: AsyncSession) -> None:
+    """Align the bootstrap admin password with the mounted deployment secret when enabled."""
+    existing_admin_user = await session.exec(select(User).where(User.username == BOOTSTRAP_ADMIN_USERNAME))
+    admin_user = existing_admin_user.one_or_none()
+    if admin_user is None:
+        logger.warning(
+            "Bootstrap admin password sync skipped — admin user does not exist yet",
+        )
+        return
+    await _maybe_resync_bootstrap_admin_password_from_secret(session, admin_user)
     await session.commit()
 
 
@@ -326,19 +340,13 @@ async def _seed_assignments_and_admin(
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         await try_set_bootstrap_admin_email(session, admin_user)
         logger.info("Bootstrap admin user created", user_id=str(admin_user.id), email=admin_user.email)
-    else:
-        # Rewrite the stored hash only when the mounted secret file changes (or
-        # once for legacy rows whose hash never matched the current secret).
-        # When the fingerprint is unchanged, leave operator CLI/API password
-        # changes intact.
-        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin_user)
-        # Existing installs seeded before the placeholder email had email=NULL in JWTs.
-        if admin_user.email is None and await try_set_bootstrap_admin_email(session, admin_user):
-            logger.info(
-                "Backfilled bootstrap admin email placeholder",
-                user_id=str(admin_user.id),
-                email=BOOTSTRAP_ADMIN_EMAIL,
-            )
+    # Existing installs seeded before the placeholder email had email=NULL in JWTs.
+    elif admin_user.email is None and await try_set_bootstrap_admin_email(session, admin_user):
+        logger.info(
+            "Backfilled bootstrap admin email placeholder",
+            user_id=str(admin_user.id),
+            email=BOOTSTRAP_ADMIN_EMAIL,
+        )
 
     await _ensure_group_membership(session, admin_user, auth_group)
     await _ensure_group_membership(session, admin_user, admin_group)
@@ -370,15 +378,18 @@ async def _install_bootstrap_password_from_mounted_secret(
     )
 
 
-def _bootstrap_password_resync_enabled() -> bool:
-    """Return whether seeding may rewrite the bootstrap admin password_hash."""
+def _bootstrap_admin_sync_seeder_active() -> bool:
+    return current_seeder_context_var.get() == BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME
+
+
+def _deployment_secret_resync_writes_enabled() -> bool:
     settings = get_settings()
-    if not settings.bootstrap_admin_auto_resync:
-        return False
-    explicit = explicit_seeders_context_var.get()
-    if explicit is None:
-        return True
-    return "authz" in explicit
+    return settings.bootstrap_admin_auto_resync and _bootstrap_admin_sync_seeder_active()
+
+
+def _realign_from_mounted_secret_writes_enabled() -> bool:
+    settings = get_settings()
+    return settings.bootstrap_admin_realign_from_mounted_secret and _bootstrap_admin_sync_seeder_active()
 
 
 async def _maybe_install_bootstrap_password_from_mounted_secret(
@@ -386,10 +397,10 @@ async def _maybe_install_bootstrap_password_from_mounted_secret(
     admin_user: User,
     secret_password: str,
     *,
-    password_writes_enabled: bool,
+    write_enabled: bool,
     reason: str,
 ) -> None:
-    if password_writes_enabled:
+    if write_enabled:
         await _install_bootstrap_password_from_mounted_secret(
             session,
             admin_user,
@@ -403,7 +414,9 @@ async def _resync_bootstrap_admin_without_marker(
     admin_user: User,
     secret_password: str,
     *,
-    password_writes_enabled: bool,
+    deployment_writes_enabled: bool,
+    realign_writes_enabled: bool,
+    bootstrap_sync_active: bool,
 ) -> None:
     """Handle bootstrap admin alignment when no deployment marker is stored yet."""
     if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
@@ -416,7 +429,7 @@ async def _resync_bootstrap_admin_without_marker(
             session,
             admin_user,
             secret_password,
-            password_writes_enabled=password_writes_enabled,
+            write_enabled=bootstrap_sync_active,
             reason="never_seeded",
         )
         return
@@ -425,12 +438,11 @@ async def _resync_bootstrap_admin_without_marker(
             session,
             admin_user,
             secret_password,
-            password_writes_enabled=password_writes_enabled,
+            write_enabled=deployment_writes_enabled,
             reason="malformed_password_hash",
         )
         return
-    settings = get_settings()
-    if password_writes_enabled and settings.bootstrap_admin_realign_from_mounted_secret:
+    if realign_writes_enabled:
         await _install_bootstrap_password_from_mounted_secret(
             session,
             admin_user,
@@ -438,13 +450,24 @@ async def _resync_bootstrap_admin_without_marker(
             reason="pre_marker_realign",
         )
         return
-    logger.warning(
+    settings = get_settings()
+    blocked_by = None
+    if settings.bootstrap_admin_realign_from_mounted_secret and not bootstrap_sync_active:
+        blocked_by = "bootstrap_admin_sync seeder was not run"
+    elif settings.bootstrap_admin_realign_from_mounted_secret and not realign_writes_enabled:
+        blocked_by = "APP_BOOTSTRAP_ADMIN_REALIGN_FROM_MOUNTED_SECRET is set but sync did not run"
+    elif not settings.bootstrap_admin_auto_resync and not settings.bootstrap_admin_realign_from_mounted_secret:
+        blocked_by = "APP_BOOTSTRAP_ADMIN_AUTO_RESYNC and realign are both disabled"
+    blocked_detail = f" ({blocked_by})" if blocked_by else ""
+    warning_message = (
         "Bootstrap admin password does not match the mounted secret and no deployment "
-        "marker is stored; leaving the password unchanged. For one-time realignment after "
-        "upgrade set APP_BOOTSTRAP_ADMIN_REALIGN_FROM_MOUNTED_SECRET=true, or run "
-        "tools/set_admin_password.py or automation-orchestrator-admin reset-password.",
-        user_id=str(admin_user.id),
+        "marker is stored; leaving the password unchanged."
+        f"{blocked_detail} For one-time realignment after upgrade set "
+        "APP_BOOTSTRAP_ADMIN_REALIGN_FROM_MOUNTED_SECRET=true and run "
+        "`python -m syntara.seed --only bootstrap_admin_sync`, or use tools/set_admin_password.py "
+        "or automation-orchestrator-admin reset-password."
     )
+    logger.warning(warning_message, user_id=str(admin_user.id))
 
 
 async def _resync_bootstrap_admin_with_marker(
@@ -453,7 +476,7 @@ async def _resync_bootstrap_admin_with_marker(
     secret_password: str,
     stored_marker: str,
     *,
-    password_writes_enabled: bool,
+    deployment_writes_enabled: bool,
 ) -> None:
     """Handle bootstrap admin alignment when a deployment marker is already stored."""
     if _bootstrap_secret_marker_matches(secret_password, stored_marker):
@@ -468,18 +491,29 @@ async def _resync_bootstrap_admin_with_marker(
         return
 
     if _mounted_secret_matches_marker_history(secret_password, admin_user):
+        if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+            return
+        if deployment_writes_enabled:
+            await _install_bootstrap_password_from_mounted_secret(
+                session,
+                admin_user,
+                secret_password,
+                reason="deployment_secret_rollback",
+            )
+            return
         logger.warning(
-            "Mounted bootstrap secret matches a previously recorded deployment secret; "
-            "skipping automatic password resync. Realign manually with "
-            "tools/set_admin_password.py or automation-orchestrator-admin reset-password "
-            "if this rollback is intentional.",
+            "Mounted bootstrap secret matches a previously recorded deployment secret but "
+            "the stored password does not verify; automatic resync is disabled. Realign with "
+            "`python -m syntara.seed --only bootstrap_admin_sync` when APP_BOOTSTRAP_ADMIN_AUTO_RESYNC "
+            "is true, or use tools/set_admin_password.py or automation-orchestrator-admin "
+            "reset-password.",
             user_id=str(admin_user.id),
         )
         return
 
-    if not password_writes_enabled:
+    if not deployment_writes_enabled:
         logger.debug(
-            "Bootstrap admin password resync skipped — authz was not in the explicit seed set "
+            "Bootstrap admin password resync skipped — bootstrap_admin_sync was not run "
             "or automatic resync is disabled",
             user_id=str(admin_user.id),
         )
@@ -502,7 +536,9 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
     if secret_password is None:
         return
 
-    password_writes_enabled = _bootstrap_password_resync_enabled()
+    deployment_writes_enabled = _deployment_secret_resync_writes_enabled()
+    realign_writes_enabled = _realign_from_mounted_secret_writes_enabled()
+    bootstrap_sync_active = _bootstrap_admin_sync_seeder_active()
     stored_marker = _get_bootstrap_secret_fingerprint(admin_user)
 
     if stored_marker is None:
@@ -510,7 +546,9 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
             session,
             admin_user,
             secret_password,
-            password_writes_enabled=password_writes_enabled,
+            deployment_writes_enabled=deployment_writes_enabled,
+            realign_writes_enabled=realign_writes_enabled,
+            bootstrap_sync_active=bootstrap_sync_active,
         )
         return
 
@@ -519,7 +557,7 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
         admin_user,
         secret_password,
         stored_marker,
-        password_writes_enabled=password_writes_enabled,
+        deployment_writes_enabled=deployment_writes_enabled,
     )
 
 

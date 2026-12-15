@@ -21,3 +21,9 @@ explicit_seeders_context_var: ContextVar[frozenset[str] | None] = ContextVar(
     "seed_explicit_seeders",
     default=None,
 )
+
+# Active seeder name for the duration of each ``run_seeders`` iteration.
+current_seeder_context_var: ContextVar[str | None] = ContextVar(
+    "seed_current_seeder",
+    default=None,
+)

@@ -22,7 +22,11 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 
-from syntara.core.seed_context import explicit_seeders_context_var, strict_mode_context_var
+from syntara.core.seed_context import (
+    current_seeder_context_var,
+    explicit_seeders_context_var,
+    strict_mode_context_var,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -158,8 +162,12 @@ async def run_seeders(
     try:
         for seeder in ordered:
             logger.info("seed.run.seeder", name=seeder.name)
-            async with session_factory() as session:
-                await seeder.func(session)
+            seeder_token = current_seeder_context_var.set(seeder.name)
+            try:
+                async with session_factory() as session:
+                    await seeder.func(session)
+            finally:
+                current_seeder_context_var.reset(seeder_token)
             logger.info("seed.run.seeder.done", name=seeder.name)
     finally:
         explicit_seeders_context_var.reset(explicit_token)
@@ -192,7 +200,10 @@ def _resolve_with_deps(names: set[str]) -> list[SeederRegistration]:
 def _register_all() -> None:
     """Register all known seeders."""
     from syntara.audit.seed import seed_audit_metadata  # noqa: PLC0415
-    from syntara.authz.seed import seed_groups_project_admin  # noqa: PLC0415
+    from syntara.authz.seed import (  # noqa: PLC0415
+        seed_bootstrap_admin_password_sync,
+        seed_groups_project_admin,
+    )
     from syntara.credentials.lib.preseed import preseed_credential_types  # noqa: PLC0415
     from syntara.execution_plane.registry.seeder import seed_execution_plane_plugins  # noqa: PLC0415
     from syntara.settings.seeder import seed_settings_with_session  # noqa: PLC0415
@@ -224,6 +235,14 @@ def _register_all() -> None:
             name="authz",
             func=seed_groups_project_admin,
             description="Seed built-in groups, default project, and admin user",
+        )
+    )
+    _register(
+        SeederRegistration(
+            name="bootstrap_admin_sync",
+            func=seed_bootstrap_admin_password_sync,
+            depends_on=("authz",),
+            description="Align bootstrap admin password with mounted deployment secret when configured",
         )
     )
     _register(

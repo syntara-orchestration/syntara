@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -14,14 +15,16 @@ from syntara.auth.audit.account_management import PasswordResetEvent, PasswordRe
 from syntara.auth.passwords import hash_password, verify_password
 from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_FIRST_NAME,
+    BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
     _bootstrap_secret_marker,
     _maybe_resync_bootstrap_admin_password_from_secret,
 )
 from syntara.core.models.user import User
+from syntara.core.seed_context import current_seeder_context_var
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Iterator
 
     from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -29,6 +32,22 @@ pytestmark = pytest.mark.integration
 
 _OLD_SECRET = "BootstrapOldSec1!"  # noqa: S105
 _NEW_SECRET = "BootstrapNewSec1!"  # noqa: S105
+
+
+@contextmanager
+def _bootstrap_admin_sync_seeder_context() -> Iterator[None]:
+    token = current_seeder_context_var.set(BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME)
+    try:
+        yield
+    finally:
+        current_seeder_context_var.reset(token)
+
+
+def _mock_resync_settings() -> MagicMock:
+    mock_settings = MagicMock()
+    mock_settings.bootstrap_admin_auto_resync = True
+    mock_settings.bootstrap_admin_realign_from_mounted_secret = False
+    return mock_settings
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +137,11 @@ async def test_bootstrap_resync_password_hash_crud_carries_seed_actor(
     await test_db_session.commit()
     await test_db_session.refresh(admin)
 
-    with patch("syntara.authz.seed._read_admin_password_plain", return_value=_NEW_SECRET):
+    with (
+        _bootstrap_admin_sync_seeder_context(),
+        patch("syntara.authz.seed.get_settings", return_value=_mock_resync_settings()),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_NEW_SECRET),
+    ):
         await _maybe_resync_bootstrap_admin_password_from_secret(test_db_session, admin)
         await test_db_session.commit()
 
@@ -153,7 +176,11 @@ async def test_bootstrap_resync_business_audit_rolls_back_with_transaction(
 
     before = await _count_business_password_resets(test_db_session)
 
-    with patch("syntara.authz.seed._read_admin_password_plain", return_value=_NEW_SECRET):
+    with (
+        _bootstrap_admin_sync_seeder_context(),
+        patch("syntara.authz.seed.get_settings", return_value=_mock_resync_settings()),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_NEW_SECRET),
+    ):
         await _maybe_resync_bootstrap_admin_password_from_secret(test_db_session, admin)
         await test_db_session.rollback()
 

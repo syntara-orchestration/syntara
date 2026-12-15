@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 from pydantic import SecretStr
 
 from syntara.audit.emitter import AuditActorContext, actor_context_var
@@ -15,6 +20,7 @@ from syntara.auth.passwords import verify_password
 from syntara.authz.seed import (
     _ARGON2_MARKER_PREFIX,
     BOOTSTRAP_ADMIN_FIRST_NAME,
+    BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
     _bootstrap_admin_password_verifies,
     _bootstrap_secret_marker,
@@ -26,9 +32,26 @@ from syntara.authz.seed import (
     _record_bootstrap_password_resync_security_effects,
 )
 from syntara.core.models import User
+from syntara.core.seed_context import current_seeder_context_var
 
 _TEST_ENCRYPTION_KEY = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 _TEST_PASSWORD = "BootstrapResync1!"  # noqa: S105
+
+
+@contextmanager
+def _bootstrap_admin_sync_seeder_context() -> Iterator[None]:
+    token = current_seeder_context_var.set(BOOTSTRAP_ADMIN_SYNC_SEEDER_NAME)
+    try:
+        yield
+    finally:
+        current_seeder_context_var.reset(token)
+
+
+def _mock_resync_settings(*, auto_resync: bool = True, realign: bool = False) -> MagicMock:
+    mock_settings = MagicMock()
+    mock_settings.bootstrap_admin_auto_resync = auto_resync
+    mock_settings.bootstrap_admin_realign_from_mounted_secret = realign
+    return mock_settings
 
 
 @pytest.mark.asyncio
@@ -209,7 +232,7 @@ async def test_persist_bootstrap_secret_marker_flush_runs_under_seed_actor() -> 
 
 
 @pytest.mark.asyncio
-async def test_maybe_resync_skips_when_secret_matches_marker_history() -> None:
+async def test_maybe_resync_realigns_when_history_matches_but_hash_does_not_verify_mount() -> None:
     from syntara.auth.passwords import hash_password
 
     old_secret = "BootstrapOldSec1!"  # noqa: S105
@@ -229,8 +252,16 @@ async def test_maybe_resync_skips_when_secret_matches_marker_history() -> None:
         },
     )
     session = AsyncMock()
-    mock_effects = AsyncMock()
+
+    async def _apply_resync(_session: object, user: User, secret: str) -> None:
+        from syntara.auth.passwords import hash_password
+
+        user.password_hash = hash_password(secret)
+
+    mock_effects = AsyncMock(side_effect=_apply_resync)
     with (
+        _bootstrap_admin_sync_seeder_context(),
+        patch("syntara.authz.seed.get_settings", return_value=_mock_resync_settings()),
         patch("syntara.authz.seed._read_admin_password_plain", return_value=old_secret),
         patch(
             "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
@@ -239,10 +270,10 @@ async def test_maybe_resync_skips_when_secret_matches_marker_history() -> None:
     ):
         await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
 
-    mock_effects.assert_not_awaited()
+    mock_effects.assert_awaited_once()
     stored_hash_after = admin.password_hash
     assert stored_hash_after is not None
-    assert verify_password(new_secret, stored_hash_after)
+    assert verify_password(old_secret, stored_hash_after)
 
 
 @pytest.mark.asyncio
@@ -334,12 +365,13 @@ async def test_maybe_resync_realigns_pre_marker_row_when_flag_enabled() -> None:
         password_hash=stored_hash,
     )
     session = AsyncMock()
-    mock_settings = MagicMock()
-    mock_settings.bootstrap_admin_auto_resync = True
-    mock_settings.bootstrap_admin_realign_from_mounted_secret = True
     mock_effects = AsyncMock()
     with (
-        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
+        _bootstrap_admin_sync_seeder_context(),
+        patch(
+            "syntara.authz.seed.get_settings",
+            return_value=_mock_resync_settings(auto_resync=False, realign=True),
+        ),
         patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
         patch(
             "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
@@ -578,10 +610,9 @@ async def test_maybe_resync_skips_password_write_when_auto_resync_disabled() -> 
     )
     session = AsyncMock()
     mock_effects = AsyncMock()
-    mock_settings = MagicMock()
-    mock_settings.bootstrap_admin_auto_resync = False
     with (
-        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
+        _bootstrap_admin_sync_seeder_context(),
+        patch("syntara.authz.seed.get_settings", return_value=_mock_resync_settings(auto_resync=False)),
         patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
         patch(
             "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
@@ -594,10 +625,8 @@ async def test_maybe_resync_skips_password_write_when_auto_resync_disabled() -> 
 
 
 @pytest.mark.asyncio
-async def test_maybe_resync_skips_password_write_when_authz_not_in_explicit_seed_set() -> None:
-    """Partial seed runs that pull authz in as a dependency must not resync credentials."""
-    from syntara.core.seed_context import explicit_seeders_context_var
-
+async def test_maybe_resync_skips_password_write_when_bootstrap_admin_sync_seeder_inactive() -> None:
+    """Authz and dependency-only seed runs must not resync credentials."""
     old_secret = "BootstrapOldSec1!"  # noqa: S105
     new_secret = "BootstrapNewSec1!"  # noqa: S105
     admin = User(
@@ -614,20 +643,17 @@ async def test_maybe_resync_skips_password_write_when_authz_not_in_explicit_seed
     )
     session = AsyncMock()
     mock_effects = AsyncMock()
-    token = explicit_seeders_context_var.set(frozenset({"builtin_workflows"}))
-    try:
-        with (
-            patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
-            patch(
-                "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
-                mock_effects,
-            ),
-        ):
-            await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+    with (
+        patch("syntara.authz.seed.get_settings", return_value=_mock_resync_settings()),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
 
-        mock_effects.assert_not_awaited()
-    finally:
-        explicit_seeders_context_var.reset(token)
+    mock_effects.assert_not_awaited()
 
 
 def test_read_admin_password_plain_reads_regular_file(tmp_path) -> None:

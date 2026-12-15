@@ -25,8 +25,10 @@ use the current release (an older build re-publishes old definitions as new
 versions), and it includes its
 ``authz`` dependency, which re-asserts the seeded baseline — e.g. a
 revoked role assignment is recreated. That dependency run does **not**
-rewrite the bootstrap admin password unless ``authz`` appears in the
-``--only`` list (or you run a full seed). When Temporal is unreachable the
+rewrite the bootstrap admin password. Use the dedicated
+``bootstrap_admin_sync`` seeder (``python -m syntara.seed --only bootstrap_admin_sync``)
+when the deployment secret should realign the bootstrap admin credential.
+When Temporal is unreachable the
 schedule sync logs a warning and the command still exits 0 by default;
 pass ``--strict`` to abort on the first built-in seeding error and exit
 non-zero, including validation, database, and schedule sync errors.

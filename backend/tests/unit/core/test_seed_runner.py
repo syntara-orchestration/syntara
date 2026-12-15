@@ -10,7 +10,11 @@ import pytest
 
 from syntara.core import seed as seed_module
 from syntara.core.seed import SeederRegistration, run_seeders
-from syntara.core.seed_context import explicit_seeders_context_var, strict_mode_context_var
+from syntara.core.seed_context import (
+    current_seeder_context_var,
+    explicit_seeders_context_var,
+    strict_mode_context_var,
+)
 from syntara.seed.__main__ import _build_parser, _main, main
 from syntara.workflows.exceptions import ScheduledTriggerSyncError
 
@@ -44,6 +48,20 @@ class TestRunSeedersExplicitSeedersContext:
 
         assert seen == [frozenset({"probe"})]
         assert explicit_seeders_context_var.get() is None
+
+    @pytest.mark.asyncio
+    async def test_current_seeder_visible_and_reset_after(self) -> None:
+        seen: list[str | None] = []
+
+        async def probe(_session: AsyncSession) -> None:
+            seen.append(current_seeder_context_var.get())
+
+        registration = SeederRegistration(name="probe", func=probe, description="probe")
+        with patch.object(seed_module, "_SEEDERS", [registration]):
+            await run_seeders(_session_factory(), only=["probe"])
+
+        assert seen == ["probe"]
+        assert current_seeder_context_var.get() is None
 
 
 class TestRunSeedersStrict:
