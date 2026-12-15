@@ -458,12 +458,13 @@ class TestCredentialMaxLifetime:
         assert cred.expires_at == requested
 
     @pytest.mark.asyncio
-    async def test_rotate_refreshes_expires_at(
+    async def test_rotate_preserves_expires_at(
         self,
         service: ServiceAccountCredentialService,
         mock_session: AsyncMock,
         override_runtime_settings: Callable[..., AbstractContextManager[object]],
     ) -> None:
+        """Rotation is a secret refresh: a short-lived credential must not gain maximum lifetime."""
         old_expiry = datetime.now(tz=UTC) + timedelta(days=10)
         mock_cred = MagicMock(spec=ServiceAccountCredential)
         mock_cred.credential_type = ServiceAccountCredentialType.CLIENT_CREDENTIALS
@@ -476,13 +477,83 @@ class TestCredentialMaxLifetime:
         mock_session.exec.return_value = mock_result
 
         with override_runtime_settings({"service_accounts.credential_max_lifetime_days": 90}):
-            before = datetime.now(tz=UTC)
             await service.rotate_credential(uuid4(), service_account_id=uuid4())
-            after = datetime.now(tz=UTC)
 
-        assert mock_cred.expires_at != old_expiry
-        assert mock_cred.expires_at is not None
-        assert before + timedelta(days=90) <= mock_cred.expires_at <= after + timedelta(days=90)
+        assert mock_cred.expires_at == old_expiry
+
+    @pytest.mark.asyncio
+    async def test_rotate_preserves_expiry_beyond_current_max(
+        self,
+        service: ServiceAccountCredentialService,
+        mock_session: AsyncMock,
+        override_runtime_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        """An expiry valid when issued survives a later reduction of the configured maximum."""
+        old_expiry = datetime.now(tz=UTC) + timedelta(days=100)
+        mock_cred = MagicMock(spec=ServiceAccountCredential)
+        mock_cred.credential_type = ServiceAccountCredentialType.CLIENT_CREDENTIALS
+        mock_cred.grace_period_seconds = 3600
+        mock_cred.hashed_secret = "$argon2id$old"  # noqa: S105
+        mock_cred.expires_at = old_expiry
+        mock_cred.update_by_user = MagicMock()
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = mock_cred
+        mock_session.exec.return_value = mock_result
+
+        with override_runtime_settings({"service_accounts.credential_max_lifetime_days": 90}):
+            await service.rotate_credential(uuid4(), service_account_id=uuid4())
+
+        assert mock_cred.expires_at == old_expiry
+
+    @pytest.mark.asyncio
+    async def test_rotate_with_explicit_expires_at(
+        self,
+        service: ServiceAccountCredentialService,
+        mock_session: AsyncMock,
+        override_runtime_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        """An explicit new expiry is applied and validated against the configured maximum."""
+        old_expiry = datetime.now(tz=UTC) + timedelta(days=10)
+        new_expiry = datetime.now(tz=UTC) + timedelta(days=30)
+        mock_cred = MagicMock(spec=ServiceAccountCredential)
+        mock_cred.credential_type = ServiceAccountCredentialType.CLIENT_CREDENTIALS
+        mock_cred.grace_period_seconds = 3600
+        mock_cred.hashed_secret = "$argon2id$old"  # noqa: S105
+        mock_cred.expires_at = old_expiry
+        mock_cred.update_by_user = MagicMock()
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = mock_cred
+        mock_session.exec.return_value = mock_result
+
+        with override_runtime_settings({"service_accounts.credential_max_lifetime_days": 90}):
+            await service.rotate_credential(uuid4(), service_account_id=uuid4(), expires_at=new_expiry)
+
+        assert mock_cred.expires_at == new_expiry
+
+    @pytest.mark.asyncio
+    async def test_rotate_with_expires_at_in_past_raises(
+        self,
+        service: ServiceAccountCredentialService,
+        mock_session: AsyncMock,
+        override_runtime_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        mock_cred = MagicMock(spec=ServiceAccountCredential)
+        mock_cred.credential_type = ServiceAccountCredentialType.CLIENT_CREDENTIALS
+        mock_cred.grace_period_seconds = 3600
+        mock_cred.hashed_secret = "$argon2id$old"  # noqa: S105
+        mock_cred.expires_at = None
+        mock_cred.update_by_user = MagicMock()
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = mock_cred
+        mock_session.exec.return_value = mock_result
+
+        with (
+            override_runtime_settings({"service_accounts.credential_max_lifetime_days": 90}),
+            pytest.raises(CredentialExpirationInPastError),
+        ):
+            await service.rotate_credential(
+                uuid4(), service_account_id=uuid4(), expires_at=datetime.now(tz=UTC) - timedelta(days=1)
+            )
 
     @pytest.mark.asyncio
     async def test_create_unlimited_via_zero(
@@ -501,7 +572,31 @@ class TestCredentialMaxLifetime:
         assert cred.expires_at is None
 
     @pytest.mark.asyncio
-    async def test_rotate_unlimited_clears_expires_at(
+    async def test_rotate_unlimited_preserves_expires_at(
+        self,
+        service: ServiceAccountCredentialService,
+        mock_session: AsyncMock,
+        override_runtime_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        """An unlimited configured maximum must not clear an existing expiry on rotation."""
+        existing_expiry = datetime.now(tz=UTC) + timedelta(days=10)
+        mock_cred = MagicMock(spec=ServiceAccountCredential)
+        mock_cred.credential_type = ServiceAccountCredentialType.CLIENT_CREDENTIALS
+        mock_cred.grace_period_seconds = 3600
+        mock_cred.hashed_secret = "$argon2id$old"  # noqa: S105
+        mock_cred.expires_at = existing_expiry
+        mock_cred.update_by_user = MagicMock()
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = mock_cred
+        mock_session.exec.return_value = mock_result
+
+        with override_runtime_settings({"service_accounts.credential_max_lifetime_days": 0}):
+            await service.rotate_credential(uuid4(), service_account_id=uuid4())
+
+        assert mock_cred.expires_at == existing_expiry
+
+    @pytest.mark.asyncio
+    async def test_rotate_unlimited_with_no_expiry_stays_unbounded(
         self,
         service: ServiceAccountCredentialService,
         mock_session: AsyncMock,
@@ -511,6 +606,7 @@ class TestCredentialMaxLifetime:
         mock_cred.credential_type = ServiceAccountCredentialType.CLIENT_CREDENTIALS
         mock_cred.grace_period_seconds = 3600
         mock_cred.hashed_secret = "$argon2id$old"  # noqa: S105
+        mock_cred.expires_at = None
         mock_cred.update_by_user = MagicMock()
         mock_result = MagicMock()
         mock_result.one_or_none.return_value = mock_cred
