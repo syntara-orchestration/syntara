@@ -94,7 +94,7 @@ describe('useBuilderImportHandlers', () => {
       const pendingImport = createImportWithStepName('s'.repeat(256))
       const { result } = renderHook(() => useBuilderImportHandlers(params, pendingImport, setPendingImport))
 
-      expect.soft(() => act(() => result.current.handleImportNew())).not.toThrow()
+      act(() => result.current.handleImportNew())
 
       expect(params.createWorkflow).not.toHaveBeenCalled()
       expect(params.setLocation).not.toHaveBeenCalled()
@@ -107,7 +107,7 @@ describe('useBuilderImportHandlers', () => {
       expect(params.showInfo).not.toHaveBeenCalled()
       expect(params.showError).toHaveBeenCalledOnce()
       const errorAlert = vi.mocked(params.showError).mock.calls[0][0]
-      expect(errorAlert.title).toBeTypeOf('string')
+      expect(errorAlert.title).toBe('Import failed')
       expect(errorAlert.description).toMatch(/step name.*exceeds 255 characters/i)
     })
 
