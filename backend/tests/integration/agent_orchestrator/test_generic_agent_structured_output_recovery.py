@@ -74,25 +74,28 @@ def _record_llm_call_passthrough() -> AsyncMock:
 
 
 class TestStructuredOutputRecoveryNoTools:
-    """Toolless path (``_execute_structured``) — Defect 2: text recovery must be reachable."""
+    """Toolless path (``_execute_structured``): text recovery must be reachable when json_mode parses empty."""
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("fast_retry_settings")
     async def test_recovers_via_text_when_json_mode_parse_is_empty(
         self, sample_agent_state: AgentState, server_info_schema: dict[str, Any]
     ) -> None:
-        """A gateway that trails the real answer with a stray empty object must recover.
+        """A gateway that leads the real answer with a stray empty object must recover.
 
-        Before the fix, the toolless path always passed ``current_answer=None``
-        into candidate resolution, so the text candidate was unreachable and
-        this raised ``StructuredOutputValidationError`` despite the real answer
-        being intact in the raw message text.
+        ``json.loads`` on the whole string fails, but the leading object is
+        complete, and ``JsonOutputParser`` — like the real ``json_mode``
+        wrapper — resolves the string to that leading object. Before the fix,
+        the toolless path always passed ``current_answer=None`` into candidate
+        resolution, so the text candidate was unreachable and this raised
+        ``StructuredOutputValidationError`` despite the real answer being
+        intact later in the raw message text.
         """
         sample_agent_state["response_schema"] = server_info_schema
 
         answer_payload = {"hostname": "server-01", "ip": "192.168.1.10"}
         raw_message = AIMessage(
-            content=f"{json.dumps(answer_payload)}{{}}",
+            content=f"{{}}{json.dumps(answer_payload)}",
             usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
         )
         mock_structured_llm = MagicMock()
@@ -118,17 +121,19 @@ class TestStructuredOutputRecoveryNoTools:
     async def test_degenerate_json_mode_does_not_outrank_text(
         self, sample_agent_state: AgentState, schema_without_required: dict[str, Any]
     ) -> None:
-        """Defect 1 + 2 together: a schema without ``required`` must not let ``{}`` win.
+        """A schema without ``required`` must not let a degenerate ``{}`` win over text.
 
-        This is the production symptom from the ticket — the step completed
-        green with ``result.content: {}`` while the real, populated answer sat
-        unused in the message text.
+        With no ``required`` array, ``{}`` is schema-valid, so before the fix
+        it won at ``json_mode`` and the step completed green with
+        ``result.content: {}`` while the real, populated answer sat unused
+        later in the message text. The leading empty object is what a real
+        ``JsonOutputParser`` parse of this content actually resolves to.
         """
         sample_agent_state["response_schema"] = schema_without_required
 
         answer_payload = {"route": "auto_patch", "confidence": 0.95}
         raw_message = AIMessage(
-            content=f"{json.dumps(answer_payload)}{{}}",
+            content=f"{{}}{json.dumps(answer_payload)}",
             usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
         )
         mock_structured_llm = MagicMock()
@@ -151,7 +156,7 @@ class TestStructuredOutputRecoveryNoTools:
 
 
 class TestStructuredOutputRecoveryWithTools:
-    """Post-tool-loop extraction path — Defect 1: a degenerate reformat must not win."""
+    """Post-tool-loop extraction path: a degenerate reformat must not outrank the tool loop's real answer."""
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("fast_retry_settings")

@@ -809,8 +809,21 @@ class GenericAgent(BaseAgent):
         return _schema_validator(response_schema).is_valid(output)
 
     @staticmethod
+    def _is_usable_candidate(output: object, response_schema: dict[str, Any]) -> bool:
+        """Check whether ``output`` is schema-valid and not a degenerate stand-in for it.
+
+        Every extraction candidate — the sole tool-call arguments, the
+        json_mode parse, and any JSON object recovered from the answer text —
+        goes through this one predicate, so a degenerate match from an earlier
+        candidate can never outrank a populated one later in the chain.
+        """
+        return GenericAgent._matches_response_schema(output, response_schema) and not GenericAgent._is_degenerate(
+            output, response_schema
+        )
+
+    @staticmethod
     def _tool_call_output_matching_schema(raw_message: AIMessage, response_schema: dict[str, Any]) -> object | None:
-        """Return the sole tool-call arguments when they match the response schema."""
+        """Return the sole tool-call arguments when they are a usable structured-output candidate."""
         tool_calls = raw_message.tool_calls or []
         if len(tool_calls) != 1:
             return None
@@ -819,7 +832,7 @@ class GenericAgent(BaseAgent):
         if candidate is None:
             return None
 
-        return candidate if GenericAgent._matches_response_schema(candidate, response_schema) else None
+        return candidate if GenericAgent._is_usable_candidate(candidate, response_schema) else None
 
     @staticmethod
     def _is_degenerate(output: object, response_schema: dict[str, Any]) -> bool:
@@ -828,8 +841,9 @@ class GenericAgent(BaseAgent):
         A schema without a ``required`` array makes ``{}`` a valid instance, so
         schema validation alone can't distinguish a real-but-sparse answer from
         an empty one. Comparing keys against ``properties`` catches the empty
-        case without rejecting a legitimately empty optional-everything answer
-        any more aggressively than "no overlap with the schema at all".
+        case, but it's a blunt filter: ``{}`` against a schema with any
+        declared properties is always treated as degenerate, even when every
+        property is optional and an empty answer would otherwise be legitimate.
         """
         properties = response_schema.get("properties")
         if not isinstance(output, dict) or not isinstance(properties, dict) or not properties:
@@ -843,17 +857,20 @@ class GenericAgent(BaseAgent):
         current_answer: object,
         response_schema: dict[str, Any],
     ) -> tuple[object, str] | None:
-        """Return the first schema-valid structured-output candidate and its strategy.
+        """Return the first usable structured-output candidate and its strategy.
 
         Candidate order: the sole tool-call arguments, the json_mode parse, then
         a JSON object embedded in the answer text (object-rooted — see
         ``_json_payload_matching_schema``). Gateways that force the structured
         result into a tool call can empty the message content, so a later
-        candidate often rescues an unusable earlier one. A json_mode parse that
-        is schema-valid only because the schema has no ``required`` fields (an
-        empty object, or one sharing none of the schema's properties) is
-        treated as unusable too, so it doesn't outrank a populated candidate
-        later in the chain.
+        candidate often rescues an unusable earlier one. Every candidate is
+        checked with ``_is_usable_candidate``, not schema validity alone: a
+        dict that is schema-valid only because the schema has no ``required``
+        fields (an empty object, or one sharing none of the schema's
+        properties) is degenerate and treated as unusable, so it doesn't
+        outrank a populated candidate later in the chain — whether that
+        degenerate value shows up as the tool-call args, the json_mode parse,
+        or a JSON object recovered from the answer text.
 
         Used by both structured paths: the post-tool-loop extraction passes the
         tool-loop's final answer as ``current_answer``; the toolless path
@@ -865,11 +882,7 @@ class GenericAgent(BaseAgent):
             if tool_call_output is not None:
                 return tool_call_output, "tool_call_args"
 
-        if (
-            parsed_output is not None
-            and self._matches_response_schema(parsed_output, response_schema)
-            and not self._is_degenerate(parsed_output, response_schema)
-        ):
+        if parsed_output is not None and self._is_usable_candidate(parsed_output, response_schema):
             return parsed_output, "json_mode"
 
         if isinstance(current_answer, str):
@@ -881,12 +894,14 @@ class GenericAgent(BaseAgent):
 
     @staticmethod
     def _json_payload_matching_schema(text: str, response_schema: dict[str, Any]) -> object | None:
-        """Return the first JSON object embedded in ``text`` that satisfies the schema.
+        """Return the first usable JSON object embedded in ``text`` for the schema.
 
         When a gateway forces the structured result into a tool call, the model's
         answer often remains in the message text — as bare JSON, wrapped in prose,
         or trailed by stray characters. Scanning balanced object substrings lets
-        any of those shapes be recovered before the step is failed.
+        any of those shapes be recovered before the step is failed. A degenerate
+        substring (see ``_is_usable_candidate``) is skipped rather than returned,
+        so a stray empty object ahead of the real answer doesn't win.
 
         Recovery is object-rooted: array- or primitive-rooted payloads are only
         recovered when they make up the entire answer text, not from prose.
@@ -902,7 +917,7 @@ class GenericAgent(BaseAgent):
                 payload: object = _json.loads(candidate)
             except ValueError:
                 continue
-            if GenericAgent._matches_response_schema(payload, response_schema):
+            if GenericAgent._is_usable_candidate(payload, response_schema):
                 return payload
         return None
 
