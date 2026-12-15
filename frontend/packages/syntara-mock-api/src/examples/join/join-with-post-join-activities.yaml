@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: '2.1.0'
 name: join-post-activities-test
 description: Test join with activities that execute after join completes
 triggers:
@@ -10,37 +10,28 @@ nodes:
     type: parallel
 
   - id: fetch_data_a
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Fetching data A"
         sleep 0.1
         echo '{"source": "A", "count": 10}'
-    outputs:
-      data: $.stdout
 
   - id: fetch_data_b
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Fetching data B"
         sleep 0.3
         echo '{"source": "B", "count": 20}'
-    outputs:
-      data: $.stdout
 
   - id: fetch_data_c
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Fetching data C"
         sleep 0.1
         echo '{"source": "C", "count": 30}'
-    outputs:
-      data: $.stdout
 
   - id: aggregate_data
     type: converge
@@ -54,26 +45,20 @@ nodes:
 
   - id: process_aggregated_data
     name: Process Aggregated Data
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Processing aggregated data from all sources"
         echo "All parallel tasks have completed"
         echo "Total sources: 3"
-    outputs:
-      result: $.stdout
 
   - id: send_notification
     name: Send Completion Notification
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Notification: All data fetching and aggregation complete"
         echo "Ready for next stage"
-    outputs:
-      status: $.stdout
 edges:
   - from: trigger_manual
     to: parallel_work

@@ -1,7 +1,8 @@
-import { Button, DescriptionList, Switch, Tab, TabTitleText, Tooltip } from '@patternfly/react-core'
+import { Button, DescriptionList, Switch, Tab, TabTitleText, Truncate } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiEditIcon, RhUiMinusCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
-import { useNavigate, useParams } from '@tanstack/react-router'
-import { useCallback } from 'react'
+import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
+import { createContext, use, useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import {
@@ -21,10 +22,10 @@ import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
+import { permissionTooltip } from '../../../hooks/permissionUtils'
 import { useDeleteAction } from '../../../hooks/useDeleteAction'
 import { useDialogState } from '../../../hooks/useDialogState'
 import { useMutationErrorHandler } from '../../../hooks/useMutationErrorHandler'
-import { useUrlTab } from '../../../hooks/useUrlTab'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import { accessClient } from '../../access/accessClient'
@@ -39,30 +40,22 @@ import { ServiceAccountNotFoundState } from './ServiceAccountNotFoundState'
 import type { ServiceAccountRead } from './serviceAccountTypes'
 import { useServiceAccountPermissions } from './useServiceAccountPermissions'
 
+/** Renders the owning-project detail: project link when the name is known, the raw ID when it is not, or Global. */
+function renderOwningProject(serviceAccount: ServiceAccountRead): ReactNode {
+  if (serviceAccount.project_id && serviceAccount.project_name) {
+    return <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
+  }
+  if (serviceAccount.project_id) {
+    return <Truncate content={serviceAccount.project_id} />
+  }
+  return 'Global'
+}
+
 function DetailsTab({ serviceAccount }: Readonly<{ serviceAccount: ServiceAccountRead }>) {
   return (
     <DescriptionList isHorizontal>
       <SynDetail label="Name">{serviceAccount.name}</SynDetail>
-      <SynDetail label="Owning project">
-        {serviceAccount.project_name && !serviceAccount.is_project_deleted ? (
-          <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
-        ) : (
-          <>
-            {serviceAccount.project_name ?? serviceAccount.project_id}
-            {serviceAccount.is_project_deleted && (
-              <>
-                {' '}
-                <Tooltip content="The owning project for this service account has been deleted">
-                  {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-                  <span tabIndex={0}>
-                    <SynLabel color="grey">Deleted</SynLabel>
-                  </span>
-                </Tooltip>
-              </>
-            )}
-          </>
-        )}
-      </SynDetail>
+      <SynDetail label="Owning project">{renderOwningProject(serviceAccount)}</SynDetail>
       <SynDetail label="Description">{serviceAccount.description}</SynDetail>
       <SynDetail label="State">
         {serviceAccount.status === 'active' ? (
@@ -102,16 +95,23 @@ function ServiceAccountToolbar({
   onEdit: () => void
   onDelete: () => void
 }>) {
+  const canToggle = isEnabled ? permissions.canDisable : permissions.canEnable
   return (
     <>
-      <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
+      <DisabledWithTooltip
+        isDisabled={!canToggle}
+        content={permissionTooltip(
+          'change the account state',
+          isEnabled ? 'service_account:disable' : 'service_account:enable'
+        )}
+      >
         <Switch
           id="sa-status-toggle"
           label={isEnabled ? 'Enabled' : 'Disabled'}
           isChecked={isEnabled}
           // Gate with isDisabled (not a missing onChange) so useCanI's safe-false
           // window can't swallow clicks before permission resolves.
-          isDisabled={!permissions.canUpdate}
+          isDisabled={!canToggle}
           onChange={onToggleStatus}
           aria-label="Toggle service account status"
         />
@@ -145,14 +145,72 @@ function ServiceAccountToolbar({
 
 type ServiceAccountTab = 'details' | 'credentials' | 'assignments'
 
-const VALID_TABS = ['details', 'credentials', 'assignments']
+const VALID_TABS: ServiceAccountTab[] = ['details', 'credentials', 'assignments']
 const noop = () => {}
+
+type ServiceAccountDetailRouteContextValue = {
+  serviceAccount: ServiceAccountRead
+}
+
+const ServiceAccountDetailRouteContext = createContext<ServiceAccountDetailRouteContextValue | null>(null)
+
+function useServiceAccountDetailRouteContext() {
+  const context = use(ServiceAccountDetailRouteContext)
+  if (!context) throw new Error('Service account detail tab routes must be rendered inside ServiceAccountDetail')
+  return context
+}
+
+export function ServiceAccountDetailDetailsTabRoute() {
+  const { serviceAccount } = useServiceAccountDetailRouteContext()
+
+  return (
+    <SynListPanelView
+      tabKey="details"
+      tabLabel="Details"
+      isPending={false}
+      error={null}
+      isEmpty={false}
+      hasActiveFilters={false}
+      onRetry={noop}
+      onClearAllFilters={noop}
+      body={<DetailsTab serviceAccount={serviceAccount} />}
+    />
+  )
+}
+
+export function ServiceAccountDetailCredentialsTabRoute() {
+  const { serviceAccount } = useServiceAccountDetailRouteContext()
+
+  return (
+    <CredentialsTab
+      serviceAccountId={serviceAccount.id}
+      serviceAccountName={serviceAccount.name}
+      resourceProject={serviceAccount.project_id}
+    />
+  )
+}
+
+export function ServiceAccountDetailAssignmentsTabRoute() {
+  const { serviceAccount } = useServiceAccountDetailRouteContext()
+
+  return (
+    <RoleAssignmentsPanel
+      principalType={RolePrincipalType.SERVICE_ACCOUNT}
+      principalId={serviceAccount.id}
+      tabKey="assignments"
+      tabLabel="Assignments"
+    />
+  )
+}
+
+export function ServiceAccountDetailUnknownTabRoute() {
+  return null
+}
 
 export function ServiceAccountDetail() {
   const { serviceAccountId }: { serviceAccountId: string } = useParams({ strict: false })
   const navigate = useNavigate()
   const basePath = AppRoute.AccessManagement.ServiceAccountDetail.replace(':serviceAccountId', serviceAccountId ?? '')
-  const [activeTab] = useUrlTab<ServiceAccountTab>(basePath)
   const docLink = useDocLink('serviceAccounts')
   const editDialog = useDialogState()
   const deleteDialog = useDialogState()
@@ -167,7 +225,7 @@ export function ServiceAccountDetail() {
 
   const serviceAccount = saQuery.data
   const permissions = useServiceAccountPermissions({
-    resourceProject: serviceAccount?.project_id ?? serviceAccount?.project_name ?? undefined,
+    resourceProject: serviceAccount?.project_id,
   })
   const refetchSa = saQuery.refetch
 
@@ -180,7 +238,9 @@ export function ServiceAccountDetail() {
 
   const handleDelete = useDeleteAction({
     deleteFn: deleteServiceAccount,
-    buildParams: () => ({ params: { path: { service_account_id: serviceAccountId ?? '' } } }),
+    buildParams: () => ({
+      params: { path: { service_account_id: serviceAccountId ?? '' } },
+    }),
     entityLabel: 'service account',
     getItemName: () => serviceAccount?.name ?? '',
     onSuccess: navigateBack,
@@ -188,6 +248,11 @@ export function ServiceAccountDetail() {
   })
 
   const handleMutationError = useMutationErrorHandler()
+
+  const serviceAccountDetailRouteContextValue = useMemo<ServiceAccountDetailRouteContextValue | null>(() => {
+    if (!serviceAccount) return null
+    return { serviceAccount }
+  }, [serviceAccount])
 
   const { mutate: enableServiceAccount } = accessClient.useMutation(
     'post',
@@ -236,7 +301,7 @@ export function ServiceAccountDetail() {
     return (
       <DetailPageShell title="Service Account Details" breadcrumbs={breadcrumbsServiceAccountDetailEarlyShell()}>
         <ServiceAccountNotFoundState
-          onBack={navigateBack}
+          backTo={AppRoute.AccessManagement.ServiceAccounts}
           onRetry={() => {
             detachPromise(refetchSa())
           }}
@@ -253,7 +318,7 @@ export function ServiceAccountDetail() {
     )
   }
 
-  if (!serviceAccount) return null
+  if (!serviceAccount || !serviceAccountDetailRouteContextValue) return null
 
   const crumbs = breadcrumbsServiceAccountDetail(serviceAccount.name)
   const isEnabled = serviceAccount.status === 'active'
@@ -287,33 +352,9 @@ export function ServiceAccountDetail() {
             <Tab eventKey="credentials" title={<TabTitleText>Credentials</TabTitleText>} />
             <Tab eventKey="assignments" title={<TabTitleText>Assignments</TabTitleText>} />
           </SynListPanelTabs>
-          {activeTab === 'details' && (
-            <SynListPanelView
-              tabKey="details"
-              tabLabel="Details"
-              isPending={false}
-              error={null}
-              isEmpty={false}
-              hasActiveFilters={false}
-              onRetry={noop}
-              onClearAllFilters={noop}
-              body={<DetailsTab serviceAccount={serviceAccount} />}
-            />
-          )}
-          {activeTab === 'credentials' && (
-            <CredentialsTab
-              serviceAccountId={serviceAccount.id}
-              serviceAccountName={serviceAccount.name}
-              resourceProject={serviceAccount.project_id ?? serviceAccount.project_name ?? undefined}
-            />
-          )}
-          {activeTab === 'assignments' && (
-            <RoleAssignmentsPanel
-              principalType={RolePrincipalType.SERVICE_ACCOUNT}
-              principalId={serviceAccount.id}
-              hiddenColumns={['scope']}
-            />
-          )}
+          <ServiceAccountDetailRouteContext.Provider value={serviceAccountDetailRouteContextValue}>
+            <Outlet />
+          </ServiceAccountDetailRouteContext.Provider>
         </SynListPanel>
       </SynPageBody>
 
@@ -331,7 +372,7 @@ export function ServiceAccountDetail() {
         onClose={deleteDialog.close}
         onConfirm={() => handleDelete(undefined)}
         title="Delete service account?"
-        confirmLabel="Delete"
+        confirmLabel="Delete service account"
         confirmVariant="danger"
         titleIconVariant="warning"
         destructiveAcknowledgement={{
@@ -347,7 +388,7 @@ export function ServiceAccountDetail() {
         onClose={disableDialog.close}
         onConfirm={handleDisable}
         title="Disable service account?"
-        confirmLabel="Disable"
+        confirmLabel="Disable service account"
         confirmVariant="primary"
       >
         You are about to disable the service account <strong>{serviceAccount.name}</strong>. You can re-enable the

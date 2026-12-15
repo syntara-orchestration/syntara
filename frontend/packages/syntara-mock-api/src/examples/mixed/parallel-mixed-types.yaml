@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: parallel-mixed-types
 description: Parallel execution with bash, python, and api activities
 
@@ -12,16 +12,14 @@ nodes:
     type: fork
 
   - id: bash_branch
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Bash branch executed"
 
   - id: python_branch
-    type: script
+    type: script_python
     parameters:
-      language: python
       code: |
         print("Python branch executed")
 
@@ -34,15 +32,15 @@ nodes:
   - id: parallel_mixed_join
     type: join
 edges:
-  - source: parallel_mixed_fork
-    target: bash_branch
-  - source: parallel_mixed_fork
-    target: python_branch
-  - source: parallel_mixed_fork
-    target: api_branch
-  - source: bash_branch
-    target: parallel_mixed_join
-  - source: python_branch
-    target: parallel_mixed_join
-  - source: api_branch
-    target: parallel_mixed_join
+  - from: parallel_mixed_fork
+    to: bash_branch
+  - from: parallel_mixed_fork
+    to: python_branch
+  - from: parallel_mixed_fork
+    to: api_branch
+  - from: bash_branch
+    to: parallel_mixed_join
+  - from: python_branch
+    to: parallel_mixed_join
+  - from: api_branch
+    to: parallel_mixed_join

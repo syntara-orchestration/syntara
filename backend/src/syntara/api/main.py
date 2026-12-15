@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import structlog
 import uvicorn
@@ -33,6 +33,8 @@ from syntara.api.constants import (
     API_V1_PATH_PREFIX,
     API_V1_VERSION,
 )
+from syntara.api.execution_plane_facade import router as ep_router
+from syntara.api.openapi_filters import remove_internal_workflow_node_schemas
 from syntara.audit.lifecycle import start_audit_subsystems, stop_audit_subsystems
 from syntara.audit.middleware import AuditMiddleware
 from syntara.audit.registration import discover_and_register_all_handlers
@@ -49,7 +51,7 @@ from syntara.authz.exceptions import (  # noqa: F401
     RoleNameConflictError,
     RoleNotFoundError,
 )
-from syntara.core.config.base import get_settings, validate_encryption_key_at_startup
+from syntara.core.config.base import get_settings, validate_encryption_key_at_startup, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal, engine
 from syntara.core.error_handlers import (
     generic_exception_handler,
@@ -63,10 +65,16 @@ from syntara.core.error_handlers import (
 )
 from syntara.core.exception_registry import register_exceptions
 from syntara.core.logging.logging import apply_runtime_log_level, build_uvicorn_logging_config
+from syntara.core.middleware.request_body_size import (
+    BodyTooLargeError,
+    RequestBodySizeMiddleware,
+    body_too_large_exception_handler,
+)
 from syntara.core.models.user import User
 from syntara.core.router_discovery import _get_lock_file_path, discover_and_register_routers, iter_api_routes
 from syntara.core.websocket.manager import get_connection_lifecycle_manager
 from syntara.core.websocket.router import build_websocket_router
+from syntara.execution_plane.bridge import router as ep_completion_router
 from syntara.files.health import validate_file_storage_at_startup
 from syntara.files.workers.file_cleanup import get_multipart_cleanup_worker
 from syntara.metrics.cleanup import get_metrics_cleanup_worker
@@ -168,10 +176,13 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     Returns a dict of resources needed for shutdown.
     """
     validate_encryption_key_at_startup()
+    validate_execution_plane_settings()
     await validate_file_storage_at_startup(get_settings())
 
     # Fail fast if timezone data is missing (AAP-86297: ubi-minimal strips zone files)
-    from syntara.workflows.workflow_engine.models.workflow_definition import _get_valid_timezones  # noqa: PLC0415
+    from syntara.workflow_core.models import (  # noqa: PLC0415
+        _get_valid_timezones,
+    )
 
     _get_valid_timezones()
 
@@ -211,6 +222,18 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     else:
         logger.warning("Router discovery disabled - no routers will be automatically registered")
 
+    # ========================================================================
+    # EXECUTION PLANE API FACADE
+    # ------------------------------------------------------------------------
+    # Syntara owns public authorization. Execution Plane reads and mutations
+    # cross its versioned HTTP contract through the AO-owned adapter. The
+    # inbound EP completion callback is a separate concern and lives in its
+    # own router alongside the facade.
+    # ------------------------------------------------------------------------
+    app.include_router(ep_router)
+    app.include_router(ep_completion_router)
+    # ========================================================================
+
     # Register WebSocket router manually (excluded from router discovery)
     # WebSocket routers use AsyncAPI specification instead of OpenAPI,
     # so they're excluded from the OpenAPI-based validation system and
@@ -219,7 +242,7 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     app.include_router(ws_router)
 
     # Build the resource_actions registry by introspecting all registered
-    # routes and merging with BUILTIN_POLICIES.  Must run after all routers
+    # routes and merging with BUILTIN_POLICIES. Must run after all routers
     # (including WebSocket) are registered.
     from syntara.authz.resource_actions import build_resource_actions  # noqa: PLC0415
 
@@ -271,7 +294,7 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     multipart_cleanup_worker = get_multipart_cleanup_worker()
     multipart_cleanup_worker.start()
 
-    from syntara.workflows.workers.schedule_reconciliation import (  # noqa: PLC0415
+    from syntara.workflow_runtime.workers.schedule_reconciliation import (  # noqa: PLC0415
         get_schedule_reconciliation_worker,
     )
 
@@ -389,10 +412,21 @@ def swagger_ui_parameters(*, enable_try_it_out: bool) -> dict[str, Any]:
     }
 
 
+def _translate_product_name(value: Any, product_name: str) -> Any:  # noqa: ANN401
+    """Replace product-name references in OpenAPI string values."""
+    if isinstance(value, str):
+        return value.replace("Syntara", product_name)
+    if isinstance(value, dict):
+        return {key: _translate_product_name(item, product_name) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_translate_product_name(item, product_name) for item in value]
+    return value
+
+
 # Create FastAPI application
 _settings = get_settings()
 app = FastAPI(
-    title="Orchestrator API",
+    title=f"{_settings.product_name} API",
     description="A distributed multi-agent workflow orchestration system",
     version=API_V1_VERSION,
     docs_url=None,
@@ -402,6 +436,38 @@ app = FastAPI(
     lifespan=lifespan,
     responses=problem_details_response_map(),
 )
+
+_default_openapi = app.openapi
+app.state.openapi_base_schema = None
+app.state.openapi_product_schema = None
+app.state.openapi_product_name = None
+
+
+def _custom_openapi() -> dict[str, Any]:
+    """Generate and cache an OpenAPI schema translated to the configured product name."""
+    product_name = _settings.product_name
+    if app.state.openapi_product_name != product_name:
+        app.title = f"{product_name} API"
+        app.openapi_schema = None
+        app.state.openapi_base_schema = None
+        app.state.openapi_product_schema = None
+
+    if app.state.openapi_base_schema is not None:
+        app.openapi_schema = app.state.openapi_base_schema
+    base_schema = _default_openapi()
+    if base_schema is not app.state.openapi_base_schema:
+        app.state.openapi_base_schema = base_schema
+        app.state.openapi_product_schema = None
+
+    if app.state.openapi_product_schema is None:
+        app.state.openapi_product_schema = _translate_product_name(base_schema, product_name)
+
+    app.state.openapi_product_name = product_name
+    app.openapi_schema = app.state.openapi_product_schema
+    return cast("dict[str, Any]", app.state.openapi_product_schema)
+
+
+app.openapi = _custom_openapi  # type: ignore[method-assign]
 
 # Configure CORS middleware using centralized settings
 app.add_middleware(
@@ -428,6 +494,9 @@ app.add_middleware(MetricsMiddleware, recorder=get_metrics_recorder())
 # Register audit middleware.
 app.add_middleware(AuditMiddleware, fastapi_app=app)
 
+# Reject oversized request bodies before handlers buffer or parse JSON/multipart bodies.
+app.add_middleware(RequestBodySizeMiddleware)
+
 # Register mTLS client certificate authentication middleware (outermost).
 # Must be outermost to access the raw uvicorn transport for cert extraction.
 app.add_middleware(ClientCertAuthMiddleware)
@@ -450,6 +519,7 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)  # t
 app.add_exception_handler(IntegrityError, integrity_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(ValueError, value_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(HTTPException, core_http_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(BodyTooLargeError, body_too_large_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(Exception, generic_exception_handler)
 
 # Routers are automatically discovered and registered via router_discovery system
@@ -681,7 +751,9 @@ if _settings.enable_api_docs:
     @app.get(API_DOCS_V1_OPENAPI_PATH, tags=["API Docs"], include_in_schema=False)
     async def api_v1_openapi() -> dict[str, Any]:
         """Return the OpenAPI spec for API v1."""
-        return app.openapi()
+        spec = app.openapi()
+        remove_internal_workflow_node_schemas(spec)
+        return spec
 
     @app.get("/docs", tags=["API Docs"], include_in_schema=False)
     async def docs_redirect() -> RedirectResponse:
@@ -761,6 +833,7 @@ def export_openapi() -> None:
     Run with: python -m syntara.api.main --export-openapi
     """
     spec = app.openapi()
+    remove_internal_workflow_node_schemas(spec)
     docs_dir = Path("docs")
     docs_dir.mkdir(exist_ok=True)
 

@@ -1,15 +1,13 @@
-import { Badge, Button, Switch, Tooltip, Truncate } from '@patternfly/react-core'
-import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
+import { Badge, Button, Truncate } from '@patternfly/react-core'
+import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { integrationsClient } from '../../../client'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
-import { IconLabel } from '../../../components/IconLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import {
@@ -18,8 +16,8 @@ import {
   SynListPanelToolbar,
   SynListPanelView,
 } from '../../../components/panels/list/SynListPanel'
-import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
+import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
 import { LinkCell } from '../../../components/table/LinkCell'
@@ -28,75 +26,59 @@ import type { FilterFieldDefinition } from '../../../types/filters'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 
+import { ExecutionPlaneEnabledState } from './ExecutionPlaneEnabledState'
 import { IntegrationDialogs } from './IntegrationDialogs'
 import { IntegrationEmptyState } from './IntegrationEmptyState'
+import { IntegrationEnabledSwitch } from './IntegrationEnabledSwitch'
 import {
   INTEGRATION_TYPE_LABELS,
   getIntegrationNameFilterDefinition,
   getIntegrationStatusFilterDefinition,
   getIntegrationTypeFilterDefinition,
 } from './integrationFilters'
+import { buildIntegrationRowActions, type IntegrationRowActionsContext } from './integrationRowActions'
 import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
-import { getBaseUrl, getEnabledResourceCount } from './integrationUtils'
+import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
 import { StatusLabel } from './StatusLabel'
 import { useIntegrationActions } from './useIntegrationActions'
 import { useIntegrationPermissions } from './useIntegrationPermissions'
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
-function buildRowActions(
-  integration: IntegrationRead,
-  validateDialog: { open: (item: IntegrationRead) => void },
-  deleteDialog: { open: (item: IntegrationRead) => void },
-  permissions: ReturnType<typeof useIntegrationPermissions>
-): KebabAction[] {
-  return [
-    {
-      key: 'validate',
-      title: <IconLabel icon={<RhUiCheckCircleIcon />}>Validate integration</IconLabel>,
-      isAriaDisabled: !permissions.canUpdate,
-      tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.validate },
-      onClick: permissions.canUpdate ? () => validateDialog.open(integration) : undefined,
-    },
-    { key: 'separator', isSeparator: true },
-    {
-      key: 'delete',
-      title: <IconLabel icon={<RhUiTrashIcon />}>Delete integration</IconLabel>,
-      isDanger: true,
-      isAriaDisabled: !permissions.canDelete,
-      tooltipProps: permissions.canDelete ? undefined : { content: permissions.tooltips.delete },
-      onClick: permissions.canDelete ? () => deleteDialog.open(integration) : undefined,
-    },
-  ]
-}
-
 function IntegrationsTableContent({
   results,
   getSortParams,
-  validateDialog,
-  deleteDialog,
+  rowActions,
   handleToggleEnabled,
-  permissions,
 }: Readonly<{
   results: IntegrationRead[]
   getSortParams: (columnField: string) => ThProps['sort']
-  validateDialog: { open: (item: IntegrationRead) => void }
-  deleteDialog: { open: (item: IntegrationRead) => void }
+  rowActions: IntegrationRowActionsContext
   handleToggleEnabled: (integration: IntegrationRead) => void
-  permissions: ReturnType<typeof useIntegrationPermissions>
 }>) {
+  const { permissions } = rowActions
   return (
     <>
       <Thead>
         <Tr>
-          <Th sort={getSortParams('name')}>Server name / ID</Th>
-          <Th sort={getSortParams('validation_status')}>Status</Th>
-          <Th sort={getSortParams('integration_type')}>Integration type</Th>
-          <Th>API URL</Th>
-          <Th>Enabled resources</Th>
-          <Th sort={getSortParams('last_validated_at')}>Last checked</Th>
-          <Th sort={getSortParams('enabled')}>State</Th>
-          <Th screenReaderText="Actions" />
+          <Th width={20} sort={getSortParams('name')}>
+            Server name / ID
+          </Th>
+          <Th width={10} sort={getSortParams('validation_status')}>
+            Status
+          </Th>
+          <Th width={10} sort={getSortParams('integration_type')}>
+            Integration type
+          </Th>
+          <Th width={15}>API URL</Th>
+          <Th width={10}>Enabled resources</Th>
+          <Th width={15} sort={getSortParams('last_validated_at')}>
+            Last checked
+          </Th>
+          <Th width={10} sort={getSortParams('enabled')}>
+            State
+          </Th>
+          <Th width={10} screenReaderText="Actions" />
         </Tr>
       </Thead>
       <Tbody>
@@ -128,29 +110,22 @@ function IntegrationsTableContent({
               <DateCell dateString={integration.last_validated_at} />
             </Td>
             <Td dataLabel="State">
-              {permissions.isLoading || !permissions.canUpdate ? (
-                <Tooltip content={permissions.tooltips.enable}>
-                  <Switch
-                    id={`toggle-${integration.id}`}
-                    label={integration.enabled ? 'Enabled' : 'Disabled'}
-                    isChecked={integration.enabled ?? true}
-                    isDisabled
-                    aria-label={`Toggle ${integration.name}`}
-                  />
-                </Tooltip>
+              {isExecutionPlaneInfrastructure(integration) ? (
+                <ExecutionPlaneEnabledState enabled={integration.enabled} />
               ) : (
-                <Switch
-                  id={`toggle-${integration.id}`}
-                  label={integration.enabled ? 'Enabled' : 'Disabled'}
-                  isChecked={integration.enabled ?? true}
-                  onChange={() => handleToggleEnabled(integration)}
-                  aria-label={`Toggle ${integration.name}`}
+                <IntegrationEnabledSwitch
+                  integration={integration}
+                  switchId={`toggle-${integration.id}`}
+                  canUpdate={permissions.canUpdate}
+                  isPermissionsLoading={permissions.isLoading}
+                  updateDeniedTooltip={permissions.tooltips.enable}
+                  onToggle={() => handleToggleEnabled(integration)}
                 />
               )}
             </Td>
             <Td isActionCell>
               <SynKebabMenu
-                actions={buildRowActions(integration, validateDialog, deleteDialog, permissions)}
+                actions={buildIntegrationRowActions(integration, rowActions)}
                 aria-label={`Actions for ${integration.name}`}
               />
             </Td>
@@ -162,7 +137,6 @@ function IntegrationsTableContent({
 }
 
 export default function Integrations() {
-  const navigate = useNavigate()
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
@@ -214,7 +188,7 @@ export default function Integrations() {
   // API order from queryParams.sort — no client-side re-sort
   const results = query.data?.resources ?? []
 
-  useCursorReset(results.length, hasActiveFilters, cursor, query.isFetching, resetPagination)
+  useCursorReset({ itemCount: results.length, hasActiveFilters, cursor, isFetching: query.isFetching, resetPagination })
 
   const isEmpty = results.length === 0
 
@@ -227,20 +201,15 @@ export default function Integrations() {
         toolbar={
           !isEmpty || hasActiveFilters ? (
             <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-              <Button
-                variant="primary"
-                icon={<RhUiAddIcon />}
-                isAriaDisabled={!permissions.canCreate}
-                onClick={
-                  permissions.canCreate
-                    ? () => {
-                        detachPromise(navigate({ to: AppRoute.Configuration.Integrations.Configure }))
-                      }
-                    : undefined
-                }
-              >
-                Configure integration
-              </Button>
+              {permissions.canCreate ? (
+                <SynLink to={AppRoute.Configuration.Integrations.Configure} variant="primary" icon={<RhUiAddIcon />}>
+                  Configure integration
+                </SynLink>
+              ) : (
+                <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                  Configure integration
+                </Button>
+              )}
             </DisabledWithTooltip>
           ) : undefined
         }
@@ -267,14 +236,16 @@ export default function Integrations() {
               ) : undefined
             }
             body={
-              <SynListPanelTable caption="Integrations" footer={getFooterProps(query.data)}>
+              <SynListPanelTable caption="Integrations" footer={getFooterProps(query.data)} useFixedLayout={false}>
                 <IntegrationsTableContent
                   results={results}
                   getSortParams={getSortParams}
-                  validateDialog={validateDialog}
-                  deleteDialog={deleteDialog}
+                  rowActions={{
+                    validateDialog,
+                    deleteDialog,
+                    permissions,
+                  }}
                   handleToggleEnabled={handleToggleEnabled}
-                  permissions={permissions}
                 />
               </SynListPanelTable>
             }

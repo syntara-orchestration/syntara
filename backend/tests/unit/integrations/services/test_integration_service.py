@@ -11,10 +11,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.authz.engine import AllowedProjectsResult
 from syntara.authz.models import Project
 from syntara.core.exceptions import SafeValueError
-from syntara.core.models import User
+from syntara.core.models import User, UserReference
 from syntara.integrations.exceptions import (
     IntegrationNameConflictError,
     IntegrationNotFoundError,
+    IntegrationTypeConflictError,
 )
 from syntara.integrations.models.integration import (
     Integration,
@@ -75,7 +76,9 @@ class TestCreateIntegration:
         assert result.scope == IntegrationScope.GLOBAL
         assert result.enabled is True
         assert result.management_credential_id is None
-        assert result.created_by == test_user.username
+        assert isinstance(result.created_by, UserReference)
+        assert result.created_by.id == test_user.id
+        assert result.created_by.name == test_user.display_name
 
     @pytest.mark.asyncio
     async def test_create_llm_provider(
@@ -122,6 +125,26 @@ class TestCreateIntegration:
 
         with pytest.raises(IntegrationNameConflictError, match="Integration with name 'Duplicate' already exists"):
             await integration_service.create_integration(data)
+
+    @pytest.mark.asyncio
+    async def test_create_duplicate_openshift_type_raises(
+        self, test_db_session: AsyncSession, integration_service: IntegrationService, sample_ca_cert: str
+    ) -> None:
+        data = IntegrationCreate(
+            name="OpenShift One",
+            integration_type=IntegrationType.OPENSHIFT,
+            configuration={
+                "integration_type": "openshift",
+                "base_url": "https://api.example.com",
+                "ca_certificate": sample_ca_cert,
+            },
+        )
+        await integration_service.create_integration(data)
+
+        duplicate = data.model_copy(update={"name": "OpenShift Two"})
+
+        with pytest.raises(IntegrationTypeConflictError, match="openshift"):
+            await integration_service.create_integration(duplicate)
 
     @pytest.mark.asyncio
     async def test_create_default_scope_global(

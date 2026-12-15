@@ -11,6 +11,7 @@ from syntara.agent_orchestrator.exceptions import (
     AgentOrchestratorError,
     AgentRateLimitError,
     AgentTimeoutError,
+    EmptyLLMResponseError,
 )
 from syntara.agent_orchestrator.models.agent_response import GenericAgentResponse
 from syntara.agent_orchestrator.models.agent_state import AgentState
@@ -122,6 +123,17 @@ class TestBaseAgentErrorHandling:
         assert exc_info.value.invocation_id == str(invocation_id)
         assert "Network failure" in str(exc_info.value)
         assert exc_info.value.__cause__ == original_error
+
+    def test_handle_execution_error_preserves_typed_agent_errors(self) -> None:
+        """Typed agent failures pass through unchanged so signals can match the type."""
+        agent = ConcreteAgent()
+        invocation_id = uuid4()
+        original_error = EmptyLLMResponseError(invocation_id=str(invocation_id))
+
+        with pytest.raises(EmptyLLMResponseError) as exc_info:
+            agent._handle_execution_error(original_error, invocation_id)
+
+        assert exc_info.value is original_error
 
 
 class TestBaseAgentLogging:

@@ -5,6 +5,7 @@ const LABEL_ACCESS_MANAGEMENT = 'Access management'
 const LABEL_IDENTITY_PROVIDERS = 'Identity providers'
 const LABEL_CONFIGURATION = 'Configuration'
 const LABEL_APPROVALS = 'Approvals'
+const LABEL_EXECUTION_PLANE = 'Execution Plane'
 
 function crumbAccessManagement(): AppBreadcrumbItem {
   return { label: LABEL_ACCESS_MANAGEMENT, href: AppRoute.AccessManagement.Root }
@@ -46,6 +47,21 @@ function crumbApprovals(): AppBreadcrumbItem {
   return { label: LABEL_APPROVALS, href: AppRoute.Approvals.Root }
 }
 
+/** Section label only — there is no separate Execution Plane hub page. */
+function crumbExecutionPlane(): AppBreadcrumbItem {
+  return { label: LABEL_EXECUTION_PLANE, href: AppRoute.ExecutionPlane.Root }
+}
+
+function projectDetailTabLabel(tab: string): string {
+  if (tab === 'details') return 'Details'
+  if (tab === 'workflows') return 'Workflows'
+  if (tab === 'role-assignments') return 'Assignments'
+  return tab
+}
+
+/** `useUrlTab` default; URL with no trailing segment is the same as this tab — omit a redundant last crumb. */
+const DEFAULT_ENTITY_TAB = 'details'
+
 export function breadcrumbsAccessManagementHub(): AppBreadcrumbItem[] {
   return [crumbAccessManagement()]
 }
@@ -70,8 +86,16 @@ export function breadcrumbsGroupDetail(groupName: string): AppBreadcrumbItem[] {
   return [crumbAccessManagement(), crumbGroupsList(), { label: groupName }]
 }
 
-export function breadcrumbsProjectDetail(projectName: string): AppBreadcrumbItem[] {
-  return [crumbAccessManagement(), crumbProjectsList(), { label: projectName }]
+export function breadcrumbsProjectDetail(
+  projectName: string,
+  projectBasePath: string,
+  tab: string
+): AppBreadcrumbItem[] {
+  const prefix = [crumbAccessManagement(), crumbProjectsList()]
+  if (tab === DEFAULT_ENTITY_TAB) {
+    return [...prefix, { label: projectName }]
+  }
+  return [...prefix, { label: projectName, href: projectBasePath }, { label: projectDetailTabLabel(tab) }]
 }
 
 export function breadcrumbsIdentityProviderAdd(): AppBreadcrumbItem[] {
@@ -137,6 +161,22 @@ export function breadcrumbsCredentialEarlyShell(currentLabel: string): AppBreadc
 /** Generic two-item trail: parent link + current page label (e.g. loading / error titles). */
 export function breadcrumbsApprovalsPage(currentLabel: string): AppBreadcrumbItem[] {
   return [crumbApprovals(), { label: currentLabel }]
+}
+
+export function breadcrumbsExecutionTargetDetail(targetName: string): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: targetName }]
+}
+
+export function breadcrumbsExecutionTargetDetailEarlyShell(): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: 'Execution target details' }]
+}
+
+export function breadcrumbsConfigureExecutionTarget(): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: 'Configure execution target' }]
+}
+
+export function breadcrumbsEditExecutionTarget(targetName: string, detailPath: string): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: targetName, href: detailPath }, { label: 'Edit execution target' }]
 }
 
 export function breadcrumbsUserFormLoading(currentLabel: string): AppBreadcrumbItem[] {

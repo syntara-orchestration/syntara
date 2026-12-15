@@ -739,7 +739,7 @@ export interface components {
       /** Principal Name */
       principal_name: string
       /** Principal Type */
-      principal_type?: ('user' | 'group' | 'service_account') | null
+      principal_type?: ('user' | 'group' | 'service_account' | 'service') | null
       /** Role Name */
       role_name: string
       /** Role Description */
@@ -891,9 +891,9 @@ export interface components {
     CredentialWorkflowRef: {
       /**
        * Created By
-       * @description Username or UUID of the workflow creator
+       * @description User who created the workflow
        */
-      created_by?: string | null
+      readonly created_by?: components['schemas']['UserReference'] | null
       /**
        * Created At
        * @description Timestamp when the workflow was created
@@ -1065,6 +1065,34 @@ export interface components {
       instance?: string | null
     }
     /**
+     * UserReferenceType
+     * @description Kind of principal a UserReference points at.
+     *
+     *     Only ``user`` references have a user detail page. ``deleted_user`` and
+     *     ``deleted_service_account`` mark principals that were hard-deleted but are
+     *     still recorded as the actor.
+     * @enum {string}
+     */
+    UserReferenceType: 'user' | 'service_account' | 'service' | 'system' | 'deleted_user' | 'deleted_service_account'
+    /**
+     * UserReference
+     * @description Minimal user identification for embedding in other resources.
+     *     The name is resolved from the database when the response is built, not
+     *     stored alongside the id, so it always reflects the principal's current
+     *     name. Renaming a user therefore changes the name shown for their past actions.
+     */
+    UserReference: {
+      /**
+       * Format: uuid
+       * @description User's unique identifier
+       */
+      id: string
+      /** @description Principal's current display name, resolved when the response is built. Not a username: for a user this is their first and last name, falling back to the username when both are blank; for a service account it is the account name; for an internal service it is derived from the certificate CN. */
+      name: string
+      /** @description Kind of principal this reference points at. Only `user` references have a user detail page; `deleted_user` / `deleted_service_account` are hard-deleted principals that are still recorded as the actor. */
+      type: components['schemas']['UserReferenceType']
+    }
+    /**
      * ValidationSeverity
      * @description Severity level for a validation finding.
      * @enum {string}
@@ -1084,6 +1112,7 @@ export interface components {
       | 'orphaned_node'
       | 'converge_configuration'
       | 'approval_configuration'
+      | 'definition_limits'
     /**
      * ValidationFinding
      * @description A single structured validation finding.
@@ -1147,7 +1176,7 @@ export interface components {
        * @description Workflow labels
        */
       labels?: {
-        [key: string]: unknown
+        [key: string]: string
       }
       /**
        * Id
@@ -1170,9 +1199,14 @@ export interface components {
       has_validation_issues?: boolean
       /**
        * Created By
-       * Format: uuid
+       * @description User who created the workflow
        */
-      created_by: string
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the workflow
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
       /**
        * Project Id
        * Format: uuid
@@ -1216,7 +1250,7 @@ export interface components {
       name: string
       /**
        * Type
-       * @description Activity type (script, approval, agentic, etc.)
+       * @description Activity type (script_python, script_bash, approval, agentic, etc.)
        */
       type: string
     } & {
@@ -1327,21 +1361,6 @@ export interface components {
        */
       name: string
     }
-    /**
-     * UserReference
-     * @description Minimal user identification for embedding in other resources.
-     *     This model captures user identity at the time of an action, providing
-     *     a snapshot that doesn't change even if the user's details are updated later.
-     */
-    UserReference: {
-      /**
-       * Format: uuid
-       * @description User's unique identifier
-       */
-      id: string
-      /** @description User's display name at time of action */
-      name: string
-    }
     ApprovalRequestRead: components['schemas']['BaseResource'] & {
       /**
        * Project Id
@@ -1402,7 +1421,7 @@ export interface components {
        */
       approver_groups?: components['schemas']['ApproverGroupSummary'][]
       /** @description User who made the decision */
-      decided_by?: components['schemas']['UserReference'] | null
+      readonly decided_by?: components['schemas']['UserReference'] | null
       /**
        * Decided At
        * @description When decision was made
@@ -1575,6 +1594,42 @@ export interface components {
          *       "title": "Internal Server Error",
          *       "detail": "An unexpected error occurred",
          *       "code": "INTERNAL_ERROR",
+         *       "retryable": true
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
+    /** @description Bad Gateway */
+    BadGatewayError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/provider-error",
+         *       "title": "Provider Error",
+         *       "detail": "An upstream provider rejected the request or returned an invalid response",
+         *       "code": "PROVIDER_ERROR",
+         *       "retryable": false
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
+    /** @description Service Unavailable */
+    ServiceUnavailableError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/service-unavailable",
+         *       "title": "Service Unavailable",
+         *       "detail": "The service is temporarily unavailable. Try again later",
+         *       "code": "SERVICE_UNAVAILABLE",
          *       "retryable": true
          *     }
          */
@@ -1774,6 +1829,8 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      502: components['responses']['BadGatewayError']
+      503: components['responses']['ServiceUnavailableError']
     }
   }
   update_project: {

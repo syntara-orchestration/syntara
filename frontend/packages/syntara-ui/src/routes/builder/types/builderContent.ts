@@ -7,5 +7,10 @@ export type BuilderContentProps = Readonly<{
   isNew: boolean
   workflowId: string | null
   executionCopy?: ExecutionCopyData
+  /** URL has fromExecution/linkExecution while execution payload may still be in flight. */
+  pendingCopyNavigation?: boolean
+  copyNavigationExecutionId?: string | null
   initialViewVersion?: number | null
+  /** When set, opens the matching step after the workflow canvas loads. */
+  routeStepId?: string
 }>

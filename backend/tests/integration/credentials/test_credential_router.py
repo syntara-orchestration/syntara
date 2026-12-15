@@ -16,6 +16,7 @@ from syntara.credentials.lib.preseed import GA_CREDENTIAL_TYPES, preseed_credent
 from syntara.credentials.models.credential_type import CredentialType
 from syntara.workflows.models import Workflow, WorkflowVersion
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
+from tests.helpers.user_reference import assert_user_reference
 
 
 @pytest.fixture
@@ -182,11 +183,16 @@ class TestListCredentials:
 
     @pytest.mark.asyncio
     async def test_list_returns_masked_metadata(
-        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str
+        self,
+        auth_client: AsyncClient,
+        bearer_type: CredentialType,
+        test_project_id: str,
+        credential_project_admin: None,
     ) -> None:
         # Create two credentials
+        credential_ids: list[str] = []
         for i in range(2):
-            await auth_client.post(
+            create_resp = await auth_client.post(
                 "/api/v1/credentials",
                 json={
                     "name": f"List Test {i} {uuid4().hex[:8]}",
@@ -195,13 +201,17 @@ class TestListCredentials:
                     "inputs": {"token": f"secret-{i}"},
                 },
             )
+            assert create_resp.status_code == 201
+            credential_ids.append(create_resp.json()["id"])
 
-        resp = await auth_client.get("/api/v1/credentials")
+        resp = await auth_client.get("/api/v1/credentials", params={"project_id": test_project_id})
         assert resp.status_code == 200
         body = resp.json()
-        assert len(body["resources"]) >= 2
+        resources = body["resources"]
+        listed_ids = {resource["id"] for resource in resources}
+        assert set(credential_ids) <= listed_ids
         # All inputs should be masked
-        for resource in body["resources"]:
+        for resource in resources:
             if resource["inputs"]:
                 for value in resource["inputs"].values():
                     assert value == "$encrypted$"
@@ -272,6 +282,110 @@ class TestUpdateCredential:
         assert "id" in body["updated_by"]
         assert "name" in body["updated_by"]
 
+    @pytest.mark.asyncio
+    async def test_patch_updates_updated_at(
+        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str
+    ) -> None:
+        create_resp = await auth_client.post(
+            "/api/v1/credentials",
+            json={
+                "name": "Timestamp Test",
+                "credential_type_id": str(bearer_type.id),
+                "project_id": test_project_id,
+                "inputs": {"token": "abc"},
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+
+        update_resp = await auth_client.patch(
+            f"/api/v1/credentials/{created['id']}",
+            json={"description": "patched"},
+        )
+        assert update_resp.status_code == 200
+        updated = update_resp.json()
+        assert updated["description"] == "patched"
+        assert updated["updated_at"] > created["updated_at"]
+
+    @pytest.mark.asyncio
+    async def test_patch_inputs_updates_updated_at(
+        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str, test_user: User
+    ) -> None:
+        """Rotating secret inputs must bump updated_at even when updated_by is unchanged."""
+        create_resp = await auth_client.post(
+            "/api/v1/credentials",
+            json={
+                "name": "Inputs Timestamp Test",
+                "credential_type_id": str(bearer_type.id),
+                "project_id": test_project_id,
+                "inputs": {"token": "original-token"},
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+
+        update_resp = await auth_client.patch(
+            f"/api/v1/credentials/{created['id']}",
+            json={"inputs": {"token": "rotated-token"}},
+        )
+        assert update_resp.status_code == 200
+        updated = update_resp.json()
+        assert updated["updated_by"]["id"] == str(test_user.id)
+        assert updated["updated_at"] > created["updated_at"]
+
+    @pytest.mark.asyncio
+    async def test_patch_same_inputs_does_not_update_audit_metadata(
+        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str, test_user: User
+    ) -> None:
+        """Resubmitting unchanged secret inputs must not bump updated_at or updated_by."""
+        create_resp = await auth_client.post(
+            "/api/v1/credentials",
+            json={
+                "name": "Noop Inputs Test",
+                "credential_type_id": str(bearer_type.id),
+                "project_id": test_project_id,
+                "inputs": {"token": "same-token"},
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+
+        update_resp = await auth_client.patch(
+            f"/api/v1/credentials/{created['id']}",
+            json={"inputs": {"token": "same-token"}},
+        )
+        assert update_resp.status_code == 200
+        updated = update_resp.json()
+        assert updated["updated_at"] == created["updated_at"]
+        assert updated["updated_by"]["id"] == str(test_user.id)
+
+    @pytest.mark.asyncio
+    async def test_patch_same_description_does_not_update_audit_metadata(
+        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str, test_user: User
+    ) -> None:
+        """Resubmitting an unchanged description must not bump updated_at."""
+        create_resp = await auth_client.post(
+            "/api/v1/credentials",
+            json={
+                "name": "Noop Description Test",
+                "credential_type_id": str(bearer_type.id),
+                "project_id": test_project_id,
+                "inputs": {"token": "abc"},
+                "description": "unchanged",
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+
+        update_resp = await auth_client.patch(
+            f"/api/v1/credentials/{created['id']}",
+            json={"description": "unchanged"},
+        )
+        assert update_resp.status_code == 200
+        updated = update_resp.json()
+        assert updated["updated_at"] == created["updated_at"]
+        assert updated["updated_by"]["id"] == str(test_user.id)
+
 
 class TestUserReferenceFields:
     """Verify created_by/updated_by return UserReference objects."""
@@ -294,9 +408,9 @@ class TestUserReferenceFields:
         body = resp.json()
 
         assert body["created_by"]["id"] == str(test_user.id)
-        assert body["created_by"]["name"] == test_user.username
+        assert body["created_by"]["name"] == test_user.display_name
         assert body["updated_by"]["id"] == str(test_user.id)
-        assert body["updated_by"]["name"] == test_user.username
+        assert body["updated_by"]["name"] == test_user.display_name
 
     @pytest.mark.asyncio
     async def test_get_returns_user_reference(
@@ -319,7 +433,7 @@ class TestUserReferenceFields:
         body = get_resp.json()
 
         assert body["created_by"]["id"] == str(test_user.id)
-        assert body["created_by"]["name"] == test_user.username
+        assert body["created_by"]["name"] == test_user.display_name
 
     @pytest.mark.asyncio
     async def test_list_returns_user_references(
@@ -341,7 +455,7 @@ class TestUserReferenceFields:
         for resource in resp.json()["resources"]:
             assert isinstance(resource["created_by"], dict)
             assert resource["created_by"]["id"] == str(test_user.id)
-            assert resource["created_by"]["name"] == test_user.username
+            assert resource["created_by"]["name"] == test_user.display_name
 
     @pytest.mark.asyncio
     async def test_update_returns_user_reference(
@@ -367,7 +481,7 @@ class TestUserReferenceFields:
         body = update_resp.json()
 
         assert body["updated_by"]["id"] == str(test_user.id)
-        assert body["updated_by"]["name"] == test_user.username
+        assert body["updated_by"]["name"] == test_user.display_name
 
 
 class TestDeleteCredential:
@@ -459,9 +573,9 @@ class TestCredentialWorkflows:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": workflow.name,
                 "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
                 "nodes": [
@@ -501,6 +615,7 @@ class TestCredentialWorkflows:
         assert workflows[0]["name"] == workflow.name
         assert workflows[0]["node_names"] == ["Fetch Data"]
         assert workflows[0]["created_at"] is not None
+        assert_user_reference(workflows[0]["created_by"], test_user)
 
     @pytest.mark.asyncio
     async def test_workflows_returns_multiple_node_names(
@@ -536,9 +651,9 @@ class TestCredentialWorkflows:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": workflow.name,
                 "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
                 "nodes": [
@@ -565,8 +680,8 @@ class TestCredentialWorkflows:
                     {
                         "id": "step_3",
                         "name": "Process Data",
-                        "type": "script",
-                        "parameters": {"language": "python", "code": "print('done')"},
+                        "type": "script_python",
+                        "parameters": {"code": "print('done')"},
                     },
                 ],
                 "edges": [
@@ -734,11 +849,15 @@ class TestEnabledFilter:
 
     @pytest.mark.asyncio
     async def test_filter_enabled_true(
-        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str
+        self,
+        auth_client: AsyncClient,
+        bearer_type: CredentialType,
+        test_project_id: str,
+        credential_project_admin: None,
     ) -> None:
         """Verify ?enabled=true returns only enabled credentials."""
         # Create enabled credential
-        await auth_client.post(
+        enabled_resp = await auth_client.post(
             "/api/v1/credentials",
             json={
                 "name": f"Enabled Cred {uuid4().hex[:8]}",
@@ -747,6 +866,8 @@ class TestEnabledFilter:
                 "inputs": {"token": "abc"},
             },
         )
+        assert enabled_resp.status_code == 201
+        enabled_id = enabled_resp.json()["id"]
         # Create and disable a credential
         create_resp = await auth_client.post(
             "/api/v1/credentials",
@@ -757,17 +878,27 @@ class TestEnabledFilter:
                 "inputs": {"token": "def"},
             },
         )
+        assert create_resp.status_code == 201
         disabled_id = create_resp.json()["id"]
-        await auth_client.patch(f"/api/v1/credentials/{disabled_id}", json={"enabled": False})
+        patch_resp = await auth_client.patch(f"/api/v1/credentials/{disabled_id}", json={"enabled": False})
+        assert patch_resp.status_code == 200
 
-        resp = await auth_client.get("/api/v1/credentials?enabled=true")
+        resp = await auth_client.get("/api/v1/credentials", params={"project_id": test_project_id, "enabled": "true"})
         assert resp.status_code == 200
-        for resource in resp.json()["resources"]:
+        resources = resp.json()["resources"]
+        listed_ids = {resource["id"] for resource in resources}
+        assert enabled_id in listed_ids
+        assert disabled_id not in listed_ids
+        for resource in resources:
             assert resource["enabled"] is True
 
     @pytest.mark.asyncio
     async def test_filter_enabled_false(
-        self, auth_client: AsyncClient, bearer_type: CredentialType, test_project_id: str
+        self,
+        auth_client: AsyncClient,
+        bearer_type: CredentialType,
+        test_project_id: str,
+        credential_project_admin: None,
     ) -> None:
         """Verify ?enabled=false returns only disabled credentials."""
         # Create and disable a credential
@@ -780,13 +911,16 @@ class TestEnabledFilter:
                 "inputs": {"token": "ghi"},
             },
         )
+        assert create_resp.status_code == 201
         cred_id = create_resp.json()["id"]
-        await auth_client.patch(f"/api/v1/credentials/{cred_id}", json={"enabled": False})
+        patch_resp = await auth_client.patch(f"/api/v1/credentials/{cred_id}", json={"enabled": False})
+        assert patch_resp.status_code == 200
 
-        resp = await auth_client.get("/api/v1/credentials?enabled=false")
+        resp = await auth_client.get("/api/v1/credentials", params={"project_id": test_project_id, "enabled": "false"})
         assert resp.status_code == 200
-        assert len(resp.json()["resources"]) >= 1
-        for resource in resp.json()["resources"]:
+        resources = resp.json()["resources"]
+        assert cred_id in {resource["id"] for resource in resources}
+        for resource in resources:
             assert resource["enabled"] is False
 
 

@@ -9,8 +9,8 @@ from enum import StrEnum
 from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
-from sqlalchemy import Index, String, text
-from sqlmodel import CheckConstraint, DateTime, Field
+from sqlalchemy import ColumnElement, Index, String, or_, text
+from sqlmodel import CheckConstraint, DateTime, Field, col
 
 from syntara.core.models.base.base_resource import AuditLevel
 from syntara.core.models.base.named import NamedResource
@@ -51,9 +51,10 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
         index=True,
     )
 
-    project_id: UUID = Field(
+    project_id: UUID | None = Field(
+        default=None,
         foreign_key="projects.id",
-        description="Project namespace for resource isolation",
+        description="Owning project, or null for a global service account",
         index=True,
     )
 
@@ -69,6 +70,9 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
         description="Timestamp of the most recent successful authentication",
     )
 
+    # Client-credentials auth is telemetry, not a user edit; don't bump updated_at for it.
+    __updated_at_exempt_fields__: ClassVar[frozenset[str]] = frozenset({"last_authenticated_at"})
+
     __table_args__ = (
         Index("ix_service_accounts_created_at_id", "created_at", "id"),
         CheckConstraint(
@@ -83,6 +87,7 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
                 *NamedResource.__filterable_fields__,
                 *UserOwnedResource.__filterable_fields__,
                 "status",
+                "available_for_project",
                 "project_id",
                 "last_authenticated_at",
             ]
@@ -110,3 +115,8 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
         "created_by",
         "updated_by",
     ]
+
+
+def available_for_project(project_id: UUID | None) -> ColumnElement[bool]:
+    """Match global accounts and accounts owned by the given project."""
+    return or_(col(ServiceAccount.project_id).is_(None), col(ServiceAccount.project_id) == project_id)

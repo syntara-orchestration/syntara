@@ -10,12 +10,14 @@ from syntara.authz.engine import AllowedProjectsResult
 from syntara.authz.models import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
+from syntara.core.models.user_reference import UserReference
 from syntara.integrations.exceptions import (
     IntegrationCredentialNotFoundError,
     IntegrationCredentialRequiredError,
     IntegrationCredentialTypeMismatchError,
     IntegrationNameConflictError,
     IntegrationNotFoundError,
+    IntegrationTypeConflictError,
 )
 from syntara.integrations.models.integration import (
     Integration,
@@ -28,6 +30,7 @@ from syntara.integrations.models.integration import (
     IntegrationType,
     IntegrationUpdate,
 )
+from syntara.integrations.models.integration_configuration import OpenShiftConfiguration
 from syntara.integrations.services.integration_service import IntegrationService
 
 _UNRESTRICTED = AllowedProjectsResult(all_projects=True, project_ids=[])
@@ -66,7 +69,9 @@ class TestCreateIntegration:
         assert result.scope == IntegrationScope.GLOBAL
         assert result.enabled is True
         assert result.management_credential_id is None
-        assert result.created_by == test_user.username
+        assert isinstance(result.created_by, UserReference)
+        assert result.created_by.id == test_user.id
+        assert result.created_by.name == test_user.display_name
 
     @pytest.mark.asyncio
     async def test_create_llm_provider(
@@ -121,6 +126,65 @@ class TestCreateIntegration:
         assert result.integration_type == IntegrationType.ANSIBLE_AUTOMATION_PLATFORM
         assert result.configuration.base_url == "https://gateway.example.com"
         assert result.configuration.insecure_skip_tls_verify is True
+
+    @pytest.mark.asyncio
+    async def test_create_openshift_with_bearer_credential(
+        self,
+        test_db_session: AsyncSession,
+        integration_service: IntegrationService,
+        credential_factory,
+        sample_ca_cert: str,
+    ) -> None:
+        ct = await credential_factory.create_type("HTTP Bearer Token")
+        project = await credential_factory.create_project()
+        credential = await credential_factory.create(ct, project)
+
+        created = await integration_service.create_integration(
+            IntegrationCreate(
+                name="Development OpenShift",
+                integration_type=IntegrationType.OPENSHIFT,
+                configuration={
+                    "integration_type": "openshift",
+                    "base_url": "https://api.example.com:6443",
+                    "ca_certificate": sample_ca_cert,
+                },
+                management_credential_id=credential.id,
+            )
+        )
+        reloaded = await integration_service.get_integration(created.id)
+
+        assert reloaded.integration_type == IntegrationType.OPENSHIFT
+        assert isinstance(reloaded.configuration, OpenShiftConfiguration)
+        assert reloaded.management_credential_id == credential.id
+        assert "execution_target_id" not in reloaded.configuration.model_dump()
+
+    @pytest.mark.asyncio
+    async def test_create_duplicate_openshift_integration_raises(
+        self,
+        test_db_session: AsyncSession,
+        integration_service: IntegrationService,
+        credential_factory,
+        sample_ca_cert: str,
+    ) -> None:
+        credential_type = await credential_factory.create_type("HTTP Bearer Token")
+        project = await credential_factory.create_project()
+        credential = await credential_factory.create(credential_type, project)
+        data = IntegrationCreate(
+            name="Development OpenShift",
+            integration_type=IntegrationType.OPENSHIFT,
+            configuration={
+                "integration_type": "openshift",
+                "base_url": "https://api.example.com:6443",
+                "ca_certificate": sample_ca_cert,
+            },
+            management_credential_id=credential.id,
+        )
+        await integration_service.create_integration(data)
+
+        duplicate = data.model_copy(update={"name": "Production OpenShift"})
+
+        with pytest.raises(IntegrationTypeConflictError, match="openshift"):
+            await integration_service.create_integration(duplicate)
 
     @pytest.mark.asyncio
     async def test_create_duplicate_name_raises(
@@ -388,6 +452,21 @@ class TestPatchIntegration:
         assert result.description == created.description
 
     @pytest.mark.asyncio
+    async def test_patch_same_values_does_not_bump_updated_at(
+        self, test_db_session: AsyncSession, integration_service: IntegrationService
+    ) -> None:
+        """Resubmitting unchanged values must not bump updated_at."""
+        created = await integration_service.create_integration(_mcp_create(name="Noop Patch"))
+        original_updated_at = created.updated_at
+
+        result = await integration_service.update_integration(
+            created.id,
+            IntegrationUpdate(name="Noop Patch", enabled=True),
+        )
+
+        assert result.updated_at == original_updated_at
+
+    @pytest.mark.asyncio
     async def test_patch_name_conflict_raises(
         self, test_db_session: AsyncSession, integration_service: IntegrationService
     ) -> None:
@@ -490,6 +569,19 @@ class TestUpdateValidationStatus:
             await integration_service.update_validation_status(
                 uuid4(), IntegrationSystemUpdate(validation_status=IntegrationStatus.AVAILABLE)
             )
+
+    @pytest.mark.asyncio
+    async def test_update_status_does_not_bump_updated_at(
+        self, test_db_session: AsyncSession, integration_service: IntegrationService
+    ) -> None:
+        """Background validation writes are not API edits and must not change updated_at."""
+        created = await integration_service.create_integration(_mcp_create())
+
+        result = await integration_service.update_validation_status(
+            created.id, IntegrationSystemUpdate(validation_status=IntegrationStatus.AVAILABLE)
+        )
+
+        assert result.updated_at == created.updated_at
 
 
 class TestDeleteIntegration:
@@ -658,6 +750,11 @@ class TestCredentialTypeValidation:
                     "insecure_skip_tls_verify": True,
                 },
             ),
+            (
+                IntegrationType.OPENSHIFT,
+                "HTTP Bearer Token",
+                {"integration_type": "openshift", "base_url": "https://api.example.com"},
+            ),
         ],
     )
     async def test_patch_clearing_credential_on_required_type_raises(
@@ -665,6 +762,7 @@ class TestCredentialTypeValidation:
         test_db_session: AsyncSession,
         integration_service: IntegrationService,
         credential_factory,
+        sample_ca_cert: str,
         integration_type: IntegrationType,
         credential_type_name: str,
         configuration: dict[str, object],
@@ -672,6 +770,8 @@ class TestCredentialTypeValidation:
         ct = await credential_factory.create_type(credential_type_name)
         project = await credential_factory.create_project()
         cred = await credential_factory.create(ct, project)
+        if integration_type == IntegrationType.OPENSHIFT:
+            configuration["ca_certificate"] = sample_ca_cert
 
         created = await integration_service.create_integration(
             IntegrationCreate(

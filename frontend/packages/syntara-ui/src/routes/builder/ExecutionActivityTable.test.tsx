@@ -1,3 +1,4 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -7,7 +8,12 @@ import type { ActivityState } from '../workflows/execution/types'
 import { ExecutionActivityTable, type ActivityOrderItem } from './ExecutionActivityTable'
 
 vi.mock('./ExecutionStatus', () => ({
-  ActivityStatusLabel: ({ status }: { status: string }) => <div data-testid="activity-status-label">{status}</div>,
+  ActivityStatusLabel: ({ status, replayed }: { status: string; replayed?: boolean }) => (
+    <div data-testid="activity-status-label">
+      {status}
+      {replayed && <span data-testid="activity-status-label-replayed" />}
+    </div>
+  ),
 }))
 
 const T0 = '2024-01-01T00:00:00Z'
@@ -21,11 +27,23 @@ function state(id: string, overrides: Partial<ActivityState> = {}): [string, Act
 function renderTable({
   states = new Map<string, ActivityState>(),
   order = [],
+  selectedNodeId,
+  replayBaselineAt,
 }: {
   states?: Map<string, ActivityState>
   order?: ActivityOrderItem[]
+  selectedNodeId?: string | null
+  replayBaselineAt?: string | null
 } = {}) {
-  return render(<ExecutionActivityTable activityStates={states} activityOrder={order} now={NOW} />)
+  return render(
+    <ExecutionActivityTable
+      activityStates={states}
+      activityOrder={order}
+      now={NOW}
+      selectedNodeId={selectedNodeId}
+      replayBaselineAt={replayBaselineAt}
+    />
+  )
 }
 
 describe('ExecutionActivityTable', () => {
@@ -43,7 +61,7 @@ describe('ExecutionActivityTable', () => {
     it('shows formatted dates and elapsed for completed activity', () => {
       renderTable({
         states: new Map([state('task-1', { status: 'completed', startedAt: T0, completedAt: T2 })]),
-        order: [{ id: 'task-1', name: 'Task' }],
+        order: [{ id: 'task-1', name: 'Task', type: ActivityTypeEnum.SCRIPT_PYTHON }],
       })
 
       expect(screen.getByText('1m 0s')).toBeInTheDocument()
@@ -79,6 +97,54 @@ describe('ExecutionActivityTable', () => {
       const labels = screen.getAllByTestId('activity-status-label')
       expect(labels[0]).toHaveTextContent('completed')
       expect(labels[1]).toHaveTextContent('failed')
+    })
+
+    it('highlights only the selected loop iteration', () => {
+      const order: ActivityOrderItem[] = [
+        { id: 'task-1', name: 'Task (iter 0)' },
+        { id: 'task-1#iter-1', name: 'Task (iter 1)' },
+        { id: 'task-1#iter-2', name: 'Task (iter 2)' },
+      ]
+
+      renderTable({
+        states: new Map(order.map(({ id }) => state(id))),
+        order,
+        selectedNodeId: 'task-1#iter-1',
+      })
+
+      const rows = screen.getAllByRole('row')
+      expect(rows[1]).not.toHaveClass('pf-m-selected')
+      expect(rows[2]).toHaveClass('pf-m-selected')
+      expect(rows[3]).not.toHaveClass('pf-m-selected')
+    })
+
+    it('marks a row replayed when its start predates the retry baseline', () => {
+      renderTable({
+        states: new Map([state('task-1', { status: 'completed', startedAt: T0 })]),
+        order: [{ id: 'task-1', name: 'Task', type: ActivityTypeEnum.SCRIPT_PYTHON }],
+        replayBaselineAt: T2,
+      })
+
+      expect(screen.getByTestId('activity-status-label-replayed')).toBeInTheDocument()
+    })
+
+    it('does not mark a retained failure without output as replayed', () => {
+      renderTable({
+        states: new Map([state('task-1', { status: 'failed', startedAt: T0 })]),
+        order: [{ id: 'task-1', name: 'Script', type: ActivityTypeEnum.SCRIPT_PYTHON }],
+        replayBaselineAt: T2,
+      })
+
+      expect(screen.queryByTestId('activity-status-label-replayed')).not.toBeInTheDocument()
+    })
+
+    it('does not mark a row replayed when there is no retry baseline', () => {
+      renderTable({
+        states: new Map([state('task-1', { status: 'completed', startedAt: T0 })]),
+        order: [{ id: 'task-1', name: 'Task', type: ActivityTypeEnum.SCRIPT_PYTHON }],
+      })
+
+      expect(screen.queryByTestId('activity-status-label-replayed')).not.toBeInTheDocument()
     })
   })
 
@@ -123,7 +189,7 @@ describe('ExecutionActivityTable', () => {
     it('hides AAP column when no AAP steps exist', () => {
       renderTable({
         states: new Map([state('task-1', { status: 'completed' })]),
-        order: [{ id: 'task-1', name: 'Script step', type: 'script' }],
+        order: [{ id: 'task-1', name: 'Script step', type: 'script_python' }],
       })
 
       expect(screen.queryByRole('link', { name: /View job in AAP/i })).not.toBeInTheDocument()
@@ -137,7 +203,7 @@ describe('ExecutionActivityTable', () => {
           state('aap-1', { status: 'running', outputData: { job_url: 'https://aap.example.com/j/1' } }),
         ]),
         order: [
-          { id: 'task-1', name: 'Script', type: 'script' },
+          { id: 'task-1', name: 'Script', type: 'script_python' },
           { id: 'aap-1', name: 'AAP Job', type: 'aap_job_template' },
         ],
       })

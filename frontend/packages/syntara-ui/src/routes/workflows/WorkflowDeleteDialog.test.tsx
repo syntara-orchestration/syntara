@@ -21,7 +21,7 @@ describe('WorkflowDeleteDialog', () => {
     expect(screen.getByText('Deploy app')).toBeInTheDocument()
     expect(
       screen.getByText(
-        /will be deleted and any in-progress runs will stop immediately\. This action cannot be undone\./
+        /will be deleted and any in-progress runs will stop immediately\. Its run history will also be permanently deleted\. This action cannot be undone\./
       )
     ).toBeInTheDocument()
     expect(screen.queryByText(/dependent workflows|use this one as a step/)).not.toBeInTheDocument()
@@ -35,13 +35,13 @@ describe('WorkflowDeleteDialog', () => {
     render(<WorkflowDeleteDialog isOpen workflowName="Deploy app" onClose={onClose} onConfirm={onConfirm} />)
 
     const dialog = screen.getByRole('dialog')
-    const deleteButton = within(dialog).getByRole('button', { name: 'Delete' })
+    const deleteButton = within(dialog).getByRole('button', { name: 'Delete workflow' })
 
     expect(deleteButton).toBeDisabled()
 
     await user.click(
       within(dialog).getByRole('checkbox', {
-        name: /I understand this workflow will be deleted and any in-progress runs will stop immediately/,
+        name: /I understand this workflow will be deleted and any in-progress runs will stop immediately\. I also understand its run history will be permanently deleted/,
       })
     )
 

@@ -3,6 +3,7 @@ import { ActivityTypeEnum, EdgeHandleEnum, type Activity } from '@syntara/contra
 import type { ActivityState } from '../../../workflows/execution/types'
 import { buildLatestIterationMap } from '../../../workflows/execution/utils/activityState'
 import type { EdgeConnection } from '../../types/edge'
+import { isReplayedStep, isRetainedFailure, isReusedTriggerInput } from '../replayedNodes'
 
 import { ACTIVITY_STATUS, TERMINAL_ACTIVITY_STATUSES, isBranchHandle } from './executionHelpers'
 import { WorkflowTraversal } from './traversal'
@@ -15,6 +16,12 @@ export type ExecutionState = {
   started_at?: string
   completed_at?: string
   error_details?: string
+  /** True when this step reused a previous run's output instead of executing. */
+  replayed?: boolean
+  /** True when a trigger ran again using input from the source run. */
+  triggerInputReused?: boolean
+  /** True when this failed step still shows the failure from the source run. */
+  retainedFailure?: boolean
 }
 
 function isConvergeSource(edge: { source: string }, activities?: Activity[]): boolean {
@@ -43,6 +50,11 @@ export type EnrichActivityOptions = {
   preResolvedNodes?: Set<string>
   /** When set (copy-to-editor), only these IDs may get inferred Skipped status. */
   skipInferenceActivityIds?: ReadonlySet<string>
+  /**
+   * Timestamp replayed steps predate. Set only for retry executions; `null`
+   * elsewhere so no step is ever flagged as replayed on an ordinary run.
+   */
+  replayBaselineAt?: string | null
 }
 
 /**
@@ -153,25 +165,21 @@ export class ExecutionStateEnricher {
    * All nodes (including control flow) get their status from backend ActivityExecution
    * records. No inference from downstream nodes is performed.
    *
-   * @param activity - The activity to enrich
-   * @param executionStatus - Current execution status (null if not in execution view)
-   * @param activityStates - Map of activity IDs to their execution states from backend
-   * @param edges - All edges in the workflow
-   * @param options - Optional pre-resolved nodes and copy-to-editor skip allowlist
    * @returns Activity enriched with execution metadata
    */
-  enrichActivity(
-    activity: Activity,
-    executionStatus: string | null | undefined,
-    activityStates: Map<string, ActivityState>,
-    edges: EdgeConnection[],
+  enrichActivity(params: {
+    activity: Activity
+    executionStatus: string | null | undefined
+    activityStates: Map<string, ActivityState>
+    edges: EdgeConnection[]
     options?: EnrichActivityOptions
-  ): ActivityWithMetadata {
-    const { preResolvedNodes, skipInferenceActivityIds } = options ?? {}
+  }): ActivityWithMetadata {
+    const { activity, executionStatus, activityStates, edges, options } = params
+    const { preResolvedNodes, skipInferenceActivityIds, replayBaselineAt } = options ?? {}
 
     // If not in execution view, return as-is
     if (!executionStatus) {
-      return activity as ActivityWithMetadata
+      return activity
     }
 
     // Step 1: Add direct backend state if available.
@@ -182,7 +190,7 @@ export class ExecutionStateEnricher {
 
     // Nodes added after copy-to-editor were never part of the run — no status indicators
     if (!activityState && skipInferenceActivityIds && !skipInferenceActivityIds.has(activity.id)) {
-      return activity as ActivityWithMetadata
+      return activity
     }
 
     // Add execution badge flag to metadata
@@ -221,6 +229,18 @@ export class ExecutionStateEnricher {
           started_at: activityState.startedAt ?? undefined,
           completed_at: activityState.completedAt ?? undefined,
           error_details: activityState.errorDetails ?? undefined,
+          replayed: isReplayedStep(activityState.startedAt, replayBaselineAt, activityState.status, {
+            nodeType: activity.type,
+          }),
+          retainedFailure: isRetainedFailure(
+            activityState.startedAt,
+            replayBaselineAt,
+            activityState.status,
+            activity.type
+          ),
+          ...(isReusedTriggerInput(activityState.startedAt, replayBaselineAt, activity.type) && {
+            triggerInputReused: true,
+          }),
         },
       }
 
@@ -229,7 +249,13 @@ export class ExecutionStateEnricher {
 
     // Step 2: Check if node should be marked as skipped (allowlist-aware after copy-to-editor)
     if (
-      WorkflowTraversal.shouldMarkAsSkipped(activity.id, activityStates, edges, new Set(), skipInferenceActivityIds)
+      WorkflowTraversal.shouldMarkAsSkipped({
+        activityId: activity.id,
+        activityStates,
+        edges,
+        visited: new Set(),
+        skipInferenceActivityIds,
+      })
     ) {
       enrichedActivity = {
         ...enrichedActivity,
@@ -251,20 +277,26 @@ export class ExecutionStateEnricher {
   /**
    * Enrich trigger node data with execution state.
    *
-   * Trigger nodes are treated the same as regular activity nodes — their status
-   * is read directly from `activityStates` using the trigger's real ID.
+   * Trigger status and timestamps are read from `activityStates` using the
+   * trigger's real ID. Triggers execute again for retries, so their output is
+   * never marked as reused; the original input can still be identified.
    *
-   * @param triggerRealId - The trigger's real ID (from workflow definition) for activityStates lookup
-   * @param executionStatus - Current execution status (null if not in execution view)
-   * @param activityStates - Map of activity states from execution store
+   * @param options - Trigger data and execution context used to enrich it
    * @returns Trigger data enriched with execution metadata
    */
-  enrichTriggerNode<T extends Record<string, unknown>>(
-    triggerRealId: string | undefined,
-    triggerData: T,
-    executionStatus: string | null | undefined,
+  enrichTriggerNode<T extends Record<string, unknown>>({
+    triggerRealId,
+    triggerData,
+    executionStatus,
+    activityStates,
+    replayBaselineAt,
+  }: {
+    triggerRealId: string | undefined
+    triggerData: T
+    executionStatus: string | null | undefined
     activityStates: Map<string, ActivityState>
-  ): T & { metadata?: { __showExecutionBadge?: boolean }; __executionState?: ExecutionState } {
+    replayBaselineAt?: string | null
+  }): T & { metadata?: { __showExecutionBadge?: boolean }; __executionState?: ExecutionState } {
     if (!executionStatus) {
       return triggerData
     }
@@ -278,6 +310,8 @@ export class ExecutionStateEnricher {
       executionStatus === 'failed'
 
     const status = triggerState?.status ?? (executionHasStarted ? ACTIVITY_STATUS.COMPLETED : ACTIVITY_STATUS.PENDING)
+    const triggerType = typeof triggerData.triggerType === 'string' ? triggerData.triggerType : undefined
+    const triggerInputReused = isReusedTriggerInput(triggerState?.startedAt, replayBaselineAt, triggerType)
 
     return {
       ...triggerData,
@@ -290,6 +324,9 @@ export class ExecutionStateEnricher {
         started_at: triggerState?.startedAt ?? undefined,
         completed_at: triggerState?.completedAt ?? undefined,
         error_details: triggerState?.errorDetails ?? undefined,
+        replayed: false,
+        retainedFailure: false,
+        ...(triggerInputReused && { triggerInputReused: true }),
       },
     }
   }
@@ -334,13 +371,14 @@ export class ExecutionStateEnricher {
     return !!state && TERMINAL_ACTIVITY_STATUSES.includes(state.status)
   }
 
-  determineEdgeStatus(
-    edge: { source: string; target: string; sourceHandle?: string | null },
-    activityStates: Map<string, ActivityState>,
-    activities: Activity[] | undefined,
-    triggerDisplayToRealId: Map<string, string> | undefined,
+  determineEdgeStatus(params: {
+    edge: { source: string; target: string; sourceHandle?: string | null }
+    activityStates: Map<string, ActivityState>
+    activities: Activity[] | undefined
+    triggerDisplayToRealId: Map<string, string> | undefined
     edges: EdgeConnection[]
-  ): 'passed' | 'pending' {
+  }): 'passed' | 'pending' {
+    const { edge, activityStates, activities, triggerDisplayToRealId, edges } = params
     const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
 
     if (edge.source.startsWith('trigger-')) {

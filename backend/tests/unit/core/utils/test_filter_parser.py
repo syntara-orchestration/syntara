@@ -7,8 +7,10 @@ is implemented.
 
 from enum import Enum
 from unittest.mock import MagicMock
+from uuid import UUID, uuid4
 
 import pytest
+from sqlmodel import select
 
 from syntara.core.exceptions import SafeValueError
 from syntara.core.utils.filters import (
@@ -16,9 +18,11 @@ from syntara.core.utils.filters import (
     FilterOperator,
     _convert_filter_value,
     _sanitize_like_value,
+    apply_filters,
     matches_query_param,
     parse_filters,
 )
+from syntara.credentials.models.credential import Credential
 
 
 class TestFilterParser:
@@ -583,6 +587,18 @@ class TestFilterParser:
         assert len(name_filters) == 1
         assert name_filters[0].operator == FilterOperator.CONTAINS
 
+    def test_parse_not_in_operator_comma_separated(self) -> None:
+        """Test that ``project_id[not_in]=a,b`` produces one NOT_IN filter per value."""
+        params = {"project_id[not_in]": "proj-a, proj-b,"}
+        allowed_fields = ["project_id"]
+
+        filters = parse_filters(params, allowed_fields)
+
+        assert len(filters) == 2
+        assert all(f.field == "project_id" for f in filters)
+        assert all(f.operator == FilterOperator.NOT_IN for f in filters)
+        assert {f.value for f in filters} == {"proj-a", "proj-b"}
+
 
 class MockStatus(str, Enum):
     """Mock enum for unit testing."""
@@ -725,6 +741,36 @@ class TestFilterValueConversion:
         field_attr.type.python_type = None
         result = _convert_filter_value("any_value", field_attr)
         assert result == "any_value"
+
+    def test_convert_filter_value_uuid_valid(self) -> None:
+        field_attr = MagicMock()
+        field_attr.type.python_type = UUID
+        field_attr.key = "project_id"
+        value = str(uuid4())
+
+        result = _convert_filter_value(value, field_attr)
+
+        assert result == UUID(value)
+        assert isinstance(result, UUID)
+
+    def test_convert_filter_value_uuid_invalid(self) -> None:
+        field_attr = MagicMock()
+        field_attr.type.python_type = UUID
+        field_attr.key = "project_id"
+
+        with pytest.raises(SafeValueError, match="Invalid UUID value for field 'project_id'"):
+            _convert_filter_value("not-a-uuid", field_attr)
+
+    def test_uuid_equality_filter_binds_uuid(self) -> None:
+        project_id = uuid4()
+        query = apply_filters(
+            select(Credential),
+            [Filter(field="project_id", operator=FilterOperator.EQ, value=str(project_id))],
+            Credential,
+        )
+
+        compiled = query.compile()
+        assert compiled.params["project_id_1"] == project_id
 
 
 class TestSQLInjectionProtection:
@@ -1031,6 +1077,12 @@ class TestMatchesQueryParam:
     def test_in_operator_whitespace_handling(self) -> None:
         """Test that [in] strips whitespace from comma-separated values."""
         assert matches_query_param("project", "scope", {"scope[in]": "global, project"}) is True
+
+    def test_not_in_operator_excludes_listed_values(self) -> None:
+        """Test that [not_in] matches only values that are not in the list."""
+        assert matches_query_param("global", "scope", {"scope[not_in]": "global, project"}) is False
+        assert matches_query_param("project", "scope", {"scope[not_in]": "global, project"}) is False
+        assert matches_query_param("namespace", "scope", {"scope[not_in]": "global, project"}) is True
 
     def test_no_constraint_returns_true(self) -> None:
         """Test that missing param means no constraint (returns True)."""

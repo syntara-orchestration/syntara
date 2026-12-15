@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: error-foreach-not-list
 description: Test error when forEach items is not a list
 
@@ -21,11 +21,10 @@ nodes:
       index_variable: idx
 
   - id: loop_task
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: echo "Should not execute"
 edges:
-  - source: invalid_foreach
-    target: loop_task
+  - from: invalid_foreach
+    to: loop_task
     port: body

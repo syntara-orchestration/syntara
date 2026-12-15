@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: output-mapping-json-test
 description: Test output mapping with JSON parsing
 
@@ -10,26 +10,21 @@ triggers:
 nodes:
   - id: generate_json
     name: Generate JSON Output
-    type: script
+    type: script_python
     parameters:
-      language: bash
       code: |
-        echo '{"user": "Alice", "age": 30, "active": true}'
-    outputs:
-      parsed_data: $.stdout
+        import json
+        print(json.dumps({"user": "Alice", "age": 30, "active": True}))
 
   - id: use_parsed_data
     name: Use Parsed JSON Data
-    type: script
+    type: script_bash
     parameters:
-      language: bash
+      environment:
+        INPUT_USER_NAME: ${generate_json.stdout_json.user}
+        INPUT_USER_AGE: ${generate_json.stdout_json.age}
       code: |
         echo "User: $INPUT_USER_NAME, Age: $INPUT_USER_AGE"
-    inputs:
-      user_name: ${generate_json.output.parsed_data.user}
-      user_age: ${generate_json.output.parsed_data.age}
-    outputs:
-      result: $.stdout
 edges:
-  - source: generate_json
-    target: use_parsed_data
+  - from: generate_json
+    to: use_parsed_data

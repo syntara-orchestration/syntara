@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: sequence-data-passing-test
 description: Test sequence with data passing between steps
 
@@ -10,41 +10,33 @@ triggers:
 nodes:
   - id: fetch_data
     name: Fetch Data
-    type: script
+    type: script_python
     parameters:
-      language: bash
       code: |
-        echo '{"user_id": "123", "name": "Alice", "score": 95}'
-    outputs:
-      data: $.stdout
+        import json
+        print(json.dumps({"user_id": "123", "name": "Alice", "score": 95}))
 
   - id: process_data
     name: Process Data
-    type: script
+    type: script_bash
     parameters:
-      language: bash
+      environment:
+        INPUT_USER_ID: ${fetch_data.stdout_json.user_id}
+        INPUT_NAME: ${fetch_data.stdout_json.name}
+        INPUT_SCORE: ${fetch_data.stdout_json.score}
       code: |
         echo "Processing data for user: $INPUT_NAME (ID: $INPUT_USER_ID)"
         echo "Score: $INPUT_SCORE"
         echo "Grade: A"
-    inputs:
-      user_id: ${fetch_data.output.data.user_id}
-      name: ${fetch_data.output.data.name}
-      score: ${fetch_data.output.data.score}
-    outputs:
-      result: $.stdout
 
   - id: save_result
     name: Save Result
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Saving result complete"
-    outputs:
-      status: $.stdout
 edges:
-  - source: fetch_data
-    target: process_data
-  - source: process_data
-    target: save_result
+  - from: fetch_data
+    to: process_data
+  - from: process_data
+    to: save_result

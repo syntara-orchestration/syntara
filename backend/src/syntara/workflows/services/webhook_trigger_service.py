@@ -18,7 +18,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.core.models import User
 from syntara.core.services import BaseService
-from syntara.service_accounts.models.service_account import ServiceAccount
+from syntara.service_accounts.models.service_account import ServiceAccount, available_for_project
+from syntara.workflow_core.models import NodeType, WebhookTriggerParameters, iter_workflow_triggers
 from syntara.workflows.exceptions import (
     TriggerValidationError,
     WebhookServiceAccountNotAuthorizedError,
@@ -28,7 +29,6 @@ from syntara.workflows.exceptions import (
 from syntara.workflows.models.webhook_trigger import WebhookTrigger, WebhookTriggerRead
 from syntara.workflows.models.webhook_trigger_service_account import WebhookTriggerServiceAccount
 from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, WebhookTriggerParameters
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -57,6 +57,8 @@ class WebhookTriggerService(BaseService):
         service_account_id: UUID,
     ) -> None:
         """Verify that a service account is authorized to invoke a trigger.
+
+        An empty binding set denies every caller at invocation time (no row matches).
 
         Args:
             trigger_id: The webhook trigger ID.
@@ -187,7 +189,7 @@ class WebhookTriggerService(BaseService):
     ) -> dict[str, dict[str, Any]]:
         """Extract trigger nodes matching the given type from a workflow definition."""
         webhook_nodes: dict[str, dict[str, Any]] = {}
-        for trigger in workflow_definition.get("triggers", []):
+        for trigger in iter_workflow_triggers(workflow_definition):
             if trigger.get("type") != trigger_type:
                 continue
             node_id = trigger.get("id")
@@ -276,8 +278,7 @@ class WebhookTriggerService(BaseService):
             workflow = await self.session.get(Workflow, workflow_id)
             project_id = workflow.project_id if workflow else None
             query = select(ServiceAccount.id).where(col(ServiceAccount.id).in_(desired_sa_ids))
-            if project_id:
-                query = query.where(ServiceAccount.project_id == project_id)
+            query = query.where(available_for_project(project_id))
             result = await self.session.exec(query)
             found_ids = set(result.all())
             missing = desired_sa_ids - found_ids

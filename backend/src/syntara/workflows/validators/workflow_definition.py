@@ -16,8 +16,11 @@ from pydantic import ValidationError
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
+from syntara.core.constants import JsonbLimits
 from syntara.core.exceptions import SafeValueError
 from syntara.schemas import SCHEMA_DIR
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.models import NodeType, ScheduledTriggerConfig, iter_workflow_triggers
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
     ValidationFinding,
@@ -25,8 +28,6 @@ from syntara.workflows.models.validation_finding import (
     ValidationSeverity,
 )
 from syntara.workflows.validators.template_expressions import check_template_expressions
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, ScheduledTriggerConfig
 
 _SCHEMA_DIR = SCHEMA_DIR / "workflows" / "v2"
 _BASE_URI = "https://automation.example.com/schemas/workflows/v2/"
@@ -73,11 +74,45 @@ def _get_element_validator(collection: str) -> jsonschema.Draft202012Validator:
 
 def _extract_node_ids(workflow_definition: dict[str, Any]) -> set[str]:
     node_ids: set[str] = set()
-    for item in (*workflow_definition.get("triggers", []), *workflow_definition.get("nodes", [])):
+    for item in (*iter_workflow_triggers(workflow_definition), *workflow_definition.get("nodes", [])):
         nid = item.get("id")
         if nid is not None:
             node_ids.add(nid)
     return node_ids
+
+
+def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
+    """Return structured findings for node/edge count violations.
+
+    Size is enforced at the API layer (WorkflowDefinitionValidator on model fields),
+    so only structural complexity checks are needed here for UI-facing feedback.
+    """
+    findings: list[ValidationFinding] = []
+    nodes = workflow_definition.get("nodes", [])
+    node_count = len(nodes) if isinstance(nodes, list) else 0
+    if node_count > JsonbLimits.MAX_WORKFLOW_NODES:
+        findings.append(
+            ValidationFinding(
+                severity=ValidationSeverity.error,
+                category=ValidationCategory.definition_limits,
+                message=(
+                    f"Workflow has too many nodes: {node_count} exceeds maximum of {JsonbLimits.MAX_WORKFLOW_NODES}"
+                ),
+            )
+        )
+    edges = workflow_definition.get("edges", [])
+    edge_count = len(edges) if isinstance(edges, list) else 0
+    if edge_count > JsonbLimits.MAX_WORKFLOW_EDGES:
+        findings.append(
+            ValidationFinding(
+                severity=ValidationSeverity.error,
+                category=ValidationCategory.definition_limits,
+                message=(
+                    f"Workflow has too many edges: {edge_count} exceeds maximum of {JsonbLimits.MAX_WORKFLOW_EDGES}"
+                ),
+            )
+        )
+    return findings
 
 
 def _check_edge_references_findings(workflow_definition: dict[str, Any], node_ids: set[str]) -> list[ValidationFinding]:
@@ -126,7 +161,11 @@ def _check_cycles_findings(workflow_definition: dict[str, Any], node_ids: set[st
 
 
 def _check_orphaned_nodes_findings(workflow_definition: dict[str, Any], node_ids: set[str]) -> list[ValidationFinding]:
-    trigger_ids = {t.get("id") for t in workflow_definition.get("triggers", []) if t.get("id")}
+    trigger_ids = {
+        trigger_id
+        for trigger in iter_workflow_triggers(workflow_definition)
+        if isinstance(trigger_id := trigger.get("id"), str) and trigger_id
+    }
     reachable = _reachable_from_triggers(workflow_definition, trigger_ids)
     unreachable = (node_ids - trigger_ids) - reachable
     return [
@@ -403,7 +442,7 @@ def _extract_node_id_and_field(
         idx = path_parts[1]
         try:
             element = workflow_definition[path_parts[0]][idx]
-            node_id = element.get("id")
+            node_id = element.get("id") if isinstance(element, dict) else None
         except (IndexError, KeyError, TypeError):
             node_id = None
         remainder = path_parts[2:]
@@ -431,9 +470,7 @@ def collect_scheduled_trigger_config_findings(
     detail of this module.
     """
     findings: list[ValidationFinding] = []
-    for trigger in workflow_definition.get("triggers", []):
-        if not isinstance(trigger, dict):
-            continue
+    for trigger in iter_workflow_triggers(workflow_definition):
         if trigger.get("type") != NodeType.SCHEDULED_TRIGGER:
             continue
         raw_id = trigger.get("id")
@@ -480,11 +517,13 @@ class WorkflowValidator:
             workflow_definition: Workflow definition dictionary to validate
 
         Raises:
-            SafeValueError: If schema_version is not 2.0.0 or required fields are missing
+            SafeValueError: If schema_version is unsupported or required fields are missing
 
         """
         self._validate_schema_version(workflow_definition)
+        self._validate_script_node_schema_version(workflow_definition)
         self._validate_required_fields(workflow_definition)
+        self._validate_definition_limits(workflow_definition)
         self._validate_against_schema(workflow_definition)
         node_ids = _extract_node_ids(workflow_definition)
         self._validate_graph_structure(workflow_definition, node_ids)
@@ -508,20 +547,35 @@ class WorkflowValidator:
             raise SafeValueError(msg)
 
     def _validate_schema_version(self, workflow_definition: dict[str, Any]) -> None:
-        """Validate schema version is 2.0.0.
+        """Validate schema version is a supported V2 version.
 
         Args:
             workflow_definition: Workflow definition dictionary
 
         Raises:
-            SafeValueError: If schema_version is not 2.0.0
+            SafeValueError: If schema_version is unsupported
 
         """
         schema_version = workflow_definition.get("schema_version")
-        if schema_version != "2.0.0":
+        if schema_version not in {"2.0.0", "2.1.0"}:
             msg = (
-                f"Unsupported schema_version: {schema_version}. Only V2 workflows (schema_version=2.0.0) are supported."
+                f"Unsupported schema_version: {schema_version}. "
+                "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
             )
+            raise SafeValueError(msg)
+
+    def _validate_script_node_schema_version(self, workflow_definition: dict[str, Any]) -> None:
+        """Reject split script nodes in legacy 2.0.0 definitions."""
+        if workflow_definition.get("schema_version") != "2.0.0":
+            return
+
+        script_node_types = {
+            node.get("type")
+            for node in workflow_definition.get("nodes", [])
+            if node.get("type") in {"script_python", "script_bash"}
+        }
+        if script_node_types:
+            msg = f"Node types {sorted(script_node_types)} require schema_version=2.1.0; current schema_version=2.0.0."
             raise SafeValueError(msg)
 
     def _validate_required_fields(self, workflow_definition: dict[str, Any]) -> None:
@@ -545,6 +599,12 @@ class WorkflowValidator:
         if "edges" not in workflow_definition:
             msg = "V2 workflow must have 'edges' field"
             raise SafeValueError(msg)
+
+    def _validate_definition_limits(self, workflow_definition: dict[str, Any]) -> None:
+        """Raise on definitions that exceed size or complexity bounds."""
+        findings = _check_definition_limits(workflow_definition)
+        if findings:
+            raise SafeValueError(findings[0].message)
 
     def _validate_against_schema(self, workflow_definition: dict[str, Any]) -> None:
         errors = list(_get_validator().iter_errors(workflow_definition))
@@ -578,14 +638,14 @@ class WorkflowValidator:
         findings: list[ValidationFinding] = []
 
         schema_version = workflow_definition.get("schema_version")
-        if schema_version != "2.0.0":
+        if schema_version not in {"2.0.0", "2.1.0"}:
             findings.append(
                 ValidationFinding(
                     severity=ValidationSeverity.error,
                     category=ValidationCategory.schema_version,
                     message=(
                         f"Unsupported schema_version: {schema_version}. "
-                        "Only V2 workflows (schema_version=2.0.0) are supported."
+                        "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
                     ),
                 )
             )
@@ -603,7 +663,19 @@ class WorkflowValidator:
         if findings:
             return findings
 
+        limit_findings = _check_definition_limits(workflow_definition)
+        if limit_findings:
+            return limit_findings
+
         findings.extend(self._collect_schema_findings(workflow_definition))
+
+        # Skip graph traversal only when nodes/edges are structurally unusable
+        # (not lists), not merely because schema errors exist — both schema
+        # violations and structural issues (orphans, cycles) should accumulate.
+        if not isinstance(workflow_definition.get("nodes"), list) or not isinstance(
+            workflow_definition.get("edges"), list
+        ):
+            return findings
 
         node_ids = _extract_node_ids(workflow_definition)
         if node_ids:

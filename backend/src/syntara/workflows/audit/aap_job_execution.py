@@ -23,7 +23,7 @@ from syntara.audit.models.audit_event import (
 )
 from syntara.audit.models.structured_data import AuditContextData
 from syntara.core.models.principal import PrincipalType
-from syntara.workflows.workflow_engine.activities.aap_common import AAP_JOB_TERMINAL_STATUSES
+from syntara.workflow_core.constants import AAP_JOB_TERMINAL_STATUSES
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -78,7 +78,11 @@ class AAPJobLaunchedEvent:
 
 @dataclass
 class AAPJobCompletedEvent:
-    """Domain event fired when an AAP job launched by a workflow completes successfully."""
+    """Record successful completion of an AAP job launched by a workflow.
+
+    The audit event omits artifacts because credential values can appear under
+    arbitrary keys or within strings. Artifacts remain available in workflow output.
+    """
 
     execution_id: UUID
     node_type: str
@@ -87,7 +91,6 @@ class AAPJobCompletedEvent:
     job_url: str
     job_status: str
     duration_ms: int | None = field(default=None)
-    artifacts: dict[str, Any] | None = field(default=None)
     actor_id: UUID | None = field(default=None)
     actor_username: str | None = field(default=None)
 
@@ -150,7 +153,6 @@ def emit_completed(
     job_url: str,
     final_status: str,
     duration_ms: int,
-    artifacts: dict[str, Any] | None,
     node_type: str,
     actor_id: UUID | None = None,
 ) -> None:
@@ -166,7 +168,6 @@ def emit_completed(
             job_url=job_url,
             job_status=final_status,
             duration_ms=duration_ms,
-            artifacts=artifacts,
             actor_id=actor_id,
         )
     )
@@ -248,7 +249,6 @@ class AAPJobCompletedHandler(AuditEventHandler[AAPJobCompletedEvent]):
             data_type="aap-job-completed",
             job_status=event.job_status,
             duration_ms=event.duration_ms,
-            artifacts=event.artifacts,
         )
         actor_type = PrincipalType.USER if event.actor_id else PrincipalType.SYSTEM
         return AuditEvent(

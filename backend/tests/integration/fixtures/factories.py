@@ -12,6 +12,7 @@ from tests.integration.helpers.credential import CredentialFactory
 from tests.integration.helpers.execution import ExecutionFactory
 from tests.integration.helpers.identity_provider import IdentityProviderCreate
 from tests.integration.helpers.integration import IntegrationFactory
+from tests.integration.helpers.invocations import InvocationFactory
 from tests.integration.helpers.token_usage import TokenUsageFactory
 from tests.integration.helpers.workflow import ActivitiesFactory, WorkflowFactory
 
@@ -60,15 +61,23 @@ async def token_usage_factory(
 
 
 @pytest_asyncio.fixture
+async def invocation_factory(test_db_session: AsyncSession, test_user: User) -> InvocationFactory:
+    """Factory for creating invocations."""
+    return InvocationFactory(test_db_session, test_user)
+
+
+@pytest_asyncio.fixture
 async def identity_provider_create(test_db_session: AsyncSession, test_user: User) -> IdentityProviderCreate:
     """Factory for creating identity providers for tests."""
     return IdentityProviderCreate(test_db_session, test_user)
 
 
 @pytest_asyncio.fixture
-async def integration_factory(test_db_session: AsyncSession, test_user: User) -> IntegrationFactory:
+async def integration_factory(
+    test_db_session: AsyncSession, test_user: User, sample_ca_cert: str
+) -> IntegrationFactory:
     """Factory for creating integrations for tests."""
-    return IntegrationFactory(test_db_session, test_user)
+    return IntegrationFactory(test_db_session, test_user, sample_ca_cert)
 
 
 @pytest_asyncio.fixture

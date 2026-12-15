@@ -8,6 +8,7 @@ import {
   RhUiNetworkIcon,
   RhUiPlayCircleIcon,
   RhUiSecuredIcon,
+  RhUiServerStackIcon,
   RhUiSettingsIcon,
   RhUiUsersIcon,
 } from '@patternfly/react-icons'
@@ -44,7 +45,7 @@ export const NAV_ITEMS: TNavigationItem[] = [
     path: AppRoute.WorkflowBuilder.New,
     // UX requirement: rotate the network icon 270° so it reads as a "builder" shape rather than a network diagram
     icon: <RhUiNetworkIcon style={{ transform: 'rotate(270deg)' }} />,
-    matchPattern: '/workflow-builder/:workflowId',
+    matchPattern: '/workflow-builder/:workflowId/*',
   },
   {
     label: 'Workflows',
@@ -64,6 +65,30 @@ export const NAV_ITEMS: TNavigationItem[] = [
       { action: 'read', resourceType: 'approval' },
       { action: 'decide', resourceType: 'approval' },
     ],
+  },
+  {
+    label: 'Execution Plane',
+    path: AppRoute.ExecutionPlane.Root,
+    icon: <RhUiServerStackIcon />,
+    requiredPermissions: [{ action: 'read', resourceType: 'execution_target' }],
+  },
+  {
+    label: 'Configure Execution Target',
+    path: AppRoute.ExecutionPlane.Create,
+    hidden: true,
+    routePermission: { action: 'create', resourceType: 'execution_target' },
+  },
+  {
+    label: 'Edit Execution Target',
+    path: AppRoute.ExecutionPlane.Edit,
+    hidden: true,
+    routePermission: { action: 'update', resourceType: 'execution_target' },
+  },
+  {
+    label: 'Execution Target Detail',
+    path: AppRoute.ExecutionPlane.Detail,
+    hidden: true,
+    requiredPermissions: [{ action: 'read', resourceType: 'execution_target' }],
   },
   {
     label: 'Configuration',
@@ -267,24 +292,6 @@ export const NAV_ITEMS: TNavigationItem[] = [
             hidden: true,
           },
         ],
-      },
-    ],
-  },
-  {
-    label: 'Support',
-    path: AppRoute.Support.Root,
-    children: [
-      {
-        label: 'Documentation',
-        path: AppRoute.Support.Documentation,
-      },
-      {
-        label: 'FAQ',
-        path: AppRoute.Support.FAQ,
-      },
-      {
-        label: 'Glossary',
-        path: AppRoute.Support.Glossary,
       },
     ],
   },

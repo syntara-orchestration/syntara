@@ -51,7 +51,7 @@ vi.mock('./useUserPermissions', () => ({
 
 const mockShowAlert = vi.fn()
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showAlert: mockShowAlert }),
 }))
 
@@ -89,7 +89,7 @@ function setupMocks({
     mutateAsync: mockMutateAsync,
     mutate: vi.fn(),
     isPending: false,
-  } as never)
+  })
   vi.mocked(accessClient.useQuery).mockImplementation((...args: unknown[]) => {
     const endpoint = args[1] as string
     if (endpoint === '/groups') {

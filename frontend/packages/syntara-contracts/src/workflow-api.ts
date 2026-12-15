@@ -302,7 +302,7 @@ export interface components {
        * @description Workflow labels
        */
       labels?: {
-        [key: string]: unknown
+        [key: string]: string
       }
       /**
        * Id
@@ -325,9 +325,14 @@ export interface components {
       has_validation_issues?: boolean
       /**
        * Created By
-       * Format: uuid
+       * @description User who created the workflow
        */
-      created_by: string
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the workflow
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
       /**
        * Project Id
        * Format: uuid
@@ -372,7 +377,7 @@ export interface components {
        * @description Workflow labels
        */
       labels?: {
-        [key: string]: unknown
+        [key: string]: string
       }
       /**
        * Id
@@ -395,9 +400,14 @@ export interface components {
       has_validation_issues?: boolean
       /**
        * Created By
-       * Format: uuid
+       * @description User who created the workflow
        */
-      created_by: string
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the workflow
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
       /**
        * Project Id
        * Format: uuid
@@ -442,7 +452,7 @@ export interface components {
        * @description Workflow labels
        */
       labels?: {
-        [key: string]: unknown
+        [key: string]: string
       }
       /**
        * Id
@@ -465,9 +475,14 @@ export interface components {
       has_validation_issues?: boolean
       /**
        * Created By
-       * Format: uuid
+       * @description User who created the workflow
        */
-      created_by: string
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the workflow
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
       /**
        * Project Id
        * Format: uuid
@@ -537,11 +552,9 @@ export interface components {
       name?: string | null
       /**
        * Created By
-       * Format: uuid
+       * @description User who created the version
        */
-      created_by: string
-      /** Created By Username */
-      created_by_username?: string | null
+      readonly created_by?: components['schemas']['UserReference'] | null
       /**
        * Created At
        * Format: date-time
@@ -692,7 +705,7 @@ export interface components {
        * @description Workflow labels
        */
       labels?: {
-        [key: string]: unknown
+        [key: string]: string
       }
       /**
        * Workflow Definition
@@ -711,7 +724,7 @@ export interface components {
       project_id: string
       /**
        * Is Import
-       * @description When true, unavailable LLM models are cleared with warnings instead of rejecting the request. Use when importing workflows from other instances.
+       * @description When true, unavailable LLM models are cleared with warnings instead of rejecting the request, and webhook/EDA authorized service accounts that are missing in the target project are removed from the definition and not bound. Use when importing workflows from other instances.
        * @default false
        */
       is_import?: boolean
@@ -741,7 +754,7 @@ export interface components {
        * @description Update workflow labels
        */
       labels?: {
-        [key: string]: unknown
+        [key: string]: string
       } | null
       /**
        * Workflow Definition
@@ -885,9 +898,9 @@ export interface components {
       status: components['schemas']['ExecutionStatus']
       /**
        * Created By
-       * Format: uuid
+       * @description User who started the execution
        */
-      created_by: string
+      readonly created_by?: components['schemas']['UserReference'] | null
       /**
        * Created At
        * Format: date-time
@@ -900,8 +913,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string
-      /** Updated By */
-      updated_by: string | null
+      /**
+       * Updated By
+       * @description User who last modified the execution
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
       /** Input Data */
       input_data: {
         [key: string]: unknown
@@ -952,7 +968,7 @@ export interface components {
     }
     /**
      * WorkflowDefinition
-     * @description JSON Schema for graph-based workflow definitions in the Orchestrator Workflow Engine v2.
+     * @description JSON Schema for graph-based workflow definitions in the Syntara Workflow Engine v2.
      *
      *     Attributes:
      *         schema_version: Schema version that this workflow definition conforms to
@@ -966,9 +982,9 @@ export interface components {
       /**
        * Schema Version
        * @description Schema version that this workflow definition conforms to
-       * @constant
+       * @enum {string}
        */
-      schema_version: '2.0.0'
+      schema_version: '2.0.0' | '2.1.0'
       /**
        * Name
        * @description Workflow name
@@ -995,7 +1011,8 @@ export interface components {
         | components['schemas']['AAPWorkflowJobTemplateNode']
         | components['schemas']['HTTPRequestNode']
         | components['schemas']['AgenticNode']
-        | components['schemas']['ScriptNode']
+        | components['schemas']['PythonScriptNode']
+        | components['schemas']['BashScriptNode']
         | components['schemas']['ApprovalNode']
         | components['schemas']['ConditionNode']
         | components['schemas']['SwitchNode']
@@ -1168,10 +1185,10 @@ export interface components {
       [key: string]: unknown
     }
     /**
-     * ScriptNode
-     * @description Script executor node.
+     * PythonScriptNode
+     * @description Python script executor node.
      */
-    ScriptNode: {
+    PythonScriptNode: {
       /**
        * Id
        * @description Unique identifier for the node within the workflow
@@ -1200,8 +1217,47 @@ export interface components {
        * @description discriminator enum property added by openapi-typescript
        * @enum {string}
        */
-      type: 'script'
-      parameters: components['schemas']['ScriptExecutorParameters']
+      type: 'script_python'
+      parameters: components['schemas']['PythonScriptExecutorParameters']
+      settings?: components['schemas']['NodeSettingsNoRetry'] | null
+    } & {
+      [key: string]: unknown
+    }
+    /**
+     * BashScriptNode
+     * @description Bash script executor node.
+     */
+    BashScriptNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'script_bash'
+      parameters: components['schemas']['BashScriptExecutorParameters']
       settings?: components['schemas']['NodeSettingsNoRetry'] | null
     } & {
       [key: string]: unknown
@@ -1451,9 +1507,14 @@ export interface components {
     AAPJobTemplateExecutorParameters: {
       /**
        * Credential Id
-       * @description Orchestrator credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
+       * @description Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
       /**
        * Integration Id
        * @description UUID of the Ansible Automation Platform Gateway integration for connection URL resolution.
@@ -1574,9 +1635,14 @@ export interface components {
     AAPWorkflowJobTemplateExecutorParameters: {
       /**
        * Credential Id
-       * @description Orchestrator credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
+       * @description Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
       /**
        * Integration Id
        * @description UUID of the Ansible Automation Platform Gateway integration for connection URL resolution.
@@ -1674,9 +1740,14 @@ export interface components {
       }
       /**
        * Credential Id
-       * @description Orchestrator credential UUID for authentication or Secret URL.
+       * @description Syntara credential UUID for authentication or Secret URL.
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
     }
     /**
      * AgenticExecutorParameters
@@ -1697,9 +1768,14 @@ export interface components {
       llm_model_id?: string | null
       /**
        * Credential Id
-       * @description Orchestrator credential UUID for LLM provider authentication
+       * @description Syntara credential UUID for LLM provider authentication
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
       /**
        * File Ids
        * @description File IDs for agent context
@@ -1750,16 +1826,54 @@ export interface components {
       integration_id: string
       /**
        * Credential Id
-       * @description Orchestrator credential UUID for execution calls (distinct from management credential)
+       * @description Syntara credential UUID for execution calls (distinct from management credential)
        */
       credential_id: string
     }
     /**
-     * ScriptExecutorParameters
-     * @description Parameters for script executor.
+     * CredentialBinding
+     * @description Recipe-to-credential mapping for a workflow node.
      */
-    ScriptExecutorParameters: {
-      language: components['schemas']['ScriptLanguage']
+    CredentialBinding: {
+      /**
+       * Credential Recipe Id
+       * @description Qualified credential recipe identifier requested by the workload.
+       */
+      credential_recipe_id: string
+      /**
+       * Credential Ref
+       * Format: uuid
+       * @description Syntara credential selected for the credential recipe.
+       */
+      credential_ref: string
+    }
+    /**
+     * ExecutionTargetProfile
+     * @description Execution Plane profile that selects a specific Execution Target.
+     */
+    ExecutionTargetProfile: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'execution_target'
+      /**
+       * Execution Target Id
+       * Format: uuid
+       * @description UUID of the Execution Plane execution target selected for this workload.
+       */
+      execution_target_id: string
+    }
+    /**
+     * PythonScriptExecutorParameters
+     * @description Parameters for Python script executor.
+     */
+    PythonScriptExecutorParameters: {
+      /**
+       * Execution Profile
+       * @description Execution Plane placement profile for this workload.
+       */
+      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
       /**
        * Code
        * @description Script code to execute
@@ -1772,6 +1886,39 @@ export interface components {
       environment?: {
         [key: string]: string
       }
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
+    }
+    /**
+     * BashScriptExecutorParameters
+     * @description Parameters for Bash script executor.
+     */
+    BashScriptExecutorParameters: {
+      /**
+       * Execution Profile
+       * @description Execution Plane placement profile for this workload.
+       */
+      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
+      /**
+       * Code
+       * @description Script code to execute
+       */
+      code: string
+      /**
+       * Environment
+       * @description Environment variables
+       */
+      environment?: {
+        [key: string]: string
+      }
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
     }
     /**
      * ApprovalNodeParameters
@@ -1780,9 +1927,14 @@ export interface components {
     ApprovalNodeParameters: {
       /**
        * Credential Id
-       * @description Orchestrator credential UUID
+       * @description Syntara credential UUID
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
       /**
        * Approver Users
        * @description Usernames who can approve
@@ -1963,7 +2115,7 @@ export interface components {
     }
     /**
      * NodeSettingsNoRetry
-     * @description Settings with disabled, continue_on_failure, and timeout (script, agentic, approval).
+     * @description Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval).
      */
     NodeSettingsNoRetry: {
       /** Continue On Failure */
@@ -2025,12 +2177,6 @@ export interface components {
      * @enum {string}
      */
     HTTPMethod: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'CONNECT' | 'TRACE'
-    /**
-     * ScriptLanguage
-     * @description Supported script languages for script executor.
-     * @enum {string}
-     */
-    ScriptLanguage: 'bash' | 'python'
     /**
      * ConvergeStrategy
      * @description Convergence strategies for converge nodes.
@@ -2103,6 +2249,7 @@ export interface components {
       | 'orphaned_node'
       | 'converge_configuration'
       | 'approval_configuration'
+      | 'definition_limits'
     /**
      * ValidationFinding
      * @description A single structured validation finding.
@@ -2168,6 +2315,34 @@ export interface components {
       /** Instance */
       instance?: string | null
       validation_result: components['schemas']['ValidationResult']
+    }
+    /**
+     * UserReferenceType
+     * @description Kind of principal a UserReference points at.
+     *
+     *     Only ``user`` references have a user detail page. ``deleted_user`` and
+     *     ``deleted_service_account`` mark principals that were hard-deleted but are
+     *     still recorded as the actor.
+     * @enum {string}
+     */
+    UserReferenceType: 'user' | 'service_account' | 'service' | 'system' | 'deleted_user' | 'deleted_service_account'
+    /**
+     * UserReference
+     * @description Minimal user identification for embedding in other resources.
+     *     The name is resolved from the database when the response is built, not
+     *     stored alongside the id, so it always reflects the principal's current
+     *     name. Renaming a user therefore changes the name shown for their past actions.
+     */
+    UserReference: {
+      /**
+       * Format: uuid
+       * @description User's unique identifier
+       */
+      id: string
+      /** @description Principal's current display name, resolved when the response is built. Not a username: for a user this is their first and last name, falling back to the username when both are blank; for a service account it is the account name; for an internal service it is derived from the certificate CN. */
+      name: string
+      /** @description Kind of principal this reference points at. Only `user` references have a user detail page; `deleted_user` / `deleted_service_account` are hard-deleted principals that are still recorded as the actor. */
+      type: components['schemas']['UserReferenceType']
     }
     /**
      * ErrorData
@@ -2432,6 +2607,42 @@ export interface components {
         'application/problem+json': components['schemas']['ErrorData']
       }
     }
+    /** @description Bad Gateway */
+    BadGatewayError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/provider-error",
+         *       "title": "Provider Error",
+         *       "detail": "An upstream provider rejected the request or returned an invalid response",
+         *       "code": "PROVIDER_ERROR",
+         *       "retryable": false
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
+    /** @description Service Unavailable */
+    ServiceUnavailableError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/service-unavailable",
+         *       "title": "Service Unavailable",
+         *       "detail": "The service is temporarily unavailable. Try again later",
+         *       "code": "SERVICE_UNAVAILABLE",
+         *       "retryable": true
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
   }
   parameters: {
     /** @description Maximum number of results per page */
@@ -2614,6 +2825,8 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      502: components['responses']['BadGatewayError']
+      503: components['responses']['ServiceUnavailableError']
     }
   }
   update_workflow: {

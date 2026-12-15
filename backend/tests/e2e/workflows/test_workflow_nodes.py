@@ -33,7 +33,7 @@ def test_script_node_bash(syntara_api: SyntaraApiRegistry):
         "e2e-script-bash",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -41,9 +41,8 @@ def test_script_node_bash(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "hello_script",
                     "name": "Hello Script",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "Hello from E2E test"',
                     },
                 },
@@ -66,7 +65,7 @@ def test_script_node_python(syntara_api: SyntaraApiRegistry):
         "e2e-script-python",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -74,9 +73,8 @@ def test_script_node_python(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "py_script",
                     "name": "Python Script",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "import json; print(json.dumps({'result': 2 + 2}))",
                     },
                 },
@@ -109,7 +107,7 @@ def test_http_request_node(syntara_api: SyntaraApiRegistry):
         "e2e-http-request",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -146,7 +144,7 @@ def test_condition_true_branch(syntara_api: SyntaraApiRegistry):
         "e2e-condition-true",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -160,14 +158,14 @@ def test_condition_true_branch(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "true_branch",
                     "name": "True Branch",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "condition was true"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "condition was true"'},
                 },
                 {
                     "id": "false_branch",
                     "name": "False Branch",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "condition was false"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "condition was false"'},
                 },
             ],
             "edges": [
@@ -194,7 +192,7 @@ def test_condition_false_branch(syntara_api: SyntaraApiRegistry):
         "e2e-condition-false",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -208,14 +206,14 @@ def test_condition_false_branch(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "true_branch",
                     "name": "True Branch",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "should not run"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "should not run"'},
                 },
                 {
                     "id": "false_branch",
                     "name": "False Branch",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "condition was false"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "condition was false"'},
                 },
             ],
             "edges": [
@@ -247,7 +245,7 @@ def test_loop_for_each(syntara_api: SyntaraApiRegistry):
         "e2e-loop-foreach",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -264,8 +262,8 @@ def test_loop_for_each(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "loop_body",
                     "name": "Loop Body",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "Processing item"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "Processing item"'},
                 },
             ],
             "edges": [
@@ -282,6 +280,219 @@ def test_loop_for_each(syntara_api: SyntaraApiRegistry):
     assert activities["loop_body"] == "completed"
 
 
+@pytest.mark.e2e
+def test_loop_and_parallel_branch_converge(syntara_api: SyntaraApiRegistry):
+    """A for_each loop and a parallel branch both feed into a converge node.
+
+    The converge must wait for the loop to finish all iterations — not fire
+    prematurely after the first iteration produces a namespace.
+    """
+    result = create_and_run_workflow(
+        syntara_api,
+        "e2e-loop-converge",
+        {
+            "name": "nodes",
+            "schema_version": "2.1.0",
+            "triggers": [
+                {"id": "trigger", "type": "manual_trigger", "parameters": {}},
+            ],
+            "nodes": [
+                {
+                    "id": "loop",
+                    "name": "Loop Over Items",
+                    "type": "loop",
+                    "parameters": {
+                        "type": "for_each",
+                        "items": '["alpha", "bravo", "charlie"]',
+                    },
+                },
+                {
+                    "id": "loop_body",
+                    "name": "Loop Body",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "Processing item"'},
+                },
+                {
+                    "id": "parallel_step",
+                    "name": "Parallel Step",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "parallel done"'},
+                },
+                {
+                    "id": "join",
+                    "name": "Join",
+                    "type": "converge",
+                    "parameters": {},
+                },
+                {
+                    "id": "final_step",
+                    "name": "Final Step",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "all done"'},
+                },
+            ],
+            "edges": [
+                {"from": "trigger", "to": "loop"},
+                {"from": "trigger", "to": "parallel_step"},
+                {"from": "loop", "to": "loop_body", "from_port": "iterate"},
+                {"from": "loop_body", "to": "loop", "to_port": "iterate"},
+                {"from": "loop", "to": "join", "from_port": "complete"},
+                {"from": "parallel_step", "to": "join"},
+                {"from": "join", "to": "final_step"},
+            ],
+        },
+    )
+
+    assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
+    activities = {a.activity_id: a.status for a in (result.activities or [])}
+    assert activities["loop"] == "completed"
+    assert activities["loop_body"] == "completed"
+    assert activities["parallel_step"] == "completed"
+    assert activities["join"] == "completed"
+    assert activities["final_step"] == "completed"
+
+
+@pytest.mark.e2e
+def test_empty_loop_converges_with_parallel_branch(syntara_api: SyntaraApiRegistry):
+    """A for_each loop over an empty list completes immediately and satisfies a converge.
+
+    Verifies that the zero-iteration loop (next_port="complete" on first call)
+    is not mistakenly treated as still-iterating by the converge gate.
+    """
+    result = create_and_run_workflow(
+        syntara_api,
+        "e2e-empty-loop-converge",
+        {
+            "name": "nodes",
+            "schema_version": "2.1.0",
+            "triggers": [
+                {"id": "trigger", "type": "manual_trigger", "parameters": {}},
+            ],
+            "nodes": [
+                {
+                    "id": "loop",
+                    "name": "Empty Loop",
+                    "type": "loop",
+                    "parameters": {
+                        "type": "for_each",
+                        "items": "[]",
+                    },
+                },
+                {
+                    "id": "loop_body",
+                    "name": "Loop Body",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "never runs"'},
+                },
+                {
+                    "id": "parallel_step",
+                    "name": "Parallel Step",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "parallel done"'},
+                },
+                {
+                    "id": "join",
+                    "name": "Join",
+                    "type": "converge",
+                    "parameters": {},
+                },
+                {
+                    "id": "final_step",
+                    "name": "Final Step",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "all done"'},
+                },
+            ],
+            "edges": [
+                {"from": "trigger", "to": "loop"},
+                {"from": "trigger", "to": "parallel_step"},
+                {"from": "loop", "to": "loop_body", "from_port": "iterate"},
+                {"from": "loop_body", "to": "loop", "to_port": "iterate"},
+                {"from": "loop", "to": "join", "from_port": "complete"},
+                {"from": "parallel_step", "to": "join"},
+                {"from": "join", "to": "final_step"},
+            ],
+        },
+    )
+
+    assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
+    activities = {a.activity_id: a.status for a in (result.activities or [])}
+    assert activities["loop"] == "completed"
+    assert activities["parallel_step"] == "completed"
+    assert activities["join"] == "completed"
+    assert activities["final_step"] == "completed"
+    assert "loop_body" not in activities or activities.get("loop_body") != "completed"
+
+
+@pytest.mark.e2e
+def test_loop_body_failure_blocks_converge(syntara_api: SyntaraApiRegistry):
+    """When a loop body fails (no continue_on_failure), converge ALL does not fire.
+
+    The downstream final_step must not execute because the loop never reaches
+    its "complete" port.
+    """
+    result = create_and_run_workflow(
+        syntara_api,
+        "e2e-loop-fail-converge",
+        {
+            "name": "nodes",
+            "schema_version": "2.1.0",
+            "triggers": [
+                {"id": "trigger", "type": "manual_trigger", "parameters": {}},
+            ],
+            "nodes": [
+                {
+                    "id": "loop",
+                    "name": "Loop Over Items",
+                    "type": "loop",
+                    "parameters": {
+                        "type": "for_each",
+                        "items": '["alpha", "bravo"]',
+                    },
+                },
+                {
+                    "id": "failing_body",
+                    "name": "Failing Body",
+                    "type": "script_bash",
+                    "parameters": {"code": "exit 1"},
+                },
+                {
+                    "id": "parallel_step",
+                    "name": "Parallel Step",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "parallel done"'},
+                },
+                {
+                    "id": "join",
+                    "name": "Join",
+                    "type": "converge",
+                    "parameters": {},
+                },
+                {
+                    "id": "final_step",
+                    "name": "Final Step",
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "should not run"'},
+                },
+            ],
+            "edges": [
+                {"from": "trigger", "to": "loop"},
+                {"from": "trigger", "to": "parallel_step"},
+                {"from": "loop", "to": "failing_body", "from_port": "iterate"},
+                {"from": "failing_body", "to": "loop", "to_port": "iterate"},
+                {"from": "loop", "to": "join", "from_port": "complete"},
+                {"from": "parallel_step", "to": "join"},
+                {"from": "join", "to": "final_step"},
+            ],
+        },
+    )
+
+    assert result.status == ExecutionStatus.FAILED, f"Expected FAILED, got: {result.status}"
+    activities = {a.activity_id: a.status for a in (result.activities or [])}
+    assert activities["failing_body"] == "failed"
+    assert activities.get("final_step") != "completed"
+
+
 # ---------------------------------------------------------------------------
 # Converge node (parallel paths)
 # ---------------------------------------------------------------------------
@@ -295,7 +506,7 @@ def test_parallel_paths_with_converge(syntara_api: SyntaraApiRegistry):
         "e2e-parallel-converge",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -303,14 +514,14 @@ def test_parallel_paths_with_converge(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "path_a",
                     "name": "Path A",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "Path A done"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "Path A done"'},
                 },
                 {
                     "id": "path_b",
                     "name": "Path B",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "Path B done"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "Path B done"'},
                 },
                 {
                     "id": "join",
@@ -321,8 +532,8 @@ def test_parallel_paths_with_converge(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "final_step",
                     "name": "Final Step",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "All paths completed"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "All paths completed"'},
                 },
             ],
             "edges": [
@@ -356,7 +567,7 @@ def test_multi_node_workflow(syntara_api: SyntaraApiRegistry):
         "e2e-multi-node",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -364,8 +575,8 @@ def test_multi_node_workflow(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "setup",
                     "name": "Setup",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "setup done"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "setup done"'},
                 },
                 {
                     "id": "gate",
@@ -376,14 +587,14 @@ def test_multi_node_workflow(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "task_a",
                     "name": "Task A",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "task a"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "task a"'},
                 },
                 {
                     "id": "task_b",
                     "name": "Task B",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "task b"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "task b"'},
                 },
                 {
                     "id": "join",
@@ -394,8 +605,8 @@ def test_multi_node_workflow(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "finish",
                     "name": "Finish",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "done"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "done"'},
                 },
             ],
             "edges": [
@@ -440,7 +651,7 @@ def test_script_then_agentic(
         "e2e-script-to-agentic",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -448,9 +659,8 @@ def test_script_then_agentic(
                 {
                     "id": "prep",
                     "name": "Prep Data",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "jimmy"',
                     },
                 },
@@ -494,7 +704,7 @@ def test_agentic_then_script(
         "e2e-agentic-to-script",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -512,9 +722,8 @@ def test_agentic_then_script(
                 {
                     "id": "post_process",
                     "name": "Post Process",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "Agent task finished, post-processing complete"',
                     },
                 },
@@ -548,7 +757,7 @@ def test_loop_with_agentic_body(
         "e2e-loop-agentic",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -606,7 +815,7 @@ def test_http_request_then_agentic(
         "e2e-http-to-agentic",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -670,8 +879,8 @@ def _switch_workflow_definition(cases: list[dict[str, str]], default_port: str =
             {
                 "id": node_id,
                 "name": f"Action {port}",
-                "type": "script",
-                "parameters": {"language": "bash", "code": f'echo "{port} executed"'},
+                "type": "script_bash",
+                "parameters": {"code": f'echo "{port} executed"'},
             }
         )
         edges.append({"from": "sw", "to": node_id, "from_port": port})
@@ -680,15 +889,15 @@ def _switch_workflow_definition(cases: list[dict[str, str]], default_port: str =
         {
             "id": "action_default",
             "name": "Default Action",
-            "type": "script",
-            "parameters": {"language": "bash", "code": 'echo "default executed"'},
+            "type": "script_bash",
+            "parameters": {"code": 'echo "default executed"'},
         }
     )
     edges.append({"from": "sw", "to": "action_default", "from_port": default_port})
 
     return {
         "name": "test",
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": nodes,
         "edges": edges,
@@ -907,7 +1116,7 @@ def test_switch_empty_cases_saves_with_validation_issues(syntara_api: SyntaraApi
     wf_def = WorkflowDefinition.from_dict(
         {
             "name": "test",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -921,8 +1130,8 @@ def test_switch_empty_cases_saves_with_validation_issues(syntara_api: SyntaraApi
                 {
                     "id": "action_default",
                     "name": "Default",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "should not run"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "should not run"'},
                 },
             ],
             "edges": [
@@ -952,7 +1161,7 @@ def test_switch_after_script_node(syntara_api: SyntaraApiRegistry):
         "e2e-switch-after-script",
         {
             "name": "test",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -960,9 +1169,8 @@ def test_switch_after_script_node(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "setup",
                     "name": "Setup",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": 'import json; print(json.dumps({"priority": "high"}))',
                     },
                 },
@@ -981,20 +1189,20 @@ def test_switch_after_script_node(syntara_api: SyntaraApiRegistry):
                 {
                     "id": "action_high",
                     "name": "High Priority",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "high priority"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "high priority"'},
                 },
                 {
                     "id": "action_low",
                     "name": "Low Priority",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "low priority"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "low priority"'},
                 },
                 {
                     "id": "action_default",
                     "name": "Default",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "default"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "default"'},
                 },
             ],
             "edges": [

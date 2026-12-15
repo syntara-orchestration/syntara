@@ -6,6 +6,7 @@ import { SynSelect } from '../../../../components/SynSelect'
 export function ProjectSelect({
   value,
   onChange,
+  onBlur,
   projects,
   isDisabled,
   isLoading,
@@ -13,6 +14,7 @@ export function ProjectSelect({
 }: {
   value: string
   onChange: (value: string) => void
+  onBlur?: () => void
   projects: Array<{ id?: string; name: string }>
   isDisabled?: boolean
   isLoading?: boolean
@@ -35,6 +37,7 @@ export function ProjectSelect({
         <MenuToggle
           ref={toggleRef}
           onClick={() => setIsOpen((prev) => !prev)}
+          onBlur={onBlur}
           isExpanded={isOpen}
           isFullWidth
           isDisabled={isDisabled}
@@ -63,7 +66,7 @@ export function ProjectSelect({
   )
 }
 
-type CredentialType = { id?: string; name?: string }
+type CredentialType = { id?: string; name?: string; description?: string | null }
 
 export function CredentialTypeSelect({
   types,
@@ -117,7 +120,12 @@ export function CredentialTypeSelect({
     >
       <SelectList aria-label="Credential type options">
         {types.map((t) => (
-          <SelectOption key={t.id} value={t.id} isSelected={t.id === selectedTypeId}>
+          <SelectOption
+            key={t.id}
+            value={t.id}
+            isSelected={t.id === selectedTypeId}
+            description={t.description?.trim() ? t.description : undefined}
+          >
             {t.name}
           </SelectOption>
         ))}

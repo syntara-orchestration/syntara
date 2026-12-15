@@ -682,9 +682,6 @@ async def cmd_clean(args: argparse.Namespace) -> None:
     ]
 
     async with AsyncSessionLocal() as db:
-        # Clear deleted_by on default project first (FK to users)
-        await db.exec(text("UPDATE projects SET deleted_by = NULL, deleted_at = NULL WHERE is_default = true"))
-
         for table, condition in clean_steps:
             sql = f"DELETE FROM {table}"  # noqa: S608
             if condition:
@@ -699,14 +696,14 @@ async def cmd_clean(args: argparse.Namespace) -> None:
 def _sample_workflow_definition(name: str, description: str) -> dict:
     """Build a minimal V2 workflow definition."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": description,
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
         "nodes": [
             {
                 "id": "step1",
-                "type": "script",
+                "type": "script_python",
                 "name": f"Run {name}",
                 "config": {
                     "language": "python",

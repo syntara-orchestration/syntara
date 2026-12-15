@@ -22,7 +22,7 @@ from syntara.agent_orchestrator.executor.invocation_executor import InvocationEx
 from syntara.agent_orchestrator.models import InvocationStatus
 from syntara.agent_orchestrator.models.context_data import InvocationContextData, InvocationMetadata
 from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
-from syntara.workflows.workflow_engine.models.workflow_definition import IntegrationConnectionConfig
+from syntara.workflow_core.models import IntegrationConnectionConfig
 
 
 def _make_executor(mock_session: MagicMock | None = None) -> InvocationExecutor:
@@ -120,7 +120,7 @@ class TestIntegrationConnectionConfig:
     """Tests for IntegrationConnectionConfig model in AgenticExecutorParameters."""
 
     def test_mcp_connection_config_validates(self) -> None:
-        from syntara.workflows.workflow_engine.models.workflow_definition import IntegrationConnectionConfig
+        from syntara.workflow_core.models import IntegrationConnectionConfig
 
         conn = IntegrationConnectionConfig(
             integration_id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
@@ -130,7 +130,7 @@ class TestIntegrationConnectionConfig:
         assert conn.credential_id == "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 
     def test_agentic_executor_config_accepts_integration_connections(self) -> None:
-        from syntara.workflows.workflow_engine.models.workflow_definition import AgenticExecutorParameters
+        from syntara.workflow_core.models import AgenticExecutorParameters
 
         config = AgenticExecutorParameters.model_validate(
             {
@@ -148,13 +148,13 @@ class TestIntegrationConnectionConfig:
         assert config.integration_connections[0].integration_id == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
     def test_agentic_executor_config_without_integration_connections(self) -> None:
-        from syntara.workflows.workflow_engine.models.workflow_definition import AgenticExecutorParameters
+        from syntara.workflow_core.models import AgenticExecutorParameters
 
         config = AgenticExecutorParameters.model_validate({"prompt": "Test"})
         assert config.integration_connections is None
 
     def test_agentic_executor_config_with_multiple_connections(self) -> None:
-        from syntara.workflows.workflow_engine.models.workflow_definition import AgenticExecutorParameters
+        from syntara.workflow_core.models import AgenticExecutorParameters
 
         config = AgenticExecutorParameters.model_validate(
             {
@@ -282,6 +282,13 @@ def _make_credential_mock(
     return cred
 
 
+def _no_infrastructure_credentials() -> MagicMock:
+    """Mock query result for "none of these credentials is reserved for platform infrastructure"."""
+    result = MagicMock()
+    result.all.return_value = []
+    return result
+
+
 class TestEagerCredentialValidation:
     """Tests for _validate_credentials_eagerly."""
 
@@ -297,7 +304,7 @@ class TestEagerCredentialValidation:
         mock_session = MagicMock()
         mock_result = MagicMock()
         mock_result.all.return_value = [llm_cred, mcp_cred]
-        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.exec = AsyncMock(side_effect=[mock_result, _no_infrastructure_credentials()])
 
         executor = _make_executor(mock_session)
         meta = InvocationMetadata(
@@ -308,6 +315,30 @@ class TestEagerCredentialValidation:
         )
 
         await executor._validate_credentials_eagerly(meta, project_id)
+
+    @pytest.mark.asyncio
+    async def test_infrastructure_credential_fails(self) -> None:
+        """An MCP connection cannot use the credential an OpenShift integration manages."""
+        project_id = uuid4()
+        cred_id = uuid4()
+        cred = _make_credential_mock(cred_id=cred_id, project_id=project_id, type_name="HTTP Bearer Token")
+
+        credentials_result = MagicMock()
+        credentials_result.all.return_value = [cred]
+        infrastructure_result = MagicMock()
+        infrastructure_result.all.return_value = [cred_id]
+        mock_session = MagicMock()
+        mock_session.exec = AsyncMock(side_effect=[credentials_result, infrastructure_result])
+
+        executor = _make_executor(mock_session)
+        meta = InvocationMetadata(
+            integration_connections=[
+                IntegrationConnectionConfig(integration_id=str(uuid4()), credential_id=str(cred_id))
+            ],
+        )
+
+        with pytest.raises(CredentialResolutionError, match="reserved for platform infrastructure"):
+            await executor._validate_credentials_eagerly(meta, project_id)
 
     @pytest.mark.asyncio
     async def test_missing_credential_fails(self) -> None:
@@ -441,7 +472,7 @@ class TestEagerCredentialValidation:
         mock_session = MagicMock()
         mock_result = MagicMock()
         mock_result.all.return_value = [llm_cred]
-        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.exec = AsyncMock(side_effect=[mock_result, _no_infrastructure_credentials()])
 
         executor = _make_executor(mock_session)
         meta = InvocationMetadata(credential_id=SecretStr(str(llm_cred_id)))

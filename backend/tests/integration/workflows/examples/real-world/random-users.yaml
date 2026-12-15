@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: random-users
 description: Fetch random user profiles and generate user directory
 metadata:
@@ -12,14 +12,16 @@ metadata:
 triggers:
   - id: trigger_manual
     type: manual_trigger
-
-inputs:
-  count:
-    type: integer
-    description: Number of random users to generate
-    default: 5
-    minimum: 1
-    maximum: 20
+    parameters:
+      input_schema:
+        type: object
+        properties:
+          count:
+            type: integer
+            description: Number of random users to generate
+            default: 5
+            minimum: 1
+            maximum: 20
 
 nodes:
   - id: fetch_users
@@ -33,16 +35,14 @@ nodes:
       query_params:
         results: ${trigger.count}
         nat: us,gb,ca
-    outputs:
-      users: $.body.results
-      info: $.body.info
     timeout: 30
 
   - id: process_users
     name: Process User Data
-    type: script
+    type: script_python
     parameters:
-      language: python
+      environment:
+        INPUT_USERS: ${fetch_users.body.results}
       code: |
         import json
         import os
@@ -84,14 +84,7 @@ nodes:
         }
 
         print(json.dumps(report, indent=2))
-    inputs:
-      users: ${fetch_users.output.users}
-    outputs:
-      directory: $.output
-      total_users: $.output.total_users
-      average_age: $.output.average_age
-      summary: $.output.summary
     timeout: 60
 edges:
-  - source: fetch_users
-    target: process_users
+  - from: fetch_users
+    to: process_users

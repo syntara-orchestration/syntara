@@ -56,7 +56,7 @@ def _agentic_workflow_definition(name: str, integration_id: str, credential_id: 
     """Build a minimal workflow with a trigger and agentic node referencing an MCP integration."""
     return WorkflowDefinition.from_dict(
         {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": name,
             "description": "Scope enforcement E2E test workflow",
             "triggers": [

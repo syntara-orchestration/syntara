@@ -21,14 +21,14 @@ import warnings
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Self
+from typing import Annotated, Any, Self
 from urllib.parse import urlparse
 
-from pydantic import Field, HttpUrl, SecretStr, computed_field, field_validator, model_validator
+from pydantic import AnyUrl, Field, HttpUrl, SecretStr, UrlConstraints, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
-from syntara.core.constants import RetrieverServiceDefaults
+from syntara.core.constants import RequestLimits, RetrieverServiceDefaults
 from syntara.core.exceptions import SafeValueError
 
 # =============================================================================
@@ -46,8 +46,8 @@ class OpenRouterSettings(BaseSettings):
     """
 
     openrouter_model: str = Field(
-        default="anthropic/claude-sonnet-4",
-        description="Default OpenRouter model to use (e.g., anthropic/claude-sonnet-4, openai/gpt-4o)",
+        default="anthropic/claude-sonnet-4.5",
+        description="Default OpenRouter model to use (e.g., anthropic/claude-sonnet-4.5, openai/gpt-4o)",
     )
 
     openrouter_base_url: HttpUrl = Field(  # type: ignore[assignment]
@@ -71,11 +71,15 @@ class FileUploadSettings(BaseSettings):
 
     file_upload_max_size_mb: int = Field(
         default=10,
+        ge=1,
+        le=500,
         description="Maximum file size in MB per file",
     )
 
     file_upload_max_files: int = Field(
         default=10,
+        ge=1,
+        le=100,
         description="Maximum number of files per invocation",
     )
 
@@ -658,6 +662,13 @@ class ServerSettings(BaseSettings):
         description="Allowed headers for CORS",
     )
 
+    api_max_request_body_mb: int = Field(
+        default=RequestLimits.DEFAULT_MAX_BODY_MB,
+        description="Maximum JSON/text request body size in MB (multipart uses file upload limits)",
+        ge=1,
+        le=120,
+    )
+
     # OIDC security
     oidc_allow_private_networks: bool = Field(
         default=False,
@@ -719,8 +730,10 @@ class ServerSettings(BaseSettings):
         default_factory=list,
         description="Hostnames that integration base_url fields are permitted to use "
         "despite resolving to private or loopback IPs (e.g. add 'localhost' to allow a "
-        "local MCP server). Cloud metadata endpoints are always blocked regardless of "
-        "this allowlist. Set via APP_INTEGRATION_URL_ALLOWED_HOSTS as a JSON array.",
+        "local MCP server). The in-cluster Kubernetes API hostnames are always allowed "
+        "when running inside a cluster and need no entry here. Cloud metadata endpoints "
+        "are always blocked regardless of this allowlist. Set via "
+        "APP_INTEGRATION_URL_ALLOWED_HOSTS as a JSON array.",
     )
 
 
@@ -1481,17 +1494,6 @@ class WorkflowEngineSettings(BaseSettings):
         ge=1024,
     )
 
-    # SECURITY: Script nodes execute arbitrary user-supplied code (bash/Python)
-    # directly in the Temporal worker process without additional sandboxing. Enabling this
-    # grants any user with workflow:create + execution:run permissions the ability
-    # to run arbitrary commands on the worker infrastructure, with access to all
-    # environment variables.
-    # Enabling Script Node is not recommended for production deployments.
-    script_nodes_enabled: bool = Field(
-        default=False,
-        description="Enable Script node execution in workflows (Developer Preview)",
-    )
-
     agent_orchestrator_base_url: HttpUrl = Field(  # type: ignore[assignment]
         default="http://localhost:8000/api/v1",
         description="Base URL for Agent Orchestrator API",
@@ -1757,6 +1759,14 @@ class MetricsSettings(BaseSettings):
 # =============================================================================
 
 
+# An https-only URL: rejects http:// and malformed values at settings load,
+# where plain HttpUrl would accept both schemes.
+HttpsUrl = Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
+
+
+_MISSING_EP_API_URL = AnyUrl("https://execution-plane.invalid")
+
+
 class WorkflowClientSettings(BaseSettings):
     """Workflow API client configuration settings.
 
@@ -1793,6 +1803,36 @@ class WorkflowClientSettings(BaseSettings):
         default=30.0,
         description="Per-attempt timeout to prevent unbounded wait times (applies to initial + all retries)",
         gt=0,
+    )
+
+    ep_api_url: HttpsUrl = Field(
+        default=_MISSING_EP_API_URL,
+        description="Base URL for the independently deployed Execution Plane API. "
+        "Must be configured before service startup; must be https and requires "
+        "S2S TLS (APP_S2S_TLS_ENABLED).",
+    )
+
+    ep_cluster_reconciliation_interval_seconds: float = Field(
+        default=300.0,
+        description="Seconds between integration-backed EP cluster reconciliation cycles",
+        gt=0,
+    )
+
+    ep_cancellation_reconciliation_interval_seconds: float = Field(
+        default=1800.0,
+        description="Seconds between fallback EP cancellation reconciliation cycles",
+        gt=0,
+    )
+
+    ep_request_timeout_seconds: float = Field(
+        default=10.0,
+        description="Per-request timeout for AO to EP HTTP operations.",
+        gt=0,
+    )
+
+    ep_callback_service_cn: str = Field(
+        default="execution-plane-callback.ao.svc",
+        description="mTLS service identity permitted to deliver EP completion events.",
     )
 
     @model_validator(mode="after")
@@ -1998,7 +2038,7 @@ class Settings(
     @model_validator(mode="after")
     def _derive_otel_service_name(self) -> "Settings":
         """Derive otel_service_name from product_name when not explicitly set."""
-        if self.otel_service_name == type(self).model_fields["otel_service_name"].default:
+        if "otel_service_name" not in self.model_fields_set:
             self.otel_service_name = self.product_name.lower().replace(" ", "-")
         return self
 
@@ -2016,6 +2056,34 @@ class Settings(
                 "CORS: cors_allow_origins is empty while server_scheme is https (production mode). "
                 "Cross-origin requests with credentials will be blocked. "
                 "Set APP_CORS_ALLOW_ORIGINS to the frontend origin(s).",
+                UserWarning,
+                stacklevel=1,
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _warn_multipart_body_limit_clamped(self) -> "Settings":
+        """Warn when file-upload settings exceed the hard multipart body ceiling.
+
+        RequestBodySizeMiddleware clamps multipart allowances to
+        ``RequestLimits.MAX_MULTIPART_BODY_BYTES``. Operators who raise
+        ``file_upload_max_size_mb`` / ``file_upload_max_files`` expecting a
+        proportionally larger ingress limit will otherwise see uploads rejected
+        with no obvious configuration mismatch.
+        """
+        computed_bytes = (self.file_upload_max_size_mb * self.file_upload_max_files + 1) * 1024 * 1024
+        ceiling_bytes = RequestLimits.MAX_MULTIPART_BODY_BYTES
+        if computed_bytes > ceiling_bytes:
+            computed_mb = computed_bytes // (1024 * 1024)
+            ceiling_mb = ceiling_bytes // (1024 * 1024)
+            warnings.warn(
+                "Request body: file upload settings would allow a multipart body of "
+                f"{computed_mb} MB (file_upload_max_size_mb={self.file_upload_max_size_mb} x "
+                f"file_upload_max_files={self.file_upload_max_files} + 1 MB headroom), but "
+                f"RequestBodySizeMiddleware clamps multipart requests to {ceiling_mb} MB "
+                f"(RequestLimits.MAX_MULTIPART_BODY_BYTES). Lower APP_FILE_UPLOAD_MAX_SIZE_MB "
+                "or APP_FILE_UPLOAD_MAX_FILES, or raise MAX_MULTIPART_BODY_BYTES in code if "
+                "larger multipart ingress is required.",
                 UserWarning,
                 stacklevel=1,
             )
@@ -2047,6 +2115,26 @@ def get_settings() -> Settings:
 
     """
     return Settings()
+
+
+def validate_execution_plane_settings(settings: Settings | None = None) -> Settings:
+    """Require complete Execution Plane configuration before service startup.
+
+    This is deliberately separate from ``Settings`` construction so importing models
+    or development tools does not require a deployment environment.
+    """
+    settings = settings or get_settings()
+    if settings.ep_api_url == _MISSING_EP_API_URL:
+        msg = "APP_EP_API_URL is required: the Execution Plane is a mandatory Automation Orchestrator dependency."
+        raise RuntimeError(msg)
+    if not settings.s2s_tls_enabled:
+        msg = (
+            "ep_api_url is configured but S2S TLS is disabled: the Execution Plane "
+            "transport would send the service bearer token over an unverified channel. "
+            "Set APP_S2S_TLS_ENABLED=true with the S2S certificate paths."
+        )
+        raise RuntimeError(msg)
+    return settings
 
 
 def validate_encryption_key_at_startup() -> None:

@@ -7,7 +7,7 @@ import { axe } from 'vitest-axe'
 
 import { identityProvidersClient, usersClient } from '../../../../client'
 import { useCanI } from '../../../../hooks/useCanI'
-import { AlertProvider } from '../../../../providers/alerts'
+import { AlertProvider } from '../../../../providers/alerts/AlertProvider'
 import { routerTestState } from '../../../../test/setup'
 import { useAllGroups } from '../../../access/useAllGroups'
 
@@ -52,10 +52,11 @@ vi.mock('../../../access/useAllGroups', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { routerTestState, MockLink } = await import('../../../../test/setup')
+  const { routerTestState, MockLink, mockCreateLink } = await import('../../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useParams: () => ({ providerId: mockProviderIdRef.current }),
     useRouterState: vi.fn(
       (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -141,7 +142,7 @@ describe('EditGroupMapping', () => {
       error: null,
       isFetching: false,
       refetch: vi.fn().mockResolvedValue({ data: { resources: mockMappedGroups } }),
-    } as never)
+    })
 
     vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
       data: mockProvider,
@@ -150,12 +151,12 @@ describe('EditGroupMapping', () => {
       error: null,
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
-    } as never)
+    })
   })
 
   it('renders Add group mapping title when there are no server mappings', async () => {
@@ -179,7 +180,7 @@ describe('EditGroupMapping', () => {
       error: null,
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     render(<EditGroupMapping />, { wrapper })
     await waitFor(() => {
@@ -213,7 +214,7 @@ describe('EditGroupMapping', () => {
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: mockMutate,
       isPending: false,
-    } as never)
+    })
 
     mockSearchRef.current = '?new=1'
     const user = userEvent.setup()
@@ -234,7 +235,7 @@ describe('EditGroupMapping', () => {
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: mockMutate,
       isPending: false,
-    } as never)
+    })
 
     vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
       data: {
@@ -250,7 +251,7 @@ describe('EditGroupMapping', () => {
       error: null,
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     const user = userEvent.setup()
     render(<EditGroupMapping />, { wrapper })
@@ -267,8 +268,7 @@ describe('EditGroupMapping', () => {
     })
 
     const patchArgs = mockMutate.mock.calls[0]?.[0] as
-      | { body?: { configuration?: { group_mapping_entries?: unknown[] } } }
-      | undefined
+      { body?: { configuration?: { group_mapping_entries?: unknown[] } } } | undefined
     expect(patchArgs?.body?.configuration?.group_mapping_entries).toEqual([])
   })
 
@@ -277,7 +277,7 @@ describe('EditGroupMapping', () => {
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: mockMutate,
       isPending: false,
-    } as never)
+    })
 
     vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
       data: {
@@ -292,7 +292,7 @@ describe('EditGroupMapping', () => {
       error: null,
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     const user = userEvent.setup()
     render(<EditGroupMapping />, { wrapper })
@@ -311,7 +311,7 @@ describe('EditGroupMapping', () => {
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: mockMutate,
       isPending: false,
-    } as never)
+    })
 
     vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
       data: {
@@ -326,7 +326,7 @@ describe('EditGroupMapping', () => {
       error: null,
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     const user = userEvent.setup()
     render(<EditGroupMapping />, { wrapper })
@@ -380,7 +380,7 @@ describe('EditGroupMapping', () => {
       error: { response: { status: 404 } },
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     render(<EditGroupMapping />, { wrapper })
     await waitFor(() => {
@@ -388,7 +388,7 @@ describe('EditGroupMapping', () => {
     })
   })
 
-  it('navigates back to authentication from not-found empty state', async () => {
+  it('links back to authentication from not-found empty state', async () => {
     vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -396,17 +396,15 @@ describe('EditGroupMapping', () => {
       error: { response: { status: 404 } },
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
-    const user = userEvent.setup()
     render(<EditGroupMapping />, { wrapper })
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Back to identity providers' })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('button', { name: 'Back to identity providers' }))
-    expect(routerTestState.navigate).toHaveBeenCalledWith({
-      to: '/system-administration/authentication',
+      expect(screen.getByRole('link', { name: 'Back to identity providers' })).toHaveAttribute(
+        'href',
+        '/system-administration/authentication'
+      )
     })
   })
 
@@ -418,7 +416,7 @@ describe('EditGroupMapping', () => {
       error: new Error('Server error'),
       isPending: false,
       refetch: vi.fn(),
-    } as never)
+    })
 
     render(<EditGroupMapping />, { wrapper })
     expect(screen.getAllByText('Error loading identity provider').length).toBeGreaterThan(0)
@@ -545,7 +543,7 @@ describe('EditGroupMapping', () => {
         error: { response: { status: 404 } },
         isPending: false,
         refetch: vi.fn(),
-      } as never)
+      })
 
       const { container } = render(<EditGroupMapping />, { wrapper })
       await waitFor(() => {

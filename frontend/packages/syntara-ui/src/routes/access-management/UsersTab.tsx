@@ -93,13 +93,19 @@ const DELETE_USER_ACKNOWLEDGEMENT = {
   label: 'I understand this user will be permanently deleted.',
 }
 
-function getRowActions(
-  user: User,
-  onDelete: (user: User) => void,
-  onRevoke: (user: User) => void,
-  permissions: ReturnType<typeof useUserPermissions>,
+function getRowActions({
+  user,
+  onDelete,
+  onRevoke,
+  permissions,
+  onNavigate,
+}: {
+  user: User
+  onDelete: (user: User) => void
+  onRevoke: (user: User) => void
+  permissions: ReturnType<typeof useUserPermissions>
   onNavigate: (path: string) => void
-): KebabAction[] {
+}): KebabAction[] {
   return [
     {
       key: 'edit',
@@ -140,7 +146,7 @@ function disableConfirmCopy(
   if (!user) {
     return {
       title: 'Disable user?',
-      confirmLabel: 'Disable',
+      confirmLabel: 'Disable user',
       body: null,
     }
   }
@@ -170,7 +176,7 @@ function disableConfirmCopy(
   }
   return {
     title: 'Disable user?',
-    confirmLabel: 'Disable',
+    confirmLabel: 'Disable user',
     body: (
       <>
         The user <strong>{user.username}</strong> will be disabled and will no longer be able to sign in.
@@ -254,7 +260,7 @@ function UserTableRow({
       <Td isActionCell>
         {!user.is_builtin && (
           <SynKebabMenu
-            actions={getRowActions(user, onDelete, onRevoke, permissions, onNavigate)}
+            actions={getRowActions({ user, onDelete, onRevoke, permissions, onNavigate })}
             aria-label={`Actions for ${user.username}`}
           />
         )}
@@ -299,11 +305,14 @@ export function UsersTab() {
   const isAdminEnabled = builtinUser?.is_enabled ?? true
   const refetch = useCallback(() => query.refetch(), [query])
 
-  useCursorReset(serverUsers.length, hasActiveFilters, cursor, query.isFetching, resetPagination)
+  useCursorReset({
+    itemCount: serverUsers.length,
+    hasActiveFilters,
+    cursor,
+    isFetching: query.isFetching,
+    resetPagination,
+  })
 
-  const handleCreateUser = permissions.canCreate
-    ? () => detachPromise(navigate({ to: AppRoute.AccessManagement.CreateUser }))
-    : undefined
   const handleRowNavigate = (path: string) => detachPromise(navigate({ to: path }))
 
   const adminToggle = useAdminToggle(builtinUser, () => detachPromise(refetch()))
@@ -345,7 +354,7 @@ export function UsersTab() {
             title="No users yet"
             description="Create a user to manage access to the platform."
             buttonText="Create user"
-            addData={handleCreateUser}
+            linkTo={permissions.canCreate ? AppRoute.AccessManagement.CreateUser : undefined}
           />
         }
         toolbar={
@@ -357,14 +366,15 @@ export function UsersTab() {
               clearAllFilters={handleClearAllFilters}
               actions={
                 <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-                  <Button
-                    variant="primary"
-                    icon={<RhUiAddIcon />}
-                    isAriaDisabled={!permissions.canCreate}
-                    onClick={handleCreateUser}
-                  >
-                    Create user
-                  </Button>
+                  {permissions.canCreate ? (
+                    <SynLink to={AppRoute.AccessManagement.CreateUser} variant="primary" icon={<RhUiAddIcon />}>
+                      Create user
+                    </SynLink>
+                  ) : (
+                    <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                      Create user
+                    </Button>
+                  )}
                 </DisabledWithTooltip>
               }
             />
@@ -389,13 +399,21 @@ export function UsersTab() {
             <SynListPanelTable caption="Users" footer={getFooterProps(data)}>
               <Thead>
                 <Tr>
-                  <Th sort={getSortParams(0)}>Username</Th>
-                  <Th sort={getSortParams(1)}>Name</Th>
-                  <Th sort={getSortParams(3)}>Email</Th>
-                  <Th>Authentication</Th>
-                  <Th sort={getSortParams(4)}>Last login</Th>
-                  <Th>State</Th>
-                  <Th screenReaderText="Actions" />
+                  <Th width={15} sort={getSortParams(0)}>
+                    Username
+                  </Th>
+                  <Th width={15} sort={getSortParams(1)}>
+                    Name
+                  </Th>
+                  <Th width={15} sort={getSortParams(3)}>
+                    Email
+                  </Th>
+                  <Th width={15}>Authentication</Th>
+                  <Th width={15} sort={getSortParams(4)}>
+                    Last login
+                  </Th>
+                  <Th width={15}>State</Th>
+                  <Th width={10} screenReaderText="Actions" />
                 </Tr>
               </Thead>
               <Tbody>
@@ -422,7 +440,7 @@ export function UsersTab() {
         onClose={deleteDialog.close}
         onConfirm={() => handleDelete(deleteDialog.item)}
         title="Delete user?"
-        confirmLabel="Delete"
+        confirmLabel="Delete user"
         confirmVariant="danger"
         titleIconVariant="warning"
         destructiveAcknowledgement={DELETE_USER_ACKNOWLEDGEMENT}

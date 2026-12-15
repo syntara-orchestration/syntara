@@ -15,7 +15,7 @@ import { useCursorPagination, useCursorReset } from '../../../hooks/useCursorPag
 import { useDialogState } from '../../../hooks/useDialogState'
 import { useMutationErrorHandler } from '../../../hooks/useMutationErrorHandler'
 import { useTableSort } from '../../../hooks/useTableSort'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import type { FilterFieldDefinition } from '../../../types/filters'
 import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
 import { formatExpirationDate } from '../../../utils/dateUtils'
@@ -116,7 +116,9 @@ function useCredentialActions(
   const handleEnable = useCallback(
     (cred: ServiceAccountCredentialRead) => {
       enableCredential(
-        { params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } } },
+        {
+          params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } },
+        },
         {
           onSuccess: () => detachPromise(refetch()),
           onError: handleMutationError({ title: 'Failed to enable credential' }),
@@ -141,7 +143,9 @@ function useCredentialActions(
     (cred: ServiceAccountCredentialRead | null, onSettled: () => void) => {
       if (!cred) return
       disableCredential(
-        { params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } } },
+        {
+          params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } },
+        },
         {
           onSuccess: () => detachPromise(refetch()),
           onError: handleMutationError({ title: 'Failed to disable credential' }),
@@ -184,7 +188,9 @@ function useCredentialActions(
     (cred: ServiceAccountCredentialRead | null, onSettled: () => void) => {
       if (!cred) return
       deleteCredential(
-        { params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } } },
+        {
+          params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } },
+        },
         {
           onSuccess: () => {
             showSuccess({ title: 'Credential deleted', description: 'The credential has been permanently deleted.' })
@@ -258,13 +264,25 @@ function CredentialsTable({
     <>
       <Thead>
         <Tr>
-          <Th sort={getSortParams(0)}>Client ID</Th>
-          <Th sort={getSortParams(1)}>Created</Th>
-          <Th sort={getSortParams(2)}>Last used</Th>
-          <Th sort={getSortParams(3)}>Expires</Th>
-          <Th sort={getSortParams(4)}>State</Th>
-          <Th screenReaderText="Rotation status" />
-          <Th screenReaderText="Actions" />
+          <Th width={20} sort={getSortParams(0)}>
+            Client ID
+          </Th>
+          <Th width={10} sort={getSortParams(1)} modifier="nowrap">
+            Created
+          </Th>
+          <Th width={10} sort={getSortParams(2)} modifier="nowrap">
+            Last used
+          </Th>
+          <Th width={10} sort={getSortParams(3)} modifier="nowrap">
+            Expires
+          </Th>
+          <Th width={15} sort={getSortParams(4)} modifier="nowrap">
+            State
+          </Th>
+          <Th width={25} modifier="nowrap">
+            Rotation
+          </Th>
+          <Th width={10} screenReaderText="Actions" />
         </Tr>
       </Thead>
       <Tbody>
@@ -282,17 +300,17 @@ function CredentialsTable({
               <DateCell dateString={cred.last_used_at} />
             </Td>
             <Td dataLabel="Expires">{cred.expires_at ? formatExpirationDate(cred.expires_at) : 'Never'}</Td>
-            <Td dataLabel="State">
+            <Td dataLabel="State" modifier="nowrap">
               <Switch
                 id={`cred-state-${cred.id}`}
                 label={cred.status === 'active' ? 'Enabled' : 'Disabled'}
                 isChecked={cred.status === 'active'}
-                onChange={permissions.canUpdate ? () => onToggleStatus(cred) : undefined}
+                onChange={() => onToggleStatus(cred)}
                 aria-label={`Toggle credential ${cred.identifier} state`}
-                aria-disabled={!permissions.canUpdate || undefined}
+                isDisabled={cred.status === 'active' ? !permissions.canDisable : !permissions.canEnable}
               />
             </Td>
-            <Td dataLabel="Rotation status">
+            <Td dataLabel="Rotation status" modifier="nowrap">
               <RotationGraceIndicator oldSecretValidUntil={cred.old_secret_valid_until} />
             </Td>
             <Td isActionCell>
@@ -321,7 +339,7 @@ export function CredentialsTab({
   serviceAccountId,
   serviceAccountName = 'This service account',
   resourceProject,
-}: Readonly<{ serviceAccountId: string; serviceAccountName?: string; resourceProject?: string }>) {
+}: Readonly<{ serviceAccountId: string; serviceAccountName?: string; resourceProject?: string | null }>) {
   const permissions = useServiceAccountPermissions({ resourceProject })
   const deleteDialog = useDialogState<ServiceAccountCredentialRead>()
   const disableDialog = useDialogState<ServiceAccountCredentialRead>()
@@ -359,7 +377,13 @@ export function CredentialsTab({
   const atLimit = totalCredentials >= maxCredentials
   const createDisabledTooltip = getCreateDisabledTooltip(permissions, serviceAccountName, maxCredentials)
 
-  useCursorReset(credentials.length, hasActiveFilters, cursor, query.isFetching, resetPagination)
+  useCursorReset({
+    itemCount: credentials.length,
+    hasActiveFilters,
+    cursor,
+    isFetching: query.isFetching,
+    resetPagination,
+  })
 
   const actions = useCredentialActions(serviceAccountId, query.refetch, disableDialog.open)
 
@@ -424,7 +448,7 @@ export function CredentialsTab({
         onClose={deleteDialog.close}
         onConfirm={() => actions.handleDeleteConfirm(deleteDialog.item, deleteDialog.close)}
         title="Delete credential?"
-        confirmLabel="Delete"
+        confirmLabel="Delete credential"
         confirmVariant="danger"
         titleIconVariant="warning"
         destructiveAcknowledgement={{
@@ -440,7 +464,7 @@ export function CredentialsTab({
         onClose={disableDialog.close}
         onConfirm={() => actions.handleDisableConfirm(disableDialog.item, disableDialog.close)}
         title="Disable credential?"
-        confirmLabel="Disable"
+        confirmLabel="Disable credential"
         confirmVariant="primary"
       >
         You are about to disable the credential <strong>{disableDialog.item?.identifier}</strong>. You can re-enable it

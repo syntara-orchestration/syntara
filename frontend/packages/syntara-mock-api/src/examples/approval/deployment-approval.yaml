@@ -1,39 +1,36 @@
 ---
-schema_version: '2.0.0'
+schema_version: '2.1.0'
 name: deployment-approval
 description: Demonstrates an approval gate before deploying to production
 
 triggers:
   - id: trigger_manual
     type: manual_trigger
-
-inputs:
-  environment:
-    type: string
-    description: Target deployment environment
-    default: production
-  version:
-    type: string
-    description: Application version to deploy
-    default: '3.2.0'
+    parameters:
+      input_schema:
+        type: object
+        properties:
+          environment:
+            type: string
+            description: Target deployment environment
+            default: production
+          version:
+            type: string
+            description: Application version to deploy
+            default: 3.2.0
 
 nodes:
   - id: staging_tests
     name: Staging Tests
-    type: script
+    type: script_bash
     parameters:
-      language: bash
+      environment:
+        INPUT_VERSION: ${trigger.version}
       code: |
         echo "Running staging tests for v${INPUT_VERSION}"
         echo "Tests passed: 42"
         echo "Tests failed: 0"
         echo "Coverage: 94.5%"
-    inputs:
-      version: ${trigger.version}
-    outputs:
-      tests_passed: 42
-      tests_failed: 0
-      coverage: 94.5
 
   - id: approval_gate
     name: Production Deployment Approval
@@ -47,30 +44,28 @@ nodes:
 
   - id: deploy_to_prod
     name: Deploy to Production
-    type: script
+    type: script_bash
     parameters:
-      language: bash
+      environment:
+        INPUT_VERSION: ${trigger.version}
+        INPUT_ENV: ${trigger.environment}
       code: |
         echo "Deploying v${INPUT_VERSION} to ${INPUT_ENV}"
         echo "Deployment successful!"
-    inputs:
-      version: ${trigger.version}
-      env: ${trigger.environment}
 
   - id: rollback_staging
     name: Rollback Staging
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Approval rejected — rolling back staging environment"
 
 edges:
-  - source: staging_tests
-    target: approval_gate
-  - source: approval_gate
-    target: deploy_to_prod
+  - from: staging_tests
+    to: approval_gate
+  - from: approval_gate
+    to: deploy_to_prod
     port: approved
-  - source: approval_gate
-    target: rollback_staging
+  - from: approval_gate
+    to: rollback_staging
     port: rejected

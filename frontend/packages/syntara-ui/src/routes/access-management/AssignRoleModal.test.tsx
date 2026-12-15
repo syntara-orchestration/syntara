@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { AlertProvider } from '../../providers/alerts'
+import { AlertProvider } from '../../providers/alerts/AlertProvider'
 import { accessClient, accessFetchClient } from '../access/accessClient'
 import { useSelectableProjects } from '../access/useAllProjects'
 
@@ -162,6 +162,7 @@ describe('AssignRoleModal', () => {
       principalType: RolePrincipalType
       principalId: string
       isOpen: boolean
+      canAssignSystem: boolean
     }> = {}
   ) {
     const view = render(
@@ -169,6 +170,7 @@ describe('AssignRoleModal', () => {
         principalType={props.principalType ?? 'user'}
         principalId={props.principalId ?? 'u1'}
         isOpen={props.isOpen ?? true}
+        canAssignSystem={props.canAssignSystem ?? true}
         onClose={mockOnClose}
         onSuccess={mockOnSuccess}
       />,
@@ -226,6 +228,13 @@ describe('AssignRoleModal', () => {
       await renderModal({ isOpen: false })
       expect(screen.queryByText('Assign roles')).not.toBeInTheDocument()
     })
+
+    it('hides System scope from callers without system assignment permission', async () => {
+      await renderModal({ canAssignSystem: false })
+
+      expect(screen.queryByText('Scope')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Select a project...' })).toBeInTheDocument()
+    })
   })
 
   describe('Scope switching', () => {
@@ -258,7 +267,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByRole('option', { name: /admin-role/i }))
 
       // The Assign button should now show count
-      expect(screen.getByRole('button', { name: /Assign \(1\)/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Assign role/i })).toBeInTheDocument()
 
       // Switch scope to Project
       await user.click(screen.getByRole('button', { name: 'System' }))
@@ -266,7 +275,7 @@ describe('AssignRoleModal', () => {
 
       // After scope change, selected roles should be cleared — button text goes back to just "Assign"
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /^Assign\s*$/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^Assign role$/i })).toBeInTheDocument()
       })
     })
   })
@@ -334,7 +343,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByPlaceholderText('Search for roles...'))
       await user.click(screen.getByRole('option', { name: /admin-role/i }))
 
-      expect(screen.getByRole('button', { name: /Assign \(1\)/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Assign role/i })).toBeInTheDocument()
     })
   })
 
@@ -365,7 +374,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByPlaceholderText('Search for roles...'))
       await user.click(screen.getByRole('option', { name: /project-admin/i }))
 
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       await waitFor(() => {
         expect(screen.getByText('Project is required')).toBeInTheDocument()
@@ -390,6 +399,25 @@ describe('AssignRoleModal', () => {
         expect(screen.queryByText('Select at least one role')).not.toBeInTheDocument()
       })
     })
+
+    // Selecting a project (which resets roleIds with shouldValidate)
+    // surfaces "Select at least one role" before the user has touched the role
+    // picker at all; selecting a role right after should clear it immediately.
+    it('clears role error after choosing a project and then a role for a service account', async () => {
+      const user = userEvent.setup()
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1' })
+
+      const projectToggle = screen.getByRole('button', { name: 'Select a project...' })
+      await user.click(projectToggle)
+      await user.click(screen.getByRole('option', { name: 'Project Alpha' }))
+
+      await user.click(screen.getByPlaceholderText('Search for roles...'))
+      await user.click(screen.getByRole('option', { name: /project-admin/i }))
+
+      await waitFor(() => {
+        expect(screen.queryByText('Select at least one role')).not.toBeInTheDocument()
+      })
+    })
   })
 
   describe('Form submission', () => {
@@ -405,7 +433,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByRole('option', { name: /admin-role/i }))
 
       // Submit
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       await waitFor(() => {
         expect(mockMutateAsync).toHaveBeenCalledWith({
@@ -430,7 +458,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByPlaceholderText('Search for roles...'))
       await user.click(screen.getByRole('option', { name: /admin-role/i }))
 
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       await waitFor(() => {
         expect(mockMutateAsync).toHaveBeenCalledWith({
@@ -464,7 +492,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByRole('option', { name: /project-admin/i }))
 
       // Submit
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       await waitFor(() => {
         expect(mockMutateAsync).toHaveBeenCalledWith({
@@ -496,7 +524,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByPlaceholderText('Search for roles...'))
       await user.click(screen.getByRole('option', { name: /project-admin/i }))
 
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       await waitFor(() => {
         expect(mockMutateAsync).toHaveBeenCalledWith({
@@ -534,7 +562,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByPlaceholderText('Search for roles...'))
       await user.click(screen.getByRole('option', { name: /project-admin/i }))
 
-      const submitButton = screen.getByRole('button', { name: /Assign \(1\)/i })
+      const submitButton = screen.getByRole('button', { name: /Assign role/i })
       expect(submitButton).toBeEnabled()
       await user.click(submitButton)
       expect(mockMutateAsync).not.toHaveBeenCalled()
@@ -551,7 +579,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByRole('option', { name: /admin-role/i }))
 
       // Submit
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       // Should show singular success alert
       await waitFor(() => {
@@ -573,7 +601,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByRole('option', { name: /admin-role/i }))
 
       // Submit
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       // The alert should appear via AlertProvider
       await waitFor(() => {
@@ -612,17 +640,33 @@ describe('AssignRoleModal', () => {
     })
 
     it('hides scope selector for service_account', async () => {
-      await renderModal({ principalType: 'service_account', principalId: 'sa-1' })
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1', canAssignSystem: false })
 
       // Scope form group should not be present
       expect(screen.queryByText('Scope')).not.toBeInTheDocument()
+    })
+
+    it('lets a system assigner switch from Project and grant a system role', async () => {
+      const user = userEvent.setup()
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1', canAssignSystem: true })
+
+      expect(screen.getByRole('button', { name: 'Project' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Project' }))
+      await user.click(screen.getByRole('option', { name: 'System' }))
+      await user.click(screen.getByPlaceholderText('Search for roles...'))
+      await user.click(await screen.findByRole('option', { name: /viewer-role/i }))
+      await user.click(screen.getByRole('button', { name: 'Assign role' }))
+
+      await waitFor(() => {
+        expect(mockMutateAsync).toHaveBeenCalledWith({ body: { principal_id: 'sa-1', role_name: 'viewer-role' } })
+      })
     })
 
     it('assigns project SA role on submit', async () => {
       const user = userEvent.setup()
       mockMutateAsync.mockResolvedValue({})
 
-      await renderModal({ principalType: 'service_account', principalId: 'sa-1' })
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1', canAssignSystem: false })
 
       // Select a project
       const projectToggle = screen.getByRole('button', { name: 'Select a project...' })
@@ -634,7 +678,7 @@ describe('AssignRoleModal', () => {
       await user.click(screen.getByRole('option', { name: /project-admin/i }))
 
       // Submit
-      await user.click(screen.getByRole('button', { name: /Assign \(1\)/i }))
+      await user.click(screen.getByRole('button', { name: /Assign role/i }))
 
       await waitFor(() => {
         expect(mockMutateAsync).toHaveBeenCalledWith({

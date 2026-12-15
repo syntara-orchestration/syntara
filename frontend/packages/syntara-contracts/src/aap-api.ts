@@ -856,8 +856,10 @@ export interface components {
   }
   parameters: {
     /**
-     * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+     * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
      *     If omitted, the selected integration's management credential is used.
+     *     The caller must have credential:use permission on the selected credential,
+     *     including when the management credential is used by default.
      *     Credential must be of type "Ansible Automation Platform".
      */
     credentialId: string | null
@@ -880,8 +882,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -923,8 +927,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -967,8 +973,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1012,8 +1020,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1056,8 +1066,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1101,8 +1113,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1145,8 +1159,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1189,8 +1205,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1232,8 +1250,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
@@ -1275,8 +1295,10 @@ export interface operations {
         search?: string | null
         page_size?: number
         /**
-         * @description Optional Orchestrator credential ID for Ansible Automation Platform Controller authentication.
+         * @description Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
          *     If omitted, the selected integration's management credential is used.
+         *     The caller must have credential:use permission on the selected credential,
+         *     including when the management credential is used by default.
          *     Credential must be of type "Ansible Automation Platform".
          */
         credential_id?: components['parameters']['credentialId']
