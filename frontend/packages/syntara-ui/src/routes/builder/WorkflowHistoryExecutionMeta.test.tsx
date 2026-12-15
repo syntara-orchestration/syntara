@@ -42,17 +42,15 @@ describe('ExecutionHistoryLegacyMeta', () => {
 })
 
 describe('ExecutionHistoryCompactMeta', () => {
-  it('joins elapsed and run id without prefixes on one line', () => {
+  it('joins elapsed and run id without prefixes on the first line', () => {
     render(
       <ExecutionHistoryCompactMeta elapsedLabel="Elapsed time: 2m" runIdLabel="Run ID: 12345678" versionHref={null} />
     )
 
-    const line = screen.getByText(/2m · 12345678/)
-    expect(line).toBeInTheDocument()
-    expect(line).toHaveAttribute('title', '2m · 12345678')
+    expect(screen.getByText('2m · 12345678')).toBeInTheDocument()
   })
 
-  it('appends linked version name in a shrinkable slot beside the compact prefix', () => {
+  it('renders the version link on a second line below elapsed and run id', () => {
     render(
       <ExecutionHistoryCompactMeta
         elapsedLabel="Elapsed time: 30s"
@@ -69,7 +67,7 @@ describe('ExecutionHistoryCompactMeta', () => {
   it('omits run id segment when runIdLabel is null', () => {
     render(<ExecutionHistoryCompactMeta elapsedLabel="Elapsed time: 5s" runIdLabel={null} versionHref={null} />)
 
-    expect(screen.getByText('5s')).toHaveAttribute('title', '5s')
+    expect(screen.getByText('5s')).toBeInTheDocument()
   })
 
   it('uses execution timestamp when version name is missing', () => {

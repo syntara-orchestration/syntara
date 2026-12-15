@@ -405,7 +405,7 @@ describe('ExecutionHistoryRow', () => {
     expect(screen.getByText('Retried from: abcdef12')).toBeInTheDocument()
   })
 
-  it('renders compact metadata on one line when qolLayout is enabled', () => {
+  it('renders compact metadata on two lines when qolLayout is enabled', () => {
     const execution: Execution = {
       ...baseExecution,
       created_at: '2024-01-15T10:00:00Z',
