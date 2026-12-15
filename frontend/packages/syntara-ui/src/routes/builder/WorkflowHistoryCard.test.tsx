@@ -414,7 +414,7 @@ describe('ExecutionHistoryRow', () => {
       workflow_version_name: 'prod release',
     }
     renderRow(execution, false, true)
-    expect(screen.getByText(/90000ms · 12345678 ·/)).toBeInTheDocument()
+    expect(screen.getByText('90000ms · 12345678')).toBeInTheDocument()
     expect(screen.queryByText('Run ID: 12345678')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /prod release/ })).toBeInTheDocument()
   })
