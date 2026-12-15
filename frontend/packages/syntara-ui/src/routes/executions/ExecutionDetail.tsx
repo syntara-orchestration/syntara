@@ -119,7 +119,6 @@ function getCurrentApprovalNodeId(
   return canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id)
 }
 
-// Inner component that has access to React Flow context
 export default function ExecutionDetail() {
   const executionsDocLink = useDocLink('executions')
   const { executionId }: { executionId: string } = useParams({ strict: false })
