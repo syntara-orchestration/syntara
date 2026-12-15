@@ -37,7 +37,6 @@ export function StepEditorPanelExpandButton({
   return (
     <Tooltip content={actionLabel} position="top-end" enableFlip={false}>
       <SynButton
-        size="sm"
         variant="plain"
         aria-label={actionLabel}
         onClick={handleClick}
