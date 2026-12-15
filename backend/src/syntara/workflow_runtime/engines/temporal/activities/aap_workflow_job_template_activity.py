@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import time
 from typing import Any, NoReturn
-from uuid import UUID
 
 import httpx
 import structlog
@@ -21,7 +20,6 @@ from syntara.core.lib.tls_utils import build_integration_httpx_verify
 from syntara.workflow_core.aap_types import AAPResourceType
 from syntara.workflow_core.constants import AAP_JOB_TERMINAL_STATUSES
 from syntara.workflow_core.models import AAPWorkflowJobTemplateOutput
-from syntara.workflow_core.utils.credential_scrubber import ensure_resolved_credentials_dict
 from syntara.workflow_runtime.engines.models import AAPWorkflowJobTemplateExecutorParameters
 from syntara.workflow_runtime.engines.temporal import constants
 from syntara.workflows.audit.aap_job_execution import (
@@ -35,9 +33,12 @@ from .aap_common import (
     AAPActivityExecutionError,
     build_aap_job_url,
     lookup_resource_by_name,
+    merge_extra_var_secrets,
+    parse_audit_ids,
     poll_until_complete,
     resolve_aap_auth,
     resolve_label_ids,
+    resolved_extra_var_secrets,
 )
 from .common import HEARTBEAT_PARTIAL_OUTPUT_KEY, HEARTBEAT_STOP_MONITOR, is_retryable_http_status
 from .output_mapping import dump_output
@@ -100,10 +101,7 @@ def _build_launch_body(
         value = getattr(config, config_attr)
         # Use truthiness to skip None, [], {}, "", 0, False
         if config_attr == "extra_vars" and secrets:
-            # Bound variables come from the encrypted side channel; the literals
-            # (if any) are the base, the resolved secrets win per variable.
-            merged = {**value, **secrets}
-            body[api_key] = merged
+            body[api_key] = merge_extra_var_secrets(value, secrets)
         elif value:
             body[api_key] = value
     return body
@@ -351,23 +349,12 @@ async def execute_aap_workflow_job_template_activity(  # noqa: PLR0915
     job_id = None
     workflow_job_url = None
     wjt_id = config.workflow_job_template_id
-    try:
-        exec_uuid = UUID(execution_id) if execution_id else None
-    except ValueError:
-        logger.warning("Invalid execution_id, audit events disabled", execution_id=execution_id)
-        exec_uuid = None
-    try:
-        actor_id = UUID(created_by_user_id) if created_by_user_id else None
-    except ValueError:
-        logger.warning("Invalid created_by_user_id, audit events disabled", created_by_user_id=created_by_user_id)
-        actor_id = None
+    exec_uuid, actor_id = parse_audit_ids(execution_id, created_by_user_id)
 
     try:
         timeout = httpx.Timeout(30.0, connect=10.0)
         async with httpx.AsyncClient(verify=verify, timeout=timeout) as client:
-            secret_extra_vars: dict[str, str] = ensure_resolved_credentials_dict(
-                input_config.get("_resolved_extra_var_credentials") or {}
-            )
+            secret_extra_vars = resolved_extra_var_secrets(input_config)
             job_id, wjt_id = await _launch_aap_workflow_job(
                 client, config, auth_headers, basic_auth, base_url, secret_extra_vars=secret_extra_vars
             )

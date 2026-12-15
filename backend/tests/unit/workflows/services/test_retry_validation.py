@@ -129,8 +129,9 @@ def _make_version(version: int, nodes: list[dict[str, Any]] | None = None) -> Mo
 @pytest.mark.asyncio
 async def test_validate_retry_missing_execution() -> None:
     session = _mock_session((None, "one"))
+    execution_id = uuid4()
     with pytest.raises(ExecutionNotFoundError):
-        await validate_retry_from_failure(session, uuid4(), ["step_2"])
+        await validate_retry_from_failure(session, execution_id, ["step_2"])
 
 
 @pytest.mark.asyncio

@@ -80,8 +80,9 @@ class TestCredentialOutputActivityInterceptor:
         next_interceptor.execute_activity.side_effect = ApplicationError(
             "HTTP 500", error_detail, type="HTTPError", non_retryable=True
         )
+        activity_input = self._make_input(has_credentials=True)
         with pytest.raises(ApplicationError) as exc_info:
-            await interceptor.execute_activity(self._make_input(has_credentials=True))
+            await interceptor.execute_activity(activity_input)
         assert exc_info.value.details[0]["_has_credentials"] is True
 
     @pytest.mark.asyncio
@@ -92,8 +93,9 @@ class TestCredentialOutputActivityInterceptor:
         next_interceptor.execute_activity.side_effect = ApplicationError(
             "HTTP 500", error_detail, type="HTTPError", non_retryable=True
         )
+        activity_input = self._make_input(has_credentials=False)
         with pytest.raises(ApplicationError) as exc_info:
-            await interceptor.execute_activity(self._make_input(has_credentials=False))
+            await interceptor.execute_activity(activity_input)
         assert "_has_credentials" not in exc_info.value.details[0]
 
     @pytest.mark.asyncio
@@ -109,5 +111,6 @@ class TestCredentialOutputActivityInterceptor:
         self, interceptor: _CredentialOutputActivityInterceptor, next_interceptor: MagicMock
     ) -> None:
         next_interceptor.execute_activity.side_effect = RuntimeError("boom")
+        activity_input = self._make_input(has_credentials=True)
         with pytest.raises(RuntimeError, match="boom"):
-            await interceptor.execute_activity(self._make_input(has_credentials=True))
+            await interceptor.execute_activity(activity_input)

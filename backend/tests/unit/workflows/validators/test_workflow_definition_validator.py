@@ -62,8 +62,9 @@ class TestValidWorkflowDefinition:
 
     @pytest.mark.parametrize("node_type", ["script", "script_python", "script_bash"])
     def test_v2_0_script_nodes_fail(self, validator: WorkflowValidator, node_type: str) -> None:
+        definition = _definition("2.0.0", node_type)
         with pytest.raises(SafeValueError, match=r"schema_version|schema validation failed"):
-            validator.validate_workflow_definition(_definition("2.0.0", node_type))
+            validator.validate_workflow_definition(definition)
 
     def test_http_request_credential_bindings_pass(self, validator: WorkflowValidator) -> None:
         definition = _valid_definition()

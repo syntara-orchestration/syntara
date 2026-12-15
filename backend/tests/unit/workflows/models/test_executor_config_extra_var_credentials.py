@@ -151,8 +151,9 @@ class TestExtraVarCredentialsRejectedShapes:
     @pytest.mark.parametrize("var_name", [" var2 ", "var2 ", " var2", "", "   ", "\tvar2"])
     def test_rejects_blank_or_padded_variable_name(self, build: Callable[[Any], dict[str, Any]], var_name: str) -> None:
         """A padded name would bind the secret to a variable the playbook never reads."""
+        params = build({var_name: CRED_A})
         with pytest.raises(ValidationError, match="extra_var_credentials"):
-            _MODEL_BY_BUILDER[build].model_validate(build({var_name: CRED_A}))
+            _MODEL_BY_BUILDER[build].model_validate(params)
 
     @_BOTH_NODE_TYPES
     def test_rejects_padded_name_alongside_literal_for_trimmed_name(
@@ -177,10 +178,12 @@ class TestExtraVarCredentialsRejectedShapes:
     def test_rejects_non_literal_or_non_canonical_value(
         self, build: Callable[[Any], dict[str, Any]], credential_id: str
     ) -> None:
+        params = build({"var2": credential_id})
         with pytest.raises(ValidationError, match="extra_var_credentials"):
-            _MODEL_BY_BUILDER[build].model_validate(build({"var2": credential_id}))
+            _MODEL_BY_BUILDER[build].model_validate(params)
 
     @_BOTH_NODE_TYPES
     def test_rejects_whole_field_template_string(self, build: Callable[[Any], dict[str, Any]]) -> None:
+        params = build("${trigger.bindings}")
         with pytest.raises(ValidationError, match="extra_var_credentials"):
-            _MODEL_BY_BUILDER[build].model_validate(build("${trigger.bindings}"))
+            _MODEL_BY_BUILDER[build].model_validate(params)

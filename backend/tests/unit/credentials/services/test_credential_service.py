@@ -385,8 +385,9 @@ class TestGetCredential:
         mock_session.exec.return_value = mock_result
 
         service = CredentialService(mock_session, mock_user, mock_secret_service)
+        credential_id = uuid4()
         with pytest.raises(CredentialNotFoundError):
-            await service.get_credential(uuid4())
+            await service.get_credential(credential_id)
 
 
 class TestUpdateCredential:

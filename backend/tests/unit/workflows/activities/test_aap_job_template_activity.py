@@ -202,12 +202,12 @@ class TestAAPJobTemplateExecution:
         launch_response = create_http_response(200, {"id": 456, "url": "/api/v2/jobs/456/"})
         failed_status_response = create_job_status_response(job_id=456, status="failed")
 
+        activity_config = build_activity_config(job_template_id=99)
         with (
             patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
             patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=failed_status_response),
             pytest.raises(ApplicationError) as exc_info,
         ):
-            activity_config = build_activity_config(job_template_id=99)
             await execute_aap_job_template_activity(activity_config, None)
 
         assert exc_info.value.type == "AAPJobExecutionError"
@@ -219,12 +219,12 @@ class TestAAPJobTemplateExecution:
         launch_response = create_http_response(200, {"id": 456, "url": "/api/v2/jobs/456/"})
         failed_status_response = create_job_status_response(job_id=456, status="failed")
 
+        activity_config = build_activity_config(job_template_id=99)
         with (
             patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
             patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=failed_status_response),
             pytest.raises(ApplicationError) as exc_info,
         ):
-            activity_config = build_activity_config(job_template_id=99)
             await execute_aap_job_template_activity(activity_config, None)
 
         # ApplicationError details contain the output dict with job_url
