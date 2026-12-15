@@ -82,4 +82,19 @@ describe('ExecutionHistoryCompactMeta', () => {
 
     expect(screen.getByText(/Jun 14, 2024/)).toBeInTheDocument()
   })
+
+  it('falls back to creation date when version name is an empty string', () => {
+    render(
+      <ExecutionHistoryCompactMeta
+        elapsedLabel="Elapsed time: 1s"
+        runIdLabel={null}
+        versionHref="/workflows/wf/versions/1"
+        versionName=""
+        versionCreatedAt="2024-06-14T10:00:00Z"
+      />
+    )
+
+    expect(screen.getByRole('link', { name: /Jun 14, 2024/ })).toHaveAttribute('href', '/workflows/wf/versions/1')
+  })
+
 })

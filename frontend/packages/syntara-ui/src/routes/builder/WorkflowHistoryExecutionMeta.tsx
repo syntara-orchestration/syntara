@@ -1,4 +1,4 @@
-import { Content, ContentVariants, Stack, Truncate } from '@patternfly/react-core'
+import { Content, ContentVariants, Stack, Tooltip, Truncate } from '@patternfly/react-core'
 
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
@@ -7,6 +7,16 @@ import { formatHistoryDateTime } from './historyDateUtils'
 import styles from './WorkflowHistoryCard.module.css'
 
 const TRUNCATED_ID_LENGTH = 8
+
+function resolveExecutionVersionLinkLabel(
+  versionName: string | null | undefined,
+  versionCreatedAt: string | null | undefined
+): string | null {
+  const trimmedName = versionName?.trim()
+  if (trimmedName) return trimmedName
+  if (versionCreatedAt) return formatHistoryDateTime(versionCreatedAt)
+  return null
+}
 
 type ExecutionHistoryCompactMetaProps = Readonly<{
   elapsedLabel: string
@@ -47,7 +57,11 @@ export function ExecutionHistoryLegacyMeta({
         <Content component={ContentVariants.small} className={styles.historyRowMeta}>
           {'Version: '}
           <SynLink to={versionHref} className={styles.historyRowRaised}>
-            {versionName ? <Truncate content={versionName} /> : <ExecutionTimestamp dateString={versionCreatedAt} />}
+            {versionName?.trim() ? (
+              <Truncate content={versionName.trim()} />
+            ) : (
+              <ExecutionTimestamp dateString={versionCreatedAt} timeFormat="short" />
+            )}
           </SynLink>
         </Content>
       )}
@@ -74,7 +88,7 @@ export function ExecutionHistoryCompactMeta({
   }
   const firstLine = firstLineParts.join(' · ')
 
-  const versionLabel = versionName ?? (versionCreatedAt ? formatHistoryDateTime(versionCreatedAt) : null)
+  const versionLabel = resolveExecutionVersionLinkLabel(versionName, versionCreatedAt)
 
   return (
     <Stack className={styles.compactMetadataStack}>
@@ -83,9 +97,11 @@ export function ExecutionHistoryCompactMeta({
       </Content>
       {versionHref && versionLabel ? (
         <Content component={ContentVariants.small} className={styles.compactMetadata}>
-          <SynLink to={versionHref} className={`${styles.historyRowRaised} ${styles.compactMetadataLink}`}>
-            <Truncate content={versionLabel} />
-          </SynLink>
+          <Tooltip content={versionLabel}>
+            <SynLink to={versionHref} className={`${styles.historyRowRaised} ${styles.compactMetadataLink}`}>
+              <Truncate content={versionLabel} />
+            </SynLink>
+          </Tooltip>
         </Content>
       ) : null}
     </Stack>
