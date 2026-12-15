@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import select
 
+from syntara.authz.engine import AuthzRequest, AuthzResult
 from syntara.authz.models import Project
 from syntara.workflows.models import Workflow, WorkflowVersion
 from tests.helpers.workflow import create_minimal_workflow_definition
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from httpx import AsyncClient
     from sqlmodel.ext.asyncio.session import AsyncSession
 
+    from syntara.authz.evaluator import AuthzEvaluator
     from syntara.core.models import User
 
 
@@ -50,6 +52,7 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Builder Verify reports published child-contract errors without saving its candidate."""
     project_id = UUID(test_project_id)
@@ -126,6 +129,22 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
     parent = await add_workflow("parent", baseline_parent_definition, published=True)
     await test_db_session.commit()
 
+    async def allow_child_read(
+        _session: AsyncSession,
+        _evaluator: AuthzEvaluator,
+        _request: AuthzRequest,
+    ) -> AuthzResult:
+        return AuthzResult(
+            allowed=True,
+            denied=False,
+            matched_policy="test-allow",
+            denial_reason="",
+            denied_by="",
+            effective_policies=[],
+        )
+
+    monkeypatch.setattr("syntara.workflows.services.workflow_service.authorize", allow_child_read)
+
     candidate_definition = {
         "schema_version": "2.0.0",
         "name": "Parent draft",
@@ -192,6 +211,185 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
     assert parent.current_version == 1
     assert parent.published_version_id is not None
     assert len(saved_versions.all()) == 1
+
+
+@pytest.mark.asyncio
+async def test_contextual_verify_does_not_disclose_unreadable_child_contract(
+    jwt_client: AsyncClient,
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A parent reader without child read access receives only an unavailable finding."""
+    project_id = UUID(test_project_id)
+    child = Workflow(
+        name=f"restricted-child-{uuid4().hex[:8]}",
+        created_by=test_user.id,
+        project_id=project_id,
+        current_version=1,
+        is_enabled=False,
+    )
+    parent = Workflow(
+        name=f"verify-parent-{uuid4().hex[:8]}",
+        created_by=test_user.id,
+        project_id=project_id,
+        current_version=1,
+        is_enabled=False,
+    )
+    test_db_session.add(child)
+    test_db_session.add(parent)
+    await test_db_session.flush()
+    child_version = WorkflowVersion(
+        workflow_id=child.id,
+        version=1,
+        schema_version="2.0.0",
+        workflow_definition={
+            "schema_version": "2.0.0",
+            "name": "Restricted child",
+            "triggers": [
+                {
+                    "id": "child_entry",
+                    "type": "subworkflow_trigger",
+                    "parameters": {
+                        "input_schema": {
+                            "type": "object",
+                            "properties": {"secret_release_key": {"type": "string"}},
+                            "required": ["secret_release_key"],
+                        }
+                    },
+                }
+            ],
+            "nodes": [],
+            "edges": [],
+        },
+        created_by=test_user.id,
+    )
+    parent_version = WorkflowVersion(
+        workflow_id=parent.id,
+        version=1,
+        schema_version="2.0.0",
+        workflow_definition={
+            "schema_version": "2.0.0",
+            "name": "Verify parent",
+            "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [],
+            "edges": [],
+        },
+        created_by=test_user.id,
+    )
+    test_db_session.add(child_version)
+    test_db_session.add(parent_version)
+    await test_db_session.flush()
+    child.published_version_id = child_version.id
+    parent.published_version_id = parent_version.id
+    child.is_enabled = True
+    parent.is_enabled = True
+    await test_db_session.commit()
+
+    async def deny_child_read(
+        _session: AsyncSession,
+        _evaluator: AuthzEvaluator,
+        _request: AuthzRequest,
+    ) -> AuthzResult:
+        return AuthzResult(
+            allowed=False,
+            denied=True,
+            matched_policy="",
+            denial_reason="denied for test",
+            denied_by="test",
+            effective_policies=[],
+        )
+
+    monkeypatch.setattr("syntara.workflows.services.workflow_service.authorize", deny_child_read)
+    candidate = {
+        "schema_version": "2.0.0",
+        "name": "Verify parent draft",
+        "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [
+            {
+                "id": "call_child",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(child.id),
+                    "trigger_node_id": "child_entry",
+                    "input_mapping": {},
+                },
+            }
+        ],
+        "edges": [{"from": "manual", "to": "call_child"}],
+    }
+
+    response = await jwt_client.post(
+        f"/api/v1/workflows/{parent.id}/validate",
+        json={"workflow_definition": candidate},
+    )
+
+    assert response.status_code == 422
+    findings = response.json()["validation_result"]["findings"]
+    assert len(findings) == 1
+    assert findings[0]["message"] == "The selected child workflow is no longer available."
+    assert "secret_release_key" not in response.text
+    assert "no published version" not in response.text.lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("malformed_nodes", ["not-a-list", [17]])
+async def test_contextual_verify_returns_schema_findings_for_malformed_nodes(
+    jwt_client: AsyncClient,
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: str,
+    malformed_nodes: object,
+) -> None:
+    """Malformed drafts keep structured schema findings instead of failing reference checks."""
+    parent = Workflow(
+        name=f"malformed-verify-parent-{uuid4().hex[:8]}",
+        created_by=test_user.id,
+        project_id=UUID(test_project_id),
+        current_version=1,
+        is_enabled=False,
+    )
+    test_db_session.add(parent)
+    await test_db_session.flush()
+    version = WorkflowVersion(
+        workflow_id=parent.id,
+        version=1,
+        schema_version="2.0.0",
+        workflow_definition={
+            "schema_version": "2.0.0",
+            "name": "Valid stored workflow",
+            "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [],
+            "edges": [],
+        },
+        created_by=test_user.id,
+    )
+    test_db_session.add(version)
+    await test_db_session.flush()
+    parent.published_version_id = version.id
+    parent.is_enabled = True
+    await test_db_session.commit()
+
+    response = await jwt_client.post(
+        f"/api/v1/workflows/{parent.id}/validate",
+        json={
+            "workflow_definition": {
+                "schema_version": "2.0.0",
+                "name": "Malformed draft",
+                "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
+                "nodes": malformed_nodes,
+                "edges": [],
+            }
+        },
+    )
+
+    assert response.status_code == 422
+    data = response.json()
+    assert data["code"] == "WORKFLOW_DEFINITION_INVALID"
+    findings = data["validation_result"]["findings"]
+    assert findings
+    assert all(finding["severity"] == "error" for finding in findings)
 
 
 @pytest.mark.asyncio

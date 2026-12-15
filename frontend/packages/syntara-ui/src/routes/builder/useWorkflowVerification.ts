@@ -1,6 +1,6 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
 import type { WorkflowAPI } from '@syntara/contracts'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
 import { useAlerts } from '../../providers/alerts/AlertContext'
@@ -108,6 +108,25 @@ function applyValidationState(dispatch: (action: BuilderAction) => void, finding
     dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
   }
   useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(findings))
+}
+
+function getCurrentWorkflowDefinitionSnapshot(currentWorkflowId?: string): string | null {
+  const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
+  if (!currentWorkflow) return null
+
+  try {
+    const definition = buildWorkflowDefinition({
+      workflowName: currentWorkflow.name ?? 'workflow',
+      workflowDescription: currentWorkflow.description ?? '',
+      activities: currentWorkflow.workflow.activities,
+      triggers: currentWorkflow.triggers ?? [],
+      edges,
+      nodePositions,
+    })
+    return JSON.stringify({ workflowId: currentWorkflowId, definition })
+  } catch {
+    return null
+  }
 }
 
 export function extractValidationErrors(err: Record<string, unknown> | undefined): ValidationError[] | null {
@@ -219,24 +238,33 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
   const { showError, showSuccess } = useAlerts()
   const { defaults } = useWorkflowEngineDefaults()
   const [isVerifying, setIsVerifying] = useState(false)
+  const latestVerificationRequest = useRef(0)
+  const currentWorkflowIdRef = useRef(currentWorkflowId)
   const validationErrorCount = useWorkflowStore((state) => state.validationErrorCount)
+
+  useEffect(() => {
+    currentWorkflowIdRef.current = currentWorkflowId
+  }, [currentWorkflowId])
 
   const handleVerify = useCallback(
     (onValid?: () => void, options?: { silent?: boolean }) => {
+      const requestId = ++latestVerificationRequest.current
       const silent = options?.silent ?? false
-
       const run = async () => {
         if (beforeVerify) {
           const ready = await beforeVerify()
           if (!ready) {
             dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+            if (requestId === latestVerificationRequest.current) setIsVerifying(false)
             return
           }
         }
+        if (requestId !== latestVerificationRequest.current) return
 
         const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
         if (!currentWorkflow) {
           dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+          if (requestId === latestVerificationRequest.current) setIsVerifying(false)
           return
         }
 
@@ -261,6 +289,7 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
+          if (requestId === latestVerificationRequest.current) setIsVerifying(false)
           return
         }
 
@@ -274,6 +303,7 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
 
         setIsVerifying(true)
         const workflowDefinition = definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition']
+        const requestSnapshot = JSON.stringify({ workflowId: currentWorkflowId, definition })
         const validationRequest = currentWorkflowId
           ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
               params: { path: { workflow_id: currentWorkflowId } },
@@ -284,6 +314,13 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
             })
         try {
           const resp = await validationRequest
+          if (
+            requestId !== latestVerificationRequest.current ||
+            currentWorkflowIdRef.current !== currentWorkflowId ||
+            getCurrentWorkflowDefinitionSnapshot(currentWorkflowId) !== requestSnapshot
+          ) {
+            return
+          }
           processValidateResponse(resp, dispatch, {
             frontendUtilsErrors,
             onValid,
@@ -292,11 +329,18 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
             showError,
           })
         } catch (err: unknown) {
+          if (
+            requestId !== latestVerificationRequest.current ||
+            currentWorkflowIdRef.current !== currentWorkflowId ||
+            getCurrentWorkflowDefinitionSnapshot(currentWorkflowId) !== requestSnapshot
+          ) {
+            return
+          }
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
         } finally {
-          setIsVerifying(false)
+          if (requestId === latestVerificationRequest.current) setIsVerifying(false)
         }
       }
 

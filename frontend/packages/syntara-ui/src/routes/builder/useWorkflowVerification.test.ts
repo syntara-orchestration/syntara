@@ -1597,4 +1597,102 @@ describe('verification of incomplete nodes', () => {
       expect(mockSetValidationErrorCount).toHaveBeenCalledWith(3)
     })
   })
+
+  it('ignores an older Verify response that arrives after the latest response', async () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      const promise = new Promise<T>((resolvePromise) => {
+        resolve = resolvePromise
+      })
+      return { promise, resolve }
+    }
+
+    mockGetState.mockReturnValue(workflowWithNodes)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    const olderRequest = deferred<{
+      data?: { is_valid?: boolean; findings?: Array<{ message: string }> }
+      error?: unknown
+      response: { ok: boolean }
+    }>()
+    const latestRequest = deferred<{
+      data?: { is_valid?: boolean; findings?: Array<{ message: string; node_id?: string }> }
+      error?: unknown
+      response: { ok: boolean }
+    }>()
+    mockPost.mockReturnValueOnce(olderRequest.promise).mockReturnValueOnce(latestRequest.promise)
+
+    const onOlderRequestValid = vi.fn()
+    const { result } = renderVerificationHook()
+    act(() => result.current.handleVerify(onOlderRequestValid))
+    act(() => result.current.handleVerify())
+
+    await act(() => {
+      latestRequest.resolve({
+        data: { is_valid: false, findings: [{ message: 'Latest permission denial', node_id: 'script-1' }] },
+        error: undefined,
+        response: { ok: true },
+      })
+      return latestRequest.promise
+    })
+    await waitFor(() => expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1))
+
+    await act(() => {
+      olderRequest.resolve({
+        data: { is_valid: true, findings: [] },
+        error: undefined,
+        response: { ok: true },
+      })
+      return olderRequest.promise
+    })
+
+    const errorActions = mockDispatch.mock.calls.filter(
+      (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+    )
+    expect(errorActions).toHaveLength(1)
+    expect((errorActions[0]?.[0] as { payload: Array<{ message: string }> }).payload[0]?.message).toBe(
+      'Latest permission denial'
+    )
+    expect(mockSetValidationErrorCount).toHaveBeenLastCalledWith(1)
+    expect(onOlderRequestValid).not.toHaveBeenCalled()
+    expect(mockShowSuccess).not.toHaveBeenCalled()
+    expect(result.current.isVerifying).toBe(false)
+  })
+
+  it('ignores a Verify result when the draft changes before the response arrives', async () => {
+    let resolveRequest!: (value: {
+      data?: { is_valid?: boolean; findings?: Array<{ message: string }> }
+      error?: unknown
+      response: { ok: boolean }
+    }) => void
+    const request = new Promise<{
+      data?: { is_valid?: boolean; findings?: Array<{ message: string }> }
+      error?: unknown
+      response: { ok: boolean }
+    }>((resolve) => {
+      resolveRequest = resolve
+    })
+
+    mockGetState.mockReturnValue(workflowWithNodes)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockPost.mockReturnValue(request)
+
+    const { result } = renderVerificationHook()
+    act(() => result.current.handleVerify())
+
+    mockBuildDefinition.mockReturnValue({ nodes: [{ id: 'changed' }], edges: [], triggers: [] })
+    await act(() => {
+      resolveRequest({
+        data: { is_valid: true, findings: [] },
+        error: undefined,
+        response: { ok: true },
+      })
+      return request
+    })
+
+    expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+    expect(mockDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_VALIDATION_ERRORS' }))
+    expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
+    expect(mockShowSuccess).not.toHaveBeenCalled()
+    expect(result.current.isVerifying).toBe(false)
+  })
 })

@@ -7,7 +7,7 @@ HTTP/API concerns in the FastAPI endpoints.
 import asyncio
 import json
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -146,6 +146,70 @@ def _on_schedule_delete_done(task: asyncio.Task[None]) -> None:
         "Best-effort scheduled trigger deletion failed — reconciliation worker will clean up orphans",
         error=str(exc),
         exc_info=(type(exc), exc, exc.__traceback__),
+    )
+
+
+def _has_safe_subworkflow_reference_structure(workflow_definition: Mapping[str, Any]) -> bool:
+    """Return whether Sub-workflow checks can safely inspect candidate nodes."""
+    nodes = workflow_definition.get("nodes")
+    return isinstance(nodes, list) and all(
+        isinstance(node, Mapping) and ("parameters" not in node or isinstance(node["parameters"], Mapping))
+        for node in nodes
+    )
+
+
+def _has_safe_workflow_reference_structure(workflow_definition: Mapping[str, Any]) -> bool:
+    """Return whether external-reference checks can safely inspect graph elements."""
+    triggers = workflow_definition.get("triggers")
+    return (
+        _has_safe_subworkflow_reference_structure(workflow_definition)
+        and isinstance(triggers, list)
+        and all(
+            isinstance(trigger, Mapping) and ("parameters" not in trigger or isinstance(trigger["parameters"], Mapping))
+            for trigger in triggers
+        )
+    )
+
+
+def _is_optional_string(value: object) -> bool:
+    return value is None or isinstance(value, str)
+
+
+def _has_safe_node_external_references(node: Mapping[str, Any]) -> bool:
+    parameters = node.get("parameters", {})
+    if not all(_is_optional_string(parameters.get(field_name)) for field_name in ("integration_id", "llm_model_id")):
+        return False
+    connections = parameters.get("integration_connections")
+    if connections is not None and (
+        not isinstance(connections, list) or any(not isinstance(connection, Mapping) for connection in connections)
+    ):
+        return False
+    if isinstance(connections, list) and any(
+        not _is_optional_string(connection.get("integration_id")) for connection in connections
+    ):
+        return False
+    selections = parameters.get("tool_selections")
+    return selections is None or (
+        isinstance(selections, list) and all(isinstance(selection, str) for selection in selections)
+    )
+
+
+def _has_safe_trigger_external_references(trigger: Mapping[str, Any]) -> bool:
+    if trigger.get("type") not in {"webhook_trigger", "eda_trigger"}:
+        return True
+    parameters = trigger.get("parameters", {})
+    service_account_ids = parameters.get("authorized_service_account_ids")
+    return service_account_ids is None or (
+        isinstance(service_account_ids, list) and all(isinstance(account_id, str) for account_id in service_account_ids)
+    )
+
+
+def _has_safe_external_reference_structure(workflow_definition: Mapping[str, Any]) -> bool:
+    """Guard external-resource validation against malformed draft-only fields."""
+    if not _has_safe_workflow_reference_structure(workflow_definition):
+        return False
+    return all(_has_safe_node_external_references(node) for node in workflow_definition.get("nodes", [])) and all(
+        _has_safe_trigger_external_references(trigger) for trigger in workflow_definition.get("triggers", [])
     )
 
 
@@ -791,6 +855,47 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         return [*ref_findings, *subworkflow_findings]
 
+    async def _can_read_child_workflow_for_verify(
+        self,
+        workflow_id: UUID,
+        project_name: str,
+        workflow_labels: Mapping[str, str],
+    ) -> bool:
+        """Check child read access before contextual Verify inspects its contract."""
+        if self.opa_client is None:
+            return False
+        result = await authorize(
+            self.session,
+            self.opa_client,
+            AuthzRequest(
+                user_id=self.user.id,
+                action="read",
+                resource_type="workflow",
+                resource_id=str(workflow_id),
+                resource_project=project_name,
+                resource_labels=dict(workflow_labels),
+                user_labels=self.user.labels,
+                user_metadata=self.user.authz_metadata,
+            ),
+        )
+        return result.allowed
+
+    async def _verify_child_read_callback(
+        self,
+        workflow_id: UUID,
+        project_id: UUID,
+        workflow_labels: Mapping[str, str],
+        project_name_cache: dict[UUID, str | None],
+    ) -> bool:
+        """Resolve a project name once, then use the normal workflow read policy."""
+        if project_id not in project_name_cache:
+            project_result = await self.session.exec(select(Project.name).where(Project.id == project_id))
+            project_name_cache[project_id] = project_result.first()
+        project_name = project_name_cache[project_id]
+        if project_name is None:
+            return False
+        return await self._can_read_child_workflow_for_verify(workflow_id, project_name, workflow_labels)
+
     async def validate_workflow_for_builder(
         self,
         workflow_id: UUID,
@@ -810,15 +915,41 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             system_continue_on_failure=system_cof,
         )
         reference_findings: list[ValidationFinding] = []
-        if workflow.project_id is not None:
-            reference_findings.extend(
-                await self._validate_project_workflow_references(
-                    workflow_definition,
-                    workflow.project_id,
-                    workflow.id,
-                )
+        project_name_cache: dict[UUID, str | None] = {}
+
+        async def can_read_child_for_verify(
+            target_id: UUID,
+            target_project_id: UUID,
+            labels: Mapping[str, str],
+        ) -> bool:
+            return await self._verify_child_read_callback(
+                target_id,
+                target_project_id,
+                labels,
+                project_name_cache,
             )
-        reference_findings.extend(validate_self_referencing_subworkflows(workflow_definition, workflow.id))
+
+        if workflow.project_id is not None:
+            if _has_safe_external_reference_structure(workflow_definition):
+                reference_findings.extend(
+                    await validate_workflow_references(
+                        self.session,
+                        workflow_definition,
+                        workflow.project_id,
+                    )
+                )
+            if _has_safe_subworkflow_reference_structure(workflow_definition):
+                reference_findings.extend(
+                    await validate_subworkflow_project_references(
+                        self.session,
+                        workflow_definition,
+                        workflow.project_id,
+                        workflow_id=workflow.id,
+                        can_read_target_workflow=can_read_child_for_verify,
+                    )
+                )
+        if _has_safe_subworkflow_reference_structure(workflow_definition):
+            reference_findings.extend(validate_self_referencing_subworkflows(workflow_definition, workflow.id))
         return ValidationResult.from_findings([*definition_result.findings, *reference_findings])
 
     def _is_duplicate_name_error(self, e: IntegrityError) -> bool:
