@@ -1,4 +1,4 @@
-import { Content, ContentVariants, Stack, Truncate } from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Stack, Truncate } from '@patternfly/react-core'
 import type { ReactNode } from 'react'
 
 import { SynLink } from '../../components/SynLink'
@@ -82,17 +82,27 @@ export function ExecutionHistoryCompactMeta({
     )
   }
 
+  const prefixTitle = parts.join(' · ')
+
   return (
     <Content component={ContentVariants.small} className={styles.compactMetadata}>
-      <span className={styles.compactMetadataLine} title={parts.join(' · ')}>
-        {parts.join(' · ')}
+      <Flex
+        className={styles.compactMetadataRow}
+        flexWrap={{ default: 'nowrap' }}
+        alignItems={{ default: 'alignItemsBaseline' }}
+      >
+        <FlexItem className={styles.compactMetadataPrefix} title={prefixTitle}>
+          {prefixTitle}
+        </FlexItem>
         {versionNode ? (
           <>
-            {' · '}
-            {versionNode}
+            <FlexItem className={styles.compactMetadataSep} aria-hidden>
+              {' · '}
+            </FlexItem>
+            <FlexItem className={styles.compactMetadataVersionSlot}>{versionNode}</FlexItem>
           </>
         ) : null}
-      </span>
+      </Flex>
     </Content>
   )
 }
