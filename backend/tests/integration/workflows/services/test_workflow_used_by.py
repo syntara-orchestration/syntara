@@ -807,6 +807,16 @@ async def test_delete_referenced_requires_confirm_and_audits(
     events: list[Any] = []
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", lambda event: events.append(event))
 
+    # Helen review #1: EP cleanup is an un-rollback-able external side effect, so it must only
+    # run once the deletion is actually going ahead. Patch the wrapper at its lookup location in
+    # the service module so we can assert exactly when it is (and is not) invoked.
+    from unittest.mock import AsyncMock
+
+    import syntara.workflows.services.workflow_service as workflow_service_module
+
+    ep_cleanup = AsyncMock()
+    monkeypatch.setattr(workflow_service_module, "delete_execution_plane_work_items", ep_cleanup)
+
     with pytest.raises(WorkflowReferencedByPublishedParentsError) as exc_info:
         await service.delete_workflow(child)
     assert exc_info.value.referencing_count == 2
@@ -814,6 +824,8 @@ async def test_delete_referenced_requires_confirm_and_audits(
     test_db_session.expire_all()
     assert await test_db_session.get(Workflow, child) is not None
     assert events == []
+    # Scenario 1: unconfirmed deletion of a referenced workflow is rejected (409) before EP cleanup.
+    ep_cleanup.assert_not_called()
 
     await service.delete_workflow(child, confirm=True)
     test_db_session.expire_all()
@@ -833,6 +845,8 @@ async def test_delete_referenced_requires_confirm_and_audits(
         parent_a_workflow.name,
         parent_b_workflow.name,
     }
+    # Scenario 2: confirmed deletion of the referenced workflow invokes EP cleanup exactly once.
+    assert ep_cleanup.call_count == 1
 
     unreferenced = await _publish(
         test_db_session,
@@ -850,6 +864,8 @@ async def test_delete_referenced_requires_confirm_and_audits(
     assert unreferenced_deletions[0].workflow_id == unreferenced
     assert unreferenced_deletions[0].actor_id == actor_id
     assert unreferenced_deletions[0].referencing_parent_ids is None
+    # Scenario 3: deleting an unreferenced workflow also invokes EP cleanup (the second call here).
+    assert ep_cleanup.call_count == 2
 
 
 @pytest.mark.integration
@@ -1271,3 +1287,58 @@ async def test_used_by_populates_published_version_timestamp_from_publish_events
     assert row.published_version_published_at == published_at
     # No saved name on this version, so the timestamp is the fallback label source.
     assert row.published_version_name is None
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_delete_with_active_executions_skips_ep_cleanup(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario 4: a workflow with non-terminal executions is rejected before EP cleanup runs.
+
+    The active-executions gate sits above the referencing-parents gate, so even with
+    ``confirm=True`` the rejection must happen before any Execution Plane side effect (Helen
+    review #1).
+    """
+    from unittest.mock import AsyncMock
+
+    import syntara.workflows.services.workflow_service as workflow_service_module
+    from syntara.workflows.models import Execution, ExecutionStatus
+    from syntara.workflows.exceptions import WorkflowHasActiveExecutionsError
+
+    actor_id = test_user.id
+    service = WorkflowService(test_db_session, test_user)
+    workflow_id = await _publish(
+        test_db_session,
+        created_by=actor_id,
+        project_id=test_project_id,
+        definition=_plain_def(),
+        name=f"active-{uuid4().hex[:8]}",
+    )
+    workflow = await test_db_session.get(Workflow, workflow_id)
+    assert workflow is not None
+    assert workflow.published_version_id is not None
+    test_db_session.add(
+        Execution(
+            id=uuid4(),
+            workflow_id=workflow_id,
+            workflow_version_id=workflow.published_version_id,
+            project_id=test_project_id,
+            temporal_workflow_id=f"temporal-{uuid4().hex}",
+            status=ExecutionStatus.RUNNING,
+            created_by=actor_id,
+            updated_by=actor_id,
+        )
+    )
+    await test_db_session.commit()
+
+    ep_cleanup = AsyncMock()
+    monkeypatch.setattr(workflow_service_module, "delete_execution_plane_work_items", ep_cleanup)
+
+    with pytest.raises(WorkflowHasActiveExecutionsError):
+        await service.delete_workflow(workflow_id, confirm=True)
+
+    # The active-executions gate rejects the deletion before any EP side effect is requested.
+    ep_cleanup.assert_not_called()
+    test_db_session.expire_all()
+    assert await test_db_session.get(Workflow, workflow_id) is not None

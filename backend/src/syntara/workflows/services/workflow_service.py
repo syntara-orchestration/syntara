@@ -2438,12 +2438,17 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if non_terminal_count:
             raise WorkflowHasActiveExecutionsError(non_terminal_count, workflow_id=workflow_id)
 
-        await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
-
+        # The confirmation gate must run BEFORE the Execution Plane cleanup: that call is an
+        # asynchronous external side effect that cannot be rolled back with the request, so it
+        # must only be requested once the deletion is actually going ahead (past the active-
+        # executions gate above and the referencing-published-parents gate here).
         referencing_parent_ids = await self.get_referencing_published_parent_ids(workflow_id)
         referencing_count = len(referencing_parent_ids)
         if referencing_count and not confirm:
             raise WorkflowReferencedByPublishedParentsError(referencing_count, workflow_id=workflow_id)
+
+        await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
+
         referencing_parent_names = await self._get_workflow_names_for_audit(
             referencing_parent_ids,
             target_workflow_id=workflow_id,
