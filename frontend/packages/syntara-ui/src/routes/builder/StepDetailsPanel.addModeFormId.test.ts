@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { getAddModeFormId } from './StepDetailsPanel'
+import { getAddModeFormId } from './stepFormIds'
 
 // Regression guard for the add-step Create button. The toolbar submits a step by
 // document.getElementById(formId).requestSubmit(), so the id returned here MUST match
