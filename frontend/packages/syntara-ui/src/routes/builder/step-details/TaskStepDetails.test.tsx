@@ -27,6 +27,7 @@ function lastActivityUpdateId(): string {
 }
 const mockCreateAAPJobTemplateActivity = vi.fn()
 const realCreateAAPJobTemplateActivity = workflowStore.createAAPJobTemplateActivity
+const realCreateAAPWorkflowTemplateActivity = workflowStore.createAAPWorkflowTemplateActivity
 
 vi.spyOn(workflowStore, 'useWorkflowStore')
 vi.spyOn(workflowStore, 'useWorkflowStoreActions')
@@ -178,7 +179,6 @@ vi.mock('../step-forms/AAPJobTemplateForm', () => ({
             job_template_id: undefined,
           })
         }
-        data-testid="aap-submit-toggle-off-button"
       >
         Update after disabling input variables
       </button>
@@ -200,6 +200,7 @@ vi.mock('../step-forms/AAPWorkflowTemplateForm', () => ({
     onCancel: () => void
     submitButtonText?: string
     onHeaderContentChange: (content: ReactNode | null) => void
+    initialData?: Record<string, unknown>
   }) => (
     <div data-testid="aap-workflow-template-form">
       <button
@@ -214,6 +215,19 @@ vi.mock('../step-forms/AAPWorkflowTemplateForm', () => ({
         data-testid="workflow-submit-button"
       >
         {submitButtonText ?? 'Add step'}
+      </button>
+      <button
+        onClick={() =>
+          onSubmit({
+            name: 'Updated Workflow Task',
+            use_input_variables: false,
+            organization_name: 'Default',
+            workflow_job_template_name: 'Sample workflow job template',
+            workflow_job_template_id: undefined,
+          })
+        }
+      >
+        Update workflow after disabling input variables
       </button>
       <button onClick={onCancel} data-testid="workflow-cancel-button">
         Cancel
@@ -529,14 +543,57 @@ describe('TaskStepDetails Component', () => {
       },
     }
 
+    vi.mocked(workflowStore.createAAPJobTemplateActivity).mockImplementation(realCreateAAPJobTemplateActivity)
     renderTaskStepDetails(taskData, 'task-aap')
 
     // User toggles "Use input variables" back off and submits without
     // re-picking from the job template dropdown.
-    await user.click(screen.getByTestId('aap-submit-toggle-off-button'))
+    await user.click(screen.getByRole('button', { name: 'Update after disabling input variables' }))
 
     expect(mockShowError).not.toHaveBeenCalled()
-    expect(mockUpdateActivity).toHaveBeenCalledWith('task-aap', expect.objectContaining({ name: 'Updated AAP Task' }))
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    const savedActivity = lastActivityUpdate()
+    expect(savedActivity).toMatchObject({
+      name: 'Updated AAP Task',
+      parameters: {
+        job_template_name: 'Azure web application deployment demo',
+        organization_name: 'Default',
+      },
+    })
+    expect(savedActivity.parameters).not.toHaveProperty('job_template_id')
+  })
+
+  it('keeps the workflow job template valid when "Use input variables" is turned back off', async () => {
+    const user = userEvent.setup()
+    const taskData = {
+      type: 'aap_workflow_job_template' as const,
+      id: 'task-workflow',
+      name: 'AAP Workflow Task',
+      parameters: {
+        organization_name: 'Default',
+        workflow_job_template_name: 'Sample workflow job template',
+        use_input_variables: true,
+      },
+    }
+
+    vi.spyOn(workflowStore, 'createAAPWorkflowTemplateActivity').mockImplementation(
+      realCreateAAPWorkflowTemplateActivity
+    )
+    renderTaskStepDetails(taskData, 'task-workflow')
+
+    await user.click(screen.getByRole('button', { name: 'Update workflow after disabling input variables' }))
+
+    expect(mockShowError).not.toHaveBeenCalled()
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    const savedWorkflowActivity = lastActivityUpdate()
+    expect(savedWorkflowActivity).toMatchObject({
+      name: 'Updated Workflow Task',
+      parameters: {
+        workflow_job_template_name: 'Sample workflow job template',
+        organization_name: 'Default',
+      },
+    })
+    expect(savedWorkflowActivity.parameters).not.toHaveProperty('workflow_job_template_id')
   })
 
   it('calls updateActivity on successful AAP form submission', async () => {
