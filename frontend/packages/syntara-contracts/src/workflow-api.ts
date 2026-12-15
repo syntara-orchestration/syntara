@@ -1807,12 +1807,12 @@ export interface components {
        */
       tool_selections?: string[]
       /**
-       * Maximum Model Calls
+       * Max Model Calls
        * @description Step-level maximum model calls. Overrides the global task-agent limit when set.
        */
       max_model_calls?: number | null
       /**
-       * Maximum Tool Calls
+       * Max Tool Calls
        * @description Step-level maximum MCP tool calls. Overrides the global task-agent limit when set.
        */
       max_tool_calls?: number | null
