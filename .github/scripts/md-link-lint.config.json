@@ -1,6 +1,8 @@
 {
   "defaultProfile": "github",
   "targetProfiles": {
-    "docs/**": "python-markdown"
+    "docs/**": "python-markdown",
+    "backend/docs/**": "python-markdown",
+    "frontend/docs/**": "python-markdown"
   }
 }
