@@ -96,5 +96,4 @@ describe('ExecutionHistoryCompactMeta', () => {
 
     expect(screen.getByRole('link', { name: /Jun 14, 2024/ })).toHaveAttribute('href', '/workflows/wf/versions/1')
   })
-
 })
