@@ -7,7 +7,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Select, cast, text, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import select
+from sqlmodel import or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql._expression_select_cls import SelectOfScalar
 
@@ -418,7 +418,7 @@ class RoleService(BaseService):
             await self._check_name_conflict(name, role.project_id)
             old_name = role.name
             role.name = name
-            await self._propagate_role_rename(old_name, name)
+            await self._propagate_role_rename(old_name, name, role.project_id)
         if description is not None:
             role.description = description
         if policies is not None:
@@ -453,8 +453,7 @@ class RoleService(BaseService):
             msg = "Cannot delete builtin role"
             raise BuiltinProtectionError(msg)
 
-        results = await self.session.exec(select(RoleAssignment).where(RoleAssignment.role_name == role.name))
-        assignments = results.all()
+        assignments = await self._assignments_of_role(role.name, role.project_id)
         affected_count = len(assignments)
         for row in assignments:
             await self.session.delete(row)
@@ -473,10 +472,34 @@ class RoleService(BaseService):
             ),
         )
 
-    async def _propagate_role_rename(self, old_name: str, new_name: str) -> None:
-        """Update all assignments that reference the old role name."""
-        results = await self.session.exec(select(RoleAssignment).where(RoleAssignment.role_name == old_name))
-        for row in results.all():
+    async def _assignments_of_role(self, name: str, project_id: UUID | None) -> list[RoleAssignment]:
+        """Return the assignments that refer to the role *name* in scope *project_id*.
+
+        A project role can only be assigned in its own project.  A global
+        role can be assigned globally or in any project.  Assignments in a
+        project that has its own role with the same name are left out of the
+        global role's set, since that project role resolves through them too.
+        """
+        query = select(RoleAssignment).where(RoleAssignment.role_name == name)
+        if project_id is not None:
+            query = query.where(RoleAssignment.project_id == project_id)
+        else:
+            same_name_projects = select(Role.project_id).where(
+                Role.name == name,
+                Role.project_id.is_not(None),  # type: ignore[union-attr]
+            )
+            query = query.where(
+                or_(
+                    RoleAssignment.project_id.is_(None),  # type: ignore[union-attr]
+                    RoleAssignment.project_id.not_in(same_name_projects),  # type: ignore[union-attr]
+                )
+            )
+        results = await self.session.exec(query)
+        return list(results.all())
+
+    async def _propagate_role_rename(self, old_name: str, new_name: str, project_id: UUID | None) -> None:
+        """Update the assignments that refer to the renamed role."""
+        for row in await self._assignments_of_role(old_name, project_id):
             row.role_name = new_name
             self.session.add(row)
 

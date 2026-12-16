@@ -101,11 +101,13 @@ async def _load_custom_policies(
     db: AsyncSession,
     names: list[str],
     project_id: UUID | None,
-) -> dict[str, Policy]:
-    """Load custom policies by name, scoped to *project_id* or global.
+) -> dict[UUID | None, dict[str, Policy]]:
+    """Load custom policies by name, grouped by the scope they belong to.
 
-    When both a project-scoped and global policy share a name, the
-    project-scoped policy takes precedence.
+    Returns ``{scope: {name: policy}}`` where *scope* is ``None`` for global
+    policies and *project_id* for policies of that project.  A role only
+    references policies of its own scope, so each role looks its policy
+    names up in its own scope's mapping.
     """
     if not names:
         return {}
@@ -115,10 +117,9 @@ async def _load_custom_policies(
             or_(Policy.project_id == project_id, Policy.project_id.is_(None)),  # type: ignore[union-attr]
         )
     )
-    result: dict[str, Policy] = {}
+    result: dict[UUID | None, dict[str, Policy]] = {}
     for p in policies_result.all():
-        if p.name not in result or p.project_id is not None:
-            result[p.name] = p
+        result.setdefault(p.project_id, {})[p.name] = p
     return result
 
 
@@ -134,7 +135,9 @@ async def _resolve_custom_roles(
     """Resolve custom (non-builtin) roles via DB.
 
     Reads ``policy_names`` from each Role, then resolves each name
-    against builtins first, falling back to the policies table.
+    against builtins first, falling back to the policies table.  Custom
+    policy names resolve in the role's own scope: a global role uses
+    global policies, a project role uses its project's policies.
     """
     roles_result = await db.exec(
         select(Role).where(
@@ -154,7 +157,8 @@ async def _resolve_custom_roles(
     custom_policies = await _load_custom_policies(db, custom_policy_names, project_id)
 
     for role in roles:
-        _expand_role_policies(role, custom_policies, seen, result, project, action_accept)
+        scoped_policies = custom_policies.get(role.project_id, {})
+        _expand_role_policies(role, scoped_policies, seen, result, project, action_accept)
 
 
 def _expand_role_policies(
