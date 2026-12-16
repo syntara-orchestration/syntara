@@ -44,7 +44,7 @@ export function KafkaSubscribeFields({
   const isReadOnly = useIsVersionView()
   const resources = use(KafkaSubscribeResourceContext)
   const { control, setValue } = useFormContext<TriggerFormData>()
-  const values = useWatch({ control })
+  const values = useWatch({ control }) as Partial<TriggerFormData>
   const { compatibleTypeNames, credentialName, isClientIdentity, tlsMode } = getRuntimeCredentialOptions(
     values,
     resources

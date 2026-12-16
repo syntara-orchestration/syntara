@@ -264,7 +264,7 @@ export interface components {
       retried_from_execution_id?: string | null
       /**
        * Trigger Type
-       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger)
+       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, form_trigger)
        */
       trigger_type?: string | null
       /**
@@ -400,6 +400,7 @@ export interface components {
       | 'webhook_trigger'
       | 'eda_trigger'
       | 'event_subscribe_trigger'
+      | 'form_trigger'
       | 'condition'
       | 'converge'
       | 'loop'
@@ -409,6 +410,7 @@ export interface components {
       | 'aap_workflow_job_template'
       | 'agentic'
       | 'approval'
+      | 'form_prompt'
       | 'http_request'
       | 'kafka_publish'
       | 'internal_activity'

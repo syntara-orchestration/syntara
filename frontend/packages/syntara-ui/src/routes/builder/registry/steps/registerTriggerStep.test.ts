@@ -3,12 +3,13 @@ import { TriggerTypeEnum } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RegistryStepId } from '../../../../constants/registryStepIds'
+import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import {
   createEdaTrigger,
+  createFormTrigger,
   createScheduledTrigger,
   createWebhookTrigger,
-  useWorkflowStore,
-} from '../../../../stores/useWorkflowStore'
+} from '../../../../stores/workflowFactories'
 import { StepRegistry } from '../StepRegistry'
 
 import registerTriggerStep from './registerTriggerStep'
@@ -19,6 +20,9 @@ vi.mock('../../../../stores/useWorkflowStore', () => ({
       addTrigger: vi.fn(),
     })),
   },
+}))
+
+vi.mock('../../../../stores/workflowFactories', () => ({
   createManualTrigger: vi.fn((id: string, _: unknown, name: string) => ({
     id,
     name,
@@ -35,6 +39,11 @@ vi.mock('../../../../stores/useWorkflowStore', () => ({
   createEdaTrigger: vi.fn(({ id }: { id: string }) => ({
     id,
     type: TriggerTypeEnum.EDA_TRIGGER,
+  })),
+  createFormTrigger: vi.fn(({ id, name }: { id: string; name?: string }) => ({
+    id,
+    name: name ?? 'Form trigger',
+    type: TriggerTypeEnum.FORM_TRIGGER,
   })),
 }))
 
@@ -77,11 +86,11 @@ describe('registerTriggerStep', () => {
     expect(registration?.keywords).toEqual(expect.arrayContaining(['start', 'manual', 'schedule', 'event', 'webhook']))
   })
 
-  it('includes Kafka Subscribe alongside the existing trigger subtypes', () => {
+  it('includes every trigger subtype: Kafka Subscribe, manual, scheduled, webhook, EDA, and form', () => {
     registerTriggerStep()
 
     const registration = StepRegistry.get(RegistryStepId.TRIGGER)
-    expect(registration?.subtypes).toHaveLength(5)
+    expect(registration?.subtypes).toHaveLength(6)
 
     const kafka = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_KAFKA)
     expect(kafka?.label).toBe('Kafka Subscribe trigger')
@@ -106,6 +115,44 @@ describe('registerTriggerStep', () => {
     expect(eda).toBeDefined()
     expect(eda?.label).toBe('Event-Driven Ansible trigger')
     expect(eda?.initialData).toEqual({ triggerType: TriggerTypeEnum.EDA_TRIGGER })
+
+    const form = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_FORM)
+    expect(form).toBeDefined()
+    expect(form?.label).toBe('Form trigger')
+    expect(form?.initialData).toEqual({ triggerType: TriggerTypeEnum.FORM_TRIGGER })
+  })
+
+  it('onSubmit creates a form trigger with default id and calls onSuccess', () => {
+    const mockAddTrigger = vi.fn()
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      addTrigger: mockAddTrigger,
+      currentWorkflow: { triggers: [] },
+    } as never)
+
+    registerTriggerStep()
+    const registration = StepRegistry.get(RegistryStepId.TRIGGER)
+    const onSuccess = vi.fn()
+    const onError = vi.fn()
+
+    registration?.onSubmit(
+      {
+        name: 'Intake',
+        triggerType: TriggerTypeEnum.FORM_TRIGGER,
+        form_definition: { fields: [{ type: 'text', label: 'Name', value_name: 'name', required: false }] },
+      },
+      onSuccess,
+      onError
+    )
+
+    expect(vi.mocked(createFormTrigger)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'form',
+        name: 'Intake',
+      })
+    )
+    expect(mockAddTrigger).toHaveBeenCalled()
+    expect(onSuccess).toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
   })
 
   it('creates Kafka Subscribe with flat backend parameters and no account binding', () => {

@@ -8,21 +8,17 @@ import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { useSelectableProjects } from '../../../access/useAllProjects'
 import { MTLS_CLIENT_IDENTITY_TYPE_NAME, type Credential } from '../credentialConstants'
 
+import { submitCredentialFormModal, validateCredentialFormModalInputs } from './credentialFormModalSubmit'
 import type { CredentialFormData } from './credentialFormSchema'
 import {
-  buildEditInputs,
   buildExclusiveGroups,
   computeInitialGroupIndex,
   getAllExclusiveFieldIds,
   getAuthMethodInsertIndex,
   getDefaultInputs,
-  getTypeInputs,
   getVisibleFields,
-  prepareMtlsInputs,
-  setMtlsCredentialError,
-  stripHiddenGroupFields,
-  validateAllDynamicFields,
 } from './credentialFormUtils'
+import { useCredentialFormModalQueries } from './useCredentialFormModalQueries'
 
 type UseCredentialFormModalOptions = {
   form: ReturnType<typeof useSynForm<CredentialFormData>>
@@ -37,7 +33,6 @@ type UseCredentialFormModalOptions = {
   onSuccess?: () => void
 }
 
-// eslint-disable-next-line max-lines-per-function -- modal state, queries, and submit paths stay in one hook
 export function useCredentialFormModal({
   form,
   isOpen,
@@ -57,17 +52,11 @@ export function useCredentialFormModal({
 
   const selectedTypeId = useWatch({ control, name: 'credential_type_id' }) ?? ''
 
-  const typesQuery = credentialsClient.useQuery('get', '/credential_types')
-  const allTypes = useMemo(() => typesQuery.data?.resources ?? [], [typesQuery.data])
-
-  const types = useMemo(() => {
-    if (!compatibleTypeNames?.length) return allTypes
-    return allTypes.filter((t) => compatibleTypeNames.includes(t.name))
-  }, [allTypes, compatibleTypeNames])
-
-  const selectedType = useMemo(() => types.find((t) => t.id === selectedTypeId), [types, selectedTypeId])
+  const { typesQuery, allTypes, types, selectedType, typeInputs } = useCredentialFormModalQueries(
+    compatibleTypeNames,
+    selectedTypeId
+  )
   const isMtlsIdentity = selectedType?.name === MTLS_CLIENT_IDENTITY_TYPE_NAME
-  const typeInputs = useMemo(() => (selectedType ? getTypeInputs(selectedType) : null), [selectedType])
 
   const exclusiveGroups = useMemo(() => (typeInputs ? buildExclusiveGroups(typeInputs) : []), [typeInputs])
   const [activeGroupIndex, setActiveGroupIndex] = useState(0)
@@ -194,101 +183,43 @@ export function useCredentialFormModal({
     setTouchedSecrets((prev) => new Set(prev).add(fieldId))
   }, [])
 
-  const validateSubmissionInputs = (formData: CredentialFormData) => {
-    const submitType = allTypes.find((t) => t.id === formData.credential_type_id)
-    const submitTypeInputs = submitType ? getTypeInputs(submitType) : typeInputs
-    const submitVisibleFields = submitTypeInputs ? getVisibleFields(submitTypeInputs, activeGroupIndex) : visibleFields
-    const latestInputs = getValues('inputs') ?? formData.inputs ?? {}
-
-    if (!submitTypeInputs) {
-      setError('credential_type_id', { message: 'Credential type is required' })
-      return null
-    }
-
-    const submitsMtlsIdentity = submitType?.name === MTLS_CLIENT_IDENTITY_TYPE_NAME
-    const preparedInputs = submitsMtlsIdentity
-      ? prepareMtlsInputs(latestInputs, submitTypeInputs, credentialSeedRef.current?.inputs)
-      : latestInputs
-    if (
-      !validateAllDynamicFields(
-        {
-          typeInputs: submitTypeInputs,
-          inputs: preparedInputs,
-          visibleFields: submitVisibleFields,
-          isEditMode,
-          isMtlsIdentity: submitsMtlsIdentity,
-          touchedSecrets,
-        },
-        setError
-      )
-    ) {
-      return null
-    }
-
-    const cleanedInputs = stripHiddenGroupFields(preparedInputs, submitTypeInputs, submitVisibleFields)
-    return { cleanedInputs, submitTypeInputs, submitsMtlsIdentity }
+  const onSubmit = (formData: CredentialFormData) => {
+    submitCredentialFormModal({
+      formData,
+      allTypes,
+      typeInputs,
+      visibleFields,
+      activeGroupIndex,
+      getValues,
+      setError,
+      isEditMode,
+      credentialToEdit,
+      touchedSecrets,
+      credentialSeedInputs: credentialSeedRef.current?.inputs,
+      patchCredential,
+      createCredential,
+      showAlert,
+      onSuccess,
+      onCreated,
+      handleClose,
+      handleError,
+    })
   }
 
   const onInvalidSubmit = () => {
-    if (isMtlsIdentity) validateSubmissionInputs(getValues())
-  }
-
-  const onSubmit = (formData: CredentialFormData) => {
-    const submission = validateSubmissionInputs(formData)
-    if (!submission) return
-    const { cleanedInputs, submitTypeInputs, submitsMtlsIdentity } = submission
-    const reportSaveError = handleError({
-      title: isEditMode ? 'Failed to update credential' : 'Failed to create credential',
+    if (!isMtlsIdentity) return
+    validateCredentialFormModalInputs({
+      formData: getValues(),
+      allTypes,
+      typeInputs,
+      visibleFields,
+      activeGroupIndex,
+      getValues,
+      setError,
+      isEditMode,
+      touchedSecrets,
+      credentialSeedInputs: credentialSeedRef.current?.inputs,
     })
-    const onSaveError = (error: unknown) => {
-      if (submitsMtlsIdentity && setMtlsCredentialError(error, setError)) return
-      reportSaveError(error)
-    }
-
-    if (isEditMode && credentialToEdit) {
-      patchCredential(
-        {
-          params: { path: { credential_id: credentialToEdit.id ?? '' } },
-          body: {
-            name: formData.name,
-            description: formData.description || null,
-            inputs: buildEditInputs(cleanedInputs, submitTypeInputs, touchedSecrets, submitsMtlsIdentity),
-          },
-        },
-        {
-          onSuccess: () => {
-            showAlert({ title: 'Credential updated', variant: 'success', autoDismiss: true })
-            onSuccess?.()
-            handleClose()
-          },
-          onError: onSaveError,
-        }
-      )
-      return
-    }
-
-    createCredential(
-      {
-        body: {
-          name: formData.name,
-          description: formData.description || null,
-          credential_type_id: formData.credential_type_id,
-          inputs: cleanedInputs,
-          project_id: formData.project_id,
-        },
-      },
-      {
-        onSuccess: (response) => {
-          showAlert({ title: 'Credential created', variant: 'success', autoDismiss: true })
-          if (response?.id) {
-            onCreated?.(response.id)
-          }
-          onSuccess?.()
-          handleClose()
-        },
-        onError: onSaveError,
-      }
-    )
   }
 
   const credentialTypeHint = selectedType?.description && !typesQuery.error ? selectedType.description : undefined

@@ -369,19 +369,20 @@ export function StepSettingsForm({
       )}
 
       {supportsTimeout && (
-        <StackItem>
-          <TimeoutSection
-            timeoutFormat={timeoutFormat}
-            timeoutDefault={timeoutDefault}
-            timeoutPlaceholder={timeoutPlaceholder}
-            isDisabled={isVersionView}
-          />
-        </StackItem>
+        <>
+          <StackItem>
+            <TimeoutSection
+              timeoutFormat={timeoutFormat}
+              timeoutDefault={timeoutDefault}
+              timeoutPlaceholder={timeoutPlaceholder}
+              isDisabled={isVersionView}
+            />
+          </StackItem>
+          <StackItem>
+            <ExpectedDurationField defaults={defaults} isDisabled={isVersionView} />
+          </StackItem>
+        </>
       )}
-
-      <StackItem>
-        <ExpectedDurationField defaults={defaults} isDisabled={isVersionView} />
-      </StackItem>
 
       {supportsRetryPolicy && (
         <StackItem>

@@ -6,6 +6,12 @@ from syntara.audit.discovery import discover_handlers
 from syntara.audit.registration import _handler_packages
 from syntara.eventstreams import audit as eventstreams_audit
 from syntara.eventstreams.audit.record_rejection import EventRecordRejectedEvent, EventRecordRejectedHandler
+from syntara.forms.audit.form_prompt import (
+    FormPromptAccessDeniedEvent,
+    FormPromptCreatedEvent,
+    FormPromptExpiredEvent,
+    FormPromptSubmittedEvent,
+)
 from syntara.invocations.audit.invocation_cancelled import InvocationCancelledEvent
 from syntara.invocations.audit.invocation_created import InvocationCreatedEvent
 from syntara.tool_manager.audit.tool_bulk_update import ToolBulkUpdateEvent
@@ -33,3 +39,11 @@ class TestHandlerPackagesRegistration:
         handlers = discover_handlers(eventstreams_audit)
 
         assert isinstance(handlers[EventRecordRejectedEvent], EventRecordRejectedHandler)
+
+    def test_form_prompt_lifecycle_events_are_discoverable(self) -> None:
+        event_types = {event_type for pkg in _handler_packages() for event_type in discover_handlers(pkg)}
+
+        assert FormPromptCreatedEvent in event_types
+        assert FormPromptSubmittedEvent in event_types
+        assert FormPromptExpiredEvent in event_types
+        assert FormPromptAccessDeniedEvent in event_types
