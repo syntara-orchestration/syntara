@@ -8,7 +8,6 @@ from uuid import UUID
 import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
-from structlog.testing import capture_logs
 
 from syntara.authz.models import Project, Role, RoleAssignment
 from syntara.core.models import User
@@ -199,7 +198,7 @@ async def test_existing_credential_follows_system_grant_and_revocation(
     assert (await jwt_client.get(f"{ACCOUNTS}/{account_id}", headers=headers)).status_code == HTTPStatus.FORBIDDEN
 
 
-async def test_downgrade_removes_global_accounts_and_preserves_project_accounts(
+async def test_downgrade_restores_mandatory_ownership_when_no_global_accounts(
     admin_client: AsyncClient, test_db_session: AsyncSession, test_project_id: str
 ) -> None:
     from importlib import import_module
@@ -227,6 +226,39 @@ async def test_downgrade_removes_global_accounts_and_preserves_project_accounts(
     grant = (await admin_client.post(GRANTS, json={"principal_id": account["id"], "role_name": "auditor"})).json()
     await (await test_db_session.connection()).run_sync(migrate, migration.upgrade)
 
+    connection = await test_db_session.connection()
+    await connection.run_sync(migrate, migration.downgrade)
+    is_nullable = await connection.scalar(
+        text(
+            "SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = 'service_accounts' AND column_name = 'project_id'"
+        )
+    )
+    assert is_nullable == "NO"
+    assert (await admin_client.get(f"{ACCOUNTS}/{account['id']}")).json()["project_id"] == test_project_id
+    assert (await admin_client.get(f"{ACCOUNTS}/{account['id']}/credentials/{credential['id']}")).json()[
+        "identifier"
+    ] == credential["identifier"]
+    assert (await admin_client.get(f"{GRANTS}/{grant['id']}")).json()["principal_id"] == account["id"]
+
+
+async def test_downgrade_refuses_when_global_accounts_exist(
+    admin_client: AsyncClient, test_db_session: AsyncSession, test_project_id: str
+) -> None:
+    from importlib import import_module
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy.engine import Connection
+
+    migration = import_module(
+        "syntara.core.database.migrations.versions.51b91cffe64c_make_service_account_project_optional"
+    )
+
+    def migrate(conn: Connection, direction: Callable[[], None]) -> None:
+        with Operations.context(MigrationContext.configure(conn)):
+            direction()
+
     created = await admin_client.post(ACCOUNTS, json={"name": "global"})
     assert created.status_code == HTTPStatus.CREATED
     global_id = created.json()["id"]
@@ -240,35 +272,16 @@ async def test_downgrade_removes_global_accounts_and_preserves_project_accounts(
     assert issued.status_code == system_grant.status_code == project_grant.status_code == HTTPStatus.CREATED
 
     connection = await test_db_session.connection()
-    with capture_logs() as logs:
+    with pytest.raises(RuntimeError, match="global service account"):
         await connection.run_sync(migrate, migration.downgrade)
-    assert {
-        "event": "Removing global service accounts on downgrade",
-        "log_level": "info",
-        "revision": migration.revision,
-        "global_accounts": 1,
-        "credentials": 1,
-        "role_assignments": 2,
-    } in logs
 
-    assert await test_db_session.get(ServiceAccount, UUID(global_id), populate_existing=True) is None
+    assert await test_db_session.get(ServiceAccount, UUID(global_id), populate_existing=True) is not None
     assert (
-        await test_db_session.get(ServiceAccountCredential, UUID(issued.json()["id"]), populate_existing=True) is None
+        await test_db_session.get(ServiceAccountCredential, UUID(issued.json()["id"]), populate_existing=True)
+        is not None
     )
-    for removed_grant in (system_grant, project_grant):
+    for kept_grant in (system_grant, project_grant):
         assert (
-            await test_db_session.get(RoleAssignment, UUID(removed_grant.json()["id"]), populate_existing=True) is None
+            await test_db_session.get(RoleAssignment, UUID(kept_grant.json()["id"]), populate_existing=True) is not None
         )
     assert await test_db_session.get(Principal, UUID(global_id), populate_existing=True) is not None
-    is_nullable = await connection.scalar(
-        text(
-            "SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() "
-            "AND table_name = 'service_accounts' AND column_name = 'project_id'"
-        )
-    )
-    assert is_nullable == "NO"
-    assert (await admin_client.get(f"{ACCOUNTS}/{account['id']}")).json()["project_id"] == test_project_id
-    assert (await admin_client.get(f"{ACCOUNTS}/{account['id']}/credentials/{credential['id']}")).json()[
-        "identifier"
-    ] == credential["identifier"]
-    assert (await admin_client.get(f"{GRANTS}/{grant['id']}")).json()["principal_id"] == account["id"]
