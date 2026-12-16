@@ -1,5 +1,5 @@
 import { Badge, Button, Truncate } from '@patternfly/react-core'
-import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
+import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
@@ -8,7 +8,6 @@ import { useMemo } from 'react'
 import { AppRoute } from '../../../app/AppRoute'
 import { integrationsClient } from '../../../client'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
-import { IconLabel } from '../../../components/IconLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import {
@@ -17,7 +16,6 @@ import {
   SynListPanelToolbar,
   SynListPanelView,
 } from '../../../components/panels/list/SynListPanel'
-import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
@@ -38,6 +36,7 @@ import {
   getIntegrationStatusFilterDefinition,
   getIntegrationTypeFilterDefinition,
 } from './integrationFilters'
+import { buildIntegrationRowActions, type IntegrationRowActionsContext } from './integrationRowActions'
 import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
 import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
 import { StatusLabel } from './StatusLabel'
@@ -46,54 +45,18 @@ import { useIntegrationPermissions } from './useIntegrationPermissions'
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
-function buildRowActions(
-  integration: IntegrationRead,
-  validateDialog: { open: (item: IntegrationRead) => void },
-  deleteDialog: { open: (item: IntegrationRead) => void },
-  permissions: ReturnType<typeof useIntegrationPermissions>
-): KebabAction[] {
-  const actions: KebabAction[] = [
-    {
-      key: 'validate',
-      title: <IconLabel icon={<RhUiCheckCircleIcon />}>Validate integration</IconLabel>,
-      isAriaDisabled: !permissions.canUpdate,
-      tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.validate },
-      onClick: permissions.canUpdate ? () => validateDialog.open(integration) : undefined,
-    },
-  ]
-
-  if (!isExecutionPlaneInfrastructure(integration)) {
-    actions.push(
-      { key: 'separator', isSeparator: true },
-      {
-        key: 'delete',
-        title: <IconLabel icon={<RhUiTrashIcon />}>Delete integration</IconLabel>,
-        isDanger: true,
-        isAriaDisabled: !permissions.canDelete,
-        tooltipProps: permissions.canDelete ? undefined : { content: permissions.tooltips.delete },
-        onClick: permissions.canDelete ? () => deleteDialog.open(integration) : undefined,
-      }
-    )
-  }
-
-  return actions
-}
-
 function IntegrationsTableContent({
   results,
   getSortParams,
-  validateDialog,
-  deleteDialog,
+  rowActions,
   handleToggleEnabled,
-  permissions,
 }: Readonly<{
   results: IntegrationRead[]
   getSortParams: (columnField: string) => ThProps['sort']
-  validateDialog: { open: (item: IntegrationRead) => void }
-  deleteDialog: { open: (item: IntegrationRead) => void }
+  rowActions: IntegrationRowActionsContext
   handleToggleEnabled: (integration: IntegrationRead) => void
-  permissions: ReturnType<typeof useIntegrationPermissions>
 }>) {
+  const { permissions } = rowActions
   return (
     <>
       <Thead>
@@ -162,7 +125,7 @@ function IntegrationsTableContent({
             </Td>
             <Td isActionCell>
               <SynKebabMenu
-                actions={buildRowActions(integration, validateDialog, deleteDialog, permissions)}
+                actions={buildIntegrationRowActions(integration, rowActions)}
                 aria-label={`Actions for ${integration.name}`}
               />
             </Td>
@@ -277,10 +240,12 @@ export default function Integrations() {
                 <IntegrationsTableContent
                   results={results}
                   getSortParams={getSortParams}
-                  validateDialog={validateDialog}
-                  deleteDialog={deleteDialog}
+                  rowActions={{
+                    validateDialog,
+                    deleteDialog,
+                    permissions,
+                  }}
                   handleToggleEnabled={handleToggleEnabled}
-                  permissions={permissions}
                 />
               </SynListPanelTable>
             }

@@ -1,19 +1,28 @@
 import type { Node } from '@xyflow/react'
 
-import type { useStepMenuActions } from '../../workflows/canvas/nodes/hooks/useStepMenuActions'
+import type { StepMenuAction, useStepMenuActions } from '../../workflows/canvas/nodes/hooks/useStepMenuActions'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 
 type MenuActions = ReturnType<typeof useStepMenuActions>
+
+type BuildPanelMenuActionsOptions = {
+  onClose: () => void
+  resetViewAction?: StepMenuAction
+}
 
 export function buildPanelMenuActions(
   mode: 'add' | 'edit',
   node: Node<NodeType['data']> | undefined,
   menuActions: MenuActions,
-  onClose: () => void
+  { onClose, resetViewAction }: BuildPanelMenuActionsOptions
 ) {
-  if (mode !== 'edit' || !node) return []
+  if (mode === 'add') {
+    return resetViewAction ? [resetViewAction] : []
+  }
 
-  return menuActions
+  if (!node) return []
+
+  const actions = menuActions
     .filter((action) => action.id !== 'view-details')
     .map((action) => {
       if (action.separator || action.id !== 'delete') {
@@ -27,4 +36,10 @@ export function buildPanelMenuActions(
         },
       }
     })
+
+  if (!resetViewAction) {
+    return actions
+  }
+
+  return [resetViewAction, { id: 'sep-reset-view', label: '', onClick: () => undefined, separator: true }, ...actions]
 }

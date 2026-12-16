@@ -21,4 +21,9 @@ arches:
 # `upgradePackages` maps to `dnf upgrade`, which raises
 # PackagesNotInstalledError for packages the base image does not already have.
 # The `packages:` entry above is enough to pin libatomic on both arches.
+#
+# glibc ships preinstalled in ubi9/ubi-minimal, so it belongs in
+# upgradePackages (dnf upgrade), not packages (dnf install, a no-op for it).
+upgradePackages:
+  - glibc
 installWeakDeps: false

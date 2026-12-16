@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from syntara.aap.exceptions import (
         AAPAuthenticationError,
         AAPConnectionError,
+        AAPCredentialNotAuthorizedError,
         AAPNotConfiguredError,
         AAPUpstreamError,
     )
@@ -47,6 +48,20 @@ def aap_connection_error_handler(request: Request, exc: "AAPConnectionError") ->
         detail="Unable to connect to AAP Controller. Please try again later.",
         code="AAP_CONNECTION_ERROR",
         retryable=True,
+        instance=str(request.url),
+    )
+
+
+def aap_credential_not_authorized_handler(request: Request, exc: "AAPCredentialNotAuthorizedError") -> JSONResponse:
+    """Handle AAPCredentialNotAuthorizedError — caller lacks credential:use permission."""
+    logger.warning("AAP credential authorization denied", detail=exc.message, exc_info=exc)
+    return create_problem_details_response(
+        status_code=status.HTTP_403_FORBIDDEN,
+        problem_type=PROBLEM_TYPES["forbidden"],
+        title="AAP Credential Not Authorized",
+        detail="You do not have permission to use the selected AAP credential.",
+        code="AAP_CREDENTIAL_NOT_AUTHORIZED",
+        retryable=False,
         instance=str(request.url),
     )
 

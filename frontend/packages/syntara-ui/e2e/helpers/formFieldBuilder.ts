@@ -394,7 +394,6 @@ export async function createFormPromptWorkflowWithBuilderOpen(
 ): Promise<void> {
   await startWorkflowWithTrigger(page)
   await addFormPromptNodeWithSubmittedBranch(page, nodeName)
-  await expect(page.getByRole('button', { name: 'Save workflow' })).toBeEnabled({ timeout: 15_000 })
   await saveWorkflow(page, workflowName)
   await openFormPromptNodeForEditing(page, nodeName)
   await scrollFormFieldBuilderIntoView(page)
@@ -403,7 +402,6 @@ export async function createFormPromptWorkflowWithBuilderOpen(
 export async function saveFormPromptNodeAndWorkflow(page: Page): Promise<void> {
   await saveAndCloseStepForm(page, true)
   await closeStepEditorPanel(page)
-  await expect(page.getByRole('button', { name: 'Save workflow' })).toBeEnabled({ timeout: 15_000 })
   await clickSaveAndWait(page)
 }
 
