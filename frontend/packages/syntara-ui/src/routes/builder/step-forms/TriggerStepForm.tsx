@@ -61,6 +61,7 @@ const cronExpressionLabelHelp = <FieldHelpPopover headerContent="Cron expression
 export type { TriggerFormData }
 
 type TriggerStepFormProps = Readonly<{
+  projectId?: string
   onSubmit: (data: TriggerFormData) => void
   initialData?: Partial<TriggerFormData>
   onHeaderContentChange?: (content: ReactNode | null) => void
@@ -241,11 +242,13 @@ function ScheduleIntervalFields({
 
 function TriggerFormFields({
   onHeaderContentChange,
+  projectId,
   validationErrors,
   formDefinitionFieldErrors,
 }: Readonly<{
   onHeaderContentChange?: (content: ReactNode | null) => void
   formDefinitionFieldErrors?: ReadonlyArray<FormDefinitionFieldServerError>
+  projectId?: string
   validationErrors?: {
     interval?: { message?: string }
     cron?: { message?: string }
@@ -387,7 +390,7 @@ function TriggerFormFields({
       {triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER && (
         <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
           <Stack hasGutter>
-            <WebhookFields />
+            <WebhookFields projectId={projectId} />
           </Stack>
         </fieldset>
       )}
@@ -395,7 +398,7 @@ function TriggerFormFields({
       {triggerType === TriggerTypeEnum.EDA_TRIGGER && (
         <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
           <Stack hasGutter>
-            <EdaFields />
+            <EdaFields projectId={projectId} />
           </Stack>
         </fieldset>
       )}
@@ -419,6 +422,7 @@ export function TriggerStepForm({
   initialData,
   onHeaderContentChange,
   serverValidationErrors,
+  projectId,
 }: TriggerStepFormProps) {
   const [defaultValues] = useState<TriggerFormData>(() => buildTriggerFormDefaults(initialData))
   const builderHandlersRef = useRef<TriggerFormFieldBuilderCommitHandlers | null>(null)
@@ -508,6 +512,7 @@ export function TriggerStepForm({
         <SynForm form={form}>
           <TriggerFormFields
             onHeaderContentChange={onHeaderContentChange}
+            projectId={projectId}
             validationErrors={errors}
             formDefinitionFieldErrors={formDefinitionFieldErrors}
           />

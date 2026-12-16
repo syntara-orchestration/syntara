@@ -3,6 +3,7 @@
   height: 100%;
   max-height: 100%;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -29,6 +30,53 @@
 .fillMinHeight {
   flex: 1;
   min-height: 0;
+}
+
+.titleRow {
+  flex: 1;
+  min-width: 0;
+}
+
+.panelHeaderActions {
+  flex-shrink: 0;
+}
+
+.panelHeaderGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--pf-t--global--spacer--md);
+  row-gap: var(--pf-t--global--spacer--sm);
+  align-items: center;
+}
+
+.panelHeaderTitle {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.panelHeaderGrid .panelHeaderActions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.panelHeaderGrid .viewToggleWrapper,
+.panelHeaderGrid .panelHeaderControls {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  width: 100%;
+}
+
+.panelHeaderGrid .panelHeaderSubtitle {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}
+
+.viewToggleWrapper {
+  min-width: 0;
+  width: 100%;
 }
 
 .scrollableContent {

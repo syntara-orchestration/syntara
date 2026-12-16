@@ -17,7 +17,7 @@ from syntara.aap.credential_resolver import (
     AAP_CREDENTIAL_TYPE_NAME,
     resolve_aap_connection_from_credential,
 )
-from syntara.aap.exceptions import AAPAuthenticationError, AAPNotConfiguredError
+from syntara.aap.exceptions import AAPCredentialNotAuthorizedError, AAPNotConfiguredError
 from syntara.authz.evaluator import evaluate_policy_input
 from syntara.authz.models import Project
 from syntara.core.models import User
@@ -109,7 +109,7 @@ class TestAAPCredentialRBAC:
         auditor = await user_factory(username=f"auditor-aap-{suffix}", email=f"auditor-aap-{suffix}@test.com")
         await make_auditor(test_db_session, auditor)
 
-        with pytest.raises(AAPAuthenticationError):
+        with pytest.raises(AAPCredentialNotAuthorizedError):
             await resolve_aap_connection_from_credential(
                 session=test_db_session,
                 credential_id=aap_credential.id,
@@ -131,7 +131,7 @@ class TestAAPCredentialRBAC:
         """User role (no credential permissions) gets AAPAuthenticationError."""
         user = await user_factory(username=f"user-aap-{uuid4().hex[:4]}", email=f"user-aap-{uuid4().hex[:4]}@test.com")
 
-        with pytest.raises(AAPAuthenticationError):
+        with pytest.raises(AAPCredentialNotAuthorizedError):
             await resolve_aap_connection_from_credential(
                 session=test_db_session,
                 credential_id=aap_credential.id,
