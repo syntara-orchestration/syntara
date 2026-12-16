@@ -303,16 +303,6 @@ function isCurrentVerificationRequest(options: RunWorkflowVerificationOptions, r
   return getCurrentWorkflowDefinitionSnapshot(options.currentWorkflowId) === requestSnapshot
 }
 
-async function flushBeforeVerify(options: RunWorkflowVerificationOptions): Promise<boolean> {
-  if (!options.beforeVerify) return options.requestId === options.latestVerificationRequest.current
-  const ready = await options.beforeVerify()
-  if (options.requestId !== options.latestVerificationRequest.current) return false
-  if (ready) return true
-  options.dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
-  options.setIsVerifying(false)
-  return false
-}
-
 async function requestAndApplyWorkflowValidation(
   options: RunWorkflowVerificationOptions,
   plan: VerificationPlan,
@@ -349,7 +339,17 @@ async function requestAndApplyWorkflowValidation(
 }
 
 async function runWorkflowVerification(options: RunWorkflowVerificationOptions): Promise<void> {
-  if (!(await flushBeforeVerify(options))) return
+  if (options.beforeVerify) {
+    const ready = await options.beforeVerify()
+    if (options.requestId !== options.latestVerificationRequest.current) return
+    if (!ready) {
+      options.dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+      options.setIsVerifying(false)
+      return
+    }
+  }
+  if (options.requestId !== options.latestVerificationRequest.current) return
+
   const plan = prepareWorkflowVerification(options)
   if (!plan) {
     options.setIsVerifying(false)
