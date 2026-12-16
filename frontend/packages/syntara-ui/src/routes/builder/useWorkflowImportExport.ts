@@ -27,6 +27,8 @@ type UseWorkflowImportExportOptions = Readonly<{
   workflowName: string
   workflowDescription: string
   onPendingImport: (data: PendingImportData) => void
+  /** Flush open step editor into the store before manual Verify (same as silent verify on load). */
+  beforeVerify?: () => Promise<boolean>
   /** Id of the workflow being edited; threaded into Verify for the self-reference rule. */
   currentWorkflowId?: string
 }>
@@ -64,11 +66,12 @@ export function useWorkflowImportExport({
   workflowName,
   workflowDescription,
   onPendingImport,
+  beforeVerify,
   currentWorkflowId,
 }: UseWorkflowImportExportOptions) {
   const importFileRef = useRef<HTMLInputElement>(null)
   const { showError } = useAlerts()
-  const verification = useWorkflowVerification({ dispatch, currentWorkflowId })
+  const verification = useWorkflowVerification({ dispatch, beforeVerify, currentWorkflowId })
 
   const handleImportFile = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {

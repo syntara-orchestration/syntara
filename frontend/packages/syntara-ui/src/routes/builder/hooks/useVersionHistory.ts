@@ -22,10 +22,6 @@ export function isVersionStatus(s: string): s is VersionStatus {
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 
-function openWorkflowVersion(workflowId: string | null, version: number): void {
-  if (workflowId) window.open(`/workflow-builder/${workflowId}?version=${version}`, '_blank', 'noopener,noreferrer')
-}
-
 function downloadWorkflowVersion(
   workflowId: string | null,
   version: number,
@@ -113,7 +109,13 @@ export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVe
     [workflowId, showError]
   )
 
-  const openInNewWindow = useCallback((version: number) => openWorkflowVersion(workflowId, version), [workflowId])
+  const openInNewWindow = useCallback(
+    (version: number) => {
+      if (!workflowId) return
+      window.open(`/workflow-builder/${workflowId}?version=${version}`, '_blank', 'noopener,noreferrer')
+    },
+    [workflowId]
+  )
 
   const updateVersionMetadata = useCallback(
     (version: number, publishName: string | null, changeDescription: string | null) => {

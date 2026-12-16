@@ -60,7 +60,7 @@ describe('useUpstreamSteps', () => {
 
     const { result } = renderHook(() => useUpstreamSteps('node-b'))
 
-    expect(result.current).toEqual([{ id: 'node-a', name: 'Upstream Script', type: 'script_python' }])
+    expect(result.current).toEqual([{ id: 'node-a', name: 'Upstream Script', type: 'script_python', parameters: {} }])
   })
 
   it('includes the child workflow and selected trigger for an upstream Sub-workflow step', () => {
@@ -105,7 +105,9 @@ describe('useUpstreamSteps', () => {
 
     const { result } = renderHook(() => useUpstreamSteps('node-1'))
 
-    expect(result.current).toEqual([{ id: 'trigger-real-id', name: 'Manual Trigger', type: 'manual_trigger' }])
+    expect(result.current).toEqual([
+      { id: 'trigger-real-id', name: 'Manual Trigger', type: 'manual_trigger', parameters: {} },
+    ])
   })
 
   it('returns empty array when currentWorkflow is null', () => {
@@ -136,8 +138,8 @@ describe('useUpstreamSteps', () => {
     const { result } = renderHook(() => useUpstreamSteps('node-c'))
 
     expect(result.current).toEqual([
-      { id: 'node-a', name: 'Script A', type: 'script_python' },
-      { id: 'node-b', name: 'HTTP B', type: 'http_request' },
+      { id: 'node-a', name: 'Script A', type: 'script_python', parameters: {} },
+      { id: 'node-b', name: 'HTTP B', type: 'http_request', parameters: {} },
     ])
   })
 
@@ -257,7 +259,12 @@ describe('useUpstreamSteps', () => {
     const { result } = renderHook(() => useUpstreamSteps('node-1'))
 
     expect(result.current).toHaveLength(1)
-    expect(result.current[0]).toEqual({ id: 'real-trigger-id', name: 'Manual Trigger', type: 'manual_trigger' })
+    expect(result.current[0]).toEqual({
+      id: 'real-trigger-id',
+      name: 'Manual Trigger',
+      type: 'manual_trigger',
+      parameters: {},
+    })
   })
 
   it('does not return the node itself', () => {
@@ -275,6 +282,6 @@ describe('useUpstreamSteps', () => {
 
     const { result } = renderHook(() => useUpstreamSteps('node-a'))
 
-    expect(result.current).toEqual([{ id: 'node-b', name: 'Other', type: 'script_python' }])
+    expect(result.current).toEqual([{ id: 'node-b', name: 'Other', type: 'script_python', parameters: {} }])
   })
 })

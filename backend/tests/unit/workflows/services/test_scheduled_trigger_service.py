@@ -254,6 +254,7 @@ class TestSyncScheduledTriggers:
             triggers=[
                 {"id": "trigger_1", "type": "manual_trigger", "parameters": {}},
                 {"id": "trigger_2", "type": "webhook_trigger", "parameters": {"webhook_path": "test"}},
+                {"id": "trigger_3", "type": "form_trigger", "parameters": {}},
             ]
         )
 
@@ -1299,12 +1300,14 @@ class TestGetSharedClient:
             patch("syntara.workflows.services.scheduled_trigger_service._CONNECT_TIMEOUT_SECONDS", 0.05),
         ):
             try:
-                assert await asyncio.wait_for(_mod._get_shared_client(), timeout=1.0) is None
+                waiter = asyncio.create_task(_mod._get_shared_client())
+                await asyncio.wait_for(connect_started.wait(), timeout=2.0)
+                assert await asyncio.wait_for(waiter, timeout=2.0) is None
                 in_flight = _mod._connect_task
                 assert in_flight is not None
                 assert not in_flight.cancelled()
                 allow_connect.set()
-                assert await asyncio.wait_for(in_flight, timeout=1.0) is client
+                assert await asyncio.wait_for(in_flight, timeout=2.0) is client
                 assert _mod._cached_client is client
                 assert await _mod._get_shared_client() is client
             finally:

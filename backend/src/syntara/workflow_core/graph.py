@@ -25,11 +25,11 @@ _NODE_SETTINGS_CLASS: dict[str, type[NodeSettingsBase]] = {
     NodeType.SCRIPT_BASH: NodeSettingsNoRetry,
     NodeType.AGENTIC: NodeSettingsNoRetry,
     NodeType.APPROVAL: NodeSettingsNoRetry,
+    NodeType.FORM_PROMPT: NodeSettingsCofDisabled,
     NodeType.SUB_WORKFLOW: NodeSettingsNoRetry,
     NodeType.WAIT: NodeSettingsCofDisabled,
     NodeType.CONVERGE: NodeSettingsCof,
     NodeType.LOOP: NodeSettingsCof,
-    NodeType.SUB_WORKFLOW: NodeSettingsNoRetry,
     NodeType.CONDITION: NodeSettingsBase,
     NodeType.SWITCH: NodeSettingsBase,
 }

@@ -1,10 +1,10 @@
-import { ActivityTypeEnum } from '@syntara/contracts'
 import { useMemo, type ComponentType } from 'react'
 
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { selectEdges, selectActivities, selectTriggers } from '../../../../stores/workflowStoreSelectors'
 import { buildTriggerNodeId } from '../../../../utils/triggerNodeIds'
 import { getUpstreamNodeIds } from '../../utils/edgeHelpers'
+import { toUpstreamStepInfo } from '../utils/toUpstreamStepInfo'
 
 export type UpstreamStepInfo = {
   id: string
@@ -12,26 +12,9 @@ export type UpstreamStepInfo = {
   type: string
   childWorkflowId?: string
   childTriggerNodeId?: string
+  parameters?: Record<string, unknown>
   icon?: ComponentType<{ className?: string }>
   iconId?: string
-}
-
-type UpstreamActivity = { id: string; name?: string; type: string; parameters?: unknown }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function toUpstreamStepInfo(activity: UpstreamActivity): UpstreamStepInfo {
-  const parameters =
-    activity.type === ActivityTypeEnum.SUB_WORKFLOW && isRecord(activity.parameters) ? activity.parameters : undefined
-  return {
-    id: activity.id,
-    name: activity.name,
-    type: activity.type,
-    ...(typeof parameters?.['workflow_id'] === 'string' && { childWorkflowId: parameters['workflow_id'] }),
-    ...(typeof parameters?.['trigger_node_id'] === 'string' && { childTriggerNodeId: parameters['trigger_node_id'] }),
-  }
 }
 
 /**
@@ -64,11 +47,7 @@ export function useUpstreamSteps(nodeId: string): UpstreamStepInfo[] {
     if (triggers) {
       for (let i = 0; i < triggers.length; i++) {
         const trigger = triggers[i]
-        const info: UpstreamStepInfo = {
-          id: trigger.id,
-          name: trigger.name,
-          type: trigger.type,
-        }
+        const info = toUpstreamStepInfo(trigger)
         nodeMap.set(trigger.id, info)
         nodeMap.set(buildTriggerNodeId(i), info)
       }

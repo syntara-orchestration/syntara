@@ -92,10 +92,11 @@ async function reviewContract(
   workflowId: string,
   candidate: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
-  const response = await fetch(
-    `${baseUrl}/api/v1/workflows/${workflowId}/check_subworkflow_output_contract_changes`,
-    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ workflow_definition: candidate }) }
-  )
+  const response = await fetch(`${baseUrl}/api/v1/workflows/${workflowId}/check_subworkflow_output_contract_changes`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ workflow_definition: candidate }),
+  })
   // The regression Helen flagged: a missing handler 404s here, the review resolves null, and publish aborts.
   expect(response.status).toBe(200)
   const result: unknown = await response.json()
@@ -104,7 +105,10 @@ async function reviewContract(
 }
 
 /** Flatten every change across trigger groups under the given response key. */
-function changesUnder(result: Record<string, unknown>, key: 'triggers' | 'contract_changes'): Record<string, unknown>[] {
+function changesUnder(
+  result: Record<string, unknown>,
+  key: 'triggers' | 'contract_changes'
+): Record<string, unknown>[] {
   const groups = result[key]
   if (!Array.isArray(groups)) return []
   const flattened: Record<string, unknown>[] = []
@@ -146,7 +150,9 @@ describe('check_subworkflow_output_contract_changes mock', () => {
 
   it('removed output: breaking removed_output change', async () => {
     const workflowId = await createPublished(
-      definitionWith([{ id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']) }])
+      definitionWith([
+        { id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']) },
+      ])
     )
     const review = await reviewContract(
       workflowId,
@@ -185,11 +191,15 @@ describe('check_subworkflow_output_contract_changes mock', () => {
 
   it('newly required output: breaking required_output', async () => {
     const workflowId = await createPublished(
-      definitionWith([{ id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, b: { type: 'string' } }, ['a']) }])
+      definitionWith([
+        { id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, b: { type: 'string' } }, ['a']) },
+      ])
     )
     const review = await reviewContract(
       workflowId,
-      definitionWith([{ id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']) }])
+      definitionWith([
+        { id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']) },
+      ])
     )
     expect(review.has_breaking_changes).toBe(true)
     expect(changesUnder(review, 'triggers')).toContainEqual(
@@ -203,7 +213,9 @@ describe('check_subworkflow_output_contract_changes mock', () => {
     )
     const review = await reviewContract(
       workflowId,
-      definitionWith([{ id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, c: { type: 'string' } }, ['a']) }])
+      definitionWith([
+        { id: 'child', outputSchema: objectSchema({ a: { type: 'string' }, c: { type: 'string' } }, ['a']) },
+      ])
     )
     expect(review.has_breaking_changes).toBe(false)
     expect(review.has_contract_changes).toBe(true)
@@ -213,10 +225,7 @@ describe('check_subworkflow_output_contract_changes mock', () => {
   })
 
   it('nested output schema change: breaking change on the nested field path', async () => {
-    const nestedBaseline = objectSchema(
-      { a: objectSchema({ x: { type: 'string' } }, ['x']) },
-      ['a']
-    )
+    const nestedBaseline = objectSchema({ a: objectSchema({ x: { type: 'string' } }, ['x']) }, ['a'])
     const nestedCandidate = objectSchema({ a: objectSchema({}, []) }, ['a']) // nested x removed
     const workflowId = await createPublished(definitionWith([{ id: 'child', outputSchema: nestedBaseline }]))
 
@@ -228,7 +237,10 @@ describe('check_subworkflow_output_contract_changes mock', () => {
   })
 
   it('returns a valid 200 (not 404) for an unknown/unpublished workflow, matching the original mock', async () => {
-    const review = await reviewContract(uuidv4(), definitionWith([{ id: 'child', outputSchema: objectSchema({ a: { type: 'string' } }) }]))
+    const review = await reviewContract(
+      uuidv4(),
+      definitionWith([{ id: 'child', outputSchema: objectSchema({ a: { type: 'string' } }) }])
+    )
     expect(review.has_breaking_changes).toBe(false)
     expect(review.has_contract_changes).toBe(false)
     expect(review.triggers).toEqual([])

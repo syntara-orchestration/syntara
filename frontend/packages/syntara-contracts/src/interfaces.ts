@@ -1,5 +1,6 @@
 import * as ApprovalsAPI from './approvals-api.js'
 import * as ExecutionsAPI from './executions-api.js'
+import * as FormsAPI from './forms-api.js'
 import * as ToolManagerAPI from './tool-manager.js'
 import * as UsersAPI from './users-api.js'
 import * as WorkflowAPI from './workflow-api.js'
@@ -29,6 +30,7 @@ export const ActivityTypeEnum = {
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
   APPROVAL: 'approval',
   SUB_WORKFLOW: 'sub_workflow',
+  FORM_PROMPT: 'form_prompt',
   CONDITION: 'condition',
   LOOP: 'loop',
   CONVERGE: 'converge',
@@ -42,6 +44,7 @@ export const ActivityTypeEnum = {
  */
 export const TriggerTypeEnum = {
   MANUAL_TRIGGER: 'manual_trigger',
+  FORM_TRIGGER: 'form_trigger',
   SCHEDULED: 'scheduled_trigger',
   EVENT: 'event',
   WEBHOOK_TRIGGER: 'webhook_trigger',
@@ -75,6 +78,30 @@ export const MissedSchedulePolicyEnum = {
 } as const
 
 export type MissedSchedulePolicy = (typeof MissedSchedulePolicyEnum)[keyof typeof MissedSchedulePolicyEnum]
+
+/**
+ * Form field type discriminators — matches OpenAPI / backend `type` values.
+ */
+export const FormFieldTypeEnum = {
+  TEXT: 'text',
+  EMAIL: 'email',
+  NUMBER: 'number',
+  CHECKBOX: 'checkbox',
+  DATE: 'date',
+  DROPDOWN: 'dropdown',
+  MULTI_SELECT: 'multi_select',
+} as const
+
+export type FormFieldType = (typeof FormFieldTypeEnum)[keyof typeof FormFieldTypeEnum]
+
+/** UI rendering hint for text fields. The backend preserves this value but does not interpret it. */
+export const FormFieldDisplayEnum = {
+  SINGLE_LINE: 'single_line',
+  MULTI_LINE: 'multi_line',
+  MASKED: 'masked',
+} as const
+
+export type FormFieldDisplay = (typeof FormFieldDisplayEnum)[keyof typeof FormFieldDisplayEnum]
 
 /**
  * Trigger types that share webhook-style config (webhook_path, input_schema).
@@ -111,6 +138,8 @@ export const EdgeHandleEnum = {
   FALSE: 'false',
   APPROVED: 'approved',
   REJECTED: 'rejected',
+  SUBMITTED: 'submitted',
+  FALLBACK: 'fallback',
   DONE: 'done',
   DEFAULT: 'default',
   // Target handles
@@ -244,6 +273,9 @@ export type AgenticConfig = WorkflowAPI.components['schemas']['AgenticExecutorPa
 export type AAPJobTemplateConfig = WorkflowAPI.components['schemas']['AAPJobTemplateExecutorParameters']
 export type AAPWorkflowJobTemplateConfig = WorkflowAPI.components['schemas']['AAPWorkflowJobTemplateExecutorParameters']
 export type ApprovalConfig = WorkflowAPI.components['schemas']['ApprovalNodeParameters']
+export type FormPromptConfig = WorkflowAPI.components['schemas']['FormPromptNodeParameters']
+export type FormDefinition = FormsAPI.components['schemas']['FormDefinition']
+export type FormField = FormDefinition['fields'][number]
 export type ConditionConfig = WorkflowAPI.components['schemas']['ConditionNodeParameters']
 export type LoopConfig =
   | WorkflowAPI.components['schemas']['ForEachLoopParameters']
@@ -329,6 +361,12 @@ export interface SubWorkflowActivity extends ActivityBase {
   }
 }
 
+/** Form prompt node */
+export interface FormPromptActivity extends ActivityBase {
+  type: 'form_prompt'
+  parameters: FormPromptConfig & { [key: string]: unknown }
+}
+
 /** Conditional branch node */
 export interface ConditionActivity extends ActivityBase {
   type: 'condition'
@@ -398,6 +436,7 @@ export type TypedActivity =
   | AAPWorkflowJobTemplateActivity
   | ApprovalActivity
   | SubWorkflowActivity
+  | FormPromptActivity
   | ConditionActivity
   | LoopActivity
   | ConvergeActivity

@@ -25,6 +25,15 @@ export function getAddModeFormId(
   }
   if (stepTypeId && stepTypeId in simpleFormMap) return simpleFormMap[stepTypeId]
 
+  // Human task subtypes
+  if (stepTypeId === RegistryStepId.HUMAN_TASKS && stepSubtypeId) {
+    const humanTaskFormMap: Record<string, string> = {
+      [RegistryStepId.APPROVAL]: 'approval-step-form',
+      [RegistryStepId.FORM_PROMPT]: 'form-prompt-step-form',
+    }
+    return humanTaskFormMap[stepSubtypeId]
+  }
+
   // Logic step subtypes
   if (stepTypeId === RegistryStepId.LOGIC && stepSubtypeId) {
     const logicFormMap: Record<string, string> = {

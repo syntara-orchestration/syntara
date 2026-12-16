@@ -1,13 +1,15 @@
 import { Alert, Button, Flex, FlexItem, Label, Spinner, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiCloseIcon } from '@patternfly/react-icons'
-import { ActivityTypeEnum, getNodeOutputSchema, TriggerTypeEnum } from '@syntara/contracts'
+import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { useMemo } from 'react'
+
+import { formFieldOrderFromParameters, orderFormActivityData } from '../utils/formFieldOrder'
 
 import { useChildWorkflowSchema } from './hooks/useChildWorkflowSchema'
 import type { UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputEmptyState } from './InputEmptyState'
+import { getEffectiveOutputSchema } from './utils/effectiveOutputSchema'
 import { buildSubWorkflowOutputSchemaTree } from './utils/subWorkflowOutputSchema'
-import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
 import { InputJsonView } from './views/InputJsonView'
 import { InputSchemaPreview } from './views/InputSchemaPreview'
 import { InputSchemaView } from './views/InputSchemaView'
@@ -16,6 +18,7 @@ import type { PanelView } from './ViewToggle'
 
 const TRIGGER_TYPES: ReadonlySet<string> = new Set([
   TriggerTypeEnum.MANUAL_TRIGGER,
+  TriggerTypeEnum.FORM_TRIGGER,
   TriggerTypeEnum.SCHEDULED,
   TriggerTypeEnum.EVENT,
   TriggerTypeEnum.WEBHOOK_TRIGGER,
@@ -189,7 +192,12 @@ export function InputStepContent({
   onRunPreviousSteps,
   workflowId,
 }: Readonly<InputStepContentProps>) {
-  const nodeData = hasData ? (mergedExecutionData?.[upstreamNode.id] ?? null) : null
+  const rawNodeData = hasData ? (mergedExecutionData?.[upstreamNode.id] ?? null) : null
+  const formFieldOrder = useMemo(() => formFieldOrderFromParameters(upstreamNode.parameters), [upstreamNode.parameters])
+  const nodeData = useMemo(
+    () => orderFormActivityData(rawNodeData, upstreamNode.type, formFieldOrder, 'output'),
+    [rawNodeData, upstreamNode.type, formFieldOrder]
+  )
   const expressionNodeId = TRIGGER_TYPES.has(upstreamNode.type) ? 'trigger' : upstreamNode.id
 
   if (upstreamNode.type === ActivityTypeEnum.SUB_WORKFLOW && (!nodeData || activeView === 'schema')) {
@@ -206,8 +214,7 @@ export function InputStepContent({
   }
 
   if (!nodeData) {
-    const schema = getNodeOutputSchema(upstreamNode.type)
-    const effectiveSchema = schema ?? getTriggerInputSchemaFields(upstreamNode.id, triggers)
+    const effectiveSchema = getEffectiveOutputSchema(upstreamNode, triggers)
     if (!effectiveSchema) {
       const supportsInputSchema =
         upstreamNode.type === TriggerTypeEnum.MANUAL_TRIGGER ||

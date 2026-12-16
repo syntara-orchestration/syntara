@@ -3,7 +3,8 @@
 Validates that ``${...}`` expressions in node parameters reference valid
 scopes and existing activity/trigger IDs. Sub-workflow output fields are
 checked against their public fields except for dynamic child entries under
-``outputs``.
+``outputs``. Rejects template expressions in form-trigger parameters, which
+have no upstream execution context.
 """
 
 import re
@@ -203,6 +204,10 @@ def check_template_expressions(
 ) -> list[ValidationFinding]:
     """Validate template expressions in all nodes and triggers.
 
+    Form-trigger parameters reject all expressions because a trigger has no
+    upstream context. Other nodes and triggers may use expressions when their
+    scopes resolve to a built-in namespace or an existing node.
+
     Returns:
         List of validation findings for invalid expressions.
 
@@ -224,8 +229,24 @@ def check_template_expressions(
             *_script_subworkflow_expressions(element, subworkflow_node_ids),
         ]
         in_loop_body = element_id in loop_body_map
+        is_form_trigger = element.get("type") == "form_trigger"
 
         for expr_body, field_path in expressions:
+            if is_form_trigger:
+                findings.append(
+                    ValidationFinding(
+                        severity=ValidationSeverity.error,
+                        category=ValidationCategory.schema_violation,
+                        message=(
+                            f"Template expression '${{{expr_body}}}' is not supported in form trigger parameters "
+                            "because the trigger has no upstream node to resolve it against."
+                        ),
+                        node_id=element_id,
+                        field_path=field_path,
+                    )
+                )
+                continue
+
             finding = _validate_expression_reference(
                 expr_body,
                 field_path,

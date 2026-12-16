@@ -769,7 +769,7 @@ async def test_referencing_parent_count_is_independent_of_page_size_and_cursor(
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_delete_referenced_requires_confirm_and_audits(
+async def test_delete_referenced_requires_confirm_and_audits(  # noqa: PLR0915
     test_db_session: AsyncSession, test_user: User, test_project_id: UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A 409 is not a deletion audit; confirmed deletion records all affected parent ids."""
@@ -1303,8 +1303,8 @@ async def test_delete_with_active_executions_skips_ep_cleanup(
     from unittest.mock import AsyncMock
 
     import syntara.workflows.services.workflow_service as workflow_service_module
-    from syntara.workflows.models import Execution, ExecutionStatus
     from syntara.workflows.exceptions import WorkflowHasActiveExecutionsError
+    from syntara.workflows.models import Execution, ExecutionStatus
 
     actor_id = test_user.id
     service = WorkflowService(test_db_session, test_user)

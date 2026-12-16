@@ -47,7 +47,7 @@ function setEngineDefault(continueOnFailure: boolean | null) {
   vi.mocked(useWorkflowEngineDefaults).mockReturnValue({
     defaults: {
       continueOnFailure,
-      timeoutSeconds: { script: null, agentic: null, aap: null, approval: null, http_request: null },
+      timeoutSeconds: { script: null, agentic: null, aap: null, approval: null, form_prompt: null, http_request: null },
       convergeWaitDuration: null,
       retry: { maxRetries: null, initialInterval: null, maxInterval: null, backoffCoefficient: null },
       maxLoopIterations: null,

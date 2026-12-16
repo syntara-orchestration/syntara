@@ -60,7 +60,8 @@ from syntara.workflows.models import (
 )
 from syntara.workflows.models.execution import ExecutionRead, TestExecutionCreate
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
-from syntara.workflows.services import ExecutionService, WorkflowService
+from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services.workflow_service import WorkflowService
 from syntara.workflows.utils.schema_diff import (
     detect_workflow_contract_changes,
     filter_breaking_workflow_contract_changes,

@@ -250,7 +250,8 @@ class Execution(UserOwnedResource, table=True):
         sa_type=String(50),  # type: ignore[call-overload]
         index=True,
         description=(
-            "Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)"
+            "Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, form_trigger, "
+            "subworkflow_trigger)"
         ),
     )
 
@@ -594,7 +595,8 @@ class ExecutionRead(UserReferenceFieldsMixin, SQLModel):
     trigger_type: str | None = Field(
         default=None,
         description=(
-            "Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)"
+            "Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, form_trigger, "
+            "subworkflow_trigger)"
         ),
     )
     interface: str | None = Field(

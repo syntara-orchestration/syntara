@@ -1709,6 +1709,8 @@ components:
       $ref: ./shared-schemas.yaml#/components/schemas/BashScriptNode
     ApprovalNode:
       $ref: ./shared-schemas.yaml#/components/schemas/ApprovalNode
+    FormPromptNode:
+      $ref: ./shared-schemas.yaml#/components/schemas/FormPromptNode
     SubWorkflowNode:
       $ref: ./shared-schemas.yaml#/components/schemas/SubWorkflowNode
     ConditionNode:
@@ -1742,6 +1744,14 @@ components:
       $ref: ./shared-schemas.yaml#/components/schemas/BashScriptExecutorParameters
     ApprovalNodeParameters:
       $ref: ./shared-schemas.yaml#/components/schemas/ApprovalNodeParameters
+    FormPromptNodeParameters:
+      $ref: ./shared-schemas.yaml#/components/schemas/FormPromptNodeParameters
+    FormPromptDefinition:
+      $ref: ./shared-schemas.yaml#/components/schemas/FormPromptDefinition
+    FormPromptDropdownField:
+      $ref: ./shared-schemas.yaml#/components/schemas/FormPromptDropdownField
+    FormPromptMultiSelectField:
+      $ref: ./shared-schemas.yaml#/components/schemas/FormPromptMultiSelectField
     SubWorkflowExecutorParameters:
       $ref: ./shared-schemas.yaml#/components/schemas/SubWorkflowExecutorParameters
     ConditionNodeParameters:
@@ -1835,8 +1845,9 @@ components:
         - orphaned_node
         - converge_configuration
         - approval_configuration
+        - form_prompt_configuration
+        - form_trigger_configuration
         - definition_limits
-
     ValidationFinding:
       type: object
       title: ValidationFinding
