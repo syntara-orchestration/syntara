@@ -56,8 +56,7 @@ function AAPFormFields({
 
   const expressionMode = Boolean(useWatch({ control, name: 'use_input_variables' }))
   const organizationName = useWatch({ control, name: 'organization_name' }) ?? ''
-
-  const jobTemplateName = useWatch({ control, name: 'job_template_name' })
+  const jobTemplateName = useWatch({ control, name: 'job_template_name' }) ?? ''
   const jobTemplateId = useWatch({ control, name: 'job_template_id' })
 
   const browser = useAAPBrowser(
@@ -65,6 +64,7 @@ function AAPFormFields({
     {
       organization: organizationName || initialData?.organization_name,
       templateId: jobTemplateId ?? initialData?.job_template_id,
+      templateName: expressionMode ? undefined : jobTemplateName || initialData?.job_template_name,
     },
     undefined,
     selectedIntegrationId
@@ -118,6 +118,23 @@ function AAPFormFields({
     // getValues is stable from react-hook-form, no need to include in deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [browser.loadingTemplateDetail, browser.templateDetail, initialData?.job_template_id, jobTemplateName, setValue])
+
+  useEffect(() => {
+    if (expressionMode || browser.loadingTemplates) return
+    const savedName = getValues('job_template_name')
+    if (!savedName || getValues('job_template_id')) return
+    const match = browser.jobTemplates.find((template) => template.name === savedName)
+    if (!match) return
+    browser.selectJobTemplate(match.id)
+    setValue('job_template_id', match.id)
+  }, [browser, expressionMode, getValues, setValue])
+
+  useEffect(() => {
+    if (expressionMode || browser.loadingTemplateDetail) return
+    const detail = browser.templateDetail
+    if (!detail || getValues('job_template_id') === detail.id) return
+    setValue('job_template_id', detail.id)
+  }, [browser.templateDetail, browser.loadingTemplateDetail, expressionMode, getValues, setValue])
 
   const parametersContent = (
     <Stack hasGutter>

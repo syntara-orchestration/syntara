@@ -1,5 +1,5 @@
 import type { AAPAPI } from '@syntara/contracts'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { aapClient } from '../client'
 import { detachPromise } from '../utils/detachPromise'
@@ -44,11 +44,17 @@ const INITIAL_STATE: AAPSearchState = {
 
 export type AAPBrowserTemplateType = 'job' | 'workflow'
 
+export type AAPTemplateResolutionStatus = 'idle' | 'unresolved' | 'resolved' | 'notFound'
+
 export type AAPBrowserInitialState = {
   readonly organization?: string
   readonly templateId?: number
   /** @deprecated Use templateId instead */
   readonly jobTemplateId?: number
+  /** Saved template name when the numeric id is missing (e.g. after expression mode). */
+  readonly templateName?: string
+  /** @deprecated Use templateName instead */
+  readonly jobTemplateName?: string
 }
 
 /** AAP Controller defaults to page_size=25; request more to populate full dropdowns */
@@ -260,12 +266,44 @@ function useAAPActions(setState: React.Dispatch<React.SetStateAction<AAPSearchSt
   }
 }
 
-function useAAPBrowserResults(
-  queries: ReturnType<typeof useAAPQueries>,
-  isActive: boolean,
-  selectedTemplateId: number | undefined,
+function computeTemplateResolutionStatus({
+  templateName,
+  selectedTemplateId,
+  loadingTemplates,
+  templates,
+}: {
+  templateName: string
+  selectedTemplateId: number | undefined
+  loadingTemplates: boolean
+  templates: { name: string }[]
+}): AAPTemplateResolutionStatus {
+  if (!templateName) {
+    return 'idle'
+  }
+  if (selectedTemplateId != null) {
+    return 'resolved'
+  }
+  if (loadingTemplates) {
+    return 'unresolved'
+  }
+  return templates.some((template) => template.name === templateName) ? 'unresolved' : 'notFound'
+}
+
+type UseAAPBrowserResultsParams = {
+  queries: ReturnType<typeof useAAPQueries>
+  isActive: boolean
+  selectedTemplateId: number | undefined
   templateType: AAPBrowserTemplateType
-) {
+  templateName: string
+}
+
+function useAAPBrowserResults({
+  queries,
+  isActive,
+  selectedTemplateId,
+  templateType,
+  templateName,
+}: UseAAPBrowserResultsParams) {
   return useMemo(
     // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
     () => ({
@@ -307,6 +345,16 @@ function useAAPBrowserResults(
         queries.instanceGroupsQuery.error,
         queries.labelsQuery.error
       ),
+      templateResolutionStatus: computeTemplateResolutionStatus({
+        templateName,
+        selectedTemplateId,
+        loadingTemplates:
+          templateType === 'job'
+            ? queries.jobTemplatesQuery.isPending && isActive
+            : queries.workflowTemplatesQuery.isPending && isActive,
+        templates:
+          templateType === 'job' ? resultsOf(queries.jobTemplatesQuery) : resultsOf(queries.workflowTemplatesQuery),
+      }),
     }),
     [
       queries.orgsQuery,
@@ -322,6 +370,7 @@ function useAAPBrowserResults(
       isActive,
       selectedTemplateId,
       templateType,
+      templateName,
     ]
   )
 }
@@ -347,6 +396,7 @@ export function useAAPBrowser(
   templateType: AAPBrowserTemplateType = 'job',
   integrationId?: string
 ) {
+  const resolutionTemplateName = (initialState?.templateName ?? initialState?.jobTemplateName)?.trim() ?? ''
   const [state, setState] = useState<AAPSearchState>(() => ({
     ...INITIAL_STATE,
     selectedOrg: initialState?.organization ?? '',
@@ -356,6 +406,51 @@ export function useAAPBrowser(
 
   const queries = useAAPQueries({ state, isActive, credentialId, templateType, integrationId })
   const actions = useAAPActions(setState)
+  const results = useAAPBrowserResults({
+    queries,
+    isActive,
+    selectedTemplateId: state.selectedTemplateId,
+    templateType,
+    templateName: resolutionTemplateName,
+  })
+
+  const templateNameToResolve = initialState?.templateName ?? initialState?.jobTemplateName
+  const resolvedTemplateByNameRef = useRef(state.selectedTemplateId != null)
+
+  useEffect(() => {
+    if (resolvedTemplateByNameRef.current || state.selectedTemplateId != null) {
+      resolvedTemplateByNameRef.current = true
+      return
+    }
+    if (!templateNameToResolve || !isActive || results.loadingTemplates) {
+      return
+    }
+
+    const templates = templateType === 'job' ? results.jobTemplates : results.workflowTemplates
+    const organization = state.selectedOrg || initialState?.organization
+    const match =
+      templates.find(
+        (template) =>
+          template.name === templateNameToResolve &&
+          (!organization || !('organization_name' in template) || template.organization_name === organization)
+      ) ?? templates.find((template) => template.name === templateNameToResolve)
+
+    if (match) {
+      resolvedTemplateByNameRef.current = true
+      actions.selectTemplate(match.id)
+    }
+  }, [
+    actions,
+    initialState?.organization,
+    isActive,
+    results.jobTemplates,
+    results.loadingTemplates,
+    results.workflowTemplates,
+    state.selectedOrg,
+    state.selectedTemplateId,
+    templateNameToResolve,
+    templateType,
+  ])
 
   const retryAll = useCallback(() => {
     const allQueries = [
@@ -384,7 +479,7 @@ export function useAAPBrowser(
   ])
 
   return {
-    ...useAAPBrowserResults(queries, isActive, state.selectedTemplateId, templateType),
+    ...results,
     selectedOrg: state.selectedOrg,
     ...actions,
     retryAll,
