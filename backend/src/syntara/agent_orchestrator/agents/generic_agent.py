@@ -5,6 +5,7 @@ Handles information queries and questions using LLM via OpenRouter.
 
 import inspect
 import json as _json
+import re
 from collections.abc import AsyncGenerator, Sequence
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, cast
@@ -56,6 +57,15 @@ logger = structlog.stdlib.get_logger(__name__)
 
 
 _INVALID_STREAM_MESSAGE = "The LLM stream returned an invalid response"
+
+# Some providers format reasoning-model output with the chain-of-thought left
+# inline in the answer text rather than split into its own field, wrapped in
+# <think> tags — the convention used by DeepSeek-R1, Qwen3, and other open
+# reasoning models. An OpenAI-compatible gateway that doesn't split this out
+# leaves it in raw_message.text, where the balanced-object scan below would
+# otherwise treat a JSON-shaped fragment drafted mid-reasoning as the answer.
+_CLOSED_REASONING_PREAMBLE_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_REASONING_PREAMBLE_RE = re.compile(r"<think>.*\Z", re.IGNORECASE | re.DOTALL)
 
 
 def _raise_invalid_stream() -> NoReturn:
@@ -893,6 +903,20 @@ class GenericAgent(BaseAgent):
         return None
 
     @staticmethod
+    def _strip_reasoning_preamble(text: str) -> str:
+        """Remove an inline ``<think>...</think>`` reasoning block from answer text.
+
+        A reasoning model's draft JSON, written out loud while it thinks through
+        the answer, can otherwise look like a usable candidate to the balanced-
+        object scan and get recovered ahead of the real, final answer. An
+        unterminated tag (the token budget ran out mid-thought) has no usable
+        content after it either, so everything from the opening tag on is
+        dropped in that case too.
+        """
+        without_closed = _CLOSED_REASONING_PREAMBLE_RE.sub("", text)
+        return _UNCLOSED_REASONING_PREAMBLE_RE.sub("", without_closed)
+
+    @staticmethod
     def _json_payload_matching_schema(text: str, response_schema: dict[str, Any]) -> object | None:
         """Return the first usable JSON object embedded in ``text`` for the schema.
 
@@ -901,11 +925,14 @@ class GenericAgent(BaseAgent):
         or trailed by stray characters. Scanning balanced object substrings lets
         any of those shapes be recovered before the step is failed. A degenerate
         substring (see ``_is_usable_candidate``) is skipped rather than returned,
-        so a stray empty object ahead of the real answer doesn't win.
+        so a stray empty object ahead of the real answer doesn't win. An inline
+        reasoning preamble (see ``_strip_reasoning_preamble``) is removed first,
+        so a draft fragment from mid-reasoning can't be recovered as the answer.
 
         Recovery is object-rooted: array- or primitive-rooted payloads are only
         recovered when they make up the entire answer text, not from prose.
         """
+        text = GenericAgent._strip_reasoning_preamble(text)
         stripped = text.strip()
         substrings = GenericAgent._json_object_substrings(text)
         # A bare top-level JSON object makes the stripped text identical to the
