@@ -10,11 +10,18 @@ Schema version `2.1.0` introduces the `script_python` and `script_bash` node typ
 
 ## Table of Contents
 
-1. [API Integration with Rate Limiting](#api-integration-with-rate-limiting)
-2. [Script Execution with Custom Exit Codes](#script-execution-with-custom-exit-codes)
-3. [Multi-Service Workflow with Different Retry Strategies](#multi-service-workflow-with-different-retry-strategies)
-4. [Using Default Retry Codes](#using-default-retry-codes)
-5. [Advanced Error Handling Patterns](#advanced-error-handling-patterns)
+1. [Node ID restriction](#node-id-restriction)
+2. [API Integration with Rate Limiting](#api-integration-with-rate-limiting)
+3. [Script Execution with Custom Exit Codes](#script-execution-with-custom-exit-codes)
+4. [Multi-Service Workflow with Different Retry Strategies](#multi-service-workflow-with-different-retry-strategies)
+5. [Using Default Retry Codes](#using-default-retry-codes)
+6. [Advanced Error Handling Patterns](#advanced-error-handling-patterns)
+
+## Node ID restriction
+
+Do not end a node ID with a loop iteration suffix such as `_iter_2` or `_iter_1_iter_3`. Temporal uses these suffixes to identify loop iterations, and AO needs to distinguish that generated information from the original node ID. This rule applies to every workflow node, including nodes outside loops.
+
+Workflow validation reports these IDs as errors, and workflows with these errors cannot be published.
 
 ## API Integration with Rate Limiting
 
