@@ -10,7 +10,7 @@ import {
 } from '@patternfly/react-core'
 import type { V2WorkflowDefinition } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
 import { SynFileField } from '../../components/forms/SynFileField'
@@ -27,7 +27,7 @@ import {
 } from '../../utils/downloadWorkflowExport'
 
 import { getImportWorkflowApiErrorMessage, getImportWorkflowFileErrorMessage } from './importWorkflowErrors'
-import { importWorkflowSchema } from './importWorkflowSchema'
+import { importWorkflowSchema, normalizeImportedWorkflowName } from './importWorkflowSchema'
 import type { ImportWorkflowFormData } from './importWorkflowSchema'
 
 type ImportFinding = { message?: string }
@@ -70,12 +70,15 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
-
   const { selectedProjectId, ProjectSelector } = useProjectSelector({
     requireProject: true,
     hasValidationError: saveAttemptedWithoutProject,
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
   })
+
+  type WorkflowNameSource = 'empty' | 'prefill' | 'user'
+  const workflowNameSourceRef = useRef<WorkflowNameSource>('empty')
+  const isApplyingPrefillRef = useRef(false)
 
   const form = useSynForm({
     schema: importWorkflowSchema,
@@ -85,10 +88,44 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     },
     onClose: () => {
       setSaveAttemptedWithoutProject(false)
+      workflowNameSourceRef.current = 'empty'
       onClose()
     },
   })
-  const { handleSubmit, handleClose, setError } = form
+  const { getValues, handleSubmit, handleClose, setError, setValue, watch } = form
+
+  useEffect(() => {
+    const subscription = watch((_value, { name, type }) => {
+      if (name !== 'name' || type !== 'change') return
+      if (isApplyingPrefillRef.current) return
+      workflowNameSourceRef.current = 'user'
+    })
+    return () => subscription.unsubscribe()
+  }, [watch])
+
+  const handleFileChange = (file: File | undefined) => {
+    if (!file) return
+    if (file.size > MAX_WORKFLOW_IMPORT_FILE_SIZE_BYTES) return
+
+    detachPromise(
+      file.text().then((content) => {
+        const parsed = parseWorkflowFile(content, file.name)
+        if (getValues('file') !== file || typeof parsed.name !== 'string') return
+        const normalizedName = normalizeImportedWorkflowName(parsed.name)
+        if (normalizedName.length === 0) return
+        if (workflowNameSourceRef.current === 'user') return
+
+        isApplyingPrefillRef.current = true
+        setValue('name', normalizedName, { shouldValidate: true })
+        isApplyingPrefillRef.current = false
+        workflowNameSourceRef.current = 'prefill'
+      }),
+      {
+        // Invalid JSON is surfaced when the user submits; ignore parse errors from optional prefill.
+        onReject: () => {},
+      }
+    )
+  }
 
   const onImportSuccess = (
     wfName: string,
@@ -176,6 +213,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
               fieldId="import-file"
               isRequired
               dropzoneProps={{ accept: { 'application/json': ['.json'] } }}
+              onFileChange={handleFileChange}
             />
             <SynTextField
               name="name"
