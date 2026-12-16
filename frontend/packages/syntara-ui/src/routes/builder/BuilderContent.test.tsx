@@ -95,6 +95,21 @@ vi.mock('../../hooks/useCanI', () => ({
   useCanI: vi.fn(() => ({ allowed: true, isChecking: false, isError: false })),
 }))
 
+vi.mock('../../app/useDockState', () => ({
+  useDockState: () => ({
+    isDockExpanded: false,
+    isDockOverlay: false,
+    isMobile: false,
+    dockedToggleRef: { current: null },
+    mobileToggleRef: { current: null },
+    isNavGroupExpanded: () => false,
+    onToggleDock: vi.fn(),
+    onMobileToggle: vi.fn(),
+    onExpandNavGroup: vi.fn(),
+    onNavSelect: vi.fn(),
+  }),
+}))
+
 import { BuilderContent } from './BuilderContent'
 
 const queryClient = new QueryClient({

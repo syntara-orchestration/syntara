@@ -26,6 +26,7 @@ import {
 } from './projectTypeaheadFocus'
 import { ALL_PROJECTS_VALUE, CREATE_PROJECT_VALUE, VIEW_MORE_VALUE } from './useProjectSelector.constants'
 import { renderProjectSelectorTypeaheadToggle } from './useProjectSelector.typeaheadToggle'
+import { useProjectTypeaheadTabDismiss } from './useProjectTypeaheadTabDismiss'
 
 const descriptionStyle: CSSProperties = {
   display: 'block',
@@ -200,6 +201,21 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
   const selectorRootRef = useRef<HTMLDivElement>(null)
   /** Outside pointer dismiss should leave focus on the clicked control. */
   const closedByPointerRef = useRef(false)
+  /** Tab / Shift+Tab dismiss should advance focus — not return to the typeahead input. */
+  const closedByTabRef = useRef(false)
+  const tabDirectionRef = useRef<'forward' | 'backward'>('forward')
+
+  useProjectTypeaheadTabDismiss({
+    isOpen,
+    isDisabled,
+    typeaheadInputRef,
+    selectorRootRef,
+    suppressFilterUpdateOnCloseRef,
+    closedByTabRef,
+    tabDirectionRef,
+    clearTypeaheadOnly,
+    setIsOpen,
+  })
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -216,8 +232,11 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
     const onKeyDown = (event: KeyboardEvent) => {
       closedByPointerRef.current = false
       if (event.key === 'Tab') {
+        closedByTabRef.current = true
         cancelProjectTypeaheadFocusLoop()
+        return
       }
+      closedByTabRef.current = false
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown, true)
@@ -257,6 +276,7 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
       typeaheadInputRef,
       selectorRootRef,
       focusTypeaheadInputSoon,
+      closedByTabRef,
     })
 
   return (
@@ -280,10 +300,11 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
             if (!open) {
               suppressFilterUpdateOnCloseRef.current = true
               clearTypeaheadOnly()
-              // Escape / keyboard dismiss: restore. Outside click: leave focus on the control.
-              if (!closedByPointerRef.current) {
+              // Escape / select: restore. Outside click / Tab: leave focus where the browser moved it.
+              if (!closedByTabRef.current && !closedByPointerRef.current) {
                 focusTypeaheadInputSoon()
               }
+              closedByTabRef.current = false
             }
             setIsOpen(open)
           }}

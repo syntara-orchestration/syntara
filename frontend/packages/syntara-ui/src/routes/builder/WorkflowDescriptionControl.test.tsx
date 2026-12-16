@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { WorkflowDescriptionControl } from './WorkflowDescriptionControl'
@@ -150,6 +151,47 @@ describe('WorkflowDescriptionControl', () => {
     expect(within(popover).getByText('Old pending')).toBeInTheDocument()
     await user.click(within(popover).getByRole('button', { name: 'Edit description' }))
     expect(within(popover).getByLabelText('Description')).toHaveValue('Old pending')
+  })
+
+  it('returns focus to the workflow name field when the popover is dismissed by an outside click', async () => {
+    const user = userEvent.setup()
+
+    function Harness() {
+      const [workflowName, setWorkflowName] = useState('my-workflow')
+      return (
+        <>
+          <WorkflowDescriptionControl description="Old" canEdit onSaveDescription={vi.fn()} />
+          <div data-testid="builder-workflow-name">
+            <span className="pf-v6-c-form-control">
+              <input
+                aria-label="Workflow name"
+                value={workflowName}
+                onChange={(event) => setWorkflowName(event.target.value)}
+              />
+            </span>
+          </div>
+        </>
+      )
+    }
+
+    render(<Harness />)
+    await user.click(screen.getByRole('button', { name: 'View workflow description' }))
+    const popover = getDescriptionPopoverSurface()
+    await user.click(within(popover).getByRole('button', { name: 'Edit description' }))
+    await user.type(within(popover).getByLabelText('Description'), ' draft')
+
+    const nameInput = screen.getByRole('textbox', { name: 'Workflow name' })
+    await user.click(nameInput)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Workflow description' })).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(nameInput).toHaveFocus()
+    })
+
+    await user.keyboard('-renamed')
+    expect(nameInput).toHaveValue('my-workflow-renamed')
   })
 
   it('does not show edit link when user cannot edit', async () => {

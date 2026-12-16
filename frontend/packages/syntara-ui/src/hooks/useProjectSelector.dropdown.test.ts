@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { focusOpenTypeaheadMenuOption, getProjectTogglePrefixLabelStyle } from './projectSelectorUtils'
+import {
+  focusAdjacentTabStopSoon,
+  focusOpenTypeaheadMenuOption,
+  getProjectTogglePrefixLabelStyle,
+} from './projectSelectorUtils'
 
 describe('getProjectTogglePrefixLabelStyle', () => {
   it('returns inherit color when disabled', () => {
@@ -67,5 +71,24 @@ describe('focusOpenTypeaheadMenuOption', () => {
 
     expect(focusSpy).toHaveBeenCalled()
     menu.remove()
+  })
+})
+
+describe('focusAdjacentTabStopSoon', () => {
+  it('advances focus to the next tab stop after dismiss', () => {
+    vi.useFakeTimers()
+    const first = document.createElement('input')
+    const second = document.createElement('button')
+    second.textContent = 'After'
+    document.body.append(first, second)
+    first.focus()
+
+    focusAdjacentTabStopSoon(first, 'forward')
+    vi.advanceTimersByTime(300)
+
+    expect(second).toHaveFocus()
+    first.remove()
+    second.remove()
+    vi.useRealTimers()
   })
 })

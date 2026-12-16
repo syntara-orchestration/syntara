@@ -16,13 +16,14 @@ import type { Dispatch, MutableRefObject, ReactNode, Ref, RefObject, SetStateAct
 import type { ProjectRead } from '../routes/access/types'
 
 import {
+  focusAdjacentTabStopSoon,
   focusOpenTypeaheadMenuOption,
   getProjectTogglePrefixLabelStyle,
   handleTypeaheadChange,
   PROJECT_SELECTOR_WIDTH,
   projectSelectorUx,
 } from './projectSelectorUtils'
-import { projectTypeaheadInputRefCallback } from './projectTypeaheadFocus'
+import { cancelProjectTypeaheadFocusLoop, projectTypeaheadInputRefCallback } from './projectTypeaheadFocus'
 
 /**
  * Class matches `.pf-v6-c-input-group__text`; a string avoids importing `input-group.mjs` (pulls `.css`, breaks Vitest).
@@ -63,6 +64,7 @@ export type ProjectSelectorTypeaheadToggleArgs = Readonly<{
   /** Optional root used to resolve this select's portal menu via aria-controls. */
   selectorRootRef?: RefObject<HTMLElement | null>
   focusTypeaheadInputSoon: () => void
+  closedByTabRef: MutableRefObject<boolean>
 }>
 
 /**
@@ -102,9 +104,118 @@ export function renderProjectSelectorTypeaheadToggle({
   typeaheadInputRef,
   selectorRootRef,
   focusTypeaheadInputSoon,
+  closedByTabRef,
 }: ProjectSelectorTypeaheadToggleArgs): ReactNode {
   // Stable per-render proxy; the outer toggle function remounts with the dropdown.
   const typeaheadInputRefProxy = createTypeaheadInputRefProxy(typeaheadInputRef)
+
+  const menuToggle = (
+    <MenuToggle
+      ref={toggleRef}
+      variant="typeahead"
+      onClick={() => {
+        if (isDisabled) return
+        setIsOpen(!isOpen)
+      }}
+      isExpanded={isOpen}
+      isDisabled={isDisabled}
+      status={menuToggleStatus}
+      /* Masthead keeps a stable width; QoL external-label layout hugs the value + caret. */
+      style={hideTogglePrefixLabel ? undefined : { minWidth: PROJECT_SELECTOR_WIDTH }}
+      onMouseEnter={() => {
+        if (!hideTogglePrefixLabel && !isDisabled) setIsToggleHovered(true)
+      }}
+      onMouseLeave={() => {
+        if (!hideTogglePrefixLabel) setIsToggleHovered(false)
+      }}
+    >
+      <TextInputGroup isPlain isDisabled={isDisabled}>
+        {!hideTogglePrefixLabel ? (
+          <InputGroupItem isPlain isBox={false}>
+            <Content className={PROJECT_TOGGLE_PREFIX_TEXT_CLASS} style={getProjectTogglePrefixLabelStyle(isDisabled)}>
+              {projectSelectorUx.togglePrefixLabel}
+            </Content>
+          </InputGroupItem>
+        ) : null}
+        <TextInputGroupMain
+          value={isOpen ? filterValue : toggleLabel}
+          aria-label="Project"
+          aria-invalid={menuToggleStatus === 'danger'}
+          // Proxy RefObject completes pending focus restore after a selection remount.
+          innerRef={typeaheadInputRefProxy}
+          // Disabled must use the real disabled attribute — readOnly stays focusable/clickable.
+          inputProps={isDisabled ? { disabled: true, tabIndex: -1 } : undefined}
+          onChange={(_e, val) =>
+            handleTypeaheadChange({
+              val,
+              suppressRef: suppressFilterUpdateOnCloseRef,
+              isOpen,
+              updateFilter,
+              setIsOpen,
+            })
+          }
+          onClick={(event) => {
+            if (isDisabled) {
+              event.preventDefault()
+              event.stopPropagation()
+              return
+            }
+            if (isOpen) return
+            suppressFilterUpdateOnCloseRef.current = false
+            setIsOpen(true)
+          }}
+          onKeyDown={(event) => {
+            if (isDisabled) {
+              event.preventDefault()
+              return
+            }
+            if (!isOpen) {
+              if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+                event.preventDefault()
+                suppressFilterUpdateOnCloseRef.current = false
+                setIsOpen(true)
+              }
+              return
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              suppressFilterUpdateOnCloseRef.current = true
+              setIsOpen(false)
+              clearTypeaheadOnly()
+              focusTypeaheadInputSoon()
+              return
+            }
+            if (event.key === 'Tab') {
+              event.preventDefault()
+              closedByTabRef.current = true
+              cancelProjectTypeaheadFocusLoop()
+              suppressFilterUpdateOnCloseRef.current = true
+              clearTypeaheadOnly()
+              setIsOpen(false)
+              const from = event.currentTarget
+              const direction = event.shiftKey ? 'backward' : 'forward'
+              if (from instanceof HTMLElement) {
+                focusAdjacentTabStopSoon(from, direction)
+              }
+              return
+            }
+            // Typeahead keeps focus in the input; move into the menu so options are operable.
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              focusOpenTypeaheadMenuOption(event.key, selectorRootRef?.current)
+            }
+          }}
+          placeholder={toggleLabel}
+          autoComplete="off"
+        />
+        {renderInputUtilities(isOpen, filterValue, isFilterFetching, () => updateFilter(''))}
+      </TextInputGroup>
+    </MenuToggle>
+  )
+
+  if (hideTogglePrefixLabel) {
+    return menuToggle
+  }
 
   return (
     <Tooltip
@@ -113,94 +224,7 @@ export function renderProjectSelectorTypeaheadToggle({
       isVisible={!isDisabled && isToggleHovered && !isOpen && !!selectedProject}
       position="bottom"
     >
-      <MenuToggle
-        ref={toggleRef}
-        variant="typeahead"
-        onClick={() => {
-          if (isDisabled) return
-          setIsOpen(!isOpen)
-        }}
-        isExpanded={isOpen}
-        isDisabled={isDisabled}
-        status={menuToggleStatus}
-        /* Masthead keeps a stable width; QoL external-label layout hugs the value + caret. */
-        style={hideTogglePrefixLabel ? undefined : { minWidth: PROJECT_SELECTOR_WIDTH }}
-        onMouseEnter={() => {
-          if (!isDisabled) setIsToggleHovered(true)
-        }}
-        onMouseLeave={() => setIsToggleHovered(false)}
-      >
-        <TextInputGroup isPlain isDisabled={isDisabled}>
-          {!hideTogglePrefixLabel ? (
-            <InputGroupItem isPlain isBox={false}>
-              <Content
-                className={PROJECT_TOGGLE_PREFIX_TEXT_CLASS}
-                style={getProjectTogglePrefixLabelStyle(isDisabled)}
-              >
-                {projectSelectorUx.togglePrefixLabel}
-              </Content>
-            </InputGroupItem>
-          ) : null}
-          <TextInputGroupMain
-            value={isOpen ? filterValue : toggleLabel}
-            aria-label="Project"
-            aria-invalid={menuToggleStatus === 'danger'}
-            // Proxy RefObject completes pending focus restore after a selection remount.
-            innerRef={typeaheadInputRefProxy}
-            // Disabled must use the real disabled attribute — readOnly stays focusable/clickable.
-            inputProps={isDisabled ? { disabled: true, tabIndex: -1 } : undefined}
-            onChange={(_e, val) =>
-              handleTypeaheadChange({
-                val,
-                suppressRef: suppressFilterUpdateOnCloseRef,
-                isOpen,
-                updateFilter,
-                setIsOpen,
-              })
-            }
-            onClick={(event) => {
-              if (isDisabled) {
-                event.preventDefault()
-                event.stopPropagation()
-                return
-              }
-              if (isOpen) return
-              suppressFilterUpdateOnCloseRef.current = false
-              setIsOpen(true)
-            }}
-            onKeyDown={(event) => {
-              if (isDisabled) {
-                event.preventDefault()
-                return
-              }
-              if (!isOpen) {
-                if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
-                  event.preventDefault()
-                  suppressFilterUpdateOnCloseRef.current = false
-                  setIsOpen(true)
-                }
-                return
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                suppressFilterUpdateOnCloseRef.current = true
-                setIsOpen(false)
-                clearTypeaheadOnly()
-                focusTypeaheadInputSoon()
-                return
-              }
-              // Typeahead keeps focus in the input; move into the menu so options are operable.
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault()
-                focusOpenTypeaheadMenuOption(event.key, selectorRootRef?.current)
-              }
-            }}
-            placeholder={toggleLabel}
-            autoComplete="off"
-          />
-          {renderInputUtilities(isOpen, filterValue, isFilterFetching, () => updateFilter(''))}
-        </TextInputGroup>
-      </MenuToggle>
+      {menuToggle}
     </Tooltip>
   )
 }

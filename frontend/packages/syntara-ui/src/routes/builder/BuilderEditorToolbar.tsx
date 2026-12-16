@@ -306,6 +306,7 @@ export function BuilderEditorToolbar({
             onPublishClick={onPublishClick}
             isStepEditorOpen={isStepEditorOpen}
             controlSize={controlSize}
+            label={toolbarControlSize === 'sm' ? 'Publish' : 'Publish workflow'}
           />
         </>
       )}

@@ -9,6 +9,7 @@ import { detachPromise } from '../../../utils/detachPromise'
 import { ApprovalSidePanel } from '../../executions/ApprovalSidePanel'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import styles from '../BuilderContent.module.css'
+import { isBuilderQolCanvasCompanionPanelsOpen } from '../builderQolCanvasCompanionPanels'
 import { BuilderQolFloatingToolbar } from '../BuilderQolFloatingToolbar'
 import type { BuilderAction, ValidationError } from '../builderReducer'
 import type { BuilderWorkflowPageHeaderProps } from '../BuilderWorkflowPageHeader'
@@ -120,6 +121,16 @@ export function BuilderContentSynPageColumns({
 }: BuilderContentSynPageColumnsProps) {
   const { stepEditorMode, stepEditorStepTypeId, stepEditorStepSubtypeId } = stepEditorState
 
+  const companionPanelsOpen = isBuilderQolCanvasCompanionPanelsOpen({
+    isStepEditorOpen,
+    isAddStepPanelOpen,
+    canEdit: builderPermissions.canEdit,
+    historyCardOpen,
+    isNew,
+    detailsOpen,
+    versionHistoryOpen: versionPanel.versionSidePanel.show,
+  })
+
   return (
     <Flex
       alignItems={{ default: 'alignItemsStretch' }}
@@ -137,6 +148,7 @@ export function BuilderContentSynPageColumns({
               {...builderPageHeaderProps}
               onPublishClick={openPublishDialog}
               isCoveredByStepEditor={isStepEditorOpen}
+              companionPanelsOpen={companionPanelsOpen}
             />
             {canvasStack}
           </div>

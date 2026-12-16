@@ -92,6 +92,44 @@ function isVisibleMenu(el: HTMLElement): boolean {
  * Prefer the listbox controlled by an expanded toggle under `toggleRoot` (portal-safe
  * via `aria-controls`) so we do not grab an unrelated visible listbox on the page.
  */
+const TAB_FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function isTabFocusable(el: HTMLElement): boolean {
+  if (el.closest('[inert]')) return false
+  if (el.getAttribute('aria-hidden') === 'true') return false
+  const style = window.getComputedStyle(el)
+  return style.visibility !== 'hidden' && style.display !== 'none'
+}
+
+/** Move focus to the next/previous tab stop after Tab dismissed an open project menu. */
+function focusAdjacentTabStop(from: HTMLElement, direction: 'forward' | 'backward'): void {
+  const elements = Array.from(document.querySelectorAll<HTMLElement>(TAB_FOCUSABLE_SELECTOR)).filter(isTabFocusable)
+  const index = elements.indexOf(from)
+  if (index === -1) return
+  const next = elements[index + (direction === 'backward' ? -1 : 1)]
+  next?.focus({ preventScroll: true })
+}
+
+/** Win focus races against PatternFly return-focus after menu/popover dismiss. */
+export function focusAdjacentTabStopSoon(from: HTMLElement, direction: 'forward' | 'backward'): void {
+  focusAdjacentTabStop(from, direction)
+  let attempts = 0
+  const intervalId = window.setInterval(() => {
+    const elements = Array.from(document.querySelectorAll<HTMLElement>(TAB_FOCUSABLE_SELECTOR)).filter(isTabFocusable)
+    const index = elements.indexOf(from)
+    const offset = direction === 'backward' ? -1 : 1
+    const next = index === -1 ? null : elements[index + offset]
+    if (next && document.activeElement !== next) {
+      next.focus({ preventScroll: true })
+    }
+    attempts += 1
+    if (attempts > 12 || (next && document.activeElement === next)) {
+      window.clearInterval(intervalId)
+    }
+  }, 25)
+}
+
 export function focusOpenTypeaheadMenuOption(key: 'ArrowDown' | 'ArrowUp', toggleRoot?: HTMLElement | null): void {
   let menu: HTMLElement | null = null
   if (toggleRoot) {
