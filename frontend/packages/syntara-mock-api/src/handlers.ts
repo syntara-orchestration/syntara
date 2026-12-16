@@ -2043,7 +2043,7 @@ export const handlers = [
   }),
   // Pre-publish sub-workflow output-contract review. The publish flow calls this before every
   // publish; without this handler mock mode 404s, the review resolves null, and publish aborts with
-  // an output-contract error. Restored from feature/ANSTRAT-2347-subworkflow-type: the devel merge
+  // an output-contract error. Restored because the devel merge
   // dropped it and the sibling-restore commit missed it. It diffs the candidate definition's
   // sub-workflow trigger output schemas against the currently published version in the mock version
   // store (breaking changes plus non-breaking contract changes). An unknown/unpublished workflow has
