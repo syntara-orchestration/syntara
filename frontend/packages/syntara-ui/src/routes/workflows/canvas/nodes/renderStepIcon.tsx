@@ -58,11 +58,16 @@ export function renderStepIcon(
   const isAapIcon = AAP_STEP_IDS.has(nodeId as (typeof RegistryStepId)[keyof typeof RegistryStepId])
   const isEdaIcon = nodeId === RegistryStepId.TRIGGER_EDA
   const isCustomIcon = isAapIcon || isEdaIcon
-  const shouldRotateIcon = nodeId === RegistryStepId.LOGIC_CONDITION || nodeId === RegistryStepId.LOGIC_CONVERGE
+  const shouldRotateIcon =
+    nodeId === RegistryStepId.LOGIC_CONDITION ||
+    nodeId === RegistryStepId.LOGIC_CONVERGE ||
+    nodeId === RegistryStepId.SUB_WORKFLOW
   const { size, iconSize, customIconScale, customIconOffsetY } = getVariantConfig(nodeId)[variant]
 
   const iconStyle: CSSProperties = {
-    ...(shouldRotateIcon && { transform: 'rotate(90deg)' }),
+    ...(shouldRotateIcon && {
+      transform: nodeId === RegistryStepId.SUB_WORKFLOW ? 'rotate(-90deg)' : 'rotate(90deg)',
+    }),
     ...(color &&
       !isCustomIcon && {
         color,
