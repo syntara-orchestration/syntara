@@ -41,9 +41,9 @@ class AgenticExecutorParameters:
             tools), NONE (no tools), or SELECTED (specific tools from tool_selections)
         tool_selections (list[str] | Unset): Tool UUIDs to make available when tool_selection_strategy is SELECTED
         max_model_calls (int | None | Unset): Step-level maximum model calls. Overrides the global task-agent limit when
-            set.
+            set; 0 means no limit, and null inherits the global limit.
         max_tool_calls (int | None | Unset): Step-level maximum MCP tool calls. Overrides the global task-agent limit
-            when set.
+            when set; 0 means no limit, and null inherits the global limit.
     """
 
     prompt: str
