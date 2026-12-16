@@ -1,26 +1,56 @@
-import { getNodeOutputSchema } from '@syntara/contracts'
+import { getNodeOutputSchema, type OutputFieldDef } from '@syntara/contracts'
 
-import type { PreviewFieldDef } from './effectiveOutputSchema'
+import { schemaToTemplateJson } from '../../../../utils/jsonSchemaTemplate'
 
-/**
- * Build a JSON skeleton string from a node's output schema.
- * Used by both InputPanel and OutputPanel for mock data editor initial values.
- */
-export function buildMockJsonSkeleton(nodeType: string | null, schemaFields: PreviewFieldDef[] | null): string {
-  // Prefer a supplied effective schema so configuration-derived form fields survive.
-  const effectiveSchema = schemaFields ?? (nodeType ? getNodeOutputSchema(nodeType) : null)
-  if (!effectiveSchema) return '{}'
-
-  const skeleton = buildSkeletonFields(effectiveSchema)
-  return JSON.stringify(skeleton, null, 2)
+const OUTPUT_FIELD_TO_JSON_TYPE: Record<OutputFieldDef['type'], string | undefined> = {
+  string: 'string',
+  number: 'number',
+  boolean: 'boolean',
+  object: 'object',
+  array: 'array',
+  unknown: undefined,
 }
 
-function buildSkeletonFields(fields: PreviewFieldDef[]): Record<string, unknown> {
-  const skeleton: Record<string, unknown> = {}
+function outputFieldDefsToJsonSchema(fields: OutputFieldDef[]): Record<string, unknown> {
+  const properties: Record<string, { type?: string }> = {}
   for (const field of fields) {
-    skeleton[field.name] = field.children?.length ? buildSkeletonFields(field.children) : ''
+    const jsonType = OUTPUT_FIELD_TO_JSON_TYPE[field.type]
+    properties[field.name] = jsonType ? { type: jsonType } : {}
   }
-  return skeleton
+  return { type: 'object', properties }
+}
+
+function isObjectJsonSchema(schema: Record<string, unknown>): boolean {
+  return schema.type === 'object' && schema.properties != null
+}
+
+/**
+ * Build a JSON skeleton string for mock data editors from the best available schema.
+ *
+ * For trigger nodes, `inputSchema` (configured input schema) takes precedence over static
+ * `NODE_OUTPUT_SCHEMAS` entries so the template matches pin/save validation.
+ */
+export function buildMockJsonSkeleton(
+  nodeType: string | null,
+  schemaFields: OutputFieldDef[] | null,
+  inputSchema?: Record<string, unknown> | null
+): string {
+  if (inputSchema && isObjectJsonSchema(inputSchema)) {
+    return schemaToTemplateJson(inputSchema)
+  }
+
+  if (schemaFields && schemaFields.length > 0) {
+    return schemaToTemplateJson(outputFieldDefsToJsonSchema(schemaFields))
+  }
+
+  if (nodeType) {
+    const nodeOutputFields = getNodeOutputSchema(nodeType)
+    if (nodeOutputFields && nodeOutputFields.length > 0) {
+      return schemaToTemplateJson(outputFieldDefsToJsonSchema(nodeOutputFields))
+    }
+  }
+
+  return '{}'
 }
 
 type ParseJsonObjectResult = { success: true; data: Record<string, unknown> } | { success: false; error: string }

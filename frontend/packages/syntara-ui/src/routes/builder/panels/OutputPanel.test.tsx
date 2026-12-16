@@ -1,4 +1,3 @@
-import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -7,6 +6,7 @@ import { axe } from 'vitest-axe'
 
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
+import type { WorkflowStore } from '../../../stores/workflowStoreTypes'
 
 import { OutputPanel } from './OutputPanel'
 
@@ -132,83 +132,6 @@ describe('OutputPanel', () => {
 
     expect(screen.getByRole('button', { name: 'JSON' })).toHaveAttribute('aria-pressed', 'true')
     await expectCodeBlockToContain('"result": "success"')
-  })
-
-  it('orders form prompt response_data from execution output', () => {
-    const nodeId = 'prompt-order'
-    vi.mocked(useWorkflowStore).mockReturnValue([
-      {
-        id: nodeId,
-        type: ActivityTypeEnum.FORM_PROMPT,
-        parameters: {
-          form_definition: {
-            fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
-          },
-        },
-      },
-    ] as never)
-
-    renderWithProviders(
-      <OutputPanel
-        nodeId={nodeId}
-        outputData={{
-          status: 'submitted',
-          response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
-        }}
-      />
-    )
-
-    expect(screen.getByRole('code')).toHaveTextContent(/"deployment_name"[\s\S]*"environment"[\s\S]*"id"/)
-  })
-
-  it('orders a form trigger output when its panel uses the canvas ID', () => {
-    vi.mocked(useWorkflowStore).mockReturnValue([
-      {
-        id: 'form-trigger-id',
-        type: TriggerTypeEnum.FORM_TRIGGER,
-        parameters: {
-          form_definition: {
-            fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
-          },
-        },
-      },
-    ] as never)
-
-    renderWithProviders(
-      <OutputPanel
-        nodeId="trigger-0"
-        outputData={{ response_data: { id: '42', environment: 'stage', deployment_name: 'blue' } }}
-      />
-    )
-
-    expect(screen.getByRole('code')).toHaveTextContent(/"deployment_name"[\s\S]*"environment"[\s\S]*"id"/)
-  })
-
-  it('keeps pinned form output in the user-authored order', () => {
-    const nodeId = 'prompt-pinned-order'
-    vi.mocked(useWorkflowStore).mockReturnValue([
-      {
-        id: nodeId,
-        type: ActivityTypeEnum.FORM_PROMPT,
-        parameters: {
-          form_definition: {
-            fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
-          },
-        },
-      },
-    ] as never)
-    mockGetOutputMock.mockReturnValue({
-      response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
-    })
-
-    renderWithProviders(
-      <OutputPanel
-        nodeId={nodeId}
-        outputData={{ response_data: { id: '42', environment: 'stage', deployment_name: 'blue' } }}
-      />
-    )
-
-    expect(screen.getByRole('code')).toHaveTextContent(/"id"[\s\S]*"environment"[\s\S]*"deployment_name"/)
   })
 
   it('does not show empty state when output data exists', () => {
@@ -470,49 +393,6 @@ describe('OutputPanel', () => {
       expect(screen.getByRole('button', { name: /pin data/i })).toBeInTheDocument()
     })
 
-    it('seeds configured form fields into response_data of the mock editor skeleton', async () => {
-      const user = userEvent.setup()
-      const nodeId = 'prompt-1'
-      vi.mocked(useWorkflowStore).mockReturnValue([
-        {
-          id: nodeId,
-          type: 'form_prompt',
-          name: 'Ask',
-          parameters: {
-            form_definition: {
-              fields: [
-                { type: 'text', value_name: 'email', label: 'Email' },
-                { type: 'text', value_name: 'password', label: 'Password', display: 'masked', default: 'hunter2' },
-              ],
-            },
-          },
-        },
-      ] as never)
-
-      renderWithProviders(<OutputPanel nodeId={nodeId} />)
-      await user.click(screen.getByRole('button', { name: /set mock data/i }))
-
-      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
-      const skeleton = JSON.parse((editor as HTMLTextAreaElement).value) as Record<string, unknown>
-      expect(skeleton.response_data).toStrictEqual({ email: '', password: '' })
-      expect(mockPinOutputMock).not.toHaveBeenCalled()
-    })
-
-    it('keeps the generic response_data placeholder when the form definition is invalid', async () => {
-      const user = userEvent.setup()
-      const nodeId = 'prompt-1'
-      vi.mocked(useWorkflowStore).mockReturnValue([
-        { id: nodeId, type: 'form_prompt', name: 'Ask', parameters: { form_definition: { fields: [] } } },
-      ] as never)
-
-      renderWithProviders(<OutputPanel nodeId={nodeId} />)
-      await user.click(screen.getByRole('button', { name: /set mock data/i }))
-
-      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
-      const skeleton = JSON.parse((editor as HTMLTextAreaElement).value) as Record<string, unknown>
-      expect(skeleton.response_data).toBe('')
-    })
-
     it('uses empty object skeleton when no outputData and no schema', async () => {
       const user = userEvent.setup()
       const nodeId = 'unknown-node'
@@ -666,6 +546,204 @@ describe('OutputPanel', () => {
         screen.queryByText((content) => content.includes('JSON') || content.includes('Unexpected'))
       ).not.toBeInTheDocument()
       expect(screen.queryByRole('textbox', { name: /mock data editor/i })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Trigger node mock data schema-awareness', () => {
+    // A trigger's "output" to the workflow is the event payload defined by its own
+    // configured input schema. Setting mock data on a trigger node's Output panel should template
+    // the editor from that input schema, not fall back to a blank object as if it were a generic step.
+    it('templates the mock data skeleton from the trigger input schema', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'alert_trigger',
+              name: 'Alert Trigger',
+              parameters: {
+                input_schema: {
+                  type: 'object',
+                  properties: {
+                    event_type: { type: 'string' },
+                    severity: { type: 'string' },
+                    host: { type: 'string' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+
+      expect(editor).toHaveDisplayValue(/event_type/)
+      expect(editor).toHaveDisplayValue(/severity/)
+      expect(editor).toHaveDisplayValue(/host/)
+    })
+
+    it('explains that trigger output is the event payload', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [{ id: triggerId, type: 'alert_trigger', name: 'Alert Trigger', parameters: {} }],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      expect(
+        screen.getByText(/trigger output is the event payload received when the trigger fires/i)
+      ).toBeInTheDocument()
+    })
+
+    it('rejects mock data that does not match the trigger input schema', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'alert_trigger',
+              name: 'Alert Trigger',
+              parameters: {
+                input_schema: {
+                  type: 'object',
+                  properties: {
+                    event_type: { type: 'string' },
+                  },
+                  required: ['event_type'],
+                },
+              },
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+      await user.clear(editor)
+      await user.paste('{"event_type": 1}')
+
+      await user.click(screen.getByRole('button', { name: /pin data/i }))
+
+      await waitFor(() => {
+        expect(screen.getByText(/field "event_type" should be string/i)).toBeInTheDocument()
+      })
+      expect(mockPinOutputMock).not.toHaveBeenCalled()
+    })
+
+    it('pins freshly templated mock data with integer and boolean fields without editing', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'alert_trigger',
+              name: 'Alert Trigger',
+              parameters: {
+                input_schema: {
+                  type: 'object',
+                  properties: {
+                    event_type: { type: 'string' },
+                    severity: { type: 'integer' },
+                    ack: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+      await user.click(screen.getByRole('button', { name: /pin data/i }))
+
+      await waitFor(() => {
+        expect(mockPinOutputMock).toHaveBeenCalledWith(triggerId, {
+          event_type: '',
+          severity: 0,
+          ack: false,
+        })
+      })
+    })
+
+    it('templates from trigger input schema when static NODE_OUTPUT_SCHEMAS also exists', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'scheduled-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'scheduled_trigger',
+              name: 'Scheduled Trigger',
+              parameters: {
+                input_schema: {
+                  type: 'object',
+                  properties: {
+                    custom_field: { type: 'string' },
+                    priority: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+
+      expect(editor).toHaveDisplayValue(/custom_field/)
+      expect(editor).toHaveDisplayValue(/priority/)
+      expect(editor).not.toHaveDisplayValue(/scheduled_at/)
     })
   })
 

@@ -17,8 +17,7 @@ import { useMockDataStore } from '../../../stores/useMockDataStore'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { selectActivities, selectTriggers } from '../../../stores/workflowStoreSelectors'
 import { formatMatchStatus } from '../../../utils/highlightText'
-import { buildTriggerNodeId } from '../../../utils/triggerNodeIds'
-import { formFieldOrderFromParameters, orderFormActivityData } from '../utils/formFieldOrder'
+import { validateAgainstSchema } from '../../../utils/simpleJsonSchemaValidation'
 import { useIsVersionView } from '../VersionViewContext'
 
 import { InlineMockEditor } from './InlineMockEditor'
@@ -26,9 +25,9 @@ import { JsonFindControl } from './JsonFindControl'
 import styles from './panels.module.css'
 import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
 import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
-import { getEffectiveOutputSchema } from './utils/effectiveOutputSchema'
 import { buildMockJsonSkeleton, parseJsonObject } from './utils/mockDataUtils'
 import { countPanelViewMatches } from './utils/panelViewSearch'
+import { findWorkflowTrigger, getTriggerInputSchema, getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
 import { OutputJsonView } from './views/OutputJsonView'
 import { OutputSchemaView } from './views/OutputSchemaView'
 import { OutputTableView } from './views/OutputTableView'
@@ -37,22 +36,6 @@ import { ViewToggle, type PanelView } from './ViewToggle'
 type OutputPanelProps = {
   outputData?: Record<string, unknown> | null
   nodeId: string
-}
-
-function findTriggerByNodeId<T extends { id: string }>(
-  triggers: readonly T[] | undefined,
-  nodeId: string
-): T | undefined {
-  return triggers?.find((candidate, index) => candidate.id === nodeId || buildTriggerNodeId(index) === nodeId)
-}
-
-function resolveOutputPanelData(
-  outputMock: Record<string, unknown> | null,
-  outputData: Record<string, unknown> | null | undefined,
-  nodeType: string | undefined,
-  fieldOrder: readonly string[] | undefined
-): Record<string, unknown> | null {
-  return outputMock ?? orderFormActivityData(outputData ?? null, nodeType, fieldOrder, 'output')
 }
 
 function renderOutputView(
@@ -162,40 +145,34 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
   const activities = useWorkflowStore(selectActivities)
   const triggers = useWorkflowStore(selectTriggers)
 
-  const activity = useMemo(() => activities?.find((a) => a.id === nodeId), [activities, nodeId])
-  const trigger = findTriggerByNodeId(triggers, nodeId)
-  const nodeType = activity?.type ?? null
-  const effectiveSchema = useMemo(() => (activity ? getEffectiveOutputSchema(activity) : null), [activity])
-  const orderingNode = activity ?? trigger
-  const formFieldOrder = useMemo(
-    () => formFieldOrderFromParameters(orderingNode?.parameters),
-    [orderingNode?.parameters]
-  )
-  const orderingNodeType = orderingNode?.type
+  const workflowTrigger = useMemo(() => findWorkflowTrigger(nodeId, triggers), [nodeId, triggers])
+  const triggerInputSchema = useMemo(() => getTriggerInputSchema(nodeId, triggers), [nodeId, triggers])
+
+  const nodeType = useMemo(() => {
+    const activity = activities?.find((a) => a.id === nodeId)
+    if (activity) return activity.type
+    return workflowTrigger?.type ?? null
+  }, [activities, nodeId, workflowTrigger])
 
   // Priority: mock data (pinned, authoritative) > real execution data > empty
-  const displayData = useMemo(
-    () => resolveOutputPanelData(outputMock, outputData, orderingNodeType, formFieldOrder),
-    [outputData, outputMock, orderingNodeType, formFieldOrder]
-  )
+  const displayData = outputMock ?? outputData
   const outputMatchCount = countPanelViewMatches(displayData, outputSearchTerm, activeView, 'output')
   const outputMatchStatus = formatMatchStatus(outputSearchTerm, outputMatchCount)
   const showOutputSearch = Boolean(displayData) && !isEditing
   const showMockControls = !isEditing && (Boolean(outputMock) || !isVersionView)
 
   function buildOutputSkeleton(): string {
-    // Best case: use existing execution output as the template
     if (outputData) {
       return JSON.stringify(outputData, null, 2)
     }
 
-    // Fallback: use the node type's output schema
-    const skeleton = buildMockJsonSkeleton(nodeType, effectiveSchema)
+    // Fallback: use the node type's output schema, or the trigger's input schema
+    // (a trigger's "output" to the workflow IS the event payload defined by its input schema)
+    const skeleton = buildMockJsonSkeleton(nodeType, getTriggerInputSchemaFields(nodeId, triggers), triggerInputSchema)
     return skeleton !== '{}' ? skeleton : '{\n\n}'
   }
 
   function handleSetMockData() {
-    // If already pinned, pre-populate with existing data
     const existingMock = useMockDataStore.getState().getOutputMock(nodeId)
     const initialJson = existingMock ? JSON.stringify(existingMock, null, 2) : buildOutputSkeleton()
     setMockJsonText(initialJson)
@@ -203,18 +180,25 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
     setIsEditing(true)
   }
 
-  function handleSaveMockData() {
+  function handlePinData() {
     const result = parseJsonObject(mockJsonText)
     if (!result.success) {
       setJsonError(result.error)
       return
+    }
+    if (triggerInputSchema) {
+      const schemaErrors = validateAgainstSchema(result.data, triggerInputSchema)
+      if (schemaErrors.length > 0) {
+        setJsonError(schemaErrors.join('; '))
+        return
+      }
     }
     pinOutputMock(nodeId, result.data)
     setIsEditing(false)
     setJsonError(null)
   }
 
-  function handleCancelEdit() {
+  function handleCancel() {
     setIsEditing(false)
     setJsonError(null)
   }
@@ -251,9 +235,14 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
           <InlineMockEditor
             code={mockJsonText}
             onCodeChange={setMockJsonText}
-            onPin={handleSaveMockData}
-            onCancel={handleCancelEdit}
+            onPin={handlePinData}
+            onCancel={handleCancel}
             jsonError={jsonError}
+            helperText={
+              workflowTrigger
+                ? 'Trigger output is the event payload received when the trigger fires. Mock data must match the trigger input schema when one is configured.'
+                : undefined
+            }
           />
         )}
         {!isEditing && displayData && (
@@ -276,7 +265,7 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
         )}
         {!isEditing && !displayData && (
           <EmptyState headingLevel="h3" titleText="No output data" variant="xs">
-            <EmptyStateBody>This step has not produced output data yet.</EmptyStateBody>
+            <EmptyStateBody>Run the workflow or test this step to see output data here.</EmptyStateBody>
           </EmptyState>
         )}
       </Stack>
