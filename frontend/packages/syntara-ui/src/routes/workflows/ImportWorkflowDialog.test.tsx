@@ -27,7 +27,8 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  return { ...actual, useNavigate: () => mockNavigate }
+  const { mockCreateLink } = await import('../../test/setup')
+  return { ...actual, createLink: mockCreateLink, useNavigate: () => mockNavigate }
 })
 
 vi.mock('../../client', () => ({
@@ -125,6 +126,133 @@ describe('ImportWorkflowDialog', () => {
     await user.upload(getFileUploadInput(), file)
 
     expect(screen.getByRole('button', { name: /^Import workflow$/i })).toBeEnabled()
+  })
+
+  it('prefills the workflow name from the uploaded definition', async () => {
+    const user = userEvent.setup()
+    const importedName = 'Imported workflow from JSON'
+    const definition = {
+      schema_version: '2.0.0',
+      name: importedName,
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue(importedName)
+  })
+
+  it('sanitizes the workflow name prefilled from the uploaded definition', async () => {
+    const user = userEvent.setup()
+    const definition = {
+      schema_version: '2.0.0',
+      name: '<b>Imported workflow</b>',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('Imported workflow')
+  })
+
+  it('replaces a prefilled workflow name when a different file is uploaded', async () => {
+    const user = userEvent.setup()
+    const firstDefinition = {
+      schema_version: '2.0.0',
+      name: 'First imported workflow',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+    const secondDefinition = {
+      schema_version: '2.0.0',
+      name: 'Second imported workflow',
+      triggers: [{ id: 't2', type: 'webhook' }],
+      nodes: [{ id: 'n2', type: 'action' }],
+      edges: [{ from: 't2', to: 'n2' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(
+      getFileUploadInput(),
+      new File([JSON.stringify(firstDefinition)], 'first-workflow.json', { type: 'application/json' })
+    )
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('First imported workflow')
+    })
+
+    await user.upload(
+      getFileUploadInput(),
+      new File([JSON.stringify(secondDefinition)], 'second-workflow.json', { type: 'application/json' })
+    )
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('Second imported workflow')
+    })
+  })
+
+  it('leaves the workflow name empty when the uploaded definition has no usable name', async () => {
+    const user = userEvent.setup()
+    const definition = {
+      schema_version: '2.0.0',
+      name: '   ',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(getFileUploadInput(), new File([JSON.stringify(definition)], 'workflow.json'))
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('')
+  })
+
+  it('does not prefill the workflow name when the uploaded file is invalid JSON', async () => {
+    const user = userEvent.setup()
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(getFileUploadInput(), new File(['not json'], 'broken.json', { type: 'application/json' }))
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('')
+    })
+    expect(consoleWarn).not.toHaveBeenCalled()
+    consoleWarn.mockRestore()
+  })
+
+  it('does not overwrite a manually entered workflow name when a file is uploaded', async () => {
+    const user = userEvent.setup()
+    const customName = 'My custom workflow name'
+    const definition = {
+      schema_version: '2.0.0',
+      name: 'Imported workflow from JSON',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.type(screen.getByLabelText(/Workflow name/i), customName)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue(customName)
   })
 
   it('calls onClose when Cancel is clicked', async () => {

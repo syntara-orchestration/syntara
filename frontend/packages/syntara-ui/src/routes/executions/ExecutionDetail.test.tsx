@@ -13,6 +13,7 @@ import { axe } from 'vitest-axe'
 import { executionsClient } from '../../client'
 import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
 import { capitalize } from '../../utils/capitalize'
+import { toFeatureFlagKey } from '../../utils/feature-flags'
 import { useExecutionWebSocket } from '../workflows/hooks/useExecutionWebSocket'
 import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
@@ -52,10 +53,11 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { MockLink } = await import('../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useNavigate: () => mockNavigate,
     useParams: vi.fn(() => ({ executionId: 'exec-123' })),
     useRouterState: vi.fn(() => ''),
@@ -247,13 +249,15 @@ vi.mock('../builder/WorkflowHistoryCard', () => ({
     selectedExecutionId,
     onClose,
     onExecutionSelect,
+    qolLayout,
   }: {
     executions: Array<{ id: string }>
     selectedExecutionId?: string | null
     onClose: () => void
     onExecutionSelect: (id: string) => void
+    qolLayout?: boolean
   }) => (
-    <div data-testid="workflow-history-card">
+    <div data-testid="workflow-history-card" data-qol-layout={qolLayout ? 'true' : 'false'}>
       <button onClick={onClose} aria-label="Close history">
         Close History
       </button>
@@ -472,6 +476,21 @@ describe('ExecutionDetail', () => {
 
     expect(screen.queryByTestId('workflow-history-card')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Run history')).toBeInTheDocument()
+  })
+
+  it('passes qol layout to history card when workflow_builder_qol is enabled', () => {
+    globalThis.localStorage.setItem(toFeatureFlagKey('workflow_builder_qol'), 'true')
+    vi.mocked(useRouterState).mockReturnValue('?history=open' as never)
+
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ExecutionDetail />
+      </QueryClientProvider>
+    )
+
+    expect(screen.getByTestId('workflow-history-card')).toHaveAttribute('data-qol-layout', 'true')
+    globalThis.localStorage.removeItem(toFeatureFlagKey('workflow_builder_qol'))
   })
 
   it('shows history panel when history=open query param is present', () => {

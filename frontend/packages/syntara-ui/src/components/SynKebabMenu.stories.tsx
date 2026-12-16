@@ -1,10 +1,18 @@
+import { Content } from '@patternfly/react-core'
 import { RhUiDuplicateIcon, RhUiEditIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
+import { createRootRoute, createRoute, useRouterState } from '@tanstack/react-router'
 import { fn } from 'storybook/test'
 
 import { IconLabel } from './IconLabel'
 import type { KebabAction } from './SynKebabMenu'
 import { SynKebabMenu } from './SynKebabMenu'
+
+const rootRoute = createRootRoute()
+const mockRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '$',
+})
 
 const meta: Meta<typeof SynKebabMenu> = {
   component: SynKebabMenu,
@@ -25,12 +33,16 @@ const meta: Meta<typeof SynKebabMenu> = {
     ),
   ],
   parameters: {
+    tanstack: {
+      router: { route: mockRoute },
+    },
     docs: {
       description: {
         component:
           'A kebab (three-dot) dropdown menu for row-level or contextual actions.\n\n' +
-          'Supports normal items, danger items, separators, disabled items with tooltips, ' +
-          'and aria-disabled items that remain focusable for assistive technology.',
+          'Supports normal items, in-app route items, danger items, separators, disabled items with tooltips, ' +
+          'and aria-disabled items that remain focusable for assistive technology. Route items use `SynLink` ' +
+          'to preserve single-page navigation and modified-click browser behavior.',
       },
     },
   },
@@ -89,4 +101,21 @@ export const AllEnabled: Story = {
     ],
     'aria-label': 'Actions (all enabled)',
   },
+}
+
+function RouteActionExample() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--pf-t--global--spacer--md)' }}>
+      <SynKebabMenu
+        aria-label="Integration actions"
+        actions={[{ key: 'edit', title: 'Edit integration', href: '/configuration/integrations/example/edit' }]}
+      />
+      <Content component="p">Current route: {pathname}</Content>
+    </div>
+  )
+}
+
+export const WithRouteAction: Story = {
+  render: () => <RouteActionExample />,
 }

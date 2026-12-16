@@ -1245,13 +1245,67 @@ describe('Workflows Component', () => {
       expect(screen.getByText('No workflows yet')).toBeInTheDocument()
       expect(screen.getByText('Create your first workflow to get started.')).toBeInTheDocument()
       expect(screen.queryByRole('search', { name: 'Filters' })).not.toBeInTheDocument()
-      // Import workflow is visible even with 0 workflows when a project is selected —
-      // the button is always shown for any specific project so users can import into it.
-      expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()
+      // Import workflow is in the header toolbar and the empty state secondary action.
+      expect(screen.getAllByRole('button', { name: 'Import workflow' })).toHaveLength(2)
       // Create workflow only appears in the empty state body, not the toolbar (toolbar
       // hides Create when there are no workflows and no active filters).
       const createLinks = screen.getAllByRole('link', { name: 'Create workflow' })
       expect(createLinks).toHaveLength(1)
+    })
+
+    it('opens import dialog from the empty state Import workflow button', async () => {
+      const user = userEvent.setup()
+      mockWorkflowQuery({
+        data: {
+          resources: [],
+          next: null,
+          prev: null,
+          total: 0,
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+        isFetching: false,
+      })
+
+      render(<Workflows />, { wrapper })
+
+      const importButtons = screen.getAllByRole('button', { name: 'Import workflow' })
+      await user.click(importButtons[importButtons.length - 1])
+
+      expect(screen.getByRole('heading', { name: 'Import workflow' })).toBeInTheDocument()
+    })
+
+    it('shows Import workflow in the empty state when all projects are selected with no workflows', () => {
+      mockUseProjectSelector.mockReturnValue({
+        selectedProject: null,
+        selectedProjectId: undefined,
+        stableProjectId: undefined,
+        isAllProjects: true,
+        projects: [{ id: 'proj-default', name: 'Default Project', is_builtin: false }],
+        ProjectSelector: null,
+        refetchProjects: vi.fn(),
+      } as never)
+
+      mockWorkflowQuery({
+        data: {
+          resources: [],
+          next: null,
+          prev: null,
+          total: 0,
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+        isFetching: false,
+      })
+
+      render(<Workflows />, { wrapper })
+
+      expect(screen.getAllByRole('button', { name: 'Import workflow' })).toHaveLength(1)
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toBeInTheDocument()
     })
 
     it('links to the builder from the empty state', () => {
