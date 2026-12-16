@@ -84,7 +84,7 @@ export async function createFormTriggerWorkflowWithBuilderOpen(
   await selectProjectIfRequired(page)
   await addFormTrigger(page, triggerName)
   await addPythonScriptStep(page, 'Next step', 'print("ok")')
-  await expect(page.getByRole('button', { name: 'Save workflow' })).toBeEnabled({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 15_000 })
   await saveWorkflow(page, workflowName, { timeout: FORM_TRIGGER_BUILDER_SAVE_TIMEOUT })
   const triggerNode = canvasStepNode(page, triggerName)
   await expect(triggerNode).toBeVisible({ timeout: isRealBackendE2e ? 30_000 : 15_000 })
@@ -95,7 +95,7 @@ export async function createFormTriggerWorkflowWithBuilderOpen(
 
 export async function saveFormTriggerAndWorkflow(page: Page): Promise<void> {
   await saveAndCloseStepForm(page, true)
-  await expect(page.getByRole('button', { name: 'Save workflow' })).toBeEnabled({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 15_000 })
   await clickSaveAndWait(page, { timeout: FORM_TRIGGER_BUILDER_SAVE_TIMEOUT })
 }
 
