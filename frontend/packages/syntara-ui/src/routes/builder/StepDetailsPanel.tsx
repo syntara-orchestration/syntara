@@ -412,6 +412,7 @@ function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentPara
         onClose: params.onClose,
         onHeaderContentChange: params.onHeaderContentChange,
         projectId: params.projectId,
+        workflowId: params.workflowId,
         validationErrors: params.validationErrors,
         onFormDefinitionCommitted: params.onFormDefinitionCommitted,
       })}

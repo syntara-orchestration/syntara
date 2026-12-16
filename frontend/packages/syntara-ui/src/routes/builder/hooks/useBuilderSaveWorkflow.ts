@@ -300,9 +300,9 @@ async function finalizeSuccessfulSave(
   hasIssues: boolean,
   ctx: ProcessSaveResultContext
 ): Promise<boolean> {
-  await completeSave(ctx.queryClient, ctx.markClean, ctx.isNew ? data?.id : undefined, ctx.setLocation)
   const newVersion = data?.current_version
   if (ctx.willPatchExisting && newVersion != null) ctx.onVersionUpdated?.(newVersion)
+  await completeSave(ctx.queryClient, ctx.markClean, ctx.isNew ? data?.id : undefined, ctx.setLocation)
   if (!hasIssues) ctx.onValidationFindings?.([])
   if (hasIssues && ctx.blockOnWarnings) return false
   return true
