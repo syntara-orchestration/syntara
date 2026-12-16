@@ -848,6 +848,9 @@ jobs:
           CURRENTS_RECORD_KEY: ${{ (github.event_name == 'schedule' || inputs.enable_currents) && secrets.CURRENTS_RECORD_KEY || '' }}
           CURRENTS_API_KEY: ${{ (github.event_name == 'schedule' || inputs.enable_currents) && secrets.CURRENTS_API_KEY || '' }}
         run: |
+          # The container does not inherit runner env vars, so CI must be
+          # passed explicitly for Playwright to apply its CI retries,
+          # workers and timeout budgets inside the container.
           podman run --rm \
             --network host \
             -v "$PWD/frontend:/work:z" \
@@ -860,6 +863,7 @@ jobs:
             -e CURRENTS_RECORD_KEY="${CURRENTS_RECORD_KEY}" \
             -e CURRENTS_API_KEY="${CURRENTS_API_KEY}" \
             -e HOME=/tmp \
+            -e CI=true \
             "mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-jammy" \
             bash -c "cd /work && npm ci && cd packages/syntara-ui && npm run e2e -- --timeout 120000"
 
