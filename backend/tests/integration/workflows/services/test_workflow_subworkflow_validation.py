@@ -1206,7 +1206,7 @@ async def test_builder_validation_reports_child_contract_errors_without_saving_a
     assert versions_before.all() == []
 
     definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": parent.name,
         "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
@@ -1240,8 +1240,8 @@ async def test_builder_validation_reports_child_contract_errors_without_saving_a
             {
                 "id": "deploy",
                 "name": "Deploy",
-                "type": "script",
-                "parameters": {"language": "python", "code": 'print("${call_stale_output.outputs.removed_url}")'},
+                "type": "script_python",
+                "parameters": {"code": 'print("${call_stale_output.outputs.removed_url}")'},
             },
         ],
         "edges": [

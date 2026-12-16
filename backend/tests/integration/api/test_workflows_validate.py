@@ -146,7 +146,7 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
     monkeypatch.setattr("syntara.workflows.services.workflow_service.authorize", allow_child_read)
 
     candidate_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Parent draft",
         "description": "Candidate used by contextual Verify",
         "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
@@ -180,8 +180,8 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
             },
             {
                 "id": "deploy",
-                "type": "script",
-                "parameters": {"language": "python", "code": 'print("${call_stale_output.outputs.removed_url}")'},
+                "type": "script_python",
+                "parameters": {"code": 'print("${call_stale_output.outputs.removed_url}")'},
             },
         ],
         "edges": [
