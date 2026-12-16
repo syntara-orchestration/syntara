@@ -3111,7 +3111,7 @@ async def test_setup_activity_persists_child_execution_with_a_real_session(
     # Production entry point on the REAL session factory (no _MockSession, no bridge).
     # evaluator=None skips the execute-permission check, as in the other tests.
     setup = SubWorkflowSetupActivity(
-        session_factory=test_db_session_factory,  # type: ignore[arg-type]
+        session_factory=test_db_session_factory,
         task_queue=_TASK_QUEUE,
     )
     result = await setup.run(
@@ -3139,5 +3139,7 @@ async def test_setup_activity_persists_child_execution_with_a_real_session(
     assert persisted.created_by == actor_id
     assert persisted.input_data == {"region": "west"}
     assert persisted.trigger_type == ActivityName.SUBWORKFLOW_TRIGGER.value
-    assert persisted.execution_metadata["parent_execution_id"] == parent_execution_id
-    assert persisted.execution_metadata["parent_node_id"] == parent_node_id
+    metadata = persisted.execution_metadata
+    assert metadata is not None
+    assert metadata["parent_execution_id"] == parent_execution_id
+    assert metadata["parent_node_id"] == parent_node_id
