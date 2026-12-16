@@ -90,6 +90,7 @@ Compiler errors include a one-based line and column when the engine reports them
 Saved filters compile once and reuse the prepared program. Each evaluation uses a fresh activation, so values never leak between inputs. The test endpoint compiles the supplied expression for that request.
 
 An expression is limited to 16,384 characters. Empty or whitespace-only text means no filter and returns `match`.
+Active filters accept up to 256 KiB of UTF-8 JSON, including the Kafka filter view. A conservative work estimate also rejects expressions whose checked syntax and input collections exceed the evaluation budget. Oversized input returns `filter_invalid_input`; over-budget work returns `filter_evaluation_failed`.
 
 ## Test endpoint
 

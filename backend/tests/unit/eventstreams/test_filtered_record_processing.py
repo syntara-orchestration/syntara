@@ -87,6 +87,19 @@ async def test_preliminary_false_skips_invalid_payload_without_decoding(monkeypa
     admission.schedule.assert_not_awaited()
 
 
+async def test_filter_view_size_limit_skips_before_admission(monkeypatch) -> None:
+    context, service, admission, event, _logs = filtered_context(
+        monkeypatch, {"expression": "input.payload.value.size() > 0"}
+    )
+    payload = json.dumps("x" * (256 * 1024 - 2)).encode()
+
+    result = await service.process(context.snapshot, context.identity, event.model_copy(update={"value": payload}))
+
+    assert isinstance(result, SkippedRecord)
+    assert result.error_code == "filter_invalid_input"
+    admission.schedule.assert_not_awaited()
+
+
 @pytest.mark.parametrize("apply_filter", [False, True])
 @pytest.mark.parametrize("expression", ["false", "input.payload.value.count"])
 async def test_inspection_filter_outcomes_need_no_database_or_temporal(

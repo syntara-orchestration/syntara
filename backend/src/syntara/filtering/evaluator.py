@@ -1,55 +1,80 @@
 """Compile and evaluate CEL through the official C++ engine's Python bindings."""
 
+import json
 import math
 import re
 from typing import cast
 
 from cel_expr_python import cel  # type: ignore[import-untyped]  # Native wheel has no py.typed marker.
+from google.protobuf.message import DecodeError
 
+from syntara.core.constants import EventStreamLimits
+from syntara.filtering.ast import CheckedExpression
 from syntara.filtering.exceptions import FilterValidationCode, FilterValidationError
 from syntara.filtering.models.result import FilterErrorCode, FilterOutcome, FilterResult
 
 _MIN_INT = -(2**63)
 _MAX_INT = 2**63 - 1
 _COMPILER_DIAGNOSTIC = re.compile(r"^INVALID_ARGUMENT: ERROR: <input>:(\d+):(\d+): (.*)$")
+_MAX_ESTIMATED_STEPS = 100_000
 
 
-def _validate_input(value: object) -> None:
-    """Reject coercion, unsupported objects and values outside CEL's JSON domain."""
+def _validate_input(value: object) -> int:
+    """Validate CEL's JSON domain and count input collection entries."""
     if value is None or isinstance(value, bool):
-        return
+        return 0
     if isinstance(value, str):
         value.encode("utf-8", errors="strict")
-        return
+        return 0
     if isinstance(value, int):
         if not _MIN_INT <= value <= _MAX_INT:
             message = "Filter input integer is outside the CEL int range"
             raise ValueError(message)
-        return
+        return 0
     if isinstance(value, float):
         if not math.isfinite(value):
             message = "Filter input numbers must be finite"
             raise ValueError(message)
-        return
+        return 0
     if isinstance(value, list):
-        for item in value:
-            _validate_input(item)
-        return
+        return len(value) + sum(_validate_input(item) for item in value)
     if isinstance(value, dict):
-        _validate_mapping(value)
-        return
+        return len(value) + _validate_mapping(value)
     message = "Unsupported filter input type"
     raise TypeError(message)
 
 
-def _validate_mapping(value: dict[object, object]) -> None:
+def _validate_mapping(value: dict[object, object]) -> int:
     """Validate JSON dictionary keys and recursively validate their values."""
+    entries = 0
     for key, item in value.items():
         if not isinstance(key, str):
             message = "Filter input dictionary keys must be text"
             raise TypeError(message)
         _validate_input(key)
-        _validate_input(item)
+        entries += _validate_input(item)
+    return entries
+
+
+def _expression_cost(node: object) -> tuple[int, int, int]:
+    """Count checked AST nodes, literal entries and nested comprehension depth."""
+    if isinstance(node, list):
+        children = node
+        literal_entries = len(node)
+        is_comprehension = False
+    elif isinstance(node, dict):
+        children = list(node.values())
+        literal_entries = 0
+        is_comprehension = "comprehension_expr" in node
+    else:
+        return 1, 0, 0
+    steps, entries, depth = 1, literal_entries, 0
+    for child in children:
+        child_steps, child_entries, child_depth = _expression_cost(child)
+        steps += child_steps
+        entries += child_entries
+        depth = max(depth, child_depth)
+    return steps, entries, depth + int(is_comprehension)
 
 
 def _compile_error(expression: str, error: Exception) -> FilterValidationCode:
@@ -115,6 +140,15 @@ def _native_error(value: object) -> FilterResult:
     return _failure(FilterErrorCode.EVALUATION_FAILED)
 
 
+def _evaluation_result(value: cel.Value) -> FilterResult:
+    result_type = value.type()
+    if result_type == cel.Type.ERROR:
+        return _native_error(value.value())
+    if result_type != cel.Type.BOOL:
+        return _failure(FilterErrorCode.NON_BOOLEAN)
+    return FilterResult(outcome=FilterOutcome.MATCH if value.value() is True else FilterOutcome.NO_MATCH)
+
+
 class PreparedFilter:
     """A reusable native C++ CEL program with per-evaluation input and arena lifetime.
 
@@ -128,6 +162,31 @@ class PreparedFilter:
         if expression is not None and not isinstance(expression, str):
             raise FilterValidationError(FilterValidationCode.INVALID_EXPRESSION)
         self._program = compile_expression(expression) if expression is not None and expression.strip() else None
+        self._cost = self._checked_cost()
+
+    def _checked_cost(self) -> tuple[int, int, int]:
+        serialized = self.serialized
+        if serialized is None:
+            return 0, 0, 0
+        try:
+            return _expression_cost(CheckedExpression(serialized).root)
+        except (DecodeError, ValueError, KeyError, TypeError, RecursionError, RuntimeError):
+            # Do not run a native program whose cost cannot be inspected.
+            return _MAX_ESTIMATED_STEPS + 1, 0, 0
+
+    def _within_budget(self, value: object) -> bool:
+        """Apply the same input and work estimate limits to API and worker calls."""
+        input_entries = _validate_input(value)
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if len(encoded) > EventStreamLimits.DEFAULT_MAX_VALUE_BYTES:
+            msg = "Filter input exceeds the JSON size limit"
+            raise ValueError(msg)
+        steps, literal_entries, depth = self._cost
+        for _ in range(depth):
+            steps *= max(1, input_entries + literal_entries)
+            if steps > _MAX_ESTIMATED_STEPS:
+                return False
+        return steps <= _MAX_ESTIMATED_STEPS
 
     @property
     def serialized(self) -> bytes | None:
@@ -139,6 +198,7 @@ class PreparedFilter:
         """Reuse a checked native subtree; never compile generated CEL source."""
         prepared = cls()
         prepared._program = cel.NewEnv(variables={"input": cel.Type.DYN}).deserialize(serialized)
+        prepared._cost = prepared._checked_cost()
         return prepared
 
     def is_definitely_false(self, value: object) -> bool:
@@ -146,7 +206,8 @@ class PreparedFilter:
         if self._program is None:
             return False
         try:
-            _validate_input(value)
+            if not self._within_budget(value):
+                return False
             result = self._program.eval(data={"input": value})
             return bool(result.type() == cel.Type.BOOL and result.value() is False)
         except (RuntimeError, TypeError, ValueError, LookupError, ArithmeticError, RecursionError):
@@ -157,16 +218,12 @@ class PreparedFilter:
         if self._program is None:
             return FilterResult(outcome=FilterOutcome.MATCH)
         try:
-            _validate_input(value)
+            within_budget = self._within_budget(value)
         except (TypeError, ValueError, ArithmeticError, RecursionError):
             return _failure(FilterErrorCode.INVALID_INPUT)
+        if not within_budget:
+            return _failure(FilterErrorCode.EVALUATION_FAILED)
         try:
-            result = self._program.eval(data={"input": value})
-            result_type = result.type()
-            if result_type == cel.Type.ERROR:
-                return _native_error(result.value())
-            if result_type != cel.Type.BOOL:
-                return _failure(FilterErrorCode.NON_BOOLEAN)
-            return FilterResult(outcome=FilterOutcome.MATCH if result.value() is True else FilterOutcome.NO_MATCH)
+            return _evaluation_result(self._program.eval(data={"input": value}))
         except (RuntimeError, TypeError, ValueError, LookupError, ArithmeticError, RecursionError):
             return _failure(FilterErrorCode.EVALUATION_FAILED)

@@ -772,7 +772,7 @@ async def test_restart_invalidates_epoch_and_clears_assignment(mock_aiokafka: Ma
 
 @pytest.mark.anyio
 async def test_stop_raises_on_shutdown_error(mock_aiokafka: MagicMock) -> None:
-    mock_aiokafka.return_value.stop.side_effect = KafkaError("shutdown error")
+    mock_aiokafka.return_value.stop.side_effect = [KafkaError("shutdown error"), None]
     adapter = KafkaPartitionConsumer(_connection(), _source_config())
     await adapter.start()
 
@@ -783,10 +783,9 @@ async def test_stop_raises_on_shutdown_error(mock_aiokafka: MagicMock) -> None:
     assert adapter._consumer is mock_aiokafka.return_value
     with pytest.raises(KafkaTransportError, match="shutdown is incomplete"):
         await adapter.start()
-    with pytest.raises(KafkaTransportError):
-        await adapter.stop()
-    assert adapter._consumer is mock_aiokafka.return_value
-    assert mock_aiokafka.return_value.stop.await_count == 1
+    await adapter.stop()
+    assert adapter._consumer is None
+    assert mock_aiokafka.return_value.stop.await_count == 2
 
 
 @pytest.mark.anyio

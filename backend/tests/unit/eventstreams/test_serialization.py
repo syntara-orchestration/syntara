@@ -331,6 +331,8 @@ def test_schema_validates_payload_without_defaults_or_mutation() -> None:
         ({"$ref": "#/definitions/local"}, EventFailureCode.invalid_schema),
         ({"type": "string", "pattern": "(a+)+$"}, EventFailureCode.invalid_schema),
         ({"patternProperties": {"(a+)+$": {}}}, EventFailureCode.invalid_schema),
+        ({"items": {"pattern": "^order$"}}, EventFailureCode.invalid_schema),
+        ({"additionalProperties": {"patternProperties": {"^order$": {}}}}, EventFailureCode.invalid_schema),
     ],
 )
 def test_schema_failures_are_safe(schema: dict[str, Any], code: EventFailureCode) -> None:

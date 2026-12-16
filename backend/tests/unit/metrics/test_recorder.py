@@ -2,6 +2,7 @@
 
 import time
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 from prometheus_client import CollectorRegistry
@@ -36,6 +37,16 @@ def disabled_recorder() -> MetricsRecorder:
 
 class TestRecorderRecord:
     """Tests for the record() method."""
+
+    @pytest.mark.parametrize("metric_type", [MetricType.KAFKA_PUBLISH_STATUS, MetricType.KAFKA_CONSUME_DURATION])
+    def test_idle_kafka_observer_keeps_normal_metrics(self, recorder: MetricsRecorder, metric_type: MetricType) -> None:
+        observer = Mock()
+        recorder.set_kafka_observer(observer, is_active=lambda: False)
+
+        recorder.record(metric_type, 1)
+
+        assert len(list(recorder.query(metric_types={metric_type}))) == 1
+        observer.assert_not_called()
 
     def test_record_stores_metric(self, recorder: MetricsRecorder) -> None:
         """A recorded metric appears in the store."""

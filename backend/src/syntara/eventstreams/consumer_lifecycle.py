@@ -103,7 +103,7 @@ async def run_event_worker(
 ) -> None:
     """Run membership/reconciliation and delegate transport-owned drain.
 
-    The optional event supports embedding and isolated tests. Readiness is exposed
+    A caller supplying a shutdown event owns signal handling. Readiness is exposed
     by manager.ready; the optional, idempotent on_shutdown callback closes
     process-local readiness before drain.
     """
@@ -124,9 +124,10 @@ async def run_event_worker(
         shutdown.set()
 
     try:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, request_shutdown)
-            installed.append(sig)
+        if shutdown_event is None:
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                loop.add_signal_handler(sig, request_shutdown)
+                installed.append(sig)
         if shutdown.is_set():
             return
         hints.start()

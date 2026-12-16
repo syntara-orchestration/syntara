@@ -12,6 +12,7 @@ import pytest
 from aiokafka import client as aiokafka_client
 from aiokafka.errors import AuthenticationFailedError, KafkaConnectionError, KafkaError, KafkaTimeoutError
 
+from syntara.credentials.lib.kafka_connection import KafkaSecurityProtocol
 from syntara.integrations.adapters.kafka import KafkaAdapter, KafkaAuthenticationConfigurationError
 from syntara.integrations.adapters.protocol import HealthCheckErrorType, IntegrationAdapter
 from syntara.integrations.lib.kafka_connection import KafkaHealthClient
@@ -402,19 +403,29 @@ class TestKafkaTlsContext:
     """TLS context follows the shared security mixin."""
 
     @pytest.mark.asyncio
-    async def test_insecure_skip_disables_verification(self, resolved_credential: dict[str, Any]) -> None:
+    async def test_insecure_skip_disables_verification_without_credentials(self) -> None:
         """insecure_skip_tls_verify builds a context that does not check certificates."""
-        config = KafkaConfiguration(bootstrap_servers=_BROKERS, insecure_skip_tls_verify=True)
+        config = KafkaConfiguration(
+            bootstrap_servers=_BROKERS, security_protocol=KafkaSecurityProtocol.SSL, insecure_skip_tls_verify=True
+        )
         client = _client_mock()
         with patch("syntara.integrations.adapters.kafka.KafkaHealthClient", return_value=client) as constructor:
-            await KafkaAdapter(config).validate(resolved_credential, timeout_seconds=5)
+            await KafkaAdapter(config).validate({}, timeout_seconds=5)
 
         context = constructor.call_args.kwargs["ssl_context"]
         assert context.verify_mode == ssl.CERT_NONE
         assert context.check_hostname is False
 
+    def test_sasl_cannot_disable_verification(self, resolved_credential: dict[str, Any]) -> None:
+        with pytest.raises(ValueError, match="requires broker certificate verification"):
+            KafkaConfiguration(bootstrap_servers=_BROKERS, insecure_skip_tls_verify=True)
+
+        legacy = KafkaConfiguration(bootstrap_servers=_BROKERS).model_copy(update={"insecure_skip_tls_verify": True})
+        with pytest.raises(KafkaAuthenticationConfigurationError, match="requires broker certificate verification"):
+            KafkaAdapter(legacy).connection_options(resolved_credential, timeout_seconds=5)
+
     def test_custom_ca_is_loaded(self) -> None:
-        """A PEM CA is loaded into the default trust store."""
+        """A custom CA replaces system trust while broker verification stays enabled."""
         config = KafkaConfiguration.model_construct(
             integration_type="kafka",
             bootstrap_servers=_BROKERS,
@@ -423,15 +434,21 @@ class TestKafkaTlsContext:
             ca_certificate="-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
         )
         adapter = KafkaAdapter(config)
-        with patch.object(ssl.SSLContext, "load_verify_locations") as load_ca:
+        with (
+            patch.object(ssl.SSLContext, "load_verify_locations") as load_ca,
+            patch.object(ssl.SSLContext, "load_default_certs") as load_system_cas,
+        ):
             context = adapter._ssl_context()
-        assert isinstance(context, ssl.SSLContext)
-        load_ca.assert_called_once()
+        load_ca.assert_called_once_with(cafile=None, capath=None, cadata=config.ca_certificate)
+        load_system_cas.assert_not_called()
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname
+        assert not context.verify_flags & ssl.VERIFY_X509_STRICT
 
-    def test_verified_context_allows_legacy_ca_certificates(
+    def test_system_trust_preserves_strict_verification(
         self, kafka_config: KafkaConfiguration, resolved_credential: dict[str, Any]
     ) -> None:
-        """Clear strict X.509 checks while continuing to verify the Kafka broker."""
+        """Preserve strict chain validation with the system trust store."""
         default_context = ssl.create_default_context()
         default_context.verify_flags |= ssl.VERIFY_X509_STRICT
         default_flags = default_context.verify_flags
@@ -439,7 +456,7 @@ class TestKafkaTlsContext:
             options = KafkaAdapter(kafka_config).connection_options(resolved_credential, timeout_seconds=5)
 
         context = options["ssl_context"]
-        assert context.verify_flags == default_flags & ~ssl.VERIFY_X509_STRICT
+        assert context.verify_flags == default_flags
         assert context.verify_mode == ssl.CERT_REQUIRED
         assert context.check_hostname
 

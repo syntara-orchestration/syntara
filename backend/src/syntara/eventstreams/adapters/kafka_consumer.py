@@ -66,7 +66,7 @@ from syntara.metrics.kafka_trigger import kafka_perf_enabled, kafka_stage
 from syntara.metrics.types import MetricType
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Iterable, Iterator
+    from collections.abc import Callable, Coroutine, Generator, Iterable
 
     from aiokafka.cluster import ClusterMetadata
     from aiokafka.protocol.api import Request, Response
@@ -404,7 +404,7 @@ class KafkaPartitionConsumer:
             raise KafkaTransportError(msg)
 
     @contextlib.contextmanager
-    def position_operation(self, partition: int, *, expected_epoch: int) -> Iterator[bool]:
+    def position_operation(self, partition: int, *, expected_epoch: int) -> Generator[bool, None, None]:
         """Keep finite position changes exclusive across services sharing this client."""
         self._require_running()
         self._check_epoch(expected_epoch)
@@ -610,10 +610,10 @@ class KafkaPartitionConsumer:
             self._consumer = None
             self._stop_task = None
 
-    @staticmethod
-    def _stop_settled(task: asyncio.Task[None]) -> None:
-        if not task.cancelled():
-            task.exception()
+    def _stop_settled(self, task: asyncio.Task[None]) -> None:
+        failed = task.cancelled() or task.exception() is not None
+        if failed and self._stop_task is task:
+            self._stop_task = None
 
     async def seek(self, partition: int, offset: int, *, expected_epoch: int) -> None:
         """Seek a partition to an offset; reject stale epochs."""

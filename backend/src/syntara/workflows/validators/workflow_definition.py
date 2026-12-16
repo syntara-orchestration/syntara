@@ -26,7 +26,7 @@ from syntara.filtering.exceptions import FilterValidationCode, FilterValidationE
 from syntara.schemas import SCHEMA_DIR
 from syntara.workflow_core.graph_backend import InMemoryGraphBackend
 from syntara.workflow_core.models import NodeType, ScheduledTriggerConfig
-from syntara.workflow_core.validation import validate_json_schema_definition
+from syntara.workflow_core.validation import validate_event_payload_schema
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
     ValidationFinding,
@@ -555,7 +555,7 @@ def collect_event_subscribe_config_findings(
             )
             config = validate_parameters(trigger.get("parameters", {}))
             if config.input_schema is not None:
-                validate_json_schema_definition(config.input_schema)
+                validate_event_payload_schema(config.input_schema)
         except (TypeError, ValueError) as exc:
             filter_finding = _filter_validation_finding(exc, trigger.get("id")) if isinstance(exc, ValueError) else None
             if filter_finding is not None:

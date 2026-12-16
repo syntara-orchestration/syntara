@@ -233,6 +233,9 @@ class KafkaConfiguration(IntegrationSecurityMixin):
         if self.allow_http:
             msg = "Kafka does not support SASL_PLAINTEXT. Use SASL_SSL."
             raise ValueError(msg)
+        if self.security_protocol == KafkaSecurityProtocol.SASL_SSL and self.insecure_skip_tls_verify:
+            msg = "SASL_SSL requires broker certificate verification."
+            raise ValueError(msg)
         if self.security_protocol == KafkaSecurityProtocol.PLAINTEXT and not self.allow_plaintext:
             msg = "PLAINTEXT requires allow_plaintext=true."
             raise ValueError(msg)
