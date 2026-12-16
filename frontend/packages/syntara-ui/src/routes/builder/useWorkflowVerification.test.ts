@@ -177,12 +177,13 @@ describe('useWorkflowVerification', () => {
 
     // First request resolves after the second one started: its verdict must
     // be dropped so it cannot clobber the newer verification's state.
-    act(() => {
+    await act(async () => {
       resolvers[0]({
         data: { is_valid: false, findings: [{ message: 'Stale finding', node_id: null }] },
         error: undefined,
         response: { ok: true },
       })
+      await new Promise((r) => setTimeout(r, 0))
     })
     expect(mockShowSuccess).not.toHaveBeenCalled()
 
@@ -264,12 +265,13 @@ describe('useWorkflowVerification', () => {
     expect(result.current.isVerifying).toBe(true)
 
     // The superseded request settles first; the spinner must survive it.
-    act(() => {
+    await act(async () => {
       resolvers[0]({
         data: { is_valid: false, findings: [{ message: 'Stale finding', node_id: null }] },
         error: undefined,
         response: { ok: true },
       })
+      await new Promise((r) => setTimeout(r, 0))
     })
     expect(result.current.isVerifying).toBe(true)
 
