@@ -2,6 +2,8 @@ import { getNodeOutputSchema, type OutputFieldDef } from '@syntara/contracts'
 
 import { schemaToTemplateJson } from '../../../../utils/jsonSchemaTemplate'
 
+import type { PreviewFieldDef } from './effectiveOutputSchema'
+
 const OUTPUT_FIELD_TO_JSON_TYPE: Record<OutputFieldDef['type'], string | undefined> = {
   string: 'string',
   number: 'number',
@@ -18,6 +20,19 @@ function outputFieldDefsToJsonSchema(fields: OutputFieldDef[]): Record<string, u
     properties[field.name] = jsonType ? { type: jsonType } : {}
   }
   return { type: 'object', properties }
+}
+
+function previewFieldsHaveChildren(fields: OutputFieldDef[]): fields is PreviewFieldDef[] {
+  return fields.some((field) => (field as PreviewFieldDef).children?.length)
+}
+
+/** Nested effective output (e.g. form `response_data` children) becomes nested mock JSON. */
+function buildSkeletonFields(fields: PreviewFieldDef[]): Record<string, unknown> {
+  const skeleton: Record<string, unknown> = {}
+  for (const field of fields) {
+    skeleton[field.name] = field.children?.length ? buildSkeletonFields(field.children) : ''
+  }
+  return skeleton
 }
 
 function isObjectJsonSchema(schema: Record<string, unknown>): boolean {
@@ -40,6 +55,9 @@ export function buildMockJsonSkeleton(
   }
 
   if (schemaFields && schemaFields.length > 0) {
+    if (previewFieldsHaveChildren(schemaFields)) {
+      return JSON.stringify(buildSkeletonFields(schemaFields), null, 2)
+    }
     return schemaToTemplateJson(outputFieldDefsToJsonSchema(schemaFields))
   }
 
