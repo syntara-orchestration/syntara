@@ -654,7 +654,7 @@ async def test_workload_credential_command_resolves_legacy_credential_id(
 ) -> None:
     """A node configured with credential_id resolves through the plugin's single recipe."""
     app, _ = callback
-    message, payload = workload_command(credential_recipe_id="syntara.aap.credential")
+    message, payload = workload_command(credential_recipe_id="syntara.aap.auth")
     expected = _aap_resolution(payload.credential_ref)
     resolved: dict[str, object] = {}
 
@@ -681,7 +681,7 @@ async def test_workload_credential_command_resolves_legacy_credential_id(
     monkeypatch.setattr(
         command_credentials,
         "execution_plane_plugin_credential_recipe_ids",
-        AsyncMock(return_value=("syntara.aap.credential",)),
+        AsyncMock(return_value=("syntara.aap.auth",)),
     )
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
@@ -695,8 +695,8 @@ async def test_workload_credential_command_resolves_legacy_credential_id(
 @pytest.mark.parametrize(
     ("legacy_ref", "recipes"),
     [
-        (uuid4(), ("syntara.aap.credential",)),  # credential_id points at another credential
-        (None, ("syntara.aap.credential",)),  # node has no legacy credential_id
+        (uuid4(), ("syntara.aap.auth",)),  # credential_id points at another credential
+        (None, ("syntara.aap.auth",)),  # node has no legacy credential_id
         (None, ("recipe.a", "recipe.b")),  # plugin has multiple recipes (no unambiguous legacy mapping)
     ],
 )
@@ -707,7 +707,7 @@ async def test_workload_credential_command_rejects_unresolvable_legacy_reference
     recipes: tuple[str, ...],
 ) -> None:
     app, _ = callback
-    message, _payload = workload_command(credential_recipe_id="syntara.aap.credential")
+    message, _payload = workload_command(credential_recipe_id="syntara.aap.auth")
     expected = _aap_resolution(legacy_ref)
 
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()

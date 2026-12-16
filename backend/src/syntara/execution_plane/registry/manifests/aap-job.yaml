@@ -9,7 +9,7 @@ spec:
   runtime:
     kind: custom-runner
     entryPoint: "syntara_node_aap_job:AAPJobTemplateStep"
-  integrationType: ansible_automation_platform
+  integrationType: syntara.aap
   input:
     kind: inline
     value:

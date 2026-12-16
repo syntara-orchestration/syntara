@@ -50,6 +50,7 @@ INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS = 30.0
 ENGINE_TIMEOUT_SECONDS_KEY = "_engine_timeout_seconds"
 ENGINE_MAX_OUTPUT_BYTES_KEY = "_engine_max_output_bytes"
 DEFAULT_MAX_OUTPUT_BYTES = 1_048_576
+
 # Temporal's server-side limit.blobSize.error (must match development-sql.yaml).
 _TEMPORAL_BLOB_SIZE_ERROR = 2_097_152  # 2 MB
 # 10% headroom covers JSON escaping expansion and protobuf envelope overhead.

@@ -453,7 +453,7 @@ describe('StepExecutionDetailsPanel', () => {
     expect(searchInputs[0]).toHaveValue('')
   })
 
-  it('renders running status without a separate step elapsed time', () => {
+  it('renders running status with elapsed time updating', () => {
     const propsWithRunning = {
       ...defaultProps,
       stepState: {
@@ -466,7 +466,7 @@ describe('StepExecutionDetailsPanel', () => {
     render(<StepExecutionDetailsPanel {...propsWithRunning} />, { wrapper })
 
     expect(screen.getByText('Running')).toBeInTheDocument()
-    expect(screen.queryByText(/Elapsed time:/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Elapsed time:/)).toBeInTheDocument()
   })
 
   it('renders failed status with error styling on output', () => {
@@ -651,6 +651,78 @@ describe('StepExecutionDetailsPanel', () => {
   })
 
   describe('AAP job link', () => {
+    it('shows streamed AAP output before the REST query refreshes', () => {
+      mockUseQuery.mockReturnValue({
+        data: {
+          resources: [
+            {
+              activity_name: 'run_aap_vm',
+              input_data: {},
+              output_data: null,
+              status: 'running',
+            },
+          ],
+        },
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(
+        <StepExecutionDetailsPanel
+          {...defaultProps}
+          stepState={{
+            ...defaultProps.stepState,
+            status: 'running',
+            outputData: { job_id: 123, job_url: 'https://aap.example.com/jobs/123' },
+          }}
+          stepType="aap_job_template"
+        />,
+        { wrapper }
+      )
+
+      expect(screen.getByRole('link', { name: /View job in AAP/i })).toHaveAttribute(
+        'href',
+        'https://aap.example.com/jobs/123'
+      )
+    })
+
+    it('uses completed REST output over stale streamed output', () => {
+      mockUseQuery.mockReturnValue({
+        data: {
+          resources: [
+            {
+              activity_name: 'run_aap_vm',
+              input_data: {},
+              output_data: { job_id: 456, job_url: 'https://aap.example.com/jobs/456' },
+              status: 'completed',
+            },
+          ],
+        },
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(
+        <StepExecutionDetailsPanel
+          {...defaultProps}
+          stepState={{
+            ...defaultProps.stepState,
+            status: 'completed',
+            outputData: { job_id: 123, job_url: 'https://aap.example.com/jobs/123' },
+          }}
+          stepType="aap_job_template"
+        />,
+        { wrapper }
+      )
+
+      expect(screen.getByRole('link', { name: /View job in AAP/i })).toHaveAttribute(
+        'href',
+        'https://aap.example.com/jobs/456'
+      )
+    })
+
     it('shows "View job in AAP" link for AAP step with job_url', () => {
       mockUseQuery.mockReturnValue({
         data: {

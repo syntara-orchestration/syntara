@@ -410,7 +410,7 @@ describe('BuilderFlow execution view', () => {
             },
             {
               id: 'task-fresh',
-              type: 'script_python',
+              type: 'script_bash',
               name: 'Fresh Task',
               parameters: { code: 'echo hi' },
             },

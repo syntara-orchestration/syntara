@@ -70,7 +70,7 @@ _PLUGIN_SEEDS = (
         "aap-job.yaml",
         "RELATED_IMAGE_AO_AAP_JOB",
         "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel",
-        None,
+        "aap-job-resolved-execution.json",
     ),
 )
 
@@ -78,7 +78,7 @@ _PLUGIN_SEEDS = (
 _INTEGRATION_TYPE_SEEDS = (("syntara.aap", "aap", "integration-aap.yaml"),)
 
 # (credential_recipe_id, integration_type_id, manifest name, filename)
-_CREDENTIAL_RECIPE_SEEDS = (("syntara.aap.credential", "syntara.aap", "aap-credential", "credential-aap.yaml"),)
+_CREDENTIAL_RECIPE_SEEDS = (("syntara.aap.auth", "syntara.aap", "aap-credential", "credential-aap.yaml"),)
 
 
 def _load_manifest(filename: str, expected_name: str, expected_kind: str = "Action") -> dict[str, Any]:

@@ -8,6 +8,7 @@ import { StepDetailsPanel } from '../StepDetailsPanel'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { resolveStepDocKey } from '../utils/resolveStepDocKey'
 import { useIsVersionView } from '../VersionViewContext'
+import { VersionViewProvider } from '../VersionViewProvider'
 
 type StepEditorOverlayProps = {
   isOpen: boolean
@@ -27,6 +28,7 @@ type StepEditorOverlayProps = {
   workflowMetadata?: WorkflowMetadata
   onRunStep?: () => void
   onStepAdded?: () => void
+  canEdit?: boolean
 }
 
 export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEditorOverlayProps) {
@@ -49,7 +51,16 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     workflowMetadata,
     onRunStep,
     onStepAdded,
+    canEdit = true,
   } = props
+
+  const isPanelReadOnly = isVersionView || !canEdit
+  let readOnlyReason: 'version' | 'permission' | undefined
+  if (isVersionView) {
+    readOnlyReason = 'version'
+  } else if (!canEdit) {
+    readOnlyReason = 'permission'
+  }
 
   const stepDocKey = resolveStepDocKey({ mode, stepTypeId, stepSubtypeId, selectedNode })
   // Hook must run unconditionally; ignore the result when this step has no docs.
@@ -67,26 +78,29 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
       }}
     >
       <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0, height: '100%' }}>
-        <StepDetailsPanel
-          mode={mode === 'edit' ? 'edit' : 'add'}
-          node={mode === 'edit' ? (selectedNode ?? undefined) : undefined}
-          stepTypeId={mode === 'add' ? stepTypeId : null}
-          stepSubtypeId={mode === 'add' ? stepSubtypeId : null}
-          sourceNodeId={sourceNodeId}
-          replacementNodeId={replacementNodeId}
-          executionId={executionId}
-          workflowId={workflowId}
-          onConnect={onConnect}
-          onClose={onClose}
-          projectId={projectId}
-          onNavigateToStep={onNavigateToStep}
-          onAddStep={onAddStep}
-          docLink={stepDocLink}
-          workflowMetadata={workflowMetadata}
-          onRunStep={isVersionView ? undefined : onRunStep}
-          readOnly={isVersionView}
-          onStepAdded={onStepAdded}
-        />
+        <VersionViewProvider value={isPanelReadOnly}>
+          <StepDetailsPanel
+            mode={mode === 'edit' ? 'edit' : 'add'}
+            node={mode === 'edit' ? (selectedNode ?? undefined) : undefined}
+            stepTypeId={mode === 'add' ? stepTypeId : null}
+            stepSubtypeId={mode === 'add' ? stepSubtypeId : null}
+            sourceNodeId={sourceNodeId}
+            replacementNodeId={replacementNodeId}
+            executionId={executionId}
+            workflowId={workflowId}
+            onConnect={onConnect}
+            onClose={onClose}
+            projectId={projectId}
+            onNavigateToStep={onNavigateToStep}
+            onAddStep={onAddStep}
+            docLink={stepDocLink}
+            workflowMetadata={workflowMetadata}
+            onRunStep={isPanelReadOnly ? undefined : onRunStep}
+            readOnly={isPanelReadOnly}
+            readOnlyReason={readOnlyReason}
+            onStepAdded={onStepAdded}
+          />
+        </VersionViewProvider>
       </FlexItem>
     </Flex>
   )
