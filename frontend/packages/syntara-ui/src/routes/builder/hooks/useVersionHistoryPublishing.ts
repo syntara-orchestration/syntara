@@ -4,8 +4,8 @@ import { useCallback, useState } from 'react'
 
 import { workflowClient } from '../../../client'
 import { useTriggerRemovalPublishConfirm } from '../../../hooks/useTriggerRemovalPublishConfirm'
-import { useAlerts } from '../../../providers/alerts'
-import type { AlertMessage } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
+import type { AlertMessage } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 

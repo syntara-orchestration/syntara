@@ -110,6 +110,7 @@ vi.mock('./useApprovalPermissions', () => ({
     canRead: true,
     canDecide: true,
     isChecking: false,
+    isError: false,
     tooltips: {
       decide: 'To decide on approvals, you need a role with the approval:decide policy.',
     },
@@ -538,13 +539,92 @@ describe('Approvals Component', () => {
         assertUrlParam(mockSetSearchParams, 'sort', 'workflow_name')
       })
     })
+
+    it('keeps sortable headers on screen while a background refetch is in flight', () => {
+      vi.mocked(approvalsClient.useQuery).mockReturnValue({
+        data: { resources: mockApprovals, next: null, prev: null, total: mockApprovals.length },
+        isPending: false,
+        isFetching: true,
+        error: null,
+        isError: false,
+        refetch: vi.fn(),
+      })
+
+      render(<Approvals />)
+
+      const workflowHeader = screen.getByRole('columnheader', { name: /^Workflow$/i })
+      expect(within(workflowHeader).getByRole('button')).toBeInTheDocument()
+      expect(screen.queryByTestId('loading-state')).not.toBeInTheDocument()
+    })
+
+    it('keeps focus on the workflow sort control during and after a deferred sort refetch', async () => {
+      const user = userEvent.setup()
+      let sortFetchPending = false
+
+      mockSetSearchParams.mockImplementation((next: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams)) => {
+        const resolved = typeof next === 'function' ? next(mockSearchParams) : next
+        for (const key of [...mockSearchParams.keys()]) {
+          mockSearchParams.delete(key)
+        }
+        resolved.forEach((value, key) => {
+          mockSearchParams.set(key, value)
+        })
+      })
+
+      vi.mocked(approvalsClient.useQuery).mockImplementation((_method, _path, options) => {
+        const sort = (options as unknown as { params?: { query?: { sort?: string } } })?.params?.query?.sort
+        const base = {
+          data: { resources: mockApprovals, next: null, prev: null, total: mockApprovals.length },
+          isPending: false,
+          error: null,
+          isError: false,
+          refetch: vi.fn(),
+        }
+        if (sortFetchPending && sort === 'workflow_name') {
+          return {
+            ...base,
+            isFetching: true,
+            isPlaceholderData: true,
+          }
+        }
+        return { ...base, isFetching: false, isPlaceholderData: false }
+      })
+
+      const { rerender } = render(<Approvals />)
+
+      const sortButton = within(screen.getByRole('columnheader', { name: /^Workflow$/i })).getByRole('button')
+      for (let i = 0; i < 40; i += 1) {
+        await user.tab()
+        try {
+          expect(sortButton).toHaveFocus()
+          break
+        } catch {
+          // keep tabbing until the workflow sort control is focused
+        }
+      }
+      expect(sortButton).toHaveFocus()
+
+      sortFetchPending = true
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => {
+        assertUrlParam(mockSetSearchParams, 'sort', 'workflow_name')
+      })
+      rerender(<Approvals />)
+
+      expect(sortButton).toHaveFocus()
+
+      sortFetchPending = false
+      rerender(<Approvals />)
+
+      await waitFor(() => {
+        expect(sortButton).toHaveFocus()
+      })
+    })
   })
 
   describe('Row Expansion', () => {
-    // mockApprovals[0] is pending with no decision_notes, so it has no expand toggle.
-    // Only mockApprovals[1] (approved) and mockApprovals[2] (rejected) are expandable.
-
-    it('does not render an expand toggle for the pending approval with no decision notes', async () => {
+    it('renders an expand toggle only on rows with decision notes', async () => {
       mockApprovalsQuery(mockApprovals)
 
       render(<Approvals />)
@@ -559,7 +639,6 @@ describe('Approvals Component', () => {
 
       render(<Approvals />)
 
-      // First expand toggle belongs to mockApprovals[1] (the first expandable row)
       const expandButtons = await screen.findAllByRole('button', { name: /details/i })
       await user.click(expandButtons[0])
 
@@ -595,7 +674,6 @@ describe('Approvals Component', () => {
       const expandAllButton = await screen.findByRole('button', { name: /expand all/i })
       await user.click(expandAllButton)
 
-      // Both expandable approvals' notes should be visible
       expect(screen.getByText('Approved after review')).toBeInTheDocument()
       expect(screen.getByText('Rejected due to policy violation')).toBeInTheDocument()
     })
@@ -621,7 +699,7 @@ describe('Approvals Component', () => {
       expect(expandAllButton).toBeInTheDocument()
     })
 
-    it('hides the header expand-all toggle when no approvals have decision notes', async () => {
+    it('hides expand controls when no approval has decision notes', () => {
       const pendingOnly = {
         ...mockApprovals[0],
         id: 'no-notes-approval',
@@ -630,9 +708,7 @@ describe('Approvals Component', () => {
 
       render(<Approvals />)
 
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
-      })
+      expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /details/i })).not.toBeInTheDocument()
     })
   })
@@ -765,6 +841,27 @@ describe('Approvals Component', () => {
 
       expect(screen.getByRole('navigation', { name: /pagination/i })).toBeInTheDocument()
       expect(screen.queryAllByText((_, el) => (el?.textContent ?? '').includes('1 - 20 of 50'))).not.toHaveLength(0)
+    })
+
+    it('disables next page while placeholder data is shown for a pending request', () => {
+      vi.mocked(approvalsClient.useQuery).mockReturnValue({
+        data: {
+          resources: mockApprovals,
+          total: 50,
+          next: 'stale-next-cursor',
+          prev: null,
+        },
+        isPending: false,
+        isFetching: true,
+        isPlaceholderData: true,
+        error: null,
+        isError: false,
+        refetch: vi.fn(),
+      })
+
+      render(<Approvals />)
+
+      expect(screen.getByRole('button', { name: /next/i })).toBeDisabled()
     })
 
     it('handles next page navigation', async () => {
@@ -1331,6 +1428,7 @@ describe('Approvals Component', () => {
         canRead: true,
         canDecide: true,
         isChecking: false,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },
@@ -1342,6 +1440,7 @@ describe('Approvals Component', () => {
         canRead: false,
         canDecide: false,
         isChecking: true,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },
@@ -1358,6 +1457,7 @@ describe('Approvals Component', () => {
         canRead: false,
         canDecide: false,
         isChecking: false,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },
@@ -1397,6 +1497,7 @@ describe('Approvals Component', () => {
         canRead: true,
         canDecide: false,
         isChecking: false,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },

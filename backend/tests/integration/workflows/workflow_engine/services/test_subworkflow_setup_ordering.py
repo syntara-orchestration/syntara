@@ -21,12 +21,12 @@ import pytest
 from sqlmodel import select
 from temporalio.api.enums.v1 import EventType
 
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.workflow_engine.services.activity_sync_service import ActivitySyncService
-from syntara.workflows.workflow_engine.services.activity_sync_types import ExecutionMonitorMetadata
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -283,7 +283,7 @@ async def test_non_looped_node_terminalizes_before_downstream(
         ActivityExecution(
             execution_id=exec_id,
             activity_name="downstream",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="downstream",
             status=ActivityStatus.RUNNING,
         )

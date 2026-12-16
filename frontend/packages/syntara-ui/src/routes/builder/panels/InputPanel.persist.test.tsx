@@ -7,8 +7,8 @@ import { useMockDataStore } from '../../../stores/useMockDataStore'
 import { InputPanel } from './InputPanel'
 
 const mockUseUpstreamNodes = vi.fn<(...args: unknown[]) => { id: string; name: string; type: string }[]>()
-vi.mock('./hooks/useUpstreamNodes', () => ({
-  useUpstreamNodes: (...args: unknown[]) =>
+vi.mock('./hooks/useUpstreamSteps', () => ({
+  useUpstreamSteps: (...args: unknown[]) =>
     mockUseUpstreamNodes(...args) as { id: string; name: string; type: string }[],
 }))
 
@@ -22,7 +22,7 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
     }),
 }))
 
-const upstreamNodes = [{ id: 'script-a', name: 'Script A', type: 'script' }]
+const upstreamNodes = [{ id: 'script-a', name: 'Script A', type: 'script_python' }]
 
 describe('InputPanel pinned mock persistence', () => {
   beforeEach(() => {

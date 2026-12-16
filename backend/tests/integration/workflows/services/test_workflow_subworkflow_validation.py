@@ -214,7 +214,7 @@ async def test_stale_subworkflow_output_mapping_source_fails_save_and_publish(
     expected_detail: str,
 ) -> None:
     workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "stale-output-mapping",
         "triggers": [
             {
@@ -233,8 +233,8 @@ async def test_stale_subworkflow_output_mapping_source_fails_save_and_publish(
             {
                 "id": "build",
                 "name": "Build",
-                "type": "script",
-                "parameters": {"language": "python", "code": "print('build')"},
+                "type": "script_python",
+                "parameters": {"code": "print('build')"},
             }
         ],
         "edges": [{"from": "child_entry", "to": "build"}],
@@ -728,14 +728,14 @@ async def test_declared_nested_output_expression_is_accepted_on_save_and_publish
         {
             "id": "consume_output",
             "name": "Consume child output",
-            "type": "script",
+            "type": "script_python",
             "parameters": {
-                "language": "python",
                 "code": 'print("${call_child.outputs.release.artifact_url}")',
             },
         }
     )
     parent_definition["edges"].append({"from": "call_child", "to": "consume_output"})
+    parent_definition["schema_version"] = "2.1.0"
     service = WorkflowService(test_db_session, test_user)
 
     with (

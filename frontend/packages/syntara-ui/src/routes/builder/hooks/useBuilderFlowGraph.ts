@@ -1,14 +1,14 @@
 import { ActivityTypeEnum, EdgeHandleEnum, type Activity } from '@syntara/contracts'
 import { useMemo } from 'react'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import { buildTriggerNodeId } from '../../../utils/triggerNodeIds'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import type { ActivityState } from '../../workflows/execution/types'
 import type { OnAddNodeFromEdge } from '../types'
 import type { EdgeConnection } from '../types/edge'
 import { detectLoopBackNodes } from '../utils/detectLoopBackNodes'
-import { ExecutionStateEnricher, type ActivityWithMetadata } from '../utils/executionState'
+import { ExecutionStateEnricher, type ActivityWithMetadata } from '../utils/executionState/ExecutionStateEnricher'
 import {
   extractTaskActivities,
   getTriggerDisplayData,
@@ -36,6 +36,8 @@ type UseBuilderFlowGraphParams = {
   workflowVersion: number
   preResolvedNodes?: Set<string>
   skipInferenceActivityIds?: ReadonlySet<string> | null
+  /** Timestamp replayed steps predate; set only for retry executions. */
+  replayBaselineAt?: string | null
 }
 
 export { executionStateEnricher }
@@ -51,6 +53,7 @@ export function useBuilderFlowGraph({
   workflowVersion,
   preResolvedNodes,
   skipInferenceActivityIds,
+  replayBaselineAt,
 }: UseBuilderFlowGraphParams) {
   return useMemo(() => {
     if (!currentWorkflow) {
@@ -75,12 +78,13 @@ export function useBuilderFlowGraph({
         inputs: currentWorkflow?.inputs ?? {},
         definitionId: trigger.id,
       }
-      const enrichedTriggerData = executionStateEnricher.enrichTriggerNode(
-        trigger.id,
+      const enrichedTriggerData = executionStateEnricher.enrichTriggerNode({
+        triggerRealId: trigger.id,
         triggerData,
         executionStatus,
-        activityStates
-      )
+        activityStates,
+        replayBaselineAt,
+      })
       nodes.push({
         id: triggerId,
         type: 'trigger',
@@ -114,6 +118,7 @@ export function useBuilderFlowGraph({
         options: {
           preResolvedNodes,
           skipInferenceActivityIds: inferenceAllowlist,
+          replayBaselineAt,
         },
       })
       nodes.push({
@@ -177,15 +182,21 @@ export function useBuilderFlowGraph({
     taskActivities.forEach((activity: Activity) => {
       const isGeneric = (activity as ActivityWithMetadata).metadata?.__isGeneric === true
       const isApproval = activity.type === ActivityTypeEnum.APPROVAL
+      const isFormPrompt = activity.type === ActivityTypeEnum.FORM_PROMPT
 
       const position = { x: 0, y: 0 }
 
-      let nodeType: typeof FlowNodeType.GENERIC | typeof FlowNodeType.APPROVAL | typeof FlowNodeType.TASK =
-        FlowNodeType.TASK
+      let nodeType:
+        | typeof FlowNodeType.GENERIC
+        | typeof FlowNodeType.APPROVAL
+        | typeof FlowNodeType.FORM_PROMPT
+        | typeof FlowNodeType.TASK = FlowNodeType.TASK
       if (isGeneric) {
         nodeType = FlowNodeType.GENERIC
       } else if (isApproval) {
         nodeType = FlowNodeType.APPROVAL
+      } else if (isFormPrompt) {
+        nodeType = FlowNodeType.FORM_PROMPT
       }
 
       const activityData = executionStateEnricher.enrichActivity({
@@ -196,6 +207,7 @@ export function useBuilderFlowGraph({
         options: {
           preResolvedNodes,
           skipInferenceActivityIds: inferenceAllowlist,
+          replayBaselineAt,
         },
       })
 
@@ -225,5 +237,6 @@ export function useBuilderFlowGraph({
     executionStatus,
     preResolvedNodes,
     skipInferenceActivityIds,
+    replayBaselineAt,
   ])
 }

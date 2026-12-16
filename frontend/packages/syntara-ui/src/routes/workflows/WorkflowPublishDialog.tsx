@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { workflowClient } from '../../client'
 import type { DialogState } from '../../hooks/useDialogState'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
 import { usePublishWorkflow } from '../builder/hooks/usePublishWorkflow'

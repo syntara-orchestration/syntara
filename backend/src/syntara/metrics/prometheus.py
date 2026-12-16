@@ -224,6 +224,30 @@ class OrchestratorPrometheusMetrics:
             registry=self.registry,
         )
 
+        self.form_prompt_submission_handoff_seconds = Histogram(
+            "orchestrator_form_prompt_submission_handoff_seconds",
+            "Seconds to hand an accepted form prompt submission to Temporal, including signal retries",
+            ["component"],
+            buckets=LATENCY_BUCKETS_FAST,
+            registry=self.registry,
+        )
+
+        self.form_trigger_submission_start_seconds = Histogram(
+            "orchestrator_form_trigger_submission_start_seconds",
+            "Seconds from form trigger submission reaching ExecutionService to the started execution being committed",
+            ["component"],
+            buckets=LATENCY_BUCKETS_MEDIUM,
+            registry=self.registry,
+        )
+
+        self.form_prompt_resume_dispatch_seconds = Histogram(
+            "orchestrator_form_prompt_resume_dispatch_seconds",
+            "Seconds from the Temporal form prompt activity completion to the workflow task that resumes it",
+            ["component"],
+            buckets=LATENCY_BUCKETS_FAST,
+            registry=self.registry,
+        )
+
         self.temporal_execution_service_duration_seconds = Histogram(
             "orchestrator_temporal_execution_service_duration_seconds",
             "Temporal client start_workflow RPC duration including network and server startup",
@@ -387,5 +411,30 @@ class OrchestratorPrometheusMetrics:
             "orchestrator_system_error_rate",
             "System-wide error rate",
             ["component"],
+            registry=self.registry,
+        )
+        self._initialize_retry_metrics()
+
+    def _initialize_retry_metrics(self) -> None:
+        """Register counters and a histogram for retry telemetry."""
+        self.workflow_retry_requests_total = Counter(
+            "orchestrator_workflow_retry_requests_total",
+            "Total number of retry requests by kind and outcome",
+            ["retry_kind", "outcome"],
+            registry=self.registry,
+        )
+
+        self.workflow_retry_completions_total = Counter(
+            "orchestrator_workflow_retry_completions_total",
+            "Total number of retry executions that reached terminal status",
+            ["retry_kind", "status"],
+            registry=self.registry,
+        )
+
+        self.workflow_retry_duration_seconds = Histogram(
+            "orchestrator_workflow_retry_duration_seconds",
+            "Duration of retry executions from creation to completion",
+            ["retry_kind", "status"],
+            buckets=LATENCY_BUCKETS_SLOW,
             registry=self.registry,
         )

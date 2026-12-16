@@ -178,7 +178,7 @@ class TestListWorkflowVersionsCursor:
         mock_version.id = version_id
         mock_version.workflow_id = workflow_id
         mock_version.version = 1
-        mock_version.schema_version = "2.0.0"
+        mock_version.schema_version = "2.1.0"
         mock_version.workflow_definition = {}
         mock_version.change_description = None
         mock_version.name = None
@@ -206,7 +206,7 @@ class TestListWorkflowVersionsCursor:
         mock_version.id = pub_id
         mock_version.workflow_id = workflow_id
         mock_version.version = 3
-        mock_version.schema_version = "2.0.0"
+        mock_version.schema_version = "2.1.0"
         mock_version.workflow_definition = {"nodes": []}
         mock_version.change_description = "Initial"
         mock_version.name = "v3"
@@ -239,7 +239,7 @@ class TestListWorkflowVersionsCursor:
         mock_version.id = uuid4()
         mock_version.workflow_id = workflow_id
         mock_version.version = 1
-        mock_version.schema_version = "2.0.0"
+        mock_version.schema_version = "2.1.0"
         mock_version.workflow_definition = {}
         mock_version.change_description = None
         mock_version.name = None

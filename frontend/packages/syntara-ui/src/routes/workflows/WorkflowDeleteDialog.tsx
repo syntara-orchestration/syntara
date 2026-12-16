@@ -7,7 +7,7 @@ import { useWorkflowUsedBy } from './useWorkflowUsedBy'
 import { WorkflowReferencedParentsAlert } from './WorkflowReferencedParentsAlert'
 
 const DELETE_WORKFLOW_ACK_LABEL =
-  'I understand this workflow will be deleted, any in-progress runs will stop immediately, and any workflows that use it as a sub-workflow will no longer be able to call it.'
+  'I understand this workflow will be deleted and any in-progress runs will stop immediately. I also understand its run history will be permanently deleted, and any workflows that use it as a sub-workflow will no longer be able to call it.'
 
 export type WorkflowDeleteDialogProps = Readonly<{
   isOpen: boolean
@@ -65,7 +65,7 @@ export function WorkflowDeleteDialog({
         <StackItem>
           <Content component="p">
             The workflow <strong>{workflowName}</strong> will be deleted and any in-progress runs will stop immediately.
-            This action cannot be undone.
+            Its run history will also be permanently deleted. This action cannot be undone.
           </Content>
         </StackItem>
         {(totalCount > 0 || isError) && (

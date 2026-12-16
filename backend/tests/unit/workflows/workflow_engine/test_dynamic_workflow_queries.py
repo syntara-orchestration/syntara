@@ -18,15 +18,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import ActivityNode, WorkflowGraph
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.models import (
     ForEachLoopState,
     NodeType,
 )
-from syntara.workflows.workflow_engine.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 
@@ -34,7 +34,7 @@ from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 def _mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         yield mock_wf
@@ -51,6 +51,8 @@ def _make_workflow(
     wf.failed_nodes = failed_nodes if failed_nodes is not None else {}
     wf.resolver = resolver if resolver is not None else NamespaceResolver()
     wf.node_inputs = {}
+    wf.activity_input_history = {}
+    wf.activity_output_history = {}
     wf.node_control_data = {}
     wf.loop_state = {}
     wf.loop_body_map = {}
@@ -69,10 +71,10 @@ def _build_fanin_graph() -> WorkflowGraph:
     """Build: trigger -> node_a + node_b -> converge_node -> node_c."""
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
-    backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {}})
+    backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {}})
+    backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {}})
     backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
-    backend.add_node("node_c", {"id": "node_c", "type": "script", "parameters": {}})
+    backend.add_node("node_c", {"id": "node_c", "type": "script_python", "parameters": {}})
     backend.add_edge("trigger", "node_a", None)
     backend.add_edge("trigger", "node_b", None)
     backend.add_edge("node_a", "converge_node", None)
@@ -153,6 +155,35 @@ class TestGetActivityInputQuery:
         wf.node_inputs["trigger"] = {"body": {"key": "value"}}
         assert wf.get_activity_input("trigger") == {"body": {"key": "value"}}
 
+    def test_returns_input_for_requested_loop_iteration(self) -> None:
+        wf = _make_workflow()
+        wf.node_inputs["node_a"] = {"value": 3}
+        wf.activity_input_history["node_a"] = [{"value": 1}, {"value": 2}, {"value": 3}]
+
+        assert wf.get_activity_input("node_a", 0) == {"value": 1}
+        assert wf.get_activity_input("node_a", 1) == {"value": 2}
+        assert wf.get_activity_input("node_a", 2) == {"value": 3}
+
+    def test_returns_nested_loop_value_by_full_temporal_activity_id(self) -> None:
+        wf = _make_workflow()
+        wf.activity_input_history["inner_iter_1_iter_0"] = [{"value": "outer-1-inner-0"}]
+
+        assert wf.get_activity_input("inner_iter_1_iter_0") == {"value": "outer-1-inner-0"}
+
+    def test_keeps_loop_iteration_input_snapshots(self) -> None:
+        wf = _make_workflow()
+        wf.loop_body_map = {"body": "loop"}
+        wf.node_control_data["loop"] = {"current_index": 0}
+        wf.node_inputs["body"] = {"environment": {"ITEM": "alpha"}}
+        wf._record_occurrence_aliases("body", inputs=wf.node_inputs["body"])
+        wf.node_control_data["loop"] = {"current_index": 1}
+        wf.node_inputs["body"] = {"environment": {"ITEM": "bravo"}}
+        wf._record_occurrence_aliases("body", inputs=wf.node_inputs["body"])
+
+        assert wf.get_activity_input("body") == {"environment": {"ITEM": "bravo"}}
+        assert wf.get_activity_input("body_iter_0") == {"environment": {"ITEM": "alpha"}}
+        assert wf.get_activity_input("body_iter_1") == {"environment": {"ITEM": "bravo"}}
+
 
 # ---------------------------------------------------------------------------
 # Tests: get_activity_output query
@@ -179,6 +210,39 @@ class TestGetActivityOutputQuery:
         wf = _make_workflow()
         wf.resolver.set_namespace("trigger", {"url": "http://example.com"})
         assert wf.get_activity_output("trigger") == {"url": "http://example.com"}
+
+    def test_returns_output_for_requested_loop_iteration(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("node_a", {"stdout": "3\\n"})
+        wf.activity_output_history["node_a"] = [
+            {"stdout": "1\\n"},
+            {"stdout": "2\\n"},
+            {"stdout": "3\\n"},
+        ]
+
+        assert wf.get_activity_output("node_a", 0) == {"stdout": "1\\n"}
+        assert wf.get_activity_output("node_a", 1) == {"stdout": "2\\n"}
+        assert wf.get_activity_output("node_a", 2) == {"stdout": "3\\n"}
+
+    def test_returns_nested_loop_output_by_full_temporal_activity_id(self) -> None:
+        wf = _make_workflow()
+        wf.activity_output_history["inner_iter_1_iter_0"] = [{"stdout": "outer-1-inner-0\\n"}]
+
+        assert wf.get_activity_output("inner_iter_1_iter_0") == {"stdout": "outer-1-inner-0\\n"}
+
+    def test_keeps_loop_iteration_output_snapshots(self) -> None:
+        wf = _make_workflow()
+        wf.loop_body_map = {"body": "loop"}
+        wf.node_control_data["loop"] = {"current_index": 0}
+        wf.resolver.set_namespace("body", {"stdout": "alpha", "status": "completed"})
+        wf._record_occurrence_aliases("body", output={"stdout": "alpha", "status": "completed"})
+        wf.node_control_data["loop"] = {"current_index": 1}
+        wf.resolver.set_namespace("body", {"stdout": "bravo", "status": "failed"})
+        wf._record_occurrence_aliases("body", output={"stdout": "bravo", "status": "failed"})
+
+        assert wf.get_activity_output("body") == {"stdout": "bravo", "status": "failed"}
+        assert wf.get_activity_output("body_iter_0") == {"stdout": "alpha", "status": "completed"}
+        assert wf.get_activity_output("body_iter_1") == {"stdout": "bravo", "status": "failed"}
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +335,7 @@ class TestArePredecessorsComplete:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
         backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
-        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script_python", "parameters": {}})
         backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
         backend.add_edge("trigger", "loop_node", None)
         backend.add_edge("trigger", "other_step", None)
@@ -291,7 +355,7 @@ class TestArePredecessorsComplete:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
         backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
-        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script_python", "parameters": {}})
         backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
         backend.add_edge("trigger", "loop_node", None)
         backend.add_edge("trigger", "other_step", None)
@@ -311,7 +375,7 @@ class TestArePredecessorsComplete:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
         backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
-        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script_python", "parameters": {}})
         backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
         backend.add_edge("trigger", "loop_node", None)
         backend.add_edge("trigger", "other_step", None)
@@ -330,7 +394,7 @@ class TestArePredecessorsComplete:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
         backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
-        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script_python", "parameters": {}})
         backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
         backend.add_edge("trigger", "loop_node", None)
         backend.add_edge("trigger", "other_step", None)
@@ -575,6 +639,6 @@ class TestRouteFailedNode:
 
     def test_does_nothing_for_non_loop_node(self) -> None:
         wf = _make_workflow()
-        node = ActivityNode(node_id="script-1", node_type="script", parameters={})
+        node = ActivityNode(node_id="script-1", node_type="script_python", parameters={})
         wf._route_failed_node("script-1", node)
         assert "script-1" not in wf.node_control_data

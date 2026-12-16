@@ -5,7 +5,7 @@
  * time, every copied node receives a fresh id (see copyWorkflowGraph). Any template
  * expression inside a copied node that referenced another copied node by its OLD id
  * must be rewritten to the NEW id, so the embedded subgraph is self-contained and
- * carries no reference to the source workflow (SDP R12).
+ * carries no reference to the source workflow.
  *
  * Template references use the format `${namespace.field.path}` where the FIRST dotted
  * segment is the referenced node id (see utils/expressions/templateBuilder.ts). This
@@ -17,11 +17,8 @@
  * reference into an excluded trigger, or a node outside the copied set) is left as-is
  * and reported as a dangling reference for the caller to surface.
  *
- * NOTE (verify on-computer): condition/switch nodes may store their operands in a
- * structured form as well as `${...}` strings. This rewriter covers every `${...}`
- * occurrence found in any string value within a node's parameters (recursively), which
- * covers the common case. Confirm the structured condition/switch operand shape and
- * extend `collectStrings`/rewrite accordingly if operands are stored without `${}`.
+ * Condition/switch operands stored outside `${...}` strings are not rewritten; extend
+ * `collectStrings`/rewrite if needed.
  */
 
 const TEMPLATE_PATTERN = /\$\{([^}]+)\}/g

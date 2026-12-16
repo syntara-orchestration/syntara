@@ -9,13 +9,14 @@ import { buildExpression, canvasNodeIdForExpression } from '../../../../utils/ex
 import { highlightText } from '../../../../utils/highlightText'
 import { CopyExpressionAction, DraggableTreeLeaf } from '../components/DraggableTreeLeaf'
 import { DRAG_TYPE_FIELD, type FieldDragData } from '../utils/dragTypes'
+import type { PreviewFieldDef } from '../utils/effectiveOutputSchema'
 import { toTreeItemId } from '../utils/treeHelpers'
 import { getTypeLabel } from '../utils/typeLabels'
 
 import styles from './InputSchemaPreview.module.css'
 
 export type InputSchemaPreviewProps = {
-  fields?: OutputFieldDef[]
+  fields?: PreviewFieldDef[]
   tree?: InputSchemaPreviewNode[]
   nodeId: string
   searchTerm?: string
@@ -132,17 +133,20 @@ function getRuntimeValueAtPath(
   return current === undefined ? { found: false } : { found: true, value: current }
 }
 
-function toInputSchemaPreviewNode(field: OutputFieldDef, parentPath: string[] = []): InputSchemaPreviewNode {
+function toInputSchemaPreviewNode(field: PreviewFieldDef, parentPath: string[] = []): InputSchemaPreviewNode {
+  // Show the author-facing label ahead of the description when it differs from the field name.
+  const description = [field.displayName !== field.name ? field.displayName : undefined, field.description]
+    .filter(Boolean)
+    .join(' — ')
   return {
     name: field.name,
     type: field.type,
-    description: field.description,
+    description,
     fieldPath: [...parentPath, field.name],
     ...('required' in field && typeof field.required === 'boolean' ? { required: field.required } : {}),
     ...(field.children && field.children.length > 0
       ? {
           children: field.children.map((child) => toInputSchemaPreviewNode(child, [...parentPath, field.name])),
-          isGroup: true,
         }
       : {}),
   }
@@ -198,7 +202,9 @@ function buildTreeData(
   return nodes.map((node) => {
     const id = toTreeItemId([nodeId, ...node.fieldPath])
     const hasChildren = Boolean(node.children?.length)
-    if (node.isGroup || hasChildren) {
+    // Explicit groups (e.g. the synthetic sub-workflow `outputs` bucket) are label-only; declared object fields
+    // with children stay draggable/copyable themselves and render their children nested beneath.
+    if (node.isGroup) {
       const groupLabel = `${getTypeLabel(node.type)} ${node.name}`
       const runtime = getRuntimeValueAtPath(runtimeValues, node.fieldPath)
       const runtimeText = runtime.found ? formatRuntimeValue(runtime.value) : undefined
@@ -250,6 +256,9 @@ function buildTreeData(
       ),
       action: <CopyExpressionAction expressionText={expression} />,
       hasBadge: false,
+      ...(hasChildren
+        ? { defaultExpanded: true, children: buildTreeData(node.children ?? [], nodeId, searchTerm, runtimeValues) }
+        : {}),
     }
   })
 }

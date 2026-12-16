@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: '2.1.0'
 name: join-aggregate-test
 description: Test join with output aggregation from multiple branches
 triggers:
@@ -10,21 +10,18 @@ nodes:
     type: parallel
 
   - id: data_task1
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: 'echo ''{"value": 10}'''
 
   - id: data_task2
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: 'echo ''{"value": 20}'''
 
   - id: data_task3
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: 'echo ''{"value": 30}'''
 
   - id: join_aggregate

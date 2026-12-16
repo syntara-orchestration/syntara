@@ -4,13 +4,26 @@ Provides structured error classification for LLM streaming failures following
 RFC 9457 Problem Details format for WebSocket error events.
 """
 
+import re
+from collections.abc import Callable
+from typing import NamedTuple
 from uuid import UUID
 
-from syntara.agent_orchestrator.exceptions import AgentTimeoutError, ToolDiscoveryError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    AgentTimeoutError,
+    StructuredOutputValidationError,
+    ToolDiscoveryError,
+    ToolSelectionUnavailableError,
+)
 from syntara.core.models.error import ErrorData
 
 # Base URI for error types
 ERROR_TYPE_BASE_URI = "https://api.example.com/errors"
+
+# A standalone 5xx status code. Word boundaries keep 5xx-looking digit runs
+# embedded in unrelated numbers (request ids, token counts, timestamps) from
+# matching.
+_SERVER_ERROR_STATUS_PATTERN = re.compile(r"\b5\d{2}\b")
 
 
 def _build_instance_uri(invocation_id: UUID | None) -> str | None:
@@ -23,24 +36,42 @@ def _contains_any(text: str, keywords: list[str]) -> bool:
     return any(keyword in text for keyword in keywords)
 
 
+def _is_server_error(error_msg: str) -> bool:
+    """Check if error indicates a server-side failure (any 5xx status)."""
+    return _SERVER_ERROR_STATUS_PATTERN.search(error_msg) is not None
+
+
 def _is_rate_limit_error(error_msg: str) -> bool:
-    """Check if error indicates rate limiting."""
+    """Check if error indicates rate limiting.
+
+    A 5xx status takes precedence over an incidental ``429`` appearing elsewhere
+    in the message (e.g. a request id or provider body text), so this earlier
+    check does not mask a genuine upstream server failure.
+    """
+    if _is_server_error(error_msg):
+        return False
     return _contains_any(error_msg, ["rate limit", "429"])
 
 
 def _is_auth_error(error_msg: str) -> bool:
-    """Check if error indicates authentication failure."""
+    """Check if error indicates authentication failure.
+
+    As with rate limiting, a 5xx status takes precedence over an incidental
+    ``401``/``403`` mention so an upstream server failure is not masked.
+    """
+    if _is_server_error(error_msg):
+        return False
     return _contains_any(error_msg, ["unauthorized", "403", "401"])
-
-
-def _is_server_error(error_msg: str) -> bool:
-    """Check if error indicates server-side failure."""
-    return _contains_any(error_msg, ["500", "502", "503"])
 
 
 def _is_network_error(error_msg: str) -> bool:
     """Check if error indicates network connectivity issue."""
     return _contains_any(error_msg, ["connection", "network", "unreachable"])
+
+
+def _is_tool_result_serialization_error(error_msg: str) -> bool:
+    """Check if error indicates a tool result could not be checkpoint-serialized."""
+    return "msgpack serializable" in error_msg
 
 
 def _classify_by_exception_type(exception: Exception, instance: str | None) -> ErrorData | None:
@@ -60,6 +91,21 @@ def _classify_by_exception_type(exception: Exception, instance: str | None) -> E
             ),
             code="TOOL_DISCOVERY_FAILED",
             retryable=False,
+            instance=instance,
+        )
+
+    if isinstance(exception, StructuredOutputValidationError):
+        return ErrorData(
+            type=f"{ERROR_TYPE_BASE_URI}/structured-output-validation-error",
+            title="Structured Output Validation Failed",
+            detail=(
+                "The AI model returned a response that did not match the response schema. "
+                "Try re-running the step or adjusting the schema or prompt."
+            ),
+            code="STRUCTURED_OUTPUT_VALIDATION_FAILED",
+            # Gateways return the structured result as a tool call only
+            # intermittently, so a re-run often parses cleanly.
+            retryable=True,
             instance=instance,
         )
 
@@ -96,6 +142,62 @@ def _classify_by_exception_type(exception: Exception, instance: str | None) -> E
     return None
 
 
+class _MessageClassifier(NamedTuple):
+    """Message-keyword-based classifier entry evaluated in order."""
+
+    predicate: Callable[[str], bool]
+    type_suffix: str
+    title: str
+    detail: str
+    code: str
+    retryable: bool
+
+
+_MESSAGE_CLASSIFIERS = [
+    _MessageClassifier(
+        _is_rate_limit_error,
+        "llm-error",
+        "LLM Rate Limit Exceeded",
+        "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+        "RATE_LIMIT_EXCEEDED",
+        retryable=True,
+    ),
+    _MessageClassifier(
+        _is_auth_error,
+        "llm-error",
+        "LLM Authentication Failed",
+        "Failed to authenticate with LLM provider. Please check your API configuration.",
+        "AUTHENTICATION_FAILED",
+        retryable=False,
+    ),
+    _MessageClassifier(
+        _is_server_error,
+        "network-error",
+        "Upstream Service Error",
+        "LLM provider is experiencing issues. Please try again later.",
+        "UPSTREAM_ERROR",
+        retryable=True,
+    ),
+    _MessageClassifier(
+        _is_network_error,
+        "network-error",
+        "Network Connection Error",
+        "Failed to connect to LLM provider. Please check your network connection.",
+        "CONNECTION_ERROR",
+        retryable=True,
+    ),
+    _MessageClassifier(
+        _is_tool_result_serialization_error,
+        "tool-result-serialization-error",
+        "Tool Result Serialization Failed",
+        "A tool call succeeded, but its result could not be serialized for checkpointing."
+        " Please try again or contact support with the invocation ID.",
+        "TOOL_RESULT_SERIALIZATION_FAILED",
+        retryable=False,
+    ),
+]
+
+
 def classify_streaming_error(exception: Exception, invocation_id: UUID | None = None) -> ErrorData:
     """Classify streaming exception into RFC 9457 Problem Details format.
 
@@ -122,49 +224,16 @@ def classify_streaming_error(exception: Exception, invocation_id: UUID | None = 
 
     error_msg = str(exception).lower()
 
-    # Rate limiting (429 status)
-    if _is_rate_limit_error(error_msg):
-        return ErrorData(
-            type=f"{ERROR_TYPE_BASE_URI}/llm-error",
-            title="LLM Rate Limit Exceeded",
-            detail="OpenRouter API rate limit exceeded. Please try again in a few moments.",
-            code="RATE_LIMIT_EXCEEDED",
-            retryable=True,
-            instance=instance,
-        )
-
-    # Authentication errors (401/403)
-    if _is_auth_error(error_msg):
-        return ErrorData(
-            type=f"{ERROR_TYPE_BASE_URI}/llm-error",
-            title="LLM Authentication Failed",
-            detail="Failed to authenticate with LLM provider. Please check your API configuration.",
-            code="AUTHENTICATION_FAILED",
-            retryable=False,
-            instance=instance,
-        )
-
-    # Server errors (5xx)
-    if _is_server_error(error_msg):
-        return ErrorData(
-            type=f"{ERROR_TYPE_BASE_URI}/network-error",
-            title="Upstream Service Error",
-            detail="LLM provider is experiencing issues. Please try again later.",
-            code="UPSTREAM_ERROR",
-            retryable=True,
-            instance=instance,
-        )
-
-    # Connection/network errors
-    if _is_network_error(error_msg):
-        return ErrorData(
-            type=f"{ERROR_TYPE_BASE_URI}/network-error",
-            title="Network Connection Error",
-            detail="Failed to connect to LLM provider. Please check your network connection.",
-            code="CONNECTION_ERROR",
-            retryable=True,
-            instance=instance,
-        )
+    for classifier in _MESSAGE_CLASSIFIERS:
+        if classifier.predicate(error_msg):
+            return ErrorData(
+                type=f"{ERROR_TYPE_BASE_URI}/{classifier.type_suffix}",
+                title=classifier.title,
+                detail=classifier.detail,
+                code=classifier.code,
+                retryable=classifier.retryable,
+                instance=instance,
+            )
 
     # Default to non-retryable LLM error
     return ErrorData(

@@ -99,6 +99,23 @@ describe('SynPageHeader', () => {
     expect(screen.queryByRole('link', { name: /View documentation/i })).not.toBeInTheDocument()
   })
 
+  it('renders titleAddons before the doc link', () => {
+    render(
+      <SynPageHeader
+        title="worker-east-01"
+        docLink="https://docs.example.com/execution-plane"
+        titleAddons={<span>Default</span>}
+      />
+    )
+
+    const title = screen.getByRole('heading', { level: 1, name: 'worker-east-01' })
+    const addon = screen.getByText('Default')
+    const docLink = screen.getByRole('link', { name: /View documentation/i })
+
+    expect(title.compareDocumentPosition(addon) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(addon.compareDocumentPosition(docLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('renders titleSubRow content beneath the title', () => {
     render(<SynPageHeader title="Run 123" titleSubRow={<a href="/executions/parent-1">View parent run</a>} />)
 

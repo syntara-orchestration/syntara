@@ -27,6 +27,9 @@ if TYPE_CHECKING:
     from syntara.core.models import User
 
 
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+
+
 def _referencing_def(child_id: UUID) -> dict[str, Any]:
     return {
         "schema_version": "2.0.0",

@@ -1,13 +1,20 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { executionsClient } from '../../client'
 import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
 import { ExecutionDetailsPanel, type WorkflowDefShape } from './ExecutionDetailsPanel'
+
+vi.mock('../executions/StepExecutionDetailsPanel', () => ({
+  StepExecutionDetailsPanel: ({ formFieldOrder }: { formFieldOrder?: readonly string[] }) => (
+    <div data-testid="selected-form-field-order">{formFieldOrder?.join(',') ?? 'none'}</div>
+  ),
+}))
 
 /** v1 workflow definition: names live under workflow.activities */
 const WORKFLOW_DEF: WorkflowDefShape = {
@@ -112,6 +119,20 @@ function renderPanelWithClose(onClosePanel: () => void, headerLabel?: string) {
   )
 }
 
+const VIEW_MODE_NAV_LABEL = 'Run details views'
+
+function getViewModeNav() {
+  return screen.getByRole('navigation', { name: VIEW_MODE_NAV_LABEL })
+}
+
+function getViewModeControl(name: 'Overview' | 'Details') {
+  return within(getViewModeNav()).getByRole('link', { name })
+}
+
+async function selectViewMode(user: ReturnType<typeof userEvent.setup>, mode: 'Overview' | 'Details') {
+  await user.click(getViewModeControl(mode))
+}
+
 describe('ExecutionDetailsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -173,6 +194,33 @@ describe('ExecutionDetailsPanel', () => {
     })
   })
 
+  it('passes the configured form field order for the selected execution activity', async () => {
+    const user = userEvent.setup()
+    const workflowDefinition: WorkflowDefShape = {
+      nodes: [
+        {
+          id: 'task-1',
+          name: 'Intake form',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: {
+            form_definition: {
+              fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+            },
+          },
+        },
+        { id: 'task-2', name: 'Send notification', type: 'script' },
+      ],
+    }
+
+    renderPanel(workflowDefinition)
+
+    await user.click(screen.getByRole('link', { name: 'Details' }))
+    const activityList = screen.getByRole('list', { name: 'Activity list' })
+    await user.click(within(activityList).getByRole('listitem', { name: /Intake form/ }))
+
+    expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
+  })
+
   describe('trigger rows (executable-only activity list)', () => {
     const WORKFLOW_DEF_WITH_TRIGGER: WorkflowDefShape = {
       nodes: [
@@ -219,6 +267,101 @@ describe('ExecutionDetailsPanel', () => {
 
       vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
     })
+
+    it('keeps the form trigger row and exposes its submitted form data', async () => {
+      const user = userEvent.setup()
+      const WORKFLOW_DEF_WITH_FORM_TRIGGER: WorkflowDefShape = {
+        nodes: [{ id: 'task-1', name: 'Process data' }],
+        triggers: [
+          {
+            id: 'intake',
+            type: 'form_trigger',
+            name: 'Request intake',
+            parameters: {
+              form_definition: {
+                fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+              },
+            },
+          },
+        ],
+      }
+      const EXECUTION_WITH_FORM_TRIGGER = {
+        ...EXECUTION,
+        data: {
+          ...EXECUTION.data,
+          activities: [
+            {
+              activity_id: 'intake',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:00Z',
+              completed_at: '2024-01-01T00:00:00Z',
+            },
+            {
+              activity_id: 'task-1',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:30Z',
+              completed_at: '2024-01-01T00:01:00Z',
+            },
+          ],
+        },
+      }
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_FORM_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_FORM_TRIGGER)
+
+      // Unlike other triggers, the form trigger stays in the list: it carries the
+      // submitted form inputs that execution details must keep inspectable.
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(2)
+
+      await user.click(screen.getByRole('link', { name: 'Details' }))
+      const activityList = screen.getByRole('list', { name: 'Activity list' })
+      await user.click(within(activityList).getByRole('listitem', { name: /Request intake/ }))
+
+      // Selecting the form trigger surfaces its submitted data in the configured field order.
+      expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
+
+    it('excludes the subworkflow trigger row while keeping executable activities', () => {
+      const WORKFLOW_DEF_WITH_SUBWORKFLOW_TRIGGER: WorkflowDefShape = {
+        nodes: [{ id: 'task-1', name: 'Process data' }],
+        triggers: [{ id: 'child-start', type: 'subworkflow_trigger', name: 'Child invocation' }],
+      }
+      const EXECUTION_WITH_SUBWORKFLOW_TRIGGER = {
+        ...EXECUTION,
+        data: {
+          ...EXECUTION.data,
+          activities: [
+            {
+              activity_id: 'child-start',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:00Z',
+              completed_at: '2024-01-01T00:00:00Z',
+            },
+            {
+              activity_id: 'task-1',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:30Z',
+              completed_at: '2024-01-01T00:01:00Z',
+            },
+          ],
+        },
+      }
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_SUBWORKFLOW_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_SUBWORKFLOW_TRIGGER)
+
+      // Non-form triggers (here subworkflow_trigger) stay filtered out of the list.
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.queryByText('Child invocation')).not.toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(1)
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
   })
 
   describe('activity table columns', () => {
@@ -246,12 +389,12 @@ describe('ExecutionDetailsPanel', () => {
       const user = userEvent.setup()
       renderPanel(WORKFLOW_DEF)
 
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
+      await selectViewMode(user, 'Details')
 
-      const activityList = screen.getByRole('grid', { name: 'Activity list' })
-      const rows = within(activityList).getAllByRole('row')
-      expect(rows[0]).toHaveTextContent('Process data')
-      expect(rows[1]).toHaveTextContent('Send notification')
+      const activityList = screen.getByRole('list', { name: 'Activity list' })
+      const items = within(activityList).getAllByRole('listitem')
+      expect(items[0]).toHaveTextContent('Process data')
+      expect(items[1]).toHaveTextContent('Send notification')
     })
   })
 
@@ -283,6 +426,47 @@ describe('ExecutionDetailsPanel', () => {
     })
   })
 
+  describe('query failure', () => {
+    afterEach(() => {
+      vi.mocked(executionsClient.useQuery).mockReturnValue({
+        ...EXECUTION,
+        refetch: vi.fn(),
+      })
+    })
+
+    it('fills the panel and centers the error when the execution query fails', () => {
+      vi.mocked(executionsClient.useQuery).mockReturnValue({
+        data: undefined,
+        isLoading: false,
+        isPending: false,
+        error: new Error('Internal server error'),
+        refetch: vi.fn(),
+      } as ReturnType<typeof executionsClient.useQuery>)
+
+      renderPanel(WORKFLOW_DEF)
+
+      expect(screen.getByRole('heading', { name: 'Run details' })).toBeInTheDocument()
+      expect(screen.getByText('Error loading execution')).toBeInTheDocument()
+      expect(screen.getByTestId('execution-details-query-fallback-panel')).toBeInTheDocument()
+      expect(screen.getByTestId('execution-details-query-state-region')).toBeInTheDocument()
+    })
+
+    it('fills the panel and centers the loading state while the execution query is pending', () => {
+      vi.mocked(executionsClient.useQuery).mockReturnValue({
+        data: undefined,
+        isLoading: true,
+        isPending: true,
+        error: null,
+        refetch: vi.fn(),
+      } as ReturnType<typeof executionsClient.useQuery>)
+
+      renderPanel(WORKFLOW_DEF)
+
+      expect(screen.getByRole('heading', { name: 'Run details' })).toBeInTheDocument()
+      expect(screen.getByTestId('execution-details-query-state-region')).toBeInTheDocument()
+    })
+  })
+
   describe('fallback behavior', () => {
     it('uses activity ID when no workflow definition is provided', () => {
       renderPanel()
@@ -307,6 +491,20 @@ describe('ExecutionDetailsPanel', () => {
       // tab panels that are not in the DOM (only the active panel is rendered).
       const results = await axe(container, { rules: { 'aria-valid-attr-value': { enabled: false } } })
       expect(results).toHaveNoViolations()
+    })
+  })
+
+  describe('panel expand control', () => {
+    it('renders the expand control in the header when provided', () => {
+      render(
+        <ExecutionDetailsPanel
+          executionId="exec-123"
+          workflowDefinition={WORKFLOW_DEF}
+          panelExpandControl={{ isExpanded: false, onToggle: vi.fn() }}
+        />
+      )
+
+      expect(screen.getByRole('button', { name: 'Expand panel' })).toBeInTheDocument()
     })
   })
 
@@ -348,28 +546,61 @@ describe('ExecutionDetailsPanel', () => {
   })
 
   describe('view mode toggle', () => {
-    it('renders Overview and Details tabs', () => {
+    it('renders Overview and Details nav links', () => {
       renderPanel(WORKFLOW_DEF)
 
-      expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument()
-      expect(screen.getByRole('tab', { name: 'Details' })).toBeInTheDocument()
+      expect(getViewModeControl('Overview')).toHaveAttribute('href', '#run-overview')
+      expect(getViewModeControl('Details')).toHaveAttribute('href', '#run-details')
+    })
+
+    it('allows keyboard focus on Overview and Details nav links', () => {
+      renderPanel(WORKFLOW_DEF)
+
+      const overview = getViewModeControl('Overview')
+      const details = getViewModeControl('Details')
+
+      overview.focus()
+      expect(overview).toHaveFocus()
+
+      details.focus()
+      expect(details).toHaveFocus()
     })
 
     it('defaults to Overview mode with activity table visible', () => {
       renderPanel(WORKFLOW_DEF)
 
-      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
-      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'false')
+      expect(getViewModeControl('Overview')).toHaveAttribute('aria-current', 'page')
+      expect(getViewModeControl('Details')).not.toHaveAttribute('aria-current', 'page')
       expect(screen.getByText('Process data')).toBeInTheDocument()
+    })
+
+    it('keeps Overview and Details available and defaults to Details in retry mode', async () => {
+      const user = userEvent.setup()
+      render(
+        <ExecutionDetailsPanel
+          executionId="exec-123"
+          workflowDefinition={WORKFLOW_DEF}
+          selectedNodeId="task-1"
+          retryMode
+        />
+      )
+
+      expect(getViewModeControl('Overview')).toBeInTheDocument()
+      expect(getViewModeControl('Details')).toHaveAttribute('aria-current', 'page')
+
+      await selectViewMode(user, 'Overview')
+
+      expect(getViewModeControl('Overview')).toHaveAttribute('aria-current', 'page')
+      expect(getViewModeControl('Details')).not.toHaveAttribute('aria-current', 'page')
     })
 
     it('selects the first activity by default when switching to Details mode', async () => {
       const user = userEvent.setup()
       renderPanel(WORKFLOW_DEF)
 
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
+      await selectViewMode(user, 'Details')
 
-      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      expect(getViewModeControl('Details')).toHaveAttribute('aria-current', 'page')
       expect(screen.queryByText(/Select a step/)).not.toBeInTheDocument()
       expect(screen.getAllByText('Process data').length).toBeGreaterThanOrEqual(1)
     })
@@ -378,13 +609,13 @@ describe('ExecutionDetailsPanel', () => {
       const user = userEvent.setup()
       renderPanel(WORKFLOW_DEF)
 
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
+      await selectViewMode(user, 'Details')
 
-      const activityList = screen.getByRole('grid', { name: 'Activity list' })
+      const activityList = screen.getByRole('list', { name: 'Activity list' })
       await user.click(within(activityList).getByText('Send notification'))
 
-      await user.click(screen.getByRole('tab', { name: 'Overview' }))
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
+      await selectViewMode(user, 'Overview')
+      await selectViewMode(user, 'Details')
 
       expect(screen.getAllByText('Send notification').length).toBeGreaterThanOrEqual(1)
       expect(screen.queryByText(/Select a step/)).not.toBeInTheDocument()
@@ -394,11 +625,24 @@ describe('ExecutionDetailsPanel', () => {
       const user = userEvent.setup()
       renderPanel(WORKFLOW_DEF)
 
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
-      await user.click(screen.getByRole('tab', { name: 'Overview' }))
+      await selectViewMode(user, 'Details')
+      await selectViewMode(user, 'Overview')
 
-      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+      expect(getViewModeControl('Overview')).toHaveAttribute('aria-current', 'page')
       expect(screen.getByText('Process data')).toBeInTheDocument()
+    })
+
+    it('renders the shared header wrapper in Overview and Details modes', async () => {
+      const user = userEvent.setup()
+      renderPanel(WORKFLOW_DEF)
+
+      const overviewHeader = screen.getByTestId('execution-details-panel-header')
+      expect(within(overviewHeader).getByText('Current run details')).toBeInTheDocument()
+
+      await selectViewMode(user, 'Details')
+
+      const detailsHeader = screen.getByTestId('execution-details-panel-header')
+      expect(within(detailsHeader).getByText('Current run details')).toBeInTheDocument()
     })
   })
 
@@ -414,7 +658,7 @@ describe('ExecutionDetailsPanel', () => {
       const user = userEvent.setup()
       renderPanel(WORKFLOW_DEF)
 
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
+      await selectViewMode(user, 'Details')
 
       const region = screen.getByRole('region', { name: 'Activity filter' })
       expect(within(region).getByRole('search', { name: 'Filters' })).toBeInTheDocument()
@@ -453,17 +697,16 @@ describe('ExecutionDetailsPanel', () => {
       expect(screen.getByText('Process data')).toBeInTheDocument()
       expect(screen.queryByText('Send notification')).not.toBeInTheDocument()
 
-      await user.click(screen.getByRole('tab', { name: 'Details' }))
+      await selectViewMode(user, 'Details')
 
-      const activityList = screen.getByRole('grid', { name: 'Activity list' })
+      const activityList = screen.getByRole('list', { name: 'Activity list' })
       expect(within(activityList).getByText('Process data')).toBeInTheDocument()
       expect(within(activityList).queryByText('Send notification')).not.toBeInTheDocument()
     })
   })
 
   describe('accessibility (view mode toggle)', () => {
-    // PatternFly Tabs generates aria-controls with random IDs that don't match
-    // rendered panel IDs in happy-dom — a known upstream issue, not an application bug.
+    // PF Nav + panel regions — exclude known happy-dom false positives if needed.
     const axeTabRules = { rules: { 'aria-valid-attr-value': { enabled: false } } }
 
     it('has no violations in default state', async () => {

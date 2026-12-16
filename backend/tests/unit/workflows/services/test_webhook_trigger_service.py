@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.core.models import User
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.exceptions import (
     TriggerValidationError,
     WebhookServiceAccountNotAuthorizedError,
@@ -22,7 +23,6 @@ from syntara.workflows.exceptions import (
 )
 from syntara.workflows.models.webhook_trigger import WebhookTrigger, WebhookTriggerRead
 from syntara.workflows.services.webhook_trigger_service import WebhookTriggerService
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 # ============================================================================
 # Helpers
@@ -488,7 +488,12 @@ class TestSyncWebhookTriggers:
                 },
                 {
                     "id": "trigger-2",
-                    "type": "schedule_trigger",
+                    "type": "scheduled_trigger",
+                    "parameters": {},
+                },
+                {
+                    "id": "trigger-3",
+                    "type": "form_trigger",
                     "parameters": {},
                 },
             ]

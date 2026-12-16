@@ -3,6 +3,7 @@ import { ActivityTypeEnum, EdgeHandleEnum, type Activity } from '@syntara/contra
 import type { ActivityState } from '../../../workflows/execution/types'
 import { buildLatestIterationMap } from '../../../workflows/execution/utils/activityState'
 import type { EdgeConnection } from '../../types/edge'
+import { isReplayedStep, isRetainedFailure, isReusedTriggerInput } from '../replayedNodes'
 
 import { ACTIVITY_STATUS, TERMINAL_ACTIVITY_STATUSES, isBranchHandle } from './executionHelpers'
 import { WorkflowTraversal } from './traversal'
@@ -15,6 +16,12 @@ export type ExecutionState = {
   started_at?: string
   completed_at?: string
   error_details?: string
+  /** True when this step reused a previous run's output instead of executing. */
+  replayed?: boolean
+  /** True when a trigger ran again using input from the source run. */
+  triggerInputReused?: boolean
+  /** True when this failed step still shows the failure from the source run. */
+  retainedFailure?: boolean
 }
 
 function isConvergeSource(edge: { source: string }, activities?: Activity[]): boolean {
@@ -25,6 +32,21 @@ function isConvergeSource(edge: { source: string }, activities?: Activity[]): bo
     }
   }
   return edge.source.startsWith('converge-')
+}
+
+function getFormPromptTakenPort(activity: Activity, activityState: ActivityState): string | undefined {
+  const outcome = activityState.outputData?.outcome
+  if (outcome === EdgeHandleEnum.SUBMITTED || outcome === EdgeHandleEnum.FALLBACK) {
+    return outcome
+  }
+
+  // A timed-out prompt has no outcome in outputData. When continue-on-failure is
+  // explicitly enabled, the configured fallback decision identifies its route.
+  if (activityState.status !== ACTIVITY_STATUS.FAILED || activity.settings?.continue_on_failure !== true) {
+    return undefined
+  }
+
+  return activity.parameters.fallback_decision === 'submit' ? EdgeHandleEnum.SUBMITTED : EdgeHandleEnum.FALLBACK
 }
 
 /**
@@ -43,6 +65,11 @@ export type EnrichActivityOptions = {
   preResolvedNodes?: Set<string>
   /** When set (copy-to-editor), only these IDs may get inferred Skipped status. */
   skipInferenceActivityIds?: ReadonlySet<string>
+  /**
+   * Timestamp replayed steps predate. Set only for retry executions; `null`
+   * elsewhere so no step is ever flagged as replayed on an ordinary run.
+   */
+  replayBaselineAt?: string | null
 }
 
 /**
@@ -163,7 +190,7 @@ export class ExecutionStateEnricher {
     options?: EnrichActivityOptions
   }): ActivityWithMetadata {
     const { activity, executionStatus, activityStates, edges, options } = params
-    const { preResolvedNodes, skipInferenceActivityIds } = options ?? {}
+    const { preResolvedNodes, skipInferenceActivityIds, replayBaselineAt } = options ?? {}
 
     // If not in execution view, return as-is
     if (!executionStatus) {
@@ -217,6 +244,18 @@ export class ExecutionStateEnricher {
           started_at: activityState.startedAt ?? undefined,
           completed_at: activityState.completedAt ?? undefined,
           error_details: activityState.errorDetails ?? undefined,
+          replayed: isReplayedStep(activityState.startedAt, replayBaselineAt, activityState.status, {
+            nodeType: activity.type,
+          }),
+          retainedFailure: isRetainedFailure(
+            activityState.startedAt,
+            replayBaselineAt,
+            activityState.status,
+            activity.type
+          ),
+          ...(isReusedTriggerInput(activityState.startedAt, replayBaselineAt, activity.type) && {
+            triggerInputReused: true,
+          }),
         },
       }
 
@@ -253,20 +292,26 @@ export class ExecutionStateEnricher {
   /**
    * Enrich trigger node data with execution state.
    *
-   * Trigger nodes are treated the same as regular activity nodes — their status
-   * is read directly from `activityStates` using the trigger's real ID.
+   * Trigger status and timestamps are read from `activityStates` using the
+   * trigger's real ID. Triggers execute again for retries, so their output is
+   * never marked as reused; the original input can still be identified.
    *
-   * @param triggerRealId - The trigger's real ID (from workflow definition) for activityStates lookup
-   * @param executionStatus - Current execution status (null if not in execution view)
-   * @param activityStates - Map of activity states from execution store
+   * @param options - Trigger data and execution context used to enrich it
    * @returns Trigger data enriched with execution metadata
    */
-  enrichTriggerNode<T extends Record<string, unknown>>(
-    triggerRealId: string | undefined,
-    triggerData: T,
-    executionStatus: string | null | undefined,
+  enrichTriggerNode<T extends Record<string, unknown>>({
+    triggerRealId,
+    triggerData,
+    executionStatus,
+    activityStates,
+    replayBaselineAt,
+  }: {
+    triggerRealId: string | undefined
+    triggerData: T
+    executionStatus: string | null | undefined
     activityStates: Map<string, ActivityState>
-  ): T & { metadata?: { __showExecutionBadge?: boolean }; __executionState?: ExecutionState } {
+    replayBaselineAt?: string | null
+  }): T & { metadata?: { __showExecutionBadge?: boolean }; __executionState?: ExecutionState } {
     if (!executionStatus) {
       return triggerData
     }
@@ -280,6 +325,8 @@ export class ExecutionStateEnricher {
       executionStatus === 'failed'
 
     const status = triggerState?.status ?? (executionHasStarted ? ACTIVITY_STATUS.COMPLETED : ACTIVITY_STATUS.PENDING)
+    const triggerType = typeof triggerData.triggerType === 'string' ? triggerData.triggerType : undefined
+    const triggerInputReused = isReusedTriggerInput(triggerState?.startedAt, replayBaselineAt, triggerType)
 
     return {
       ...triggerData,
@@ -292,6 +339,9 @@ export class ExecutionStateEnricher {
         started_at: triggerState?.startedAt ?? undefined,
         completed_at: triggerState?.completedAt ?? undefined,
         error_details: triggerState?.errorDetails ?? undefined,
+        replayed: false,
+        retainedFailure: false,
+        ...(triggerInputReused && { triggerInputReused: true }),
       },
     }
   }
@@ -312,6 +362,9 @@ export class ExecutionStateEnricher {
    * This determines visual styling:
    * - Passed edges: Solid line (execution traversed this path)
    * - Pending edges: Dashed line (execution hasn't reached this yet)
+   *
+   * Form prompt branch edges require the prompt to have finished (completed, failed, or cancelled).
+   * When output or failure routing identifies a port, only its matching edge is passed.
    *
    * @param edge - The edge to determine status for
    * @param activityStates - Map of activity states from execution store
@@ -336,6 +389,37 @@ export class ExecutionStateEnricher {
     return !!state && TERMINAL_ACTIVITY_STATUSES.includes(state.status)
   }
 
+  private determineBranchEdgeStatus(params: {
+    edge: { source: string; target: string; sourceHandle?: string | null }
+    activityStates: Map<string, ActivityState>
+    activities: Activity[] | undefined
+    edges: EdgeConnection[]
+  }): 'passed' | 'pending' {
+    const { edge, activityStates, activities, edges } = params
+    const formPromptActivity = activities?.find(
+      (activity) => activity.id === edge.source && activity.type === ActivityTypeEnum.FORM_PROMPT
+    )
+    const isFormPromptPort =
+      edge.sourceHandle === EdgeHandleEnum.SUBMITTED || edge.sourceHandle === EdgeHandleEnum.FALLBACK
+    if (!formPromptActivity || !isFormPromptPort) {
+      return this.targetHasStarted(edge.target, activityStates, edges) ? 'passed' : 'pending'
+    }
+
+    if (!this.sourceIsTerminal(edge.source, activityStates, edges)) {
+      return 'pending'
+    }
+
+    const formPromptState = this.resolveActivityState(edge.source, activityStates, edges)
+    const takenPort = formPromptState ? getFormPromptTakenPort(formPromptActivity, formPromptState) : undefined
+    if (takenPort) {
+      return takenPort === edge.sourceHandle && this.targetHasStarted(edge.target, activityStates, edges)
+        ? 'passed'
+        : 'pending'
+    }
+
+    return this.targetHasStarted(edge.target, activityStates, edges) ? 'passed' : 'pending'
+  }
+
   determineEdgeStatus(params: {
     edge: { source: string; target: string; sourceHandle?: string | null }
     activityStates: Map<string, ActivityState>
@@ -344,15 +428,20 @@ export class ExecutionStateEnricher {
     edges: EdgeConnection[]
   }): 'passed' | 'pending' {
     const { edge, activityStates, activities, triggerDisplayToRealId, edges } = params
-    const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
 
     if (edge.source.startsWith('trigger-')) {
       const triggerRealId = triggerDisplayToRealId?.get(edge.source)
       const sourceCompleted = triggerRealId ? this.sourceIsTerminal(triggerRealId, activityStates, edges) : false
+      const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
       return sourceCompleted && targetStarted ? 'passed' : 'pending'
     }
 
-    if (isBranchHandle(edge.sourceHandle) || isConvergeSource(edge, activities)) {
+    if (isBranchHandle(edge.sourceHandle)) {
+      return this.determineBranchEdgeStatus(params)
+    }
+
+    const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
+    if (isConvergeSource(edge, activities)) {
       return targetStarted ? 'passed' : 'pending'
     }
 

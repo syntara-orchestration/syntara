@@ -6,7 +6,8 @@ HTTP/API concerns in the FastAPI endpoints.
 
 from collections.abc import Iterable
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from time import monotonic
+from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import UUID, uuid4
 
 import jsonschema
@@ -16,32 +17,52 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import Select
 from sqlmodel import and_, col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql._expression_select_cls import SelectOfScalar
 from temporalio.exceptions import ApplicationError
 
+from syntara.agent_orchestrator.services.invocation_service import InvocationService
 from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.audit.emitter import request_id_context_var
 from syntara.authz.engine import AllowedProjectsResult
+from syntara.authz.models import Project
 from syntara.core.config.base import get_settings
+from syntara.core.exceptions import SafeValueError
+from syntara.core.jsonb_limits import validate_jsonb_size
 from syntara.core.models import User
 from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin, EnrichQueryMixin
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
+from syntara.execution_plane.cancellation import cancel_execution_plane_work_for_execution
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.emission import emit_completion_metrics
 from syntara.metrics.interface_tag import interface_context_var
 from syntara.metrics.types import ComponentLabel, MetricType
+from syntara.workflow_core.models import PORT_ROUTED_NODE_TYPES, NodeType, resolve_trigger_node
+from syntara.workflow_core.validation import apply_schema_defaults
+from syntara.workflow_runtime.execution import WorkflowExecutionService
+from syntara.workflow_runtime.signals import resolve_signal_failure_message
+from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata, resolve_user_display_name
 from syntara.workflows.audit.execution_lifecycle import ExecutionAction, ExecutionLifecycleEvent
 from syntara.workflows.exceptions import (
     ExecutionInTerminalStateError,
     ExecutionNotFoundError,
     ExecutionNotRetryableError,
+    ExecutionNotRetryableFromFailureError,
     TemporalUnavailableError,
     TriggerValidationError,
     WorkflowConcurrencyLimitError,
     WorkflowNotFoundError,
     WorkflowNotPublishedError,
 )
-from syntara.workflows.json_schema_validation import apply_schema_defaults
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityExecutionListResponse
+from syntara.workflows.form_trigger import (
+    FormDefinitionMetadata,
+    record_form_trigger_submission,
+    validate_form_trigger_submission,
+)
+from syntara.workflows.models.activity_execution import (
+    ActivityExecution,
+    ActivityExecutionListResponse,
+)
 from syntara.workflows.models.execution import (
     TERMINAL_EXECUTION_STATUSES,
     ActivityData,
@@ -52,14 +73,14 @@ from syntara.workflows.models.execution import (
     ExecutionRead,
     ExecutionStatus,
     PreResolvedNodeOutput,
+    RetryFromFailureValidationResponse,
+    RetryKind,
 )
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.utils.workflow_metadata import build_workflow_metadata, resolve_user_display_name
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, resolve_trigger_node
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
-from syntara.workflows.workflow_engine.signals.processor import resolve_signal_failure_message
+from syntara.workflows.services.invocation_cancellation import cancel_invocations_for_execution
+from syntara.workflows.services.retry_validation import RetryValidation, validate_retry_from_failure
 
 if TYPE_CHECKING:
     from sqlalchemy import ColumnElement
@@ -69,6 +90,13 @@ if TYPE_CHECKING:
 logger = structlog.stdlib.get_logger(__name__)
 
 MAX_CALLBACK_ERROR_MSG_LENGTH = 500
+
+
+class NormalizedTriggerInput(NamedTuple):
+    """Normalized trigger input, with form metadata when applicable."""
+
+    input_data: dict[str, Any]
+    form_definition_metadata: FormDefinitionMetadata | None
 
 
 async def count_active_executions(session: "AsyncSession") -> int:
@@ -97,7 +125,9 @@ async def count_active_executions(session: "AsyncSession") -> int:
 class ExecutionsEnrichQueryMixin(EnrichQueryMixin):
     """Eager-load workflow and workflow_version relationships so list queries include the name and version number."""
 
-    def enrich(self, query: Select) -> Select:  # type: ignore[type-arg]
+    def enrich(  # type: ignore[override]
+        self, query: Select[tuple[Execution]] | SelectOfScalar[tuple[Execution]]
+    ) -> Select[tuple[Execution]] | SelectOfScalar[tuple[Execution]]:
         """Add selectinload for workflow and workflow_version to the query.
 
         Only applies when the root entity is Execution (skips ActivityExecution queries).
@@ -189,7 +219,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         self,
         session: AsyncSession,
         user: User,
-        temporal_service: TemporalExecutionService | None = None,
+        temporal_service: WorkflowExecutionService | None = None,
     ) -> None:
         """Initialize service with database session.
 
@@ -283,6 +313,32 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             msg = "Trigger schema contains blocked $ref reference"
             raise TriggerValidationError(msg) from e
 
+    @staticmethod
+    def _normalize_trigger_input(
+        trigger_node: dict[str, Any],
+        input_data: dict[str, Any],
+        *,
+        workflow_id: UUID | None = None,
+    ) -> NormalizedTriggerInput:
+        """Validate and normalize trigger input, then enforce its JSONB size limit.
+
+        Defaults and normalization can push input over the 1 MiB limit, so
+        recheck it here before sending it to Temporal or storing it.
+
+        Form Triggers use their typed form definition. Other trigger types keep
+        the existing JSON Schema defaults and validation behavior.
+        """
+        form_definition_metadata: FormDefinitionMetadata | None = None
+        if trigger_node.get("type") == NodeType.FORM_TRIGGER:
+            input_data, form_definition_metadata = validate_form_trigger_submission(
+                trigger_node, input_data, workflow_id=workflow_id
+            )
+        else:
+            ExecutionService._apply_trigger_schema_defaults(trigger_node, input_data)
+
+        input_data = validate_jsonb_size(input_data, field_name="input_data")
+        return NormalizedTriggerInput(input_data=input_data, form_definition_metadata=form_definition_metadata)
+
     async def create_execution(
         self,
         workflow_id: UUID,
@@ -311,9 +367,15 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         Raises:
             WorkflowNotFoundError: If workflow not found
             WorkflowNotPublishedError: If use_published=True and no published version
+            FormDataValidationError: If a Form Trigger submission is invalid
+            TriggerValidationError: If trigger input or configuration is invalid
             Exception: If Temporal workflow start fails
 
         """
+        # Capture service-entry times for the full execution-creation interval.
+        execution_creation_started_at = datetime.now(UTC)
+        execution_creation_started_monotonic = monotonic()
+
         logger.info("Creating execution for workflow by user", workflow_id=workflow_id, user_id=self.user.id)
 
         recorder = get_metrics_recorder()
@@ -350,19 +412,34 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             schema_version=workflow_version.schema_version,
         )
 
-        # Step 2: Resolve trigger node and apply input_schema defaults
+        # Step 2: Resolve trigger node and validate/normalize trigger input
         workflow_def = workflow_version.workflow_definition
         trigger_node_id, trigger_node = resolve_trigger_node(workflow_def, trigger_node_id)
-        self._apply_trigger_schema_defaults(trigger_node, input_data)
+        normalized = self._normalize_trigger_input(trigger_node, input_data, workflow_id=workflow_id)
 
-        return await self._start_temporal_and_create_execution(
+        execution = await self._start_temporal_and_create_execution(
             workflow=workflow,
             workflow_version=workflow_version,
-            input_data=input_data,
+            input_data=normalized.input_data,
             trigger_node_id=trigger_node_id,
             recorder=recorder,
             component=component,
         )
+
+        if normalized.form_definition_metadata is not None:
+            record_form_trigger_submission(
+                recorder=recorder,
+                user=self.user,
+                submission_started=execution_creation_started_monotonic,
+                submitted_at=execution_creation_started_at,
+                workflow_id=workflow.id,
+                workflow_name=workflow.name,
+                execution_id=execution.id,
+                trigger_node_id=trigger_node_id,
+                form_definition_metadata=normalized.form_definition_metadata,
+            )
+
+        return execution
 
     async def _start_temporal_and_create_execution(
         self,
@@ -374,12 +451,14 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         recorder: "MetricsRecorder",
         component: ComponentLabel,
         retried_from_execution_id: UUID | None = None,
+        eligible_point_ids: list[str] | None = None,
+        input_parameter_overrides: dict[str, dict[str, Any]] | None = None,
     ) -> ExecutionRead:
         """Start a Temporal workflow and persist the execution record.
 
-        Shared by create_execution and retry_execution to avoid duplication.
-        Starts Temporal first, then creates the DB record. On DB commit failure,
-        attempts to cancel the orphaned Temporal workflow.
+        Shared by create_execution, retry_execution, and retry_from_failure to
+        avoid duplication. Starts Temporal first, then creates the DB record.
+        On DB commit failure, attempts to cancel the orphaned Temporal workflow.
         """
         # Enforce application-level concurrency cap before touching Temporal.
         # Uses a DB count of non-terminal executions — accurate across API server
@@ -412,11 +491,14 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             created_by_user_id=str(self.user.id),
             created_at=now.isoformat(),
             workflow_version_id=workflow_version.id,
+            retry_from_execution_id=(
+                str(retried_from_execution_id) if eligible_point_ids is not None and retried_from_execution_id else None
+            ),
+            eligible_point_ids=eligible_point_ids,
+            input_parameter_overrides=input_parameter_overrides,
         )
 
         # Start Temporal workflow FIRST (if temporal_service is available)
-        from syntara.audit.emitter import request_id_context_var  # noqa: PLC0415
-
         if self.temporal_service is not None:
             logger.info("Starting Temporal workflow for execution...")
             with recorder.time(
@@ -453,6 +535,12 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
 
         # Create execution record in database ONLY after Temporal accepts workflow
         _, trigger_node = resolve_trigger_node(workflow_version.workflow_definition, trigger_node_id)
+
+        # Build execution_metadata for retry-from-failure executions
+        execution_metadata = None
+        if eligible_point_ids is not None:
+            execution_metadata = {"eligible_point_ids": eligible_point_ids}
+
         execution = Execution(
             id=execution_id,
             workflow_id=workflow.id,
@@ -463,6 +551,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             input_data=input_data,
             trigger_node_id=trigger_node_id,
             retried_from_execution_id=retried_from_execution_id,
+            execution_metadata=execution_metadata,
             trigger_type=trigger_node.get("type"),
             interface=interface_context_var.get(),
             created_by=self.user.id,
@@ -549,10 +638,6 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             WorkflowNotFoundError: If no workflow with this name exists
 
         """
-        from sqlmodel import col  # noqa: PLC0415
-
-        from syntara.authz.models import Project  # noqa: PLC0415
-
         query = (
             select(Workflow, WorkflowVersion)
             .join(
@@ -578,8 +663,6 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         workflow, workflow_version = row
         triggers = workflow_version.workflow_definition.get("triggers", [])
         if not triggers or not triggers[0].get("id"):
-            from syntara.core.exceptions import SafeValueError  # noqa: PLC0415
-
             msg = f"Builtin workflow '{workflow_name}' has no triggers"
             raise SafeValueError(msg)
 
@@ -601,8 +684,6 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         execute_target: bool = True,
     ) -> None:
         """Validate pre_resolved_nodes against the workflow definition."""
-        from syntara.core.exceptions import SafeValueError  # noqa: PLC0415
-
         trigger_ids = {t["id"] for t in workflow_def.get("triggers", []) if "id" in t}
         invalid_pre_resolved = set(pre_resolved_nodes.keys()) - node_ids
         if invalid_pre_resolved:
@@ -623,12 +704,13 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             )
             raise SafeValueError(msg)
 
-        control_flow_types = {"condition", "loop", "approval"}
+        # The engine routes these by port; a mock without next_port would make it
+        # schedule every successor instead of following one branch.
         for node_id, node_output in pre_resolved_nodes.items():
             node_def = next((n for n in all_nodes if n.get("id") == node_id), None)
             if (
                 node_def
-                and node_def.get("type") in control_flow_types
+                and node_def.get("type") in PORT_ROUTED_NODE_TYPES
                 and (not node_output.control or "next_port" not in node_output.control)
             ):
                 msg = (
@@ -665,11 +747,11 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         Raises:
             WorkflowNotFoundError: If workflow not found
             SafeValueError: If target_node_id not found in workflow definition
+            FormDataValidationError: If Form Trigger inputs are invalid
+            TriggerValidationError: If a Form Trigger configuration is invalid
             Exception: If Temporal workflow start fails
 
         """
-        from syntara.core.exceptions import SafeValueError  # noqa: PLC0415
-
         logger.info(
             "Creating test execution for workflow",
             workflow_id=workflow_id,
@@ -729,6 +811,20 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             execute_target=execute_target,
         )
 
+        # The trigger remains the workflow entry point during a node test, so
+        # normalize Form Trigger inputs before they reach the trigger activity.
+        # Keep unknown trigger IDs on their existing Temporal-service error path.
+        test_trigger_node = next(
+            (trigger for trigger in workflow_def.get("triggers", []) if trigger.get("id") == trigger_node_id),
+            None,
+        )
+        if test_trigger_node is not None and test_trigger_node.get("type") == NodeType.FORM_TRIGGER:
+            trigger_inputs = self._normalize_trigger_input(
+                test_trigger_node,
+                trigger_inputs,
+                workflow_id=workflow_id,
+            ).input_data
+
         # Convert PreResolvedNodeOutput objects to dicts for Temporal and metadata
         pre_resolved_dicts = {node_id: output.model_dump() for node_id, output in pre_resolved_nodes.items()}
 
@@ -760,8 +856,6 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         )
 
         # Step 4: Start Temporal workflow with test parameters (if temporal_service is available)
-        from syntara.audit.emitter import request_id_context_var  # noqa: PLC0415
-
         if self.temporal_service is not None:
             logger.info("Starting Temporal workflow for test execution...")
             with recorder.time(
@@ -1047,12 +1141,12 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         if query_params_items:
             execution_filter.extend(query_params_items)
 
-        # Pass identity converter — the service's default mixin converts to ExecutionRead,
-        # but ActivityExecution is used directly as the response model.
+        # The internal control_data field is excluded from the public model schema
+        # and serialization.
         return await self.list_resources(
             model=ActivityExecution,
             response_type=ActivityExecutionListResponse,
-            response_type_converter=lambda a: a,
+            response_type_converter=lambda activity: activity,
             limit=limit,
             cursor=cursor,
             sort=sort or "-created_at",
@@ -1206,17 +1300,21 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             )
             raise
 
+        # Best-effort: cancel any in-flight Execution Plane work linked to
+        # this execution.  Execution Plane work use async-completion, so the
+        # Temporal cancellation above does not reach work running externally.
+        try:
+            await cancel_execution_plane_work_for_execution(execution_id)
+        except Exception:
+            logger.exception(
+                "Best-effort Execution Plane work cancellation failed",
+                execution_id=execution_id,
+            )
+
         # Best-effort: cancel any in-flight agentic invocations linked to
         # this execution.  Agentic activities use async-completion so the
         # Temporal cancel above does not reach the running agent process.
         try:
-            from syntara.agent_orchestrator.services.invocation_service import (  # noqa: PLC0415
-                InvocationService,
-            )
-            from syntara.workflows.services.invocation_cancellation import (  # noqa: PLC0415
-                cancel_invocations_for_execution,
-            )
-
             # InvocationService owns the rest: it marks each invocation CANCELLED
             # and cancels the builtin workflow running it.  It is constructed
             # here rather than inside the bridge module so temporal_service --
@@ -1240,6 +1338,73 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             action=ExecutionAction.CANCELLED,
             mode=execution.mode.value,
         )
+
+    def _record_retry_request(self, retry_kind: str, outcome: str) -> None:
+        """Record retry request metric (fire-and-forget).
+
+        Args:
+            retry_kind: Type of retry (standard, from_failure)
+            outcome: Request outcome (accepted, rejected, or error)
+
+        """
+        try:
+            recorder = get_metrics_recorder()
+            recorder.record(
+                MetricType.WORKFLOW_RETRY_REQUESTS,
+                value=1,
+                labels={
+                    "retry_kind": retry_kind,
+                    "outcome": outcome,
+                },
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug("Failed to record retry request metric", exc_info=True)
+
+    def _resolve_retry_trigger_node(
+        self,
+        workflow_definition: dict[str, Any],
+        trigger_node_id: str,
+        retry_kind: RetryKind,
+    ) -> str:
+        """Resolve a retry trigger and record malformed definitions as rejected."""
+        try:
+            resolved_trigger_node_id, _ = resolve_trigger_node(workflow_definition, trigger_node_id)
+        except SafeValueError:
+            self._record_retry_request(retry_kind.value, "rejected")
+            raise
+        return resolved_trigger_node_id
+
+    @staticmethod
+    async def _get_failed_step_types(session: AsyncSession, execution_id: UUID) -> list[str]:
+        """Extract and normalize failed step types from execution activities.
+
+        Returns normalized, deduplicated, sorted list of failed node types.
+        Bounded to maximum 50 entries. Uses existing node-type vocabulary.
+
+        Args:
+            session: Database session
+            execution_id: Source execution ID
+
+        Returns:
+            List of failed step type names (e.g., ['http_request', 'llm_call'])
+
+        """
+        from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus  # noqa: PLC0415
+
+        result = await session.exec(
+            select(ActivityExecution)
+            .where(ActivityExecution.execution_id == execution_id)
+            .where(ActivityExecution.status == ActivityStatus.FAILED)
+        )
+        failed_activities = result.all()
+
+        failed_types: set[str] = set()
+        for activity in failed_activities:
+            if activity.node_type is not None:
+                failed_types.add(activity.node_type.value)
+
+        # Sort deterministically and bound to 50 entries
+        return sorted(failed_types)[:50]
 
     async def retry_execution(self, execution_id: UUID) -> ExecutionRead:
         """Retry a completed execution, re-running with the same version and inputs.
@@ -1267,15 +1432,18 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         original = result.one_or_none()
 
         if original is None:
+            self._record_retry_request(RetryKind.STANDARD.value, "rejected")
             raise ExecutionNotFoundError(execution_id)
 
         # Step 2: Validate retryability
         if original.status not in TERMINAL_EXECUTION_STATUSES:
+            self._record_retry_request(RetryKind.STANDARD.value, "rejected")
             raise ExecutionNotRetryableError(
                 execution_id, f"execution is in {original.status.value} state (must be terminal)"
             )
 
         if original.mode == ExecutionMode.TEST:
+            self._record_retry_request(RetryKind.STANDARD.value, "rejected")
             raise ExecutionNotRetryableError(execution_id, "test executions cannot be retried")
 
         # Step 3: Fetch the workflow version used by the original execution
@@ -1284,6 +1452,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         )
         workflow_version = version_result.one_or_none()
         if workflow_version is None:
+            self._record_retry_request(RetryKind.STANDARD.value, "rejected")
             raise ExecutionNotRetryableError(execution_id, "original workflow version no longer exists")
 
         logger.info(
@@ -1296,21 +1465,246 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         # Step 5: Resolve trigger node from the original version's definition
         workflow_def = workflow_version.workflow_definition
         if original.trigger_node_id is None:
-            from syntara.core.exceptions import SafeValueError  # noqa: PLC0415
-
+            self._record_retry_request(RetryKind.STANDARD.value, "rejected")
             msg = "Cannot retry execution: original execution has no trigger_node_id recorded"
             raise SafeValueError(msg)
-        trigger_node_id, _ = resolve_trigger_node(workflow_def, original.trigger_node_id)
+        trigger_node_id = self._resolve_retry_trigger_node(
+            workflow_def,
+            original.trigger_node_id,
+            RetryKind.STANDARD,
+        )
 
         recorder = get_metrics_recorder()
         component = ComponentLabel.EXECUTION_SERVICE
 
-        return await self._start_temporal_and_create_execution(
-            workflow=original.workflow,
-            workflow_version=workflow_version,
-            input_data=original.input_data,
-            trigger_node_id=trigger_node_id,
-            recorder=recorder,
-            component=component,
-            retried_from_execution_id=original.id,
+        try:
+            new_execution = await self._start_temporal_and_create_execution(
+                workflow=original.workflow,
+                workflow_version=workflow_version,
+                input_data=original.input_data,
+                trigger_node_id=trigger_node_id,
+                recorder=recorder,
+                component=component,
+                retried_from_execution_id=original.id,
+            )
+        except Exception:
+            # Infrastructure failures are distinct from ineligible requests.
+            self._record_retry_request(RetryKind.STANDARD.value, "error")
+            raise
+
+        self._record_retry_request(RetryKind.STANDARD.value, "accepted")
+        try:
+            from syntara.audit.emitter import request_id_context_var  # noqa: PLC0415
+            from syntara.workflows.audit.retry_requested import WorkflowRetryRequestedEvent  # noqa: PLC0415
+
+            AuditEventDispatcher.dispatch(
+                WorkflowRetryRequestedEvent(
+                    execution_id=new_execution.id,
+                    source_execution_id=execution_id,
+                    retry_kind=RetryKind.STANDARD.value,
+                    request_id=request_id_context_var.get(),
+                )
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to emit retry telemetry after persistence", exc_info=True)
+
+        return new_execution
+
+    @staticmethod
+    def _to_preview_response(validation: RetryValidation) -> RetryFromFailureValidationResponse:
+        """Map the internal validation verdict onto the preview response model."""
+        return RetryFromFailureValidationResponse(
+            eligible=validation.eligible,
+            reason=validation.reason,
+            eligible_point_ids=validation.eligible_point_ids,
+            sanitized_node_ids=validation.sanitized_node_ids,
+            auto_included_node_ids=validation.auto_included_node_ids,
+            sanitized_replacements=validation.sanitized_replacements,
+            step_count_by_eligible_point=validation.step_count_by_eligible_point,
+            total_step_count=validation.total_step_count,
+            retained_result_count=validation.retained_result_count,
         )
+
+    async def preview_retry_from_failure(
+        self, execution_id: UUID, retry_point_ids: list[str] | None = None
+    ) -> RetryFromFailureValidationResponse:
+        """Report whether this execution can be retried, and what would re-run.
+
+        Backs ``GET /executions/{id}/retry-from-failure-preview``. Takes no
+        input overrides. When ``retry_point_ids`` is omitted, reports the
+        default — every currently failed node. When supplied, reports the
+        validated selection and exact counts for that subset, including
+        deduplicating shared downstream steps.
+
+        Never mutates any state. The same validation chain runs again inside
+        :meth:`retry_from_failure` for the actual selection, so this preview
+        can never be the authority on whether a retry will succeed.
+
+        Raises:
+            ExecutionNotFoundError: If the source execution is gone.
+
+        """
+        validation = await validate_retry_from_failure(self.session, execution_id, retry_point_ids or [])
+        logger.info(
+            "Retry preview",
+            execution_id=execution_id,
+            retry_point_ids=retry_point_ids,
+            eligible=validation.eligible,
+            reason=validation.reason,
+            eligible_point_count=len(validation.eligible_point_ids),
+            retained_result_count=validation.retained_result_count,
+        )
+        return self._to_preview_response(validation)
+
+    async def retry_from_failure(
+        self,
+        execution_id: UUID,
+        retry_point_ids: list[str],
+        input_parameter_overrides: dict[str, dict[str, Any]] | None = None,
+    ) -> ExecutionRead:
+        """Retry an execution from failure points.
+
+        Independently repeats the full validation chain before doing any work
+        — never assumes the validate endpoint was called first. On success,
+        creates a new execution linked to the source via
+        ``retried_from_execution_id`` (the same lineage field used by plain
+        retries) running the exact workflow version *retained from the
+        original run* — later edits to the definition never affect a retry
+        (R10) — and triggers a Temporal run carrying
+        ``retry_from_execution_id``, the eligible retry points, and any
+        validated input parameter overrides for the engine's node
+        classification and parameter application.
+
+        Args:
+            execution_id: ID of the source (failed) execution
+            retry_point_ids: Retry points to resume from; a subset may be
+                passed when multiple parallel branches failed
+            input_parameter_overrides: Per-starting-node input parameter
+                overrides for this run only (SDP AC-14/R10c). Validated, never
+                persisted to the definition.
+
+        Returns:
+            The newly created execution with status=PENDING
+
+        Raises:
+            ExecutionNotFoundError: If the source execution is gone
+            ExecutionNotRetryableFromFailureError: If validation rejects the retry
+
+        """
+        # Re-validates the actual selection rather than trusting any earlier preview:
+        # the preview reports the default (all failed nodes) and cannot speak for a
+        # subset or for the supplied overrides.
+        try:
+            validation = await validate_retry_from_failure(
+                self.session, execution_id, retry_point_ids, input_parameter_overrides
+            )
+        except ExecutionNotFoundError:
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "rejected")
+            raise
+
+        if not validation.eligible:
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "rejected")
+            raise ExecutionNotRetryableFromFailureError(execution_id, validation.reason or "retry validation failed")
+        logger.info(
+            "Retry validation",
+            execution_id=execution_id,
+            eligible=validation.eligible,
+            eligible_point_ids=validation.eligible_point_ids,
+            override_node_ids=sorted(input_parameter_overrides or {}),
+        )
+
+        # Loaded again rather than returned by the validator, which keeps its
+        # own instance internal. The row is needed for the fields below, and the
+        # load doubles as the deletion check: deleting a project cascades to its
+        # executions, so the source can vanish between validation and here.
+        # The execution status is deliberately NOT re-checked. Validation already
+        # asserted it, and every status write in the codebase is guarded against
+        # leaving a terminal state, so a FAILED/COMPLETED_WITH_ERRORS row cannot
+        # transition before the retry is dispatched.
+        result = await self.session.exec(select(Execution).where(Execution.id == execution_id))
+        source = result.one_or_none()
+        if source is None:  # Deleted between validation and retry
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "rejected")
+            raise ExecutionNotFoundError(execution_id)
+
+        workflow_result = await self.session.exec(select(Workflow).where(Workflow.id == source.workflow_id))
+        workflow = workflow_result.one_or_none()
+        if workflow is None:
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "rejected")
+            raise ExecutionNotFoundError(execution_id)
+
+        snapshot_result = await self.session.exec(
+            select(WorkflowVersion).where(WorkflowVersion.id == source.workflow_version_id)
+        )
+        snapshot_version = snapshot_result.one_or_none()
+        if snapshot_version is None:
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "rejected")
+            raise ExecutionNotRetryableFromFailureError(execution_id, "original workflow version no longer exists")
+
+        if source.trigger_node_id is None:
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "rejected")
+            raise ExecutionNotRetryableFromFailureError(
+                execution_id, "source execution has no trigger_node_id recorded"
+            )
+        trigger_node_id = self._resolve_retry_trigger_node(
+            snapshot_version.workflow_definition,
+            source.trigger_node_id,
+            RetryKind.FROM_FAILURE,
+        )
+
+        validated_overrides = input_parameter_overrides or {}
+        logger.info(
+            "Retrying execution from failure",
+            source_execution_id=execution_id,
+            workflow_id=source.workflow_id,
+            eligible_point_ids=validation.eligible_point_ids,
+            override_node_ids=sorted(validated_overrides),
+            created_by=str(self.user.id),
+        )
+
+        recorder = get_metrics_recorder()
+        component = ComponentLabel.EXECUTION_SERVICE
+
+        try:
+            new_execution = await self._start_temporal_and_create_execution(
+                workflow=workflow,
+                workflow_version=snapshot_version,
+                input_data=source.input_data,
+                trigger_node_id=trigger_node_id,
+                recorder=recorder,
+                component=component,
+                retried_from_execution_id=source.id,
+                eligible_point_ids=validation.eligible_point_ids,
+                input_parameter_overrides=validated_overrides,
+            )
+        except Exception:
+            # Infrastructure failures are distinct from ineligible requests.
+            self._record_retry_request(RetryKind.FROM_FAILURE.value, "error")
+            raise
+
+        self._record_retry_request(RetryKind.FROM_FAILURE.value, "accepted")
+        try:
+            from syntara.audit.emitter import request_id_context_var  # noqa: PLC0415
+            from syntara.workflows.audit.retry_requested import WorkflowRetryRequestedEvent  # noqa: PLC0415
+
+            failed_step_types = await self._get_failed_step_types(self.session, execution_id)
+            node_count = (
+                len(snapshot_version.workflow_definition.get("nodes", []))
+                if snapshot_version.workflow_definition
+                else 0
+            )
+
+            AuditEventDispatcher.dispatch(
+                WorkflowRetryRequestedEvent(
+                    execution_id=new_execution.id,
+                    source_execution_id=execution_id,
+                    retry_kind=RetryKind.FROM_FAILURE.value,
+                    node_count=node_count,
+                    failed_step_types=failed_step_types,
+                    request_id=request_id_context_var.get(),
+                )
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to emit retry telemetry after persistence", exc_info=True)
+
+        return new_execution

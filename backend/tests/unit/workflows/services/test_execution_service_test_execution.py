@@ -14,6 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 from syntara.metrics.interface_tag import interface_context_var
+from syntara.workflow_core.models import PORT_ROUTED_NODE_TYPES, NodeType
 from syntara.workflows.exceptions import WorkflowNotFoundError
 from syntara.workflows.models.execution import (
     ExecutionMode,
@@ -24,7 +25,6 @@ from syntara.workflows.models.execution import (
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.execution_service import ExecutionService
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 
 def _make_mock_workflow(
@@ -44,11 +44,11 @@ def _make_mock_workflow(
     wv = Mock(spec=WorkflowVersion)
     wv.id = version_id or uuid4()
     wv.version = 1
-    wv.schema_version = "2.0.0"
+    wv.schema_version = "2.1.0"
     wv.workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger_1", "type": "manual"}],
-        "nodes": [{"id": nid, "type": "script"} for nid in (node_ids or ["target_node"])],
+        "nodes": [{"id": nid, "type": "script_python"} for nid in (node_ids or ["target_node"])],
         "edges": [],
     }
     return wf, wv
@@ -265,6 +265,54 @@ class TestCreateTestExecution:
         assert "unknown" in str(exc_info.value)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("node_type", sorted(PORT_ROUTED_NODE_TYPES))
+    @pytest.mark.parametrize("control", [None, {}, {"other": "value"}])
+    async def test_pre_resolved_port_routed_node_without_next_port_raises(
+        self, node_type: NodeType, control: dict[str, str] | None
+    ) -> None:
+        """A mocked port-routed node must say which port to follow.
+
+        Without control.next_port the engine would schedule every successor
+        instead of following one branch.
+        """
+        wf, wv = _make_mock_workflow(node_ids=["router", "target_node"])
+        wv.workflow_definition["nodes"][0]["type"] = node_type.value
+        service, _ = _make_service(query_result=(wf, wv))
+
+        with pytest.raises(SafeValueError, match=r"requires control\.next_port"):
+            await service.create_test_execution(
+                workflow_id=wf.id,
+                target_node_id="target_node",
+                pre_resolved_nodes={"router": PreResolvedNodeOutput(output={}, control=control)},
+                trigger_inputs={},
+                trigger_node_id="trigger_1",
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("node_type", sorted(PORT_ROUTED_NODE_TYPES))
+    async def test_pre_resolved_port_routed_node_with_next_port_accepted(self, node_type: NodeType) -> None:
+        """A mocked port-routed node with control.next_port passes validation."""
+        wf, wv = _make_mock_workflow(node_ids=["router", "target_node"])
+        wv.workflow_definition["nodes"][0]["type"] = node_type.value
+        temporal = Mock()
+        temporal_result = Mock()
+        temporal_result.execution_id = str(uuid4())
+        temporal_result.temporal_workflow_id = "test-exec-abc"
+        temporal_result.temporal_run_id = "run-xyz"
+        temporal.start_workflow = AsyncMock(return_value=temporal_result)
+        service, _ = _make_service(query_result=(wf, wv), temporal_service=temporal)
+
+        await service.create_test_execution(
+            workflow_id=wf.id,
+            target_node_id="target_node",
+            pre_resolved_nodes={"router": PreResolvedNodeOutput(output={}, control={"next_port": "any"})},
+            trigger_inputs={},
+            trigger_node_id="trigger_1",
+        )
+
+        temporal.start_workflow.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_temporal_failure_propagates(self) -> None:
         """Temporal start_workflow failure propagates exception."""
         wf, wv = _make_mock_workflow(node_ids=["target_node"])
@@ -365,9 +413,9 @@ class TestCreateTestExecution:
         wf, wv = _make_mock_workflow(node_ids=["target_node"])
         # Override workflow_definition to include a valid trigger type
         wv.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.WEBHOOK_TRIGGER}],
-            "nodes": [{"id": "target_node", "type": "script"}],
+            "nodes": [{"id": "target_node", "type": "script_python"}],
             "edges": [],
         }
         service, session = _make_service(query_result=(wf, wv), temporal_service=None)
@@ -389,9 +437,9 @@ class TestCreateTestExecution:
         wf, wv = _make_mock_workflow(node_ids=["target_node"])
         # Override workflow_definition with no triggers
         wv.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
-            "nodes": [{"id": "target_node", "type": "script"}],
+            "nodes": [{"id": "target_node", "type": "script_python"}],
             "edges": [],
         }
         service, session = _make_service(query_result=(wf, wv), temporal_service=None)

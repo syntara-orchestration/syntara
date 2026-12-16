@@ -1,4 +1,4 @@
-import { EdgeHandleEnum, type Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, EdgeHandleEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
 import type { ActivityState } from '../../../../workflows/execution/types'
@@ -13,8 +13,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>()
@@ -34,8 +34,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>()
@@ -56,8 +56,8 @@ describe('ExecutionStateEnricher', () => {
       const activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
         metadata: { customProp: 'value' },
       } as unknown as Activity
       const edges: EdgeConnection[] = []
@@ -80,8 +80,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>([
@@ -100,7 +100,114 @@ describe('ExecutionStateEnricher', () => {
         started_at: '2024-01-01T00:00:00Z',
         completed_at: undefined,
         error_details: undefined,
+        replayed: false,
+        retainedFailure: false,
       })
+    })
+
+    it('flags a step as replayed when it started before the retry baseline', () => {
+      const activity: Activity = {
+        id: 'task-1',
+        name: 'Task 1',
+        type: 'script',
+        parameters: { language: 'python', code: '' },
+      }
+      const activityStates = new Map<string, ActivityState>([
+        // Carried over from the source run, which predates the retry execution.
+        [
+          'task-1',
+          {
+            activityId: 'task-1',
+            status: 'completed',
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+      ])
+
+      const result = enricher.enrichActivity({
+        activity: activity,
+        executionStatus: 'running',
+        activityStates: activityStates,
+        edges: [],
+        options: { replayBaselineAt: '2024-01-02T00:00:00Z' },
+      })
+
+      expect(result.__executionState?.replayed).toBe(true)
+    })
+
+    it('does not flag a retained failure as replayed', () => {
+      const activity: Activity = {
+        id: 'task-1',
+        name: 'Task 1',
+        type: 'script',
+        parameters: { language: 'python', code: '' },
+      }
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'task-1',
+          {
+            activityId: 'task-1',
+            status: 'failed',
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+      ])
+
+      const result = enricher.enrichActivity({
+        activity: activity,
+        executionStatus: 'failed',
+        activityStates: activityStates,
+        edges: [],
+        options: { replayBaselineAt: '2024-01-02T00:00:00Z' },
+      })
+
+      expect(result.__executionState?.replayed).toBe(false)
+      expect(result.__executionState?.status).toBe('failed')
+    })
+
+    it('does not flag a step that started inside the retry window', () => {
+      const activity: Activity = {
+        id: 'task-1',
+        name: 'Task 1',
+        type: 'script',
+        parameters: { language: 'python', code: '' },
+      }
+      const activityStates = new Map<string, ActivityState>([
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-02T00:00:05Z', completedAt: null }],
+      ])
+
+      const result = enricher.enrichActivity({
+        activity: activity,
+        executionStatus: 'running',
+        activityStates: activityStates,
+        edges: [],
+        options: { replayBaselineAt: '2024-01-02T00:00:00Z' },
+      })
+
+      expect(result.__executionState?.replayed).toBe(false)
+    })
+
+    it('never flags a replayed step on an execution with no retry baseline', () => {
+      const activity: Activity = {
+        id: 'task-1',
+        name: 'Task 1',
+        type: 'script',
+        parameters: { language: 'python', code: '' },
+      }
+      const activityStates = new Map<string, ActivityState>([
+        ['task-1', { activityId: 'task-1', status: 'completed', startedAt: '2020-01-01T00:00:00Z', completedAt: null }],
+      ])
+
+      const result = enricher.enrichActivity({
+        activity: activity,
+        executionStatus: 'running',
+        activityStates: activityStates,
+        edges: [],
+      })
+
+      expect(result.__executionState?.replayed).toBe(false)
     })
 
     it('uses backend status for loop node', () => {
@@ -293,8 +400,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-false',
         name: 'Task False',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = [
         { id: '1', source: 'cond-1', target: 'task-true', sourceHandle: 'true', targetHandle: 'target' },
@@ -335,8 +442,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-false',
         name: 'Task False',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = [
         { id: '1', source: 'cond-1', target: 'task-true', sourceHandle: 'true', targetHandle: 'target' },
@@ -382,8 +489,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-new',
         name: 'New Task',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = [
         { id: '1', source: 'task-1', target: 'task-new', sourceHandle: 'source', targetHandle: 'target' },
@@ -520,8 +627,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const edges: EdgeConnection[] = []
       const activityStates = new Map<string, ActivityState>()
@@ -606,8 +713,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>([
@@ -639,8 +746,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>()
@@ -662,8 +769,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-1',
         name: 'Task 1',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>([
@@ -695,8 +802,8 @@ describe('ExecutionStateEnricher', () => {
       const activity: Activity = {
         id: 'task-2',
         name: 'Task 2',
-        type: 'script',
-        parameters: { language: 'python', code: '' },
+        type: 'script_python',
+        parameters: { code: '' },
       }
       const preResolvedNodes = new Set(['task-1'])
       const activityStates = new Map<string, ActivityState>()
@@ -814,6 +921,120 @@ describe('ExecutionStateEnricher', () => {
       })
 
       expect(result).toBe('pending')
+    })
+
+    it('does not pass a form branch when only a shared target has started', () => {
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'form-1',
+          {
+            activityId: 'form-1',
+            status: 'completed',
+            outputData: { outcome: 'submitted' },
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-01T00:01:00Z', completedAt: null }],
+      ])
+      const activities: Activity[] = [
+        { id: 'form-1', type: ActivityTypeEnum.FORM_PROMPT, parameters: {} },
+        { id: 'form-2', type: ActivityTypeEnum.FORM_PROMPT, parameters: {} },
+      ]
+
+      const result = enricher.determineEdgeStatus({
+        edge: { source: 'form-2', target: 'task-1', sourceHandle: EdgeHandleEnum.SUBMITTED },
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges: [],
+      })
+
+      expect(result).toBe('pending')
+    })
+
+    it('marks only the configured form fallback port when a failed prompt continued', () => {
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'form-1',
+          {
+            activityId: 'form-1',
+            status: 'failed',
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-01T00:01:00Z', completedAt: null }],
+      ])
+      const activities: Activity[] = [
+        {
+          id: 'form-1',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: { fallback_decision: 'fallback' },
+          settings: { continue_on_failure: true },
+        },
+      ]
+      const edges: EdgeConnection[] = [
+        { id: 'submitted', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.SUBMITTED },
+        { id: 'fallback', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.FALLBACK },
+      ]
+
+      const submittedResult = enricher.determineEdgeStatus({
+        edge: edges[0],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+      const fallbackResult = enricher.determineEdgeStatus({
+        edge: edges[1],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+
+      expect(submittedResult).toBe('pending')
+      expect(fallbackResult).toBe('passed')
+    })
+
+    it('marks the submitted port from a form prompt outcome when both ports share a target', () => {
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'form-1',
+          {
+            activityId: 'form-1',
+            status: 'completed',
+            outputData: { outcome: 'submitted' },
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:01:00Z',
+          },
+        ],
+        ['task-1', { activityId: 'task-1', status: 'running', startedAt: '2024-01-01T00:01:00Z', completedAt: null }],
+      ])
+      const activities: Activity[] = [{ id: 'form-1', type: ActivityTypeEnum.FORM_PROMPT, parameters: {} }]
+      const edges: EdgeConnection[] = [
+        { id: 'submitted', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.SUBMITTED },
+        { id: 'fallback', source: 'form-1', target: 'task-1', sourceHandle: EdgeHandleEnum.FALLBACK },
+      ]
+
+      const submittedResult = enricher.determineEdgeStatus({
+        edge: edges[0],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+      const fallbackResult = enricher.determineEdgeStatus({
+        edge: edges[1],
+        activityStates,
+        activities,
+        triggerDisplayToRealId: undefined,
+        edges,
+      })
+
+      expect(submittedResult).toBe('passed')
+      expect(fallbackResult).toBe('pending')
     })
 
     it('returns passed for branching edge when target has started', () => {
@@ -1080,14 +1301,23 @@ describe('ExecutionStateEnricher', () => {
       const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
       const activityStates = new Map<string, ActivityState>()
 
-      const result = enricher.enrichTriggerNode('trigger-real-id', triggerData, null, activityStates)
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: null,
+        activityStates,
+      })
 
       expect(result).toEqual(triggerData)
       expect(result.__executionState).toBeUndefined()
     })
 
     it('uses trigger status from activityStates when available', () => {
-      const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
+      const triggerData = {
+        name: 'Manual trigger',
+        details: 'Manual',
+        triggerType: TriggerTypeEnum.MANUAL_TRIGGER,
+      }
       const activityStates = new Map<string, ActivityState>([
         [
           'trigger-real-id',
@@ -1100,10 +1330,18 @@ describe('ExecutionStateEnricher', () => {
         ],
       ])
 
-      const result = enricher.enrichTriggerNode('trigger-real-id', triggerData, 'running', activityStates)
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: 'running',
+        activityStates,
+        replayBaselineAt: '2024-01-02T00:00:00Z',
+      })
 
       expect(result.__executionState?.status).toBe('completed')
       expect(result.__executionState?.started_at).toBe('2024-01-01T00:00:00Z')
+      expect(result.__executionState?.triggerInputReused).toBe(true)
+      expect(result.__executionState?.replayed).toBe(false)
       expect(
         ((result as Record<string, unknown>).metadata as Record<string, unknown> | undefined)?.__showExecutionBadge
       ).toBe(true)
@@ -1115,7 +1353,12 @@ describe('ExecutionStateEnricher', () => {
         ['trigger-b-id', { activityId: 'trigger-b-id', status: 'skipped', startedAt: null, completedAt: null }],
       ])
 
-      const result = enricher.enrichTriggerNode('trigger-b-id', triggerData, 'completed', activityStates)
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-b-id',
+        triggerData,
+        executionStatus: 'completed',
+        activityStates,
+      })
 
       expect(result.__executionState?.status).toBe('skipped')
     })
@@ -1124,7 +1367,12 @@ describe('ExecutionStateEnricher', () => {
       const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
       const activityStates = new Map<string, ActivityState>()
 
-      const result = enricher.enrichTriggerNode('trigger-real-id', triggerData, 'pending', activityStates)
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: 'pending',
+        activityStates,
+      })
 
       expect(result.__executionState?.status).toBe('pending')
       expect(
@@ -1136,7 +1384,12 @@ describe('ExecutionStateEnricher', () => {
       const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
       const activityStates = new Map<string, ActivityState>()
 
-      const result = enricher.enrichTriggerNode(undefined, triggerData, 'running', activityStates)
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: undefined,
+        triggerData,
+        executionStatus: 'running',
+        activityStates,
+      })
 
       expect(result.__executionState?.status).toBe('completed')
     })
@@ -1150,12 +1403,93 @@ describe('ExecutionStateEnricher', () => {
       }
       const activityStates = new Map<string, ActivityState>()
 
-      const result = enricher.enrichTriggerNode('trigger-real-id', triggerData, 'running', activityStates)
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: 'running',
+        activityStates,
+      })
 
       expect(result.metadata).toEqual({
         customProp: 'value',
         __showExecutionBadge: true,
       })
+    })
+
+    it('does not mark a rerun trigger as reused output when its source timestamp is preserved', () => {
+      const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'trigger-real-id',
+          {
+            activityId: 'trigger-real-id',
+            status: 'completed',
+            startedAt: '2024-01-01T00:00:00Z',
+            completedAt: '2024-01-01T00:00:01Z',
+          },
+        ],
+      ])
+
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: 'completed',
+        activityStates,
+        replayBaselineAt: '2024-01-02T00:00:00Z',
+      })
+
+      expect(result.__executionState?.replayed).toBe(false)
+      expect(result.__executionState?.started_at).toBe('2024-01-01T00:00:00Z')
+      expect(result.__executionState?.completed_at).toBe('2024-01-01T00:00:01Z')
+    })
+
+    it('does not flag a trigger that started inside the retry window', () => {
+      const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'trigger-real-id',
+          {
+            activityId: 'trigger-real-id',
+            status: 'completed',
+            startedAt: '2024-01-02T00:00:05Z',
+            completedAt: '2024-01-02T00:00:06Z',
+          },
+        ],
+      ])
+
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: 'completed',
+        activityStates,
+        replayBaselineAt: '2024-01-02T00:00:00Z',
+      })
+
+      expect(result.__executionState?.replayed).toBe(false)
+    })
+
+    it('never flags a trigger as replayed when the run is not a retry', () => {
+      const triggerData = { name: 'Manual trigger', details: 'Manual', triggerType: 'manual' }
+      const activityStates = new Map<string, ActivityState>([
+        [
+          'trigger-real-id',
+          {
+            activityId: 'trigger-real-id',
+            status: 'completed',
+            startedAt: '2020-01-01T00:00:00Z',
+            completedAt: '2020-01-01T00:00:01Z',
+          },
+        ],
+      ])
+
+      const result = enricher.enrichTriggerNode({
+        triggerRealId: 'trigger-real-id',
+        triggerData,
+        executionStatus: 'completed',
+        activityStates,
+      })
+
+      expect(result.__executionState?.replayed).toBe(false)
     })
   })
 })

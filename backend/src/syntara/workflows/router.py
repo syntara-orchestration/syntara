@@ -21,6 +21,7 @@ from syntara.authz.engine import VisibilityResult
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.core.syntara_router import NO_PERMISSION, SyntaraRouter
+from syntara.workflow_runtime.execution import WorkflowExecutionService
 from syntara.workflows.error_handlers import (
     WorkflowPublishTriggerRemovalConfirmationProblem,
     WorkflowReferencedConfirmationProblem,
@@ -59,13 +60,13 @@ from syntara.workflows.models import (
 )
 from syntara.workflows.models.execution import ExecutionRead, TestExecutionCreate
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
-from syntara.workflows.services import ExecutionService, WorkflowService
+from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services.workflow_service import WorkflowService
 from syntara.workflows.utils.schema_diff import (
     detect_workflow_contract_changes,
     filter_breaking_workflow_contract_changes,
 )
 from syntara.workflows.validators import get_system_continue_on_failure, workflow_validator
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
 
 
 def _has_validation_issues(result: ValidationResult) -> bool:
@@ -334,7 +335,7 @@ def _definition_to_dict(wf_def: WorkflowDefinition | dict[str, Any]) -> dict[str
     """
     if isinstance(wf_def, dict):
         return wf_def
-    return wf_def.model_dump(exclude_defaults=True)
+    return wf_def.model_dump(mode="json", exclude_defaults=True)
 
 
 # ============================================================================
@@ -359,7 +360,7 @@ def get_execution_service(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
     temporal_service: Annotated[
-        TemporalExecutionService | None,
+        WorkflowExecutionService | None,
         Depends(get_temporal_execution_service),
     ],
 ) -> ExecutionService:
@@ -661,7 +662,37 @@ async def update_workflow(
                 "confirm=true to delete. Other conflicts (for example active executions blocking "
                 "deletion) use the generic problem shape."
             ),
-        }
+        },
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "Bad Gateway",
+            "content": {
+                "application/problem+json": {
+                    "schema": {"$ref": "#/components/schemas/ErrorData"},
+                    "example": {
+                        "type": "https://api.example.com/errors/provider-error",
+                        "title": "Provider Error",
+                        "detail": "An upstream provider rejected the request or returned an invalid response",
+                        "code": "PROVIDER_ERROR",
+                        "retryable": False,
+                    },
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Service Unavailable",
+            "content": {
+                "application/problem+json": {
+                    "schema": {"$ref": "#/components/schemas/ErrorData"},
+                    "example": {
+                        "type": "https://api.example.com/errors/service-unavailable",
+                        "title": "Service Unavailable",
+                        "detail": "The service is temporarily unavailable. Try again later",
+                        "code": "SERVICE_UNAVAILABLE",
+                        "retryable": True,
+                    },
+                }
+            },
+        },
     },
 )
 async def delete_workflow(

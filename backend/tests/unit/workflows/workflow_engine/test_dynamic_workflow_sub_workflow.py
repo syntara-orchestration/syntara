@@ -28,21 +28,21 @@ from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.exceptions import TimeoutError as TemporalTimeoutError
 from temporalio.workflow import ParentClosePolicy
 
-from syntara.workflows.utils.workflow_metadata import build_workflow_metadata
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
-    _MAX_SUB_WORKFLOW_DEPTH,
-    _SUB_WORKFLOW_NAMESPACE,
-    SubWorkflowSetupActivity,
-)
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import _NODE_SETTINGS_CLASS, ActivityNode
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import _NODE_SETTINGS_CLASS, ActivityNode
+from syntara.workflow_core.models import (
     NODE_OUTPUT_MODELS,
     ActivityName,
     NodeSettingsNoRetry,
     NodeType,
     SubWorkflowOutput,
 )
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
+    _MAX_SUB_WORKFLOW_DEPTH,
+    _SUB_WORKFLOW_NAMESPACE,
+    SubWorkflowSetupActivity,
+)
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 if TYPE_CHECKING:
@@ -331,7 +331,7 @@ class TestSetupActivityIdempotency:
         activity._session_factory = _mock_session_factory(mock_session_resume, mock_session_persist)
 
         with patch(
-            "syntara.workflows.utils.workflow_metadata.resolve_user_display_name",
+            "syntara.workflow_runtime.utils.workflow_metadata.resolve_user_display_name",
             return_value="Author",
         ):
             result = await activity.run(
@@ -387,7 +387,7 @@ class TestSetupActivityIdempotency:
         activity._session_factory = _mock_session_factory(mock_session_resume, mock_session_persist)
 
         with patch(
-            "syntara.workflows.utils.workflow_metadata.resolve_user_display_name",
+            "syntara.workflow_runtime.utils.workflow_metadata.resolve_user_display_name",
             return_value="Author",
         ):
             result = await activity.run(
@@ -451,7 +451,7 @@ class TestSetupActivityExecution:
         )
 
         with patch(
-            "syntara.workflows.utils.workflow_metadata.resolve_user_display_name",
+            "syntara.workflow_runtime.utils.workflow_metadata.resolve_user_display_name",
             return_value="Author",
         ):
             result = await activity.run(
@@ -510,8 +510,8 @@ def _mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid sandbox errors."""
     mock_logger = MagicMock()
     with (
-        patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf,
-        patch("syntara.workflows.workflow_engine.converge_mixin.workflow", mock_wf),
+        patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf,
+        patch("syntara.workflow_runtime.engines.temporal.converge_mixin.workflow", mock_wf),
     ):
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
@@ -526,7 +526,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
 
@@ -548,7 +548,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(2)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
 
@@ -573,7 +573,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
 
@@ -602,7 +602,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value="unexpected")
 
@@ -625,7 +625,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "failed"})
 
@@ -649,7 +649,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(
                 return_value={"status": "failed", "failed_activities": {"step_a": "boom"}}
@@ -687,7 +687,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "cancelled"})
 
@@ -711,7 +711,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed_with_errors"})
             mock_wf.patched = MagicMock(return_value=True)
@@ -728,7 +728,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed_with_errors"})
             mock_wf.patched = MagicMock(return_value=False)
@@ -765,7 +765,7 @@ class TestChildWorkflowErrorHandling:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(
                 side_effect=_make_child_workflow_error(TerminatedError("terminated by user"))
@@ -797,7 +797,7 @@ class TestChildWorkflowErrorHandling:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(side_effect=_make_child_workflow_error(TemporalCancelledError()))
 
@@ -824,7 +824,7 @@ class TestChildWorkflowErrorHandling:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(
                 side_effect=_make_child_workflow_error(
@@ -857,7 +857,7 @@ class TestChildWorkflowErrorHandling:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(side_effect=_make_child_workflow_error(TemporalCancelledError()))
 
@@ -878,7 +878,7 @@ class TestChildWorkflowErrorHandling:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "failed"})
 
@@ -900,7 +900,7 @@ class TestChildWorkflowErrorHandling:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
 
@@ -931,7 +931,7 @@ class TestChildWorkflowErrorHandling:
         )
 
         mock_graph = MagicMock()
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow"):
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow"):
             wf._handle_node_failure("sub_wf_1", app_error, mock_graph, {})
 
         assert "sub_wf_1" in wf.failed_nodes
@@ -1125,7 +1125,7 @@ class TestIdentityPropagation:
         wf.loop_body_map = {}
         wf.node_control_data = {}
         setup_result = _make_setup_result()
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.patched = MagicMock(return_value=True)
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})

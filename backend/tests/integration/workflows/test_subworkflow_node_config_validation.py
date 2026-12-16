@@ -23,11 +23,11 @@ from pydantic import ValidationError
 from referencing import Registry
 from referencing.jsonschema import DRAFT202012
 
-from syntara.workflows.models.workflow_definition import SubWorkflowNode, WorkflowDefinition
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.models import (
     SubWorkflowExecutorParameters,
     SubWorkflowOutput,
 )
+from syntara.workflows.models.workflow_definition import SubWorkflowNode, WorkflowDefinition
 
 SCHEMA_DIR = Path(__file__).resolve().parents[3] / "src" / "syntara" / "schemas" / "workflows" / "v2"
 VALID_UUID = "550e8400-e29b-41d4-a716-446655440000"

@@ -3,15 +3,16 @@
 Validates that ``${...}`` expressions in node parameters reference valid
 scopes and existing activity/trigger IDs. Sub-workflow output fields are
 checked against their public fields except for dynamic child entries under
-``outputs``.
+``outputs``. Rejects template expressions in form-trigger parameters, which
+have no upstream execution context.
 """
 
 import re
-from collections import deque
 from typing import Any
 
+from syntara.workflow_core.models import SubWorkflowOutput
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
-from syntara.workflows.workflow_engine.models.workflow_definition import SubWorkflowOutput
+from syntara.workflows.utils.loop_body_nodes import collect_loop_bodies
 
 TEMPLATE_PATTERN = re.compile(r"\$\{([^}]+)\}")
 
@@ -25,7 +26,8 @@ BUILTIN_SCOPES: frozenset[str] = frozenset(
 )
 
 _SKIP_FIELDS_BY_NODE_TYPE: dict[str, frozenset[str]] = {
-    "script": frozenset({"code"}),
+    "script_python": frozenset({"code"}),
+    "script_bash": frozenset({"code"}),
 }
 
 _SUBWORKFLOW_OUTPUT_FIELDS = frozenset(SubWorkflowOutput.model_fields)
@@ -72,28 +74,19 @@ def _identify_loop_body_nodes(workflow_definition: dict[str, Any]) -> dict[str, 
 
     adjacency: dict[str, list[str]] = {}
     iterate_successors: dict[str, list[str]] = {}
-    feedback_edges: set[tuple[str, str]] = set()
 
     for edge in workflow_definition.get("edges", []):
         src, dst = edge["from"], edge["to"]
         if edge.get("to_port") == "iterate":
-            feedback_edges.add((src, dst))
             continue
         adjacency.setdefault(src, []).append(dst)
         if src in loop_node_ids and edge.get("from_port") == "iterate":
             iterate_successors.setdefault(src, []).append(dst)
 
     loop_body_map: dict[str, str] = {}
-    for loop_id, seeds in iterate_successors.items():
-        queue: deque[str] = deque(seeds)
-        while queue:
-            nid = queue.popleft()
-            if nid in loop_body_map or nid == loop_id:
-                continue
-            loop_body_map[nid] = loop_id
-            for successor in adjacency.get(nid, []):
-                if (nid, successor) not in feedback_edges:
-                    queue.append(successor)
+    for loop_id, body in collect_loop_bodies(adjacency, iterate_successors).items():
+        for node_id in body:
+            loop_body_map.setdefault(node_id, loop_id)
     return loop_body_map
 
 
@@ -137,7 +130,9 @@ def extract_element_expressions(
         return []
     results: list[tuple[str, str]] = []
     for key, val in params.items():
-        if key in skip_fields and not (include_script_code and node_type == "script" and key == "code"):
+        if key in skip_fields and not (
+            include_script_code and node_type in _SKIP_FIELDS_BY_NODE_TYPE and key == "code"
+        ):
             continue
         results.extend(_extract_expressions(val, f"parameters.{key}"))
     return results
@@ -148,7 +143,7 @@ def _script_subworkflow_expressions(
     subworkflow_node_ids: set[str],
 ) -> list[tuple[str, str]]:
     """Extract Script-code templates scoped to known Sub-workflow nodes only."""
-    if node.get("type") != "script":
+    if node.get("type") not in _SKIP_FIELDS_BY_NODE_TYPE:
         return []
 
     return [
@@ -209,6 +204,10 @@ def check_template_expressions(
 ) -> list[ValidationFinding]:
     """Validate template expressions in all nodes and triggers.
 
+    Form-trigger parameters reject all expressions because a trigger has no
+    upstream context. Other nodes and triggers may use expressions when their
+    scopes resolve to a built-in namespace or an existing node.
+
     Returns:
         List of validation findings for invalid expressions.
 
@@ -230,8 +229,24 @@ def check_template_expressions(
             *_script_subworkflow_expressions(element, subworkflow_node_ids),
         ]
         in_loop_body = element_id in loop_body_map
+        is_form_trigger = element.get("type") == "form_trigger"
 
         for expr_body, field_path in expressions:
+            if is_form_trigger:
+                findings.append(
+                    ValidationFinding(
+                        severity=ValidationSeverity.error,
+                        category=ValidationCategory.schema_violation,
+                        message=(
+                            f"Template expression '${{{expr_body}}}' is not supported in form trigger parameters "
+                            "because the trigger has no upstream node to resolve it against."
+                        ),
+                        node_id=element_id,
+                        field_path=field_path,
+                    )
+                )
+                continue
+
             finding = _validate_expression_reference(
                 expr_body,
                 field_path,

@@ -209,6 +209,9 @@ export interface components {
       | 'workflow_duration_ms'
       | 'workflow_status'
       | 'activity_duration_ms'
+      | 'form_prompt_submission_handoff_ms'
+      | 'form_prompt_resume_dispatch_ms'
+      | 'form_trigger_submission_start_ms'
       | 'agent_routing_ms'
       | 'agent_invocation_ms'
       | 'agent_status'
@@ -240,6 +243,9 @@ export interface components {
       | 'auth_failure'
       | 'authz_duration_ms'
       | 'opa_request_duration_ms'
+      | 'workflow_retry_requests_total'
+      | 'workflow_retry_completions_total'
+      | 'workflow_retry_duration_seconds'
     /**
      * MetricsCategoryType
      * @description Metric category names used to group :class:`MetricType` members.
@@ -260,6 +266,7 @@ export interface components {
       | 'tool'
       | 'system_wide'
       | 'authorization'
+      | 'retry'
     /**
      * MetricsRecordPage
      * @description Paginated list of raw metric records.

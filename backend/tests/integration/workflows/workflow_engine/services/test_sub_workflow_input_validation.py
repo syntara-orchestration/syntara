@@ -15,12 +15,12 @@ from uuid import UUID, uuid4
 import pytest
 from temporalio.exceptions import ApplicationError
 
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
+    SubWorkflowSetupActivity,
+)
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
-    SubWorkflowSetupActivity,
-)
 from tests.integration.helpers.subworkflow import seed_parent_execution
 
 if TYPE_CHECKING:

@@ -70,7 +70,7 @@ class TestWorkflowAgenticSignal:
                 workflow_definition=WorkflowDefinition.from_dict(
                     {
                         "name": workflow_name,
-                        "schema_version": "2.0.0",
+                        "schema_version": "2.1.0",
                         "triggers": [
                             {"id": "trigger_manual", "type": "manual_trigger", "parameters": {}},
                         ],
@@ -92,9 +92,8 @@ class TestWorkflowAgenticSignal:
                             {
                                 "id": "echo_result",
                                 "name": "Echo AI Result",
-                                "type": "script",
+                                "type": "script_bash",
                                 "parameters": {
-                                    "language": "bash",
                                     "code": 'echo "${name_via_ai.result.default_job_template}"',
                                 },
                             },

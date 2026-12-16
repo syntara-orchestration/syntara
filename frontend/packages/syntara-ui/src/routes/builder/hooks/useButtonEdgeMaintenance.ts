@@ -2,7 +2,7 @@ import { EdgeHandleEnum, type SwitchConfig } from '@syntara/contracts'
 import { useEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import type { ButtonEdgePlaceholderNode, NodeType } from '../../workflows/canvas/nodes/NodeType'
 import type { OnAddNodeFromEdge } from '../types'
 import { filterButtonEdges, filterRealNodes, isPlaceholderNode, isRealEdge } from '../utils/filterHelpers'
@@ -69,6 +69,13 @@ const MULTI_HANDLE_CONFIGS: Record<string, MultiHandleConfig> = {
     handlePositions: {
       [EdgeHandleEnum.APPROVED]: { yOffset: -30 },
       [EdgeHandleEnum.REJECTED]: { yOffset: 30 },
+    },
+  },
+  [FlowNodeType.FORM_PROMPT]: {
+    handles: [EdgeHandleEnum.SUBMITTED, EdgeHandleEnum.FALLBACK],
+    handlePositions: {
+      [EdgeHandleEnum.SUBMITTED]: { yOffset: -30 },
+      [EdgeHandleEnum.FALLBACK]: { yOffset: 30 },
     },
   },
   [FlowNodeType.LOOP]: {
@@ -155,6 +162,7 @@ function runButtonEdgeMaintenanceWork({
     [FlowNodeType.CONDITION]: conditionHandlesNeedingButtonEdges,
     [FlowNodeType.LOOP]: loopHandlesNeedingButtonEdges,
     [FlowNodeType.APPROVAL]: approvalHandlesNeedingButtonEdges,
+    [FlowNodeType.FORM_PROMPT]: approvalHandlesNeedingButtonEdges,
   }
 
   const existingNodeIds = new Set(nodes.map((node) => node.id))

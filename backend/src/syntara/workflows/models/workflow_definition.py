@@ -6,26 +6,29 @@ the Syntara Workflow Engine v2 schema.
 
 from typing import Annotated, Any, Literal
 
-from pydantic import Discriminator, Field, field_validator
+from pydantic import Discriminator, Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from syntara.core.constants import JsonbLimits
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
     AAPWorkflowJobTemplateExecutorParameters,
     AgenticExecutorParameters,
     APIExecutorParameters,
     ApprovalNodeParameters,
+    BashScriptExecutorParameters,
     ConditionNodeParameters,
     ConvergeNodeParameters,
     DoWhileLoopParameters,
     ForEachLoopParameters,
+    FormPromptNodeParameters,
+    InternalActivityExecutorParameters,
     NodeSettingsBase,
     NodeSettingsCof,
     NodeSettingsCofDisabled,
     NodeSettingsFull,
     NodeSettingsNoRetry,
-    ScriptExecutorParameters,
+    PythonScriptExecutorParameters,
     SubWorkflowExecutorParameters,
     SwitchNodeParameters,
     WaitNodeParameters,
@@ -79,6 +82,14 @@ class HTTPRequestNode(WorkflowNodeBase):
     settings: NodeSettingsFull | None = None
 
 
+class InternalActivityNode(WorkflowNodeBase):
+    """Built-in system operation executor node."""
+
+    type: Literal["internal_activity"]
+    parameters: InternalActivityExecutorParameters
+    settings: NodeSettingsFull | None = None
+
+
 class AgenticNode(WorkflowNodeBase):
     """Agentic executor node."""
 
@@ -87,11 +98,19 @@ class AgenticNode(WorkflowNodeBase):
     settings: NodeSettingsNoRetry | None = None
 
 
-class ScriptNode(WorkflowNodeBase):
-    """Script executor node."""
+class PythonScriptNode(WorkflowNodeBase):
+    """Python script executor node."""
 
-    type: Literal["script"]
-    parameters: ScriptExecutorParameters
+    type: Literal["script_python"]
+    parameters: PythonScriptExecutorParameters
+    settings: NodeSettingsNoRetry | None = None
+
+
+class BashScriptNode(WorkflowNodeBase):
+    """Bash script executor node."""
+
+    type: Literal["script_bash"]
+    parameters: BashScriptExecutorParameters
     settings: NodeSettingsNoRetry | None = None
 
 
@@ -113,6 +132,14 @@ class SubWorkflowNode(WorkflowNodeBase):
     type: Literal["sub_workflow"]
     parameters: SubWorkflowExecutorParameters
     settings: NodeSettingsNoRetry | None = None
+
+
+class FormPromptNode(WorkflowNodeBase):
+    """Form prompt node — pauses execution to collect structured user input."""
+
+    type: Literal["form_prompt"]
+    parameters: FormPromptNodeParameters
+    settings: NodeSettingsCofDisabled | None = None
 
 
 class ConditionNode(WorkflowNodeBase):
@@ -159,10 +186,13 @@ _AllNodeTypes = (
     AAPJobTemplateNode
     | AAPWorkflowJobTemplateNode
     | HTTPRequestNode
+    | InternalActivityNode
     | AgenticNode
-    | ScriptNode
+    | PythonScriptNode
+    | BashScriptNode
     | ApprovalNode
     | SubWorkflowNode
+    | FormPromptNode
     | ConditionNode
     | SwitchNode
     | LoopNode
@@ -188,7 +218,7 @@ class WorkflowDefinition(SQLModel):
 
     model_config = {"extra": "forbid"}
 
-    schema_version: Literal["2.0.0"] = Field(
+    schema_version: Literal["2.0.0", "2.1.0"] = Field(
         ...,
         description="Schema version that this workflow definition conforms to",
     )
@@ -230,3 +260,18 @@ class WorkflowDefinition(SQLModel):
         max_length=JsonbLimits.MAX_WORKFLOW_EDGES,
         description="List of directed edges connecting triggers and nodes in the workflow graph",
     )
+
+    @model_validator(mode="after")
+    def _validate_script_node_schema_version(self) -> "WorkflowDefinition":
+        """Reject split script nodes in legacy 2.0.0 definitions."""
+        if self.schema_version != "2.0.0":
+            return self
+
+        script_node_types = {node.type for node in self.nodes if node.type in {"script_python", "script_bash"}}
+        if script_node_types:
+            message = (
+                f"Node types {sorted(script_node_types)} require schema_version=2.1.0; current schema_version=2.0.0."
+            )
+            raise ValueError(message)
+
+        return self

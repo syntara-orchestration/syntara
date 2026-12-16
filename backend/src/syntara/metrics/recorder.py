@@ -51,12 +51,23 @@ _COMPONENT_METRIC_MAP: dict[MetricType, tuple[str, str, tuple[str, ...]]] = {
     MetricType.WORKFLOW_CREATION_SUCCESS_RATE: ("workflow_creation_success_rate", "gauge", ()),
     MetricType.WORKFLOW_SERIALIZATION_DURATION: ("workflow_serialization_duration_seconds", "histogram", ()),
     MetricType.WORKFLOW_VALIDATION_DURATION: ("workflow_validation_duration_seconds", "histogram", ()),
+    MetricType.FORM_PROMPT_SUBMISSION_HANDOFF: (
+        "form_prompt_submission_handoff_seconds",
+        "histogram",
+        (),
+    ),
+    MetricType.FORM_PROMPT_RESUME_DISPATCH: (
+        "form_prompt_resume_dispatch_seconds",
+        "histogram",
+        (),
+    ),
     # Temporal Worker
     MetricType.TEMPORAL_QUEUE_DEPTH: ("temporal_queue_depth", "gauge", ("task_queue",)),
     MetricType.ACTIVE_WORKFLOWS: ("active_workflows", "gauge", ()),
     MetricType.ACTIVITY_EXECUTION_SUCCESS_RATE: ("activity_execution_success_rate", "gauge", ()),
     # Execution Service
     MetricType.WORKFLOW_START_LATENCY: ("workflow_start_latency_seconds", "histogram", ()),
+    MetricType.FORM_TRIGGER_SUBMISSION_START: ("form_trigger_submission_start_seconds", "histogram", ()),
     MetricType.WORKFLOW_COMPLETION_RATE: ("workflow_completion_rate", "gauge", ()),
     MetricType.TEMPORAL_EXECUTION_SERVICE_DURATION: ("temporal_execution_service_duration_seconds", "histogram", ()),
     # Database
@@ -423,6 +434,13 @@ class MetricsRecorder:
         }:
             MetricsRecorder._dispatch_scheduled_trigger(metric_type, value, labels, p)
 
+        elif metric_type in {
+            MetricType.WORKFLOW_RETRY_REQUESTS,
+            MetricType.WORKFLOW_RETRY_COMPLETIONS,
+            MetricType.WORKFLOW_RETRY_DURATION,
+        }:
+            MetricsRecorder._dispatch_retry(metric_type, value, labels, p)
+
         else:
             MetricsRecorder._dispatch_component(metric_type, value, labels, p)
 
@@ -577,6 +595,40 @@ class MetricsRecorder:
             p.opa_request_duration_seconds.labels(
                 resource_type=resource_type,
                 action=action,
+            ).observe(value / 1000)
+
+    @staticmethod
+    def _dispatch_retry(
+        metric_type: MetricType,
+        value: float,
+        labels: dict[str, str],
+        p: OrchestratorPrometheusMetrics,
+    ) -> None:
+        """Handle retry telemetry metrics (requests, completions, duration).
+
+        Retry metrics do not include a component label and use milliseconds for duration.
+        """
+        retry_kind = labels.get("retry_kind", "unknown")
+
+        if metric_type == MetricType.WORKFLOW_RETRY_REQUESTS:
+            outcome = labels.get("outcome", "unknown")
+            p.workflow_retry_requests_total.labels(
+                retry_kind=retry_kind,
+                outcome=outcome,
+            ).inc()
+
+        elif metric_type == MetricType.WORKFLOW_RETRY_COMPLETIONS:
+            status = labels.get("status", "unknown")
+            p.workflow_retry_completions_total.labels(
+                retry_kind=retry_kind,
+                status=status,
+            ).inc()
+
+        elif metric_type == MetricType.WORKFLOW_RETRY_DURATION:
+            status = labels.get("status", "unknown")
+            p.workflow_retry_duration_seconds.labels(
+                retry_kind=retry_kind,
+                status=status,
             ).observe(value / 1000)
 
     @staticmethod

@@ -16,11 +16,11 @@ from uuid import uuid4
 
 from temporalio.api.enums.v1 import EventType
 
+from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.services.activity_execution_state import _resolve_finalized_completed_at
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
 from syntara.workflows.models.activity_execution import ActivityStatus
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
-from syntara.workflows.workflow_engine.services.activity_execution_state import _resolve_finalized_completed_at
-from syntara.workflows.workflow_engine.services.activity_sync_service import ActivitySyncService
 
 
 def _sub_wf_activity(
@@ -285,7 +285,7 @@ class TestResolveFinalizedCompletedAt:
     def test_non_sub_workflow_node_uses_parent_close_fallback(self) -> None:
         """A non-sub-workflow node uses the parent close time when no end is recorded."""
         a = Mock()
-        a.node_type = NodeType.SCRIPT
+        a.node_type = NodeType.SCRIPT_PYTHON
         a.started_at = None
         a.completed_at = None
         child_done = datetime(2024, 1, 1, 0, 2, tzinfo=UTC)

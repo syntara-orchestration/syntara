@@ -18,8 +18,13 @@ const mockGetState = vi.fn<() => Record<string, unknown>>()
 
 const mockHandleVerify = vi.fn()
 const mockUseWorkflowVerification = vi.fn()
+const mockVerificationReturn = {
+  handleVerify: mockHandleVerify,
+  isVerifying: false,
+  validationErrorCount: 0,
+}
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showError: mockShowError }),
 }))
 
@@ -40,9 +45,9 @@ vi.mock('../../utils/downloadWorkflowExport', () => ({
 }))
 
 vi.mock('./useWorkflowVerification', () => ({
-  useWorkflowVerification: (opts: unknown) => {
-    mockUseWorkflowVerification(opts)
-    return { handleVerify: mockHandleVerify, isVerifying: false, validationErrorCount: 0 }
+  useWorkflowVerification: (options: unknown) => {
+    mockUseWorkflowVerification(options)
+    return mockVerificationReturn
   },
 }))
 
@@ -64,7 +69,12 @@ beforeEach(() => {
 })
 
 describe('useWorkflowImportExport', () => {
-  function renderImportExportHook(isNew = true, workflowName = 'Test', workflowDescription = 'desc') {
+  function renderImportExportHook(
+    isNew = true,
+    workflowName = 'Test',
+    workflowDescription = 'desc',
+    extra?: { beforeVerify?: () => Promise<boolean> }
+  ) {
     return renderHook(() =>
       useWorkflowImportExport({
         dispatch: mockDispatch,
@@ -73,6 +83,7 @@ describe('useWorkflowImportExport', () => {
         workflowName,
         workflowDescription,
         onPendingImport: mockOnPendingImport,
+        beforeVerify: extra?.beforeVerify,
       })
     )
   }
@@ -340,6 +351,13 @@ describe('useWorkflowImportExport', () => {
 
     expect(result.current.handleVerify).toBe(mockHandleVerify)
     expect(result.current.isVerifying).toBe(false)
+  })
+
+  it('passes beforeVerify to useWorkflowVerification', () => {
+    const beforeVerify = vi.fn().mockResolvedValue(true)
+    renderImportExportHook(true, 'Test', 'desc', { beforeVerify })
+
+    expect(mockUseWorkflowVerification).toHaveBeenCalledWith(expect.objectContaining({ beforeVerify }))
   })
 
   it('forwards the current workflow id to the verification hook (explicit Verify path)', () => {

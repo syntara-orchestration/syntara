@@ -64,7 +64,7 @@
 # Repository governance
 /.github/CODEOWNERS @syntara-orchestration/syntara-leads
 # Privileged in-place breaking-change override — who may apply the label.
-/.github/workflows/breaking-change-label-guard.yml @syntara-orchestration/syntara-leads @syntara-orchestration/syntara-ci-stability
+/.github/workflows/approval-label-authorization.yml @syntara-orchestration/syntara-leads @syntara-orchestration/syntara-ci-stability
 /.github/AI_AGENT_POLICY.md @syntara-orchestration/syntara-leads
 /GOVERNANCE.md @syntara-orchestration/syntara-leads
 /LICENSE @syntara-orchestration/syntara-leads
@@ -72,7 +72,7 @@
 /frontend/packages/syntara-ui/LICENSE @syntara-orchestration/syntara-leads
 
 # Architecture decision records and engineering standards
-/backend/decision-records.md @syntara-orchestration/syntara-leads
+/backend/docs/decision-records.md @syntara-orchestration/syntara-leads
 /backend/docs/ @syntara-orchestration/syntara-leads
 
 # Backend framework layer — the substrate every domain package builds on

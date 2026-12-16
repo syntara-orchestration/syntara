@@ -6,12 +6,12 @@ import type { EdgeConnection } from '../types/edge'
 import {
   buildWorkflowDefinition,
   transformApprovalApprovers,
-  transformNodeParameters,
+  transformStepParameters,
 } from './workflowDefinitionBuilder'
 
 /** Helper to create a minimal activity with a given ID for edge validation tests */
 function activity(id: string): Activity {
-  return { id, type: 'script', parameters: {} }
+  return { id, type: 'script_python', parameters: {} }
 }
 
 describe('buildWorkflowDefinition', () => {
@@ -25,7 +25,7 @@ describe('buildWorkflowDefinition', () => {
     })
 
     expect(result).toEqual({
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'Test Workflow',
       description: undefined,
       triggers: [],
@@ -56,6 +56,59 @@ describe('buildWorkflowDefinition', () => {
     })
 
     expect(result.description).toBeUndefined()
+  })
+
+  it('serializes form nodes without server-generated response schemas', () => {
+    const formDefinition = {
+      fields: [
+        {
+          type: 'text',
+          value_name: 'notes',
+          label: 'Notes',
+          required: false,
+        },
+      ],
+    }
+    const responseSchema = { type: 'object', properties: { notes: { type: 'string' } } }
+    const activities: Activity[] = [
+      {
+        id: 'form-prompt',
+        name: 'Collect details',
+        type: ActivityTypeEnum.FORM_PROMPT,
+        parameters: {
+          form_definition: formDefinition,
+          response_schema: responseSchema,
+        },
+      },
+      activity('finish'),
+    ]
+    const triggers: Activity[] = [
+      {
+        id: 'form-trigger',
+        name: 'Start form',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+        parameters: {
+          form_definition: formDefinition,
+          response_schema: responseSchema,
+        },
+      },
+    ]
+
+    const result = buildWorkflowDefinition({
+      workflowName: 'Test',
+      workflowDescription: '',
+      activities,
+      triggers,
+      edges: [
+        { id: 'e-start', source: 'trigger-0', target: 'form-prompt' },
+        { id: 'e-submitted', source: 'form-prompt', target: 'finish', sourceHandle: 'submitted' },
+      ],
+    })
+
+    expect(result.triggers[0].parameters).not.toHaveProperty('response_schema')
+    expect(result.triggers[0].parameters).toMatchObject({ form_definition: formDefinition })
+    expect(result.nodes[0].parameters).not.toHaveProperty('response_schema')
+    expect(result.nodes[0].parameters).toMatchObject({ form_definition: formDefinition })
   })
 
   describe('Trigger mapping', () => {
@@ -107,6 +160,53 @@ describe('buildWorkflowDefinition', () => {
       expect(result.triggers[0]).not.toHaveProperty('name')
     })
 
+    it('persists form_trigger parameters in workflow definition', () => {
+      const triggers: Activity[] = [
+        {
+          id: 'form',
+          name: 'Start form',
+          type: TriggerTypeEnum.FORM_TRIGGER,
+          parameters: {
+            form_definition: {
+              fields: [
+                {
+                  type: 'text',
+                  value_name: 'notes',
+                  label: 'Notes',
+                  required: false,
+                },
+              ],
+            },
+            message: 'Please fill out the form',
+            submit_label: 'Submit',
+            success_message: 'Thanks',
+          },
+        },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: [activity('task-1')],
+        triggers,
+        edges: [{ id: 'e1', source: 'trigger-0', target: 'task-1' }],
+      })
+
+      expect(result.triggers[0]).toMatchObject({
+        id: 'form',
+        name: 'Start form',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+      })
+      expect(result.triggers[0].parameters).toMatchObject({
+        message: 'Please fill out the form',
+        submit_label: 'Submit',
+        success_message: 'Thanks',
+        form_definition: {
+          fields: [{ type: 'text', value_name: 'notes', label: 'Notes', required: false }],
+        },
+      })
+    })
+
     it('uses empty config when config is undefined', () => {
       const triggers: Activity[] = [
         {
@@ -133,7 +233,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'task-1',
-          type: 'script',
+          type: 'script_python',
           name: 'My Script',
           parameters: { code: 'print("hello")' },
           settings: { timeout: 300, retry_policy: { max_retries: 3 } },
@@ -151,7 +251,7 @@ describe('buildWorkflowDefinition', () => {
 
       expect(result.nodes[0]).toMatchObject({
         id: 'task-1',
-        type: 'script',
+        type: 'script_python',
         name: 'My Script',
         parameters: { code: 'print("hello")' },
         settings: { timeout: 300, retry_policy: { max_retries: 3 } },
@@ -163,7 +263,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'task-1',
-          type: 'script',
+          type: 'script_python',
           parameters: {},
           inputs: { param1: 'value1', param2: 'value2' },
         },
@@ -185,7 +285,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'task-1',
-          type: 'script',
+          type: 'script_python',
           parameters: {},
         },
       ]
@@ -205,7 +305,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'task-1',
-          type: 'script',
+          type: 'script_python',
           parameters: {},
         },
       ]
@@ -227,7 +327,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'task-1',
-          type: 'script',
+          type: 'script_python',
           parameters: {},
           settings: { timeout: 300, continue_on_failure: true },
         },
@@ -242,6 +342,83 @@ describe('buildWorkflowDefinition', () => {
       })
 
       expect(result.nodes[0]).toHaveProperty('settings', { timeout: 300, continue_on_failure: true })
+    })
+
+    it('omits fallback_behavior from saved definition (backend schema uses fallback_decision only)', () => {
+      const activities: Activity[] = [
+        {
+          id: 'form-1',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: { form_definition: { type: 'object' }, fallback_decision: 'fallback' },
+          settings: { continue_on_failure: false },
+        },
+      ]
+      const edges: EdgeConnection[] = [
+        { id: 'e-fallback', source: 'form-1', target: 'next-1', sourceHandle: 'fallback' },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: [...activities, activity('next-1')],
+        triggers: [],
+        edges,
+      })
+
+      expect(result.nodes[0]).toHaveProperty('settings', { continue_on_failure: false })
+      expect(result.nodes[0].parameters).toMatchObject({
+        fallback_decision: 'fallback',
+      })
+      expect(result.nodes[0].parameters).not.toHaveProperty('fallback_behavior')
+    })
+
+    it('persists form_prompt parameters and settings in workflow definition', () => {
+      const activities: Activity[] = [
+        {
+          id: 'form-1',
+          name: 'Collect details',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: {
+            form_definition: { type: 'object', properties: { notes: { type: 'string' } } },
+            message: 'Please complete the form',
+            responder_users: ['alice'],
+            responder_groups: ['operators'],
+            response_window: 7200,
+            fallback_decision: 'submit',
+            submit_label: 'Send',
+            success_message: 'Done',
+            timezone: 'UTC',
+          },
+          settings: { continue_on_failure: true, timeout: 600 },
+        },
+      ]
+      const edges: EdgeConnection[] = [
+        { id: 'e-submitted', source: 'form-1', target: 'next-1', sourceHandle: 'submitted' },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: [...activities, activity('next-1')],
+        triggers: [],
+        edges,
+      })
+
+      expect(result.nodes[0]).toMatchObject({
+        id: 'form-1',
+        name: 'Collect details',
+        type: ActivityTypeEnum.FORM_PROMPT,
+        settings: { continue_on_failure: true, timeout: 600 },
+      })
+      expect(result.nodes[0].parameters).toMatchObject({
+        message: 'Please complete the form',
+        responder_users: ['alice'],
+        responder_groups: ['operators'],
+        response_window: 7200,
+        fallback_decision: 'submit',
+        submit_label: 'Send',
+        success_message: 'Done',
+      })
     })
 
     it('transforms approval node approver users from objects to string arrays', () => {
@@ -356,7 +533,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'script-1',
-          type: 'script',
+          type: 'script_python',
           parameters: {
             approver_users: [{ id: 'user-1', username: 'alice' }],
           },
@@ -663,7 +840,7 @@ describe('buildWorkflowDefinition', () => {
         },
         {
           id: 'task-1',
-          type: 'script',
+          type: 'script_python',
           name: 'Process Item',
           parameters: { code: 'print(item)' },
           inputs: { item: '$.current_item' },
@@ -685,7 +862,7 @@ describe('buildWorkflowDefinition', () => {
       })
 
       expect(result).toMatchObject({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Complex Workflow',
         description: 'A complex test workflow',
       })
@@ -790,7 +967,7 @@ describe('buildWorkflowDefinition', () => {
       const activities: Activity[] = [
         {
           id: 'script-1',
-          type: 'script',
+          type: 'script_python',
           name: 'Script',
           parameters: { code: 'if !done: pass' }, // Python code with !, not a condition expression
         },
@@ -1187,10 +1364,10 @@ describe('transformApprovalApprovers', () => {
   })
 })
 
-describe('transformNodeParameters', () => {
+describe('transformStepParameters', () => {
   describe('condition and loop', () => {
     it('transforms UI negation syntax to backend syntax for condition nodes', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.CONDITION, {
+      const result = transformStepParameters(ActivityTypeEnum.CONDITION, {
         condition: '!(${status} == "completed")',
       })
 
@@ -1198,7 +1375,7 @@ describe('transformNodeParameters', () => {
     })
 
     it('transforms UI negation syntax to backend syntax for loop nodes', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.LOOP, {
+      const result = transformStepParameters(ActivityTypeEnum.LOOP, {
         type: 'while',
         condition: '!(${done} == true)',
       })
@@ -1207,7 +1384,7 @@ describe('transformNodeParameters', () => {
     })
 
     it('transforms contains to Python in with reversed operands', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.CONDITION, {
+      const result = transformStepParameters(ActivityTypeEnum.CONDITION, {
         condition: '${message.text} contains "Hello"',
       })
 
@@ -1215,7 +1392,7 @@ describe('transformNodeParameters', () => {
     })
 
     it('leaves already-backend condition expressions unchanged', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.CONDITION, {
+      const result = transformStepParameters(ActivityTypeEnum.CONDITION, {
         condition: 'not (${value} == "test")',
       })
 
@@ -1223,13 +1400,13 @@ describe('transformNodeParameters', () => {
     })
 
     it('leaves non-string condition values unchanged', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.CONDITION, { condition: 42 })
+      const result = transformStepParameters(ActivityTypeEnum.CONDITION, { condition: 42 })
 
       expect(result.condition).toBe(42)
     })
 
     it('does not transform condition on unrelated node types', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.SCRIPT, {
+      const result = transformStepParameters(ActivityTypeEnum.SCRIPT_PYTHON, {
         condition: '!(${status} == "completed")',
       })
 
@@ -1239,7 +1416,7 @@ describe('transformNodeParameters', () => {
 
   describe('switch', () => {
     it('transforms switch case conditions from UI to backend format', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.SWITCH, {
+      const result = transformStepParameters(ActivityTypeEnum.SWITCH, {
         cases: [
           { port: 'case_0', label: 'Path 1', condition: '!(${status} == "blocked")' },
           { port: 'case_1', label: 'Path 2', condition: '${priority} > 5' },
@@ -1257,7 +1434,7 @@ describe('transformNodeParameters', () => {
 
     it('leaves cases unchanged when they are not a valid switch case array', () => {
       const cases = [{ port: 'case_0' }]
-      const result = transformNodeParameters(ActivityTypeEnum.SWITCH, { cases })
+      const result = transformStepParameters(ActivityTypeEnum.SWITCH, { cases })
 
       expect(result.cases).toEqual(cases)
     })
@@ -1265,7 +1442,7 @@ describe('transformNodeParameters', () => {
 
   describe('approval', () => {
     it('transforms approver objects to username and group name strings', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.APPROVAL, {
+      const result = transformStepParameters(ActivityTypeEnum.APPROVAL, {
         approver_users: [{ id: 'user-1', username: 'alice' }],
         approver_groups: [{ id: 'group-1', name: 'admins' }],
         timeout: 300,
@@ -1279,7 +1456,7 @@ describe('transformNodeParameters', () => {
     })
 
     it('does not transform approvers for non-approval nodes', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.SCRIPT, {
+      const result = transformStepParameters(ActivityTypeEnum.SCRIPT_PYTHON, {
         approver_users: [{ id: 'user-1', username: 'alice' }],
       })
 
@@ -1289,7 +1466,7 @@ describe('transformNodeParameters', () => {
 
   describe('converge', () => {
     it('strips branches and keeps other parameters', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.CONVERGE, {
+      const result = transformStepParameters(ActivityTypeEnum.CONVERGE, {
         branches: ['a', 'b'],
         timeout: 30,
       })
@@ -1298,7 +1475,7 @@ describe('transformNodeParameters', () => {
     })
 
     it('leaves parameters unchanged when branches is absent', () => {
-      const result = transformNodeParameters(ActivityTypeEnum.CONVERGE, { timeout: 30 })
+      const result = transformStepParameters(ActivityTypeEnum.CONVERGE, { timeout: 30 })
 
       expect(result).toEqual({ timeout: 30 })
     })

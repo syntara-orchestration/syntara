@@ -1,0 +1,481 @@
+import { Button, Flex } from '@patternfly/react-core'
+import type {
+  ConditionActivity,
+  ConvergeActivity,
+  FormDefinition,
+  LoopActivity,
+  SwitchActivity,
+  TaskActivity,
+  WaitActivity,
+} from '@syntara/contracts'
+import { ExecutorTypeEnum } from '@syntara/contracts'
+import type { Node } from '@xyflow/react'
+import type { ReactNode } from 'react'
+import { useState } from 'react'
+
+import { SynStepMenu } from '../../components/steps/SynStepMenu'
+import { FlowNodeType } from '../../constants/nodeTypes'
+import { RegistryStepId } from '../../constants/registryStepIds'
+import { useAlerts } from '../../providers/alerts/AlertContext'
+import {
+  useWorkflowStore,
+  useWorkflowStoreActions,
+  selectCurrentWorkflow,
+  type Activity,
+} from '../../stores/useWorkflowStore'
+import { parseTriggerIndex } from '../../utils/triggerNodeIds'
+import {
+  StepMenuCategory,
+  type StepMenuCategoryUnion,
+  useStepMenuActions,
+} from '../workflows/canvas/nodes/hooks/useStepMenuActions'
+import type { NodeType } from '../workflows/canvas/nodes/NodeType'
+import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
+
+import type { ValidationError } from './builderReducer'
+import { ApprovalStepDetails } from './step-details/ApprovalStepDetails'
+import { ConditionStepDetails } from './step-details/ConditionStepDetails'
+import { ConvergeStepDetails } from './step-details/ConvergeStepDetails'
+import { FormPromptNodeDetails } from './step-details/FormPromptNodeDetails'
+import { LoopStepDetails } from './step-details/LoopStepDetails'
+import { SwitchStepDetails } from './step-details/SwitchStepDetails'
+import { TaskStepDetails } from './step-details/TaskStepDetails'
+import { TriggerStepDetails } from './step-details/TriggerStepDetails'
+import { WaitStepDetails } from './step-details/WaitStepDetails'
+import { StepEditorLayout } from './StepEditorLayout'
+import { getAddModeFormId } from './stepFormIds'
+import { StepRawDataView } from './StepRawDataView'
+import type { WorkflowMetadata } from './types/workflowMetadata'
+import { buildPanelMenuActions } from './utils/panelMenuActions'
+import { renderAddStepContent } from './utils/renderAddStepContent'
+import { resolveIconForStep, resolveIconForType } from './utils/stepIcons'
+import { getStepDisplayNameForNode } from './utils/stepNaming'
+
+/**
+ * IMPORTANT: When adding a new step type, ensure the corresponding StepDetails component
+ * calls onClose() after successfully updating the step. This ensures the side panel
+ * closes automatically after modifications.
+ */
+
+/** Get formId for TASK nodes by checking executor type */
+function getTaskFormId(taskData: Activity): string {
+  const executor = taskData.type
+
+  if (executor === ExecutorTypeEnum.SUB_WORKFLOW) {
+    return 'sub-workflow-node-form'
+  }
+
+  // Check if it's an AAP job template task
+  if (executor === ExecutorTypeEnum.AAP_JOB_TEMPLATE) {
+    return 'aap-job-template-form'
+  }
+
+  // Check if it's an AAP workflow template task
+  if (executor === ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE) {
+    return 'aap-workflow-template-form'
+  }
+
+  // Check if it's an AI Agent task
+  if (executor === ExecutorTypeEnum.AGENTIC) {
+    return 'ai-agent-step-form'
+  }
+
+  // Script or HTTP request
+  if (
+    executor === ExecutorTypeEnum.SCRIPT_PYTHON ||
+    executor === ExecutorTypeEnum.SCRIPT_BASH ||
+    executor === ExecutorTypeEnum.HTTP_REQUEST
+  ) {
+    return 'action-step-form'
+  }
+
+  return 'action-step-form' // Default fallback
+}
+
+/** Get formId for edit mode based on step type */
+function getEditModeFormId(node: Node<NodeType['data']> | undefined): string | undefined {
+  if (!node) return undefined
+  if (node.type === FlowNodeType.TRIGGER) return 'trigger-step-form'
+  if (node.type === FlowNodeType.CONDITION) return 'condition-step-form'
+  if (node.type === FlowNodeType.LOOP) return 'loop-step-form'
+  if (node.type === FlowNodeType.CONVERGE) return 'converge-step-form'
+  if (node.type === FlowNodeType.WAIT) return 'wait-step-form'
+  if (node.type === FlowNodeType.APPROVAL) return 'approval-step-form'
+  if (node.type === FlowNodeType.FORM_PROMPT) return 'form-prompt-step-form'
+  if (node.type === FlowNodeType.SWITCH) return 'switch-step-form'
+  if (node.type === FlowNodeType.TASK) {
+    return getTaskFormId(node.data as Activity)
+  }
+  return undefined
+}
+
+const CONTROL_FLOW_TYPES: ReadonlySet<string> = new Set([
+  FlowNodeType.CONDITION,
+  FlowNodeType.LOOP,
+  FlowNodeType.CONVERGE,
+  FlowNodeType.SWITCH,
+  FlowNodeType.WAIT,
+])
+
+function resolveStepMenuCategory(flowNodeType: string | undefined): StepMenuCategoryUnion {
+  if (flowNodeType === FlowNodeType.TRIGGER) return StepMenuCategory.TRIGGER
+  if (flowNodeType && CONTROL_FLOW_TYPES.has(flowNodeType)) return StepMenuCategory.CONTROL_FLOW
+  return StepMenuCategory.ACTIVITY
+}
+
+function getNodeDisabledState(node: Node<NodeType['data']> | undefined): boolean {
+  if (!node?.data) return false
+  const nodeSettings = Reflect.get(node.data, 'settings') as { disabled?: boolean } | undefined
+  return nodeSettings?.disabled ?? false
+}
+
+/** Renders the appropriate details component for a given node in edit mode. */
+function renderEditModeContent(params: {
+  node: Node<NodeType['data']>
+  currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
+  onClose: () => void
+  onHeaderContentChange: (content: ReactNode | null) => void
+  projectId?: string
+  validationErrors?: ValidationError[]
+  onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
+}): ReactNode {
+  const {
+    node,
+    currentWorkflow,
+    onClose,
+    onHeaderContentChange,
+    projectId,
+    validationErrors,
+    onFormDefinitionCommitted,
+  } = params
+  if (node.type === FlowNodeType.TRIGGER) {
+    const triggerIdx = parseTriggerIndex(node.id) ?? 0
+    const trigger = currentWorkflow?.triggers?.[triggerIdx]
+    if (trigger) {
+      const triggerValidationErrors = validationErrors?.filter((err) => err.nodeId === trigger.id)
+      return (
+        <TriggerStepDetails
+          trigger={trigger}
+          triggerIndex={triggerIdx}
+          onClose={onClose}
+          onHeaderContentChange={onHeaderContentChange}
+          serverValidationErrors={triggerValidationErrors}
+          onFormDefinitionCommitted={onFormDefinitionCommitted}
+        />
+      )
+    }
+  }
+
+  if (node.type === FlowNodeType.TASK) {
+    return (
+      <TaskStepDetails
+        taskData={node.data as TaskActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+        projectId={projectId}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.APPROVAL) {
+    return (
+      <ApprovalStepDetails
+        taskData={node.data as TaskActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+        projectId={projectId}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.FORM_PROMPT) {
+    const activityValidationErrors = validationErrors?.filter((err) => err.nodeId === node.id)
+    return (
+      <FormPromptNodeDetails
+        taskData={node.data as Activity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+        projectId={projectId}
+        serverValidationErrors={activityValidationErrors}
+        onFormDefinitionCommitted={onFormDefinitionCommitted}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.CONDITION) {
+    return (
+      <ConditionStepDetails
+        conditionData={node.data as ConditionActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.LOOP) {
+    return (
+      <LoopStepDetails
+        loopData={node.data as LoopActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.CONVERGE) {
+    return (
+      <ConvergeStepDetails
+        convergeData={node.data as ConvergeActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.SWITCH) {
+    return (
+      <SwitchStepDetails
+        switchData={node.data as SwitchActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+      />
+    )
+  }
+
+  if (node.type === FlowNodeType.WAIT) {
+    return (
+      <WaitStepDetails
+        waitData={node.data as WaitActivity}
+        nodeId={node.id}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+      />
+    )
+  }
+
+  return <StepRawDataView node={node} />
+}
+
+type StepDetailsPanelProps = {
+  mode: 'add' | 'edit'
+  node?: Node<NodeType['data']>
+  stepTypeId?: string | null
+  stepSubtypeId?: string | null
+  sourceNodeId?: string | null
+  replacementNodeId?: string | null
+  executionId?: string | null
+  workflowId?: string | null
+  onConnect?: (sourceId: string, targetId: string) => void
+  onClose: () => void
+  projectId?: string
+  onNavigateToStep?: (nodeId: string) => void
+  onAddStep?: (sourceNodeId: string, sourceHandle?: string) => void
+  docLink?: string
+  workflowMetadata?: WorkflowMetadata
+  onRunStep?: () => void
+  readOnly?: boolean
+  readOnlyReason?: 'version' | 'permission'
+  onStepAdded?: () => void
+  validationErrors?: ValidationError[]
+  onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
+}
+
+type StepDetailsPanelDisplayParams = Pick<
+  StepDetailsPanelProps,
+  'mode' | 'node' | 'stepTypeId' | 'stepSubtypeId' | 'readOnly' | 'onRunStep'
+> & {
+  currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
+  panelMenuActions: ReturnType<typeof buildPanelMenuActions>
+}
+
+function getStepDetailsPanelDisplay(params: StepDetailsPanelDisplayParams) {
+  const { mode, node, stepTypeId, stepSubtypeId, readOnly, onRunStep, currentWorkflow, panelMenuActions } = params
+  const headerActions = panelMenuActions.length > 0 ? <SynStepMenu menuActions={panelMenuActions} /> : null
+  const iconDescriptor =
+    mode === 'edit' && node
+      ? resolveIconForStep(node, currentWorkflow)
+      : resolveIconForType({ stepTypeId, stepSubtypeId })
+  const showInputPanel = mode === 'add' ? stepTypeId !== RegistryStepId.TRIGGER : node?.type !== FlowNodeType.TRIGGER
+  const formId = mode === 'add' ? getAddModeFormId(stepTypeId, stepSubtypeId) : getEditModeFormId(node)
+  const tabBarAction =
+    mode === 'edit' && node?.type !== FlowNodeType.TRIGGER && !readOnly ? (
+      <Button variant="secondary" onClick={onRunStep} type="button">
+        Run step
+      </Button>
+    ) : undefined
+  const panelHeadingText = mode === 'edit' ? getStepDisplayNameForNode(node?.id, node?.data.name) : undefined
+
+  return { headerActions, iconDescriptor, showInputPanel, formId, tabBarAction, panelHeadingText }
+}
+
+type RenderStepDetailsPanelContentParams = Pick<
+  StepDetailsPanelProps,
+  | 'mode'
+  | 'node'
+  | 'stepTypeId'
+  | 'stepSubtypeId'
+  | 'sourceNodeId'
+  | 'replacementNodeId'
+  | 'executionId'
+  | 'workflowId'
+  | 'projectId'
+  | 'onConnect'
+  | 'onClose'
+  | 'onStepAdded'
+  | 'validationErrors'
+  | 'onFormDefinitionCommitted'
+> & {
+  currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
+  onHeaderContentChange: (content: ReactNode | null) => void
+  actions: ReturnType<typeof useWorkflowStoreActions>
+  showError: ReturnType<typeof useAlerts>['showError']
+}
+
+function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentParams): ReactNode {
+  if (params.mode === 'add') {
+    return renderAddStepContent({
+      stepTypeId: params.stepTypeId,
+      stepSubtypeId: params.stepSubtypeId,
+      sourceNodeId: params.sourceNodeId,
+      replacementNodeId: params.replacementNodeId,
+      projectId: params.projectId,
+      onConnect: params.onConnect,
+      onClose: params.onClose,
+      onStepAdded: params.onStepAdded,
+      onHeaderContentChange: params.onHeaderContentChange,
+      actions: params.actions,
+      showError: params.showError,
+    })
+  }
+  if (!params.node) return null
+
+  return (
+    <Flex key={params.node.id} direction={{ default: 'column' }} style={{ height: '100%', minHeight: 0 }}>
+      {renderEditModeContent({
+        node: params.node,
+        currentWorkflow: params.currentWorkflow,
+        onClose: params.onClose,
+        onHeaderContentChange: params.onHeaderContentChange,
+        projectId: params.projectId,
+        validationErrors: params.validationErrors,
+        onFormDefinitionCommitted: params.onFormDefinitionCommitted,
+      })}
+    </Flex>
+  )
+}
+
+function createAddStepHandler(
+  nodeId: string | undefined,
+  onAddStep: ((sourceNodeId: string, sourceHandle?: string) => void) | undefined
+): ((handle?: string) => void) | undefined {
+  if (!nodeId || !onAddStep) return undefined
+  return (handle?: string) => onAddStep(nodeId, handle)
+}
+
+export function StepDetailsPanel(props: StepDetailsPanelProps) {
+  const {
+    mode,
+    node,
+    stepTypeId,
+    stepSubtypeId,
+    sourceNodeId,
+    replacementNodeId,
+    executionId,
+    workflowId,
+    onConnect,
+    onClose,
+    projectId,
+    onNavigateToStep,
+    onAddStep,
+    onRunStep,
+    readOnly,
+    readOnlyReason,
+    onStepAdded,
+    validationErrors,
+    onFormDefinitionCommitted,
+  } = props
+  const { showError } = useAlerts()
+  // Use typed selector for optimized subscription
+  const currentWorkflow = useWorkflowStore(selectCurrentWorkflow)
+  const [headerContent, setHeaderContent] = useState<ReactNode | null>(null)
+  // Use action accessor - component won't re-render when store state changes
+  const actions = useWorkflowStoreActions()
+  const nodeId = node?.id
+  const isTriggerNode = node?.type === FlowNodeType.TRIGGER
+  const triggerIndex = isTriggerNode ? parseTriggerIndex(nodeId ?? '') : undefined
+  const stepMenuCategory = resolveStepMenuCategory(node?.type)
+  const nodeAddStepHandler = createAddStepHandler(nodeId, onAddStep)
+  const menuActions = useStepMenuActions({
+    nodeId: nodeId ?? 'unknown',
+    stepCategory: stepMenuCategory,
+    triggerIndex: isTriggerNode ? triggerIndex : undefined,
+    disabled: getNodeDisabledState(node),
+  })
+  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, onClose)
+  const { headerActions, iconDescriptor, showInputPanel, formId, tabBarAction, panelHeadingText } =
+    getStepDetailsPanelDisplay({
+      mode,
+      node,
+      stepTypeId,
+      stepSubtypeId,
+      readOnly,
+      onRunStep,
+      currentWorkflow,
+      panelMenuActions,
+    })
+  const headerIcon = renderStepIcon(iconDescriptor.icon, iconDescriptor.id, 'header')
+  const parametersContent = renderStepDetailsPanelContent({
+    mode,
+    node,
+    stepTypeId,
+    stepSubtypeId,
+    sourceNodeId,
+    replacementNodeId,
+    executionId,
+    workflowId,
+    projectId,
+    onConnect,
+    onClose,
+    onStepAdded,
+    validationErrors,
+    onFormDefinitionCommitted,
+    currentWorkflow,
+    onHeaderContentChange: setHeaderContent,
+    actions,
+    showError,
+  })
+
+  return (
+    <StepEditorLayout
+      parametersContent={parametersContent}
+      headerContent={headerContent}
+      headerIcon={headerIcon}
+      headerActions={headerActions}
+      docLink={props.docLink}
+      showInputPanel={showInputPanel}
+      nodeId={node?.id}
+      node={node}
+      executionId={executionId}
+      workflowId={workflowId}
+      onClose={onClose}
+      sourceNodeId={sourceNodeId}
+      formId={formId}
+      showNavigation={mode === 'edit'}
+      onNavigateToStep={onNavigateToStep}
+      onAddStep={nodeAddStepHandler}
+      workflowMetadata={props.workflowMetadata}
+      tabBarAction={tabBarAction}
+      readOnly={readOnly}
+      readOnlyReason={readOnlyReason}
+      mode={mode}
+      panelHeadingText={panelHeadingText}
+    />
+  )
+}

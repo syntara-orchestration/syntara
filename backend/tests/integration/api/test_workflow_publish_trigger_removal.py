@@ -31,10 +31,10 @@ def _def_with_triggers(trigger_ids: list[str]) -> dict[str, Any]:
     triggers: list[dict[str, Any]] = [{"id": "manual1", "type": "manual_trigger", "parameters": {}}]
     triggers += [{"id": tid, "type": "subworkflow_trigger", "parameters": {}} for tid in trigger_ids]
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "trigger-removal-test",
         "triggers": triggers,
-        "nodes": [{"id": "s", "type": "script", "parameters": {"language": "bash", "code": "echo hi"}}],
+        "nodes": [{"id": "s", "type": "script_bash", "parameters": {"code": "echo hi"}}],
         "edges": [{"from": "manual1", "to": "s"}],
     }
 

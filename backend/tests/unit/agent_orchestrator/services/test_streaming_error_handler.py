@@ -10,7 +10,12 @@ from uuid import uuid4
 
 import pytest
 
-from syntara.agent_orchestrator.exceptions import AgentTimeoutError, ToolDiscoveryError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    AgentTimeoutError,
+    StructuredOutputValidationError,
+    ToolDiscoveryError,
+    ToolSelectionUnavailableError,
+)
 from syntara.agent_orchestrator.services.error_handler import (
     ERROR_TYPE_BASE_URI,
     classify_streaming_error,
@@ -33,10 +38,14 @@ pytestmark = pytest.mark.unit
         (Exception("Unauthorized: Invalid API key"), "AUTHENTICATION_FAILED", False),
         (Exception("HTTP 401: Unauthorized"), "AUTHENTICATION_FAILED", False),
         (Exception("HTTP 403: Forbidden"), "AUTHENTICATION_FAILED", False),
-        # Upstream server errors
+        # Upstream server errors — any 5xx status, not just 500/502/503
         (Exception("HTTP 500: Internal Server Error"), "UPSTREAM_ERROR", True),
         (Exception("HTTP 502: Bad Gateway"), "UPSTREAM_ERROR", True),
         (Exception("HTTP 503: Service Unavailable"), "UPSTREAM_ERROR", True),
+        (Exception("HTTP 504: Gateway Timeout"), "UPSTREAM_ERROR", True),
+        (Exception("HTTP 520: Web Server Returned an Unknown Error"), "UPSTREAM_ERROR", True),
+        (Exception("HTTP 522: Connection Timed Out"), "UPSTREAM_ERROR", True),
+        (Exception("HTTP 529: Overloaded"), "UPSTREAM_ERROR", True),
         # Network errors
         (Exception("Connection refused by host"), "CONNECTION_ERROR", True),
         (Exception("Network unreachable"), "CONNECTION_ERROR", True),
@@ -79,10 +88,21 @@ pytestmark = pytest.mark.unit
             "TOOL_SELECTION_UNAVAILABLE",
             False,
         ),
+        # LangGraph checkpoint msgpack failures (not generic serialization errors)
+        (
+            TypeError("Type is not msgpack serializable: ToolMessage"),
+            "TOOL_RESULT_SERIALIZATION_FAILED",
+            False,
+        ),
         # Unknown errors
         (ValueError("Invalid input format"), "UNKNOWN_ERROR", False),
+        (Exception("Object is not serializable to JSON"), "UNKNOWN_ERROR", False),
         (Exception("Something went wrong"), "UNKNOWN_ERROR", False),
         (Exception(""), "UNKNOWN_ERROR", False),
+        # A 4xx status is not a server error
+        (Exception("HTTP 404: Not Found"), "UNKNOWN_ERROR", False),
+        # 5xx-looking digit runs embedded in unrelated numbers are not status codes
+        (Exception("Stream stopped after 1529 tokens (request id 7a520b)"), "UNKNOWN_ERROR", False),
     ],
     ids=[
         "timeout",
@@ -95,6 +115,10 @@ pytestmark = pytest.mark.unit
         "upstream_500",
         "upstream_502",
         "upstream_503",
+        "upstream_504",
+        "upstream_520",
+        "upstream_522",
+        "upstream_529",
         "network_refused",
         "network_unreachable",
         "network_timeout",
@@ -103,9 +127,13 @@ pytestmark = pytest.mark.unit
         "tool_discovery_zero_provision",
         "tool_discovery_zero_match",
         "tool_selection_unavailable",
+        "tool_result_msgpack_serialization",
         "unknown_value_error",
+        "unknown_non_msgpack_serializable",
         "unknown_generic",
         "unknown_empty",
+        "unknown_4xx",
+        "unknown_embedded_digit_run",
     ],
 )
 def test_error_classification(
@@ -153,6 +181,38 @@ def test_mixed_error_signals_priority() -> None:
     assert error.code == "RATE_LIMIT_EXCEEDED"
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "HTTP 429: Too Many Requests; upstream returned 502",
+        "Upstream error 520 (previous attempt got 429)",
+    ],
+    ids=["429_with_5xx", "5xx_with_429"],
+)
+def test_5xx_not_masked_by_rate_limit_check(message: str) -> None:
+    """A genuine 5xx must win over an incidental 429 mention in the message."""
+    error = classify_streaming_error(Exception(message))
+
+    assert error.code == "UPSTREAM_ERROR"
+    assert error.retryable is True
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "HTTP 401: Unauthorized; upstream provider returned 500",
+        "HTTP 403: Forbidden (gateway 503)",
+    ],
+    ids=["401_with_5xx", "403_with_5xx"],
+)
+def test_5xx_not_masked_by_auth_check(message: str) -> None:
+    """A genuine 5xx must win over an incidental 401/403 mention in the message."""
+    error = classify_streaming_error(Exception(message))
+
+    assert error.code == "UPSTREAM_ERROR"
+    assert error.retryable is True
+
+
 def test_tool_discovery_not_misclassified_as_llm_network_error() -> None:
     """ToolDiscoveryError with ConnectionError in the message must not look like LLM network failure."""
     exception = ToolDiscoveryError("Failed to discover MCP integrations: ConnectionError: Tool Manager unavailable")
@@ -166,6 +226,18 @@ def test_tool_discovery_not_misclassified_as_llm_network_error() -> None:
     assert "ConnectionError" not in (error.detail or "")
     assert "Tool Manager unavailable" not in (error.detail or "")
     assert "could not be discovered" in (error.detail or "")
+
+
+def test_structured_output_validation_classified_by_type() -> None:
+    """StructuredOutputValidationError gets a typed friendly detail, not the generic streaming fallback."""
+    exception = StructuredOutputValidationError(invocation_id=str(uuid4()))
+    error = classify_streaming_error(exception, uuid4())
+
+    assert error.code == "STRUCTURED_OUTPUT_VALIDATION_FAILED"
+    assert error.retryable is True
+    assert error.title == "Structured Output Validation Failed"
+    assert "did not match the response schema" in (error.detail or "")
+    assert error.code != "UNKNOWN_ERROR"
 
 
 def test_tool_selection_not_default_llm_streaming_error() -> None:
@@ -228,6 +300,26 @@ def test_agent_timeout_takes_precedence_over_builtin_timeout() -> None:
     # Must be AGENT_TIMEOUT not STREAM_TIMEOUT
     assert error.code == "AGENT_TIMEOUT"
     assert error.retryable is False
+
+
+def test_tool_result_serialization_failure_not_generic_llm_error() -> None:
+    """Tool-result serialization failures must surface distinctly.
+
+    A LangGraph checkpoint TypeError for a non-msgpack-serializable ToolMessage
+    must surface as an actionable tool-result serialization category, not fall
+    through to the generic UNKNOWN_ERROR / "LLM Streaming Error" bucket.
+    """
+    invocation_id = uuid4()
+    exception = TypeError("Type is not msgpack serializable: ToolMessage")
+    error = classify_streaming_error(exception, invocation_id)
+
+    assert error.code == "TOOL_RESULT_SERIALIZATION_FAILED"
+    assert error.retryable is False
+    assert error.title == "Tool Result Serialization Failed"
+    assert error.type == f"{ERROR_TYPE_BASE_URI}/tool-result-serialization-error"
+    assert error.instance == f"/invocations/{invocation_id}"
+    assert error.code != "UNKNOWN_ERROR"
+    assert "could not be serialized" in (error.detail or "")
 
 
 def test_multiple_invocations_independent() -> None:

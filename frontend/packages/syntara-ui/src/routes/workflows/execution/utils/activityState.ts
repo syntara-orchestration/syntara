@@ -361,7 +361,7 @@ export function buildActivityStateMap(
 }
 
 // Wire-format separator for per-iteration composite keys (e.g. "body-1#iter-2").
-// Mirrored in backend: src/syntara/workflows/workflow_engine/services/activity_sync_service.py
+// Mirrored in backend: src/syntara/workflow_runtime/engines/temporal/services/activity_sync_service.py
 const COMPOSITE_ITER_SEP = '#iter-'
 
 /**
@@ -387,7 +387,7 @@ export function parseCompositeKey(activityId: string): { baseId: string; iterati
  * use `{canvasId}#iter-{n}` with a monotonic counter, not `loop_iteration_path`.
  */
 export function latestActivityStateForCanvasNode(
-  activityStates: Map<string, ActivityState>,
+  activityStates: ReadonlyMap<string, ActivityState>,
   canvasId: string
 ): ActivityState | undefined {
   let latestIter = -1

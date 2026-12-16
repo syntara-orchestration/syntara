@@ -88,8 +88,10 @@ export type SynListPanelViewProps = {
    */
   toolbar?: ReactNode
   /**
-   * Background refetch in progress — disables toolbar interaction while the body (the table)
-   * continues to render. Wire to TanStack Query's `query.isFetching`.
+   * Background refetch in progress. Wire to TanStack Query's `query.isFetching`.
+   *
+   * The toolbar is disabled only while fetching and the table is not yet shown (empty/error);
+   * during a background refetch with data on screen, filters stay interactive.
    *
    * Consumers should swap `<Tbody>` for `<SynListPanelSkeletonTbody>` when this is true so rows
    * animate while the fresh data loads. Do NOT use this for the initial load — use `isPending`.
@@ -150,16 +152,17 @@ export function SynListPanelView({
 }: SynListPanelViewProps) {
   const showBody = !isPending && !error && !isEmpty
   const tabCtx = useSynListPanelTabContext()
+  const disableToolbar = Boolean(isFetching && !showBody)
 
   const content = (
     <>
       {!isPending && toolbar && (
         <StackItem>
           <fieldset
-            disabled={isFetching}
-            className={isFetching ? `${styles.toolbarFieldset} ${styles.toolbarDisabled}` : styles.toolbarFieldset}
+            disabled={disableToolbar}
+            className={disableToolbar ? `${styles.toolbarFieldset} ${styles.toolbarDisabled}` : styles.toolbarFieldset}
           >
-            {isFetching && <legend className="pf-v6-u-screen-reader">Filters — loading</legend>}
+            {disableToolbar && <legend className="pf-v6-u-screen-reader">Filters — loading</legend>}
             {toolbar}
           </fieldset>
         </StackItem>
@@ -250,16 +253,26 @@ export type SynListPanelTableProps = {
   isExpandable?: boolean
   /** Opt out of fixed table layout (rarely needed). */
   useFixedLayout?: boolean
+  /** PatternFly compact density; defaults to compact resource list styling. */
+  isCompact?: boolean
 }
 
 /** Paginated scrollable table for use inside `SynListPanel`. */
-export function SynListPanelTable({ children, caption, footer, isExpandable, useFixedLayout }: SynListPanelTableProps) {
+export function SynListPanelTable({
+  children,
+  caption,
+  footer,
+  isExpandable,
+  useFixedLayout,
+  isCompact,
+}: SynListPanelTableProps) {
   return (
     <SynScrollableTableContainer
       caption={caption}
       footer={footer}
       isExpandable={isExpandable}
       useFixedLayout={useFixedLayout}
+      isCompact={isCompact}
     >
       {children}
     </SynScrollableTableContainer>
@@ -302,16 +315,31 @@ export type SynListPanelTabsProps = Omit<TabsProps, 'activeKey' | 'onSelect' | '
   validTabs?: string[]
   /** `<Tab>` elements. */
   children: ReactNode
+  /** Render the active nested route in the selected tab panel. */
+  renderPanel?: (activeTab: string) => ReactNode
+  /** Accessible panel names by tab key. Unlisted panels use their tab key as a fallback. */
+  tabPanelLabels?: Readonly<Record<string, string>>
+  /** Applies the full-height spacing layout used by nested detail tabs. */
+  routePanelLayout?: 'detail'
 }
 
 /** URL-driven tabs for use inside `SynListPanel`. */
-export function SynListPanelTabs({ basePath, defaultTab, validTabs, children, ...tabsProps }: SynListPanelTabsProps) {
+export function SynListPanelTabs({
+  basePath,
+  defaultTab,
+  validTabs,
+  children,
+  renderPanel,
+  tabPanelLabels,
+  routePanelLayout,
+  ...tabsProps
+}: SynListPanelTabsProps) {
   const tabCtx = useSynListPanelTabContext()
 
   // Inject tabContentId into each Tab so PF's aria-controls targets the panel rendered by
   // the corresponding SynListPanelView (which provides the matching id via SynListPanelTabContext).
   // Cast via `unknown` because React.Children.map's inferred type is broader than ReactNode.
-  const clonedChildren = (tabCtx
+  const clonedChildren = (tabCtx && !renderPanel
     ? React.Children.map(children, (child) => {
         if (!React.isValidElement(child)) return child
         const tab = child as React.ReactElement<{ eventKey: string | number; tabContentId?: string }>
@@ -320,8 +348,16 @@ export function SynListPanelTabs({ basePath, defaultTab, validTabs, children, ..
     : children) as unknown as React.ReactNode
 
   return (
-    <StackItem>
-      <SynUrlTabs basePath={basePath} defaultTab={defaultTab} validTabs={validTabs} {...tabsProps}>
+    <StackItem isFilled={!!renderPanel} className={renderPanel ? styles.tabsWithPanel : undefined}>
+      <SynUrlTabs
+        basePath={basePath}
+        defaultTab={defaultTab}
+        validTabs={validTabs}
+        renderPanel={renderPanel}
+        tabPanelLabels={tabPanelLabels}
+        routePanelLayout={routePanelLayout}
+        {...tabsProps}
+      >
         {clonedChildren}
       </SynUrlTabs>
     </StackItem>

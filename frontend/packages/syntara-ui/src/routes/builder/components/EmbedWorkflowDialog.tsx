@@ -1,11 +1,11 @@
 /**
- * Embed Workflow dialog (SDP R12, R15, R16).
+ * Embed Workflow dialog.
  *
  * Select a published workflow in the current project, preview what will be copied
  * (steps, connections, excluded triggers, and any credential/integration references),
  * then insert the copied subgraph into the current workflow as one undoable action.
  *
- * Security (SDP R5): a copied step that references a credential/integration cannot be
+ * Security: a copied step that references a credential/integration cannot be
  * verified as authorized at copy time, so Embed is BLOCKED for such sources pending the
  * authorization-at-use review — we never silently copy an unauthorized reference, and we
  * introduce no new authorization model.
@@ -35,7 +35,7 @@ import { useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../../client'
 import { SynSelect } from '../../../components/SynSelect'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { useEmbeddableWorkflows } from '../useEmbeddableWorkflows'
 import { useEmbedWorkflow } from '../useEmbedWorkflow'

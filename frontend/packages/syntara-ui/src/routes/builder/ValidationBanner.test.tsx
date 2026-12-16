@@ -1,10 +1,14 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { useWorkflowStore } from '../../stores/useWorkflowStore'
+import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
+
 import type { ValidationError } from './builderReducer'
-import { AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE } from './node-forms/triggerFormSchema'
+import { AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE } from './step-forms/triggerFormSchema'
 import {
   humanizeValidationMessage,
   mergeHumanizedMessages,
@@ -182,6 +186,10 @@ describe('mergeHumanizedMessages', () => {
 describe('ValidationBanner', () => {
   const mockDispatch = vi.fn()
 
+  afterEach(() => {
+    useWorkflowStore.getState().setWorkflow(null)
+  })
+
   it('renders nothing when errors is empty', () => {
     const { container } = render(<ValidationBanner errors={[]} dismissed={false} dispatch={mockDispatch} />)
 
@@ -225,6 +233,49 @@ describe('ValidationBanner', () => {
     expect(screen.getByText('Saved with 1 warning')).toBeInTheDocument()
   })
 
+  it('uses the authored field label for form-definition findings', async () => {
+    const workflow: WorkflowDefinition = {
+      schema_version: '2.0.0',
+      name: 'Test workflow',
+      description: '',
+      triggers: [],
+      workflow: {
+        activities: [
+          {
+            id: 'form-1',
+            type: ActivityTypeEnum.FORM_PROMPT,
+            name: 'Intake form',
+            parameters: {
+              form_definition: {
+                fields: [{ type: 'text', value_name: 'notes', label: 'Deployment notes' }],
+              },
+            },
+          },
+        ],
+      },
+    }
+    useWorkflowStore.getState().setWorkflow(workflow)
+
+    render(
+      <ValidationBanner
+        errors={[
+          {
+            message: "Invalid field type 'textarea' in form prompt field definition",
+            nodeId: 'form-1',
+            fieldPath: 'parameters.form_definition.fields.0.type',
+          },
+        ]}
+        dismissed={false}
+        dispatch={mockDispatch}
+      />
+    )
+    await expandAlert()
+
+    expect(
+      screen.getByText("Deployment notes — Invalid field type 'textarea' in form prompt field definition")
+    ).toBeInTheDocument()
+  })
+
   it('dispatches DISMISS_VALIDATION_BANNER when close button is clicked', async () => {
     const errors: ValidationError[] = [{ message: 'Some error', nodeId: null }]
 
@@ -237,11 +288,11 @@ describe('ValidationBanner', () => {
   })
 
   it('renders node name as clickable term in description list', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [{ message: 'MyNode: is disconnected', nodeId: 'node-1', nodeName: 'MyNode' }]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -250,7 +301,7 @@ describe('ValidationBanner', () => {
   })
 
   it('renders a self-reference finding with the offending step as a navigable link', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message:
@@ -262,18 +313,18 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     const user = await expandAlert()
 
     const stepLink = screen.getByRole('button', { name: 'Call myself' })
     expect(stepLink).toBeInTheDocument()
     await user.click(stepLink)
-    expect(onNavigateToNode).toHaveBeenCalledWith('call_self')
+    expect(onNavigateToStep).toHaveBeenCalledWith('call_self')
   })
 
   it('links unprefixed webhook errors to nodeId when nodeName is missing', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message: '[] should be non-empty',
@@ -283,19 +334,19 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     const user = await expandAlert()
 
     expect(screen.queryByText('Workflow')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'snow_trigger' }))
 
-    expect(onNavigateToNode).toHaveBeenCalledWith('snow_trigger')
+    expect(onNavigateToStep).toHaveBeenCalledWith('snow_trigger')
     expect(screen.getByText(AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE)).toBeInTheDocument()
   })
 
   it('prefers nodeName over nodeId for unprefixed webhook errors', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message: '[] should be non-empty',
@@ -306,7 +357,7 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -314,29 +365,29 @@ describe('ValidationBanner', () => {
     expect(screen.queryByRole('button', { name: 'snow_trigger' })).not.toBeInTheDocument()
   })
 
-  it('calls onNavigateToNode when node term link is clicked', async () => {
-    const onNavigateToNode = vi.fn()
+  it('calls onNavigateToStep when node term link is clicked', async () => {
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [{ message: 'MyNode: is disconnected', nodeId: 'node-1', nodeName: 'MyNode' }]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     const user = await expandAlert()
 
     await user.click(screen.getByRole('button', { name: 'MyNode' }))
 
-    expect(onNavigateToNode).toHaveBeenCalledWith('node-1')
+    expect(onNavigateToStep).toHaveBeenCalledWith('node-1')
   })
 
   it('groups plain errors under Workflow without a link', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       { message: 'Missing trigger', nodeId: null },
       { message: 'Some raw error', nodeId: null },
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -346,7 +397,7 @@ describe('ValidationBanner', () => {
     expect(screen.queryByRole('button', { name: 'Workflow' })).not.toBeInTheDocument()
   })
 
-  it('renders terms as plain text when onNavigateToNode is not provided', async () => {
+  it('renders terms as plain text when onNavigateToStep is not provided', async () => {
     const errors: ValidationError[] = [
       { message: 'MyNode: is disconnected', nodeId: 'node-1', nodeName: 'MyNode' },
       { message: 'Missing trigger', nodeId: null },
@@ -363,7 +414,7 @@ describe('ValidationBanner', () => {
   })
 
   it('humanizes and merges structured backend errors with node name term', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message: "'language' is a required property",
@@ -378,7 +429,7 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -387,13 +438,13 @@ describe('ValidationBanner', () => {
   })
 
   it('humanizes simple prefixed errors with node name term', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       { message: "Script4: 'language' is a required property", nodeId: 'node-1', nodeName: 'Script4' },
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -402,7 +453,7 @@ describe('ValidationBanner', () => {
   })
 
   it('stacks multiple errors vertically under the same node', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message: "'123_bad_id' does not match '^[a-zA-Z_][a-zA-Z0-9_]*$'",
@@ -417,7 +468,7 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -443,7 +494,7 @@ describe('ValidationBanner', () => {
   })
 
   it('displays field name from fieldPath for non-empty validation errors', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message: "'' should be non-empty",
@@ -454,7 +505,7 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 
@@ -463,14 +514,14 @@ describe('ValidationBanner', () => {
   })
 
   it('has no accessibility violations', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       { message: 'MyNode: is disconnected', nodeId: 'node-1', nodeName: 'MyNode' },
       { message: 'Missing trigger', nodeId: null },
     ]
 
     const { container } = render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     await expandAlert()
 

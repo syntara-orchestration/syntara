@@ -21,10 +21,10 @@
  */
 
 import { test, expect, toAppUrl } from './fixtures'
-import { addScheduleTrigger, openScheduleTriggerForEditing } from './helpers/v2-nodes'
+import { addScheduleTrigger, openScheduleTriggerForEditing } from './helpers/v2-steps'
 import {
   buildUniqueName,
-  closeNodeEditorPanel,
+  closeStepEditorPanel,
   deleteWorkflow,
   openWorkflowInBuilder,
   selectProjectIfRequired,
@@ -46,7 +46,7 @@ test.describe('Schedule Trigger — UI-19', () => {
     test('Schedule trigger button is visible in trigger selection', async ({ app }) => {
       await app.goto(toAppUrl('/workflow-builder/new'))
 
-      await expect(app.getByRole('heading', { name: /select a trigger node/i })).toBeVisible({
+      await expect(app.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({
         timeout: 15_000,
       })
       await expect(app.getByRole('button', { name: 'Schedule trigger' })).toBeVisible()
@@ -55,7 +55,7 @@ test.describe('Schedule Trigger — UI-19', () => {
     test('Clicking Schedule trigger opens the schedule configuration form', async ({ app }) => {
       await app.goto(toAppUrl('/workflow-builder/new'))
 
-      await expect(app.getByRole('heading', { name: /select a trigger node/i })).toBeVisible({
+      await expect(app.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({
         timeout: 15_000,
       })
       await app.getByRole('button', { name: 'Schedule trigger' }).click()
@@ -73,7 +73,7 @@ test.describe('Schedule Trigger — UI-19', () => {
   test.describe('Schedule type modes', () => {
     test('Visual schedule builder renders required fields', async ({ app }) => {
       await app.goto(toAppUrl('/workflow-builder/new'))
-      await expect(app.getByRole('heading', { name: /select a trigger node/i })).toBeVisible({
+      await expect(app.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({
         timeout: 15_000,
       })
       await app.getByRole('button', { name: 'Schedule trigger' }).click()
@@ -91,7 +91,7 @@ test.describe('Schedule Trigger — UI-19', () => {
 
     test('Custom cron expression mode hides the schedule builder fields', async ({ app }) => {
       await app.goto(toAppUrl('/workflow-builder/new'))
-      await expect(app.getByRole('heading', { name: /select a trigger node/i })).toBeVisible({
+      await expect(app.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({
         timeout: 15_000,
       })
       await app.getByRole('button', { name: 'Schedule trigger' }).click()
@@ -111,7 +111,7 @@ test.describe('Schedule Trigger — UI-19', () => {
 
     test('Frequency options include Daily, Weekly, Monthly, Yearly', async ({ app }) => {
       await app.goto(toAppUrl('/workflow-builder/new'))
-      await expect(app.getByRole('heading', { name: /select a trigger node/i })).toBeVisible({
+      await expect(app.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({
         timeout: 15_000,
       })
       await app.getByRole('button', { name: 'Schedule trigger' }).click()
@@ -128,7 +128,7 @@ test.describe('Schedule Trigger — UI-19', () => {
 
     test('Custom cron expression mode is available', async ({ app }) => {
       await app.goto(toAppUrl('/workflow-builder/new'))
-      await expect(app.getByRole('heading', { name: /select a trigger node/i })).toBeVisible({
+      await expect(app.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({
         timeout: 15_000,
       })
       await app.getByRole('button', { name: 'Schedule trigger' }).click()
@@ -161,11 +161,11 @@ test.describe('Schedule Trigger — UI-19', () => {
         // Add a connected action so the workflow can be saved
         const panel = await clickAddConnectedStep(app)
         await panel.getByRole('button', { name: 'Action', exact: true }).click()
-        await panel.getByRole('button', { name: 'Script', exact: true }).click()
+        await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
         await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Scheduled action')
         await fillCodeEditor(app, { value: 'print("running")' })
         await app.getByRole('button', { name: 'Create', exact: true }).click()
-        await closeNodeEditorPanel(app)
+        await closeStepEditorPanel(app)
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
@@ -193,11 +193,11 @@ test.describe('Schedule Trigger — UI-19', () => {
 
         const panel = await clickAddConnectedStep(app)
         await panel.getByRole('button', { name: 'Action', exact: true }).click()
-        await panel.getByRole('button', { name: 'Script', exact: true }).click()
+        await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
         await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Report action')
         await fillCodeEditor(app, { value: 'print("report")' })
         await app.getByRole('button', { name: 'Create', exact: true }).click()
-        await closeNodeEditorPanel(app)
+        await closeStepEditorPanel(app)
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
@@ -221,11 +221,11 @@ test.describe('Schedule Trigger — UI-19', () => {
 
         const panel = await clickAddConnectedStep(app)
         await panel.getByRole('button', { name: 'Action', exact: true }).click()
-        await panel.getByRole('button', { name: 'Script', exact: true }).click()
+        await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
         await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Continuous action')
         await fillCodeEditor(app, { value: 'print("running")' })
         await app.getByRole('button', { name: 'Create', exact: true }).click()
-        await closeNodeEditorPanel(app)
+        await closeStepEditorPanel(app)
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
@@ -258,11 +258,11 @@ test.describe('Schedule Trigger — UI-19', () => {
 
         const panel = await clickAddConnectedStep(app)
         await panel.getByRole('button', { name: 'Action', exact: true }).click()
-        await panel.getByRole('button', { name: 'Script', exact: true }).click()
+        await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
         await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Action')
         await fillCodeEditor(app, { value: 'print("ok")' })
         await app.getByRole('button', { name: 'Create', exact: true }).click()
-        await closeNodeEditorPanel(app)
+        await closeStepEditorPanel(app)
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
@@ -299,11 +299,11 @@ test.describe('Schedule Trigger — UI-19', () => {
 
         const panel = await clickAddConnectedStep(app)
         await panel.getByRole('button', { name: 'Action', exact: true }).click()
-        await panel.getByRole('button', { name: 'Script', exact: true }).click()
+        await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
         await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Action')
         await fillCodeEditor(app, { value: 'print("ok")' })
         await app.getByRole('button', { name: 'Create', exact: true }).click()
-        await closeNodeEditorPanel(app)
+        await closeStepEditorPanel(app)
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)

@@ -8,28 +8,33 @@
  * 3. Builder run history panel kebab menu
  *
  * Requires a real backend with Temporal — the workflow must complete before
- * retry actions become available.
+ * retry actions become available. Uses a short wait node (not script) so the
+ * fixture does not depend on Execution Plane cold-start dispatch.
  */
 
 import { test, expect, toAppUrl, type Page } from '../fixtures'
-import { buildUniqueName, openBuilderById } from '../helpers/workflows'
-import { apiRequest, createWorkflowViaApi, deleteWorkflowViaApi, ensureProject, getAuthToken } from '../utils/api'
+import { buildUniqueName, openBuilderById, expectCanvasStepTitleVisible } from '../helpers/workflows'
+import {
+  apiRequest,
+  createWorkflowViaApi,
+  deleteWorkflowViaApi,
+  ensureProject,
+  getAuthToken,
+  pollExecutionStatus,
+  TERMINAL_STATUSES,
+} from '../utils/api'
 
-const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled']
-
-async function pollExecutionUntilDone(page: Page, executionId: string, token: string): Promise<void> {
-  await expect(async () => {
-    const resp = await apiRequest(page, 'get', `/executions/${executionId}`, { token })
-    const exec = (await resp.json()) as { status: string }
-    expect(TERMINAL_STATUSES).toContain(exec.status)
-  }).toPass({ timeout: 60_000, intervals: [2_000] })
-}
+/** Podman Compose E2E and merge queue runs need more headroom for Temporal to finish under load. */
+const TERMINAL_POLL_TIMEOUT_MS = process.env.CI ? 180_000 : 90_000
 
 let workflowId: string | null = null
 let completedExecutionId: string | null = null
 const retriedExecutionIds: string[] = []
 
 test.beforeAll(async ({ browser }) => {
+  // Hook default matches test timeout (60s); allow the full terminal poll budget.
+  test.setTimeout(TERMINAL_POLL_TIMEOUT_MS + 30_000)
+
   const page = await browser.newPage()
   try {
     const project = await ensureProject(page)
@@ -44,24 +49,28 @@ test.beforeAll(async ({ browser }) => {
       triggers: [{ id: 'trigger_manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
       nodes: [
         {
-          id: 'echo_node',
-          type: 'script',
-          name: 'Quick Echo',
-          parameters: { language: 'bash', code: 'echo done' },
+          id: 'quick_wait',
+          type: 'wait',
+          name: 'Quick Wait',
+          parameters: { duration: 1 },
         },
       ],
-      edges: [{ from: 'trigger_manual', to: 'echo_node' }],
+      edges: [{ from: 'trigger_manual', to: 'quick_wait' }],
     }))
 
     const runResp = await apiRequest(page, 'post', '/executions', {
       token,
       data: { workflow_id: workflowId, trigger_node_id: 'trigger_manual' },
     })
-    if (runResp.ok()) {
-      const body = (await runResp.json()) as { id: string }
-      completedExecutionId = body.id
-      await pollExecutionUntilDone(page, completedExecutionId, token)
+    if (!runResp.ok()) {
+      throw new Error(`Failed to start retry fixture execution: ${runResp.status()} ${await runResp.text()}`)
     }
+    const body = (await runResp.json()) as { id: string }
+    completedExecutionId = body.id
+    await pollExecutionStatus(page, completedExecutionId, TERMINAL_STATUSES, {
+      token,
+      timeout: TERMINAL_POLL_TIMEOUT_MS,
+    })
   } finally {
     await page.close()
   }
@@ -107,11 +116,21 @@ test.describe('Retry Execution', () => {
       await expect(app.getByRole('heading', { level: 1 })).toBeVisible()
 
       await app.getByRole('button', { name: 'Retry run' }).click()
-
       const dialog = app.getByRole('dialog')
+      const retryMenuItem = app.getByRole('menuitem', { name: 'Retry run', exact: true })
+
+      // Retryable runs that support retry from failure expose the standard
+      // retry action in a menu; older runs open the confirmation dialog
+      // directly. Accept both states while still requiring the action to open
+      // one of them.
+      await expect.poll(async () => (await dialog.isVisible()) || (await retryMenuItem.isVisible())).toBe(true)
+      if (await retryMenuItem.isVisible()) await retryMenuItem.click()
+
       await expect(dialog).toBeVisible()
       await expect(dialog.getByText('Retry run?')).toBeVisible()
-      await expect(dialog.getByText(/You are about to retry this workflow run/)).toBeVisible()
+      await expect(dialog).toContainText(
+        /You are about to retry this workflow run|This run used an older version of the workflow/
+      )
 
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await expect(dialog).not.toBeVisible()
@@ -124,9 +143,12 @@ test.describe('Retry Execution', () => {
       await app.getByRole('button', { name: 'Retry run' }).click()
 
       const dialog = app.getByRole('dialog')
+      const retryMenuItem = app.getByRole('menuitem', { name: 'Retry run', exact: true })
+      await expect.poll(async () => (await dialog.isVisible()) || (await retryMenuItem.isVisible())).toBe(true)
+      if (await retryMenuItem.isVisible()) await retryMenuItem.click()
       await expect(dialog).toBeVisible()
 
-      await dialog.getByRole('button', { name: 'Retry run' }).click()
+      await dialog.getByRole('button', { name: /^(Retry run|Retry original version)$/ }).click()
 
       await expect(app.getByText('Execution retry started')).toBeVisible({ timeout: 10_000 })
 
@@ -166,7 +188,7 @@ test.describe('Retry Execution', () => {
       expect(workflowId, 'workflowId must be set by beforeAll').not.toBeNull()
 
       await openBuilderById(app, workflowId!)
-      await expect(app.getByText('Manual trigger')).toBeVisible({ timeout: 30_000 })
+      await expectCanvasStepTitleVisible(app, 'Manual trigger', { timeout: 30_000 })
 
       // Open run history via the builder kebab menu → "Run history" item
       const workflowKebab = app.getByRole('button', { name: 'Workflow actions' })

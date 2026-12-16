@@ -15,7 +15,6 @@ from uuid import UUID
 
 import pytest
 from orchestrator_test_sdk.e2e.helpers import HTTPBIN_URL as _HTTPBIN_URL
-from orchestrator_test_sdk.e2e.helpers import requires_httpbin
 from syntara_api_client.api import SyntaraApiRegistry
 from syntara_api_client.models import (
     ExecutionCreate,
@@ -118,14 +117,14 @@ def test_per_node_timeout_overrides_global(syntara_api: SyntaraApiRegistry, firs
         "e2e-node-timeout-override",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "slow_script",
                     "name": "Slow Script",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "sleep 10 && echo done"},
+                    "type": "script_bash",
+                    "parameters": {"code": "sleep 10 && echo done"},
                     "settings": {"timeout": 2},
                 },
             ],
@@ -151,14 +150,14 @@ def test_per_node_timeout_allows_longer_execution(syntara_api: SyntaraApiRegistr
             "e2e-node-timeout-longer",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "script",
                         "name": "Script",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "sleep 3 && echo done"},
+                        "type": "script_bash",
+                        "parameters": {"code": "sleep 3 && echo done"},
                         "settings": {"timeout": 15},
                     },
                 ],
@@ -186,14 +185,14 @@ def test_timeout_fallback_to_global(syntara_api: SyntaraApiRegistry, first_proje
             "e2e-node-timeout-fallback",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "slow_script",
                         "name": "Slow Script",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "sleep 10 && echo done"},
+                        "type": "script_bash",
+                        "parameters": {"code": "sleep 10 && echo done"},
                     },
                 ],
                 "edges": [{"from": "trigger", "to": "slow_script"}],
@@ -219,21 +218,21 @@ def test_continue_on_failure_downstream_executes(syntara_api: SyntaraApiRegistry
         "e2e-cof-downstream-executes",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "failing_script",
                     "name": "Failing Script",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "exit 1"},
+                    "type": "script_bash",
+                    "parameters": {"code": "exit 1"},
                     "settings": {"continue_on_failure": True},
                 },
                 {
                     "id": "downstream",
                     "name": "Downstream",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo success"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo success"},
                 },
             ],
             "edges": [
@@ -261,20 +260,20 @@ def test_continue_on_failure_false_skips_downstream(syntara_api: SyntaraApiRegis
         "e2e-cof-false-skips",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "failing_script",
                     "name": "Failing Script",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "exit 1"},
+                    "type": "script_bash",
+                    "parameters": {"code": "exit 1"},
                 },
                 {
                     "id": "downstream",
                     "name": "Downstream",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo success"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo success"},
                 },
             ],
             "edges": [
@@ -306,20 +305,20 @@ def test_global_cof_default_applies(syntara_api: SyntaraApiRegistry, first_proje
             "e2e-cof-global-default",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "failing_script",
                         "name": "Failing Script",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "exit 1"},
+                        "type": "script_bash",
+                        "parameters": {"code": "exit 1"},
                     },
                     {
                         "id": "downstream",
                         "name": "Downstream",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "echo success"},
+                        "type": "script_bash",
+                        "parameters": {"code": "echo success"},
                     },
                 ],
                 "edges": [
@@ -353,21 +352,21 @@ def test_per_node_cof_overrides_global(syntara_api: SyntaraApiRegistry, first_pr
             "e2e-cof-override-global",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "failing_script",
                         "name": "Failing Script",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "exit 1"},
+                        "type": "script_bash",
+                        "parameters": {"code": "exit 1"},
                         "settings": {"continue_on_failure": False},
                     },
                     {
                         "id": "downstream",
                         "name": "Downstream",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "echo success"},
+                        "type": "script_bash",
+                        "parameters": {"code": "echo success"},
                     },
                 ],
                 "edges": [
@@ -390,7 +389,6 @@ def test_per_node_cof_overrides_global(syntara_api: SyntaraApiRegistry, first_pr
 # ---------------------------------------------------------------------------
 
 
-@requires_httpbin
 @pytest.mark.e2e
 def test_retry_policy_retries_on_transient_error(syntara_api: SyntaraApiRegistry, first_project_id: UUID) -> None:
     """HTTP request with retry_policy retries on 503 (transient). Slower than no-retry."""
@@ -400,7 +398,7 @@ def test_retry_policy_retries_on_transient_error(syntara_api: SyntaraApiRegistry
         "e2e-retry-transient",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -429,10 +427,12 @@ def test_retry_policy_retries_on_transient_error(syntara_api: SyntaraApiRegistry
 
     assert result.status == ExecutionStatus.FAILED, f"Expected FAILED after retries, got {result.status}"
     # 2 retries x 2s interval = 4s retry delay + poll/scheduling overhead > 5s
-    assert elapsed > 5, f"Should have taken >5s due to 2 retries with 2s interval, took {elapsed:.1f}s"
+    assert elapsed > 5, (
+        f"Should have taken >5s due to 2 retries with 2s interval, took {elapsed:.1f}s; "
+        f"error_details={result.error_details}"
+    )
 
 
-@requires_httpbin
 @pytest.mark.e2e
 def test_retry_policy_max_retries_zero_no_retry(syntara_api: SyntaraApiRegistry, first_project_id: UUID) -> None:
     """max_retries=0 disables retry — fails faster than max_retries=2 on same 503."""
@@ -442,7 +442,7 @@ def test_retry_policy_max_retries_zero_no_retry(syntara_api: SyntaraApiRegistry,
         "e2e-retry-zero",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -487,14 +487,14 @@ def test_retry_not_applied_to_script_nodes(syntara_api: SyntaraApiRegistry, firs
             "e2e-retry-not-script",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "script",
                         "name": "Failing Script",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "exit 1"},
+                        "type": "script_bash",
+                        "parameters": {"code": "exit 1"},
                     },
                 ],
                 "edges": [{"from": "trigger", "to": "script"}],
@@ -504,8 +504,25 @@ def test_retry_not_applied_to_script_nodes(syntara_api: SyntaraApiRegistry, firs
         elapsed = time.monotonic() - start
 
         assert result.status == ExecutionStatus.FAILED, f"Expected FAILED, got {result.status}"
-        # If retry applied, 5 retries x 2s interval = >10s. Script should fail well under that.
-        assert elapsed < 30, f"Script should fail fast (no retry despite global retry=5), took {elapsed:.1f}s"
+        # Wall clock conflates "no retries" with "fast dispatch": the script
+        # node's dispatch cold start (Job scheduling, pod, port-forward, gRPC)
+        # alone can exceed 30s on podman-compose e2e runs. The activity's
+        # retry_count is the timing-independent proof that the global retry
+        # policy is not applied to script nodes.
+        # include="activities" only returns the ActivityData summary; the
+        # full ActivityExecution (with retry_count) comes from the dedicated
+        # activities endpoint.
+        activities = (
+            syntara_api.executions.list_activities(execution_id=UUID(str(result.id))).assert_and_get().resources
+        )
+        script = [a for a in activities if a.temporal_activity_id == "script"]
+        assert script, f"Script activity missing from the execution: {[a.temporal_activity_id for a in activities]}"
+        assert all(a.retry_count == 0 for a in script), (
+            f"Global retry must not apply to script nodes: retry_counts={[a.retry_count for a in script]}"
+        )
+        # If retry applied, 5 retries x 2s interval would dominate: a generous
+        # wall-clock bound still separates "failed once" from "failed 6 times".
+        assert elapsed < 120, f"Script should fail without retry delay, took {elapsed:.1f}s"
     finally:
         _restore_settings(syntara_api, {key_max: orig_max, key_interval: orig_interval})
 
@@ -523,21 +540,21 @@ def test_cof_with_multiple_branches_mixed_status(syntara_api: SyntaraApiRegistry
         "e2e-cof-parallel-mixed",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "fail_branch",
                     "name": "Failing Branch",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "exit 1"},
+                    "type": "script_bash",
+                    "parameters": {"code": "exit 1"},
                     "settings": {"continue_on_failure": True},
                 },
                 {
                     "id": "success_branch",
                     "name": "Success Branch",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo ok"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo ok"},
                 },
                 {
                     "id": "converge",
@@ -548,8 +565,8 @@ def test_cof_with_multiple_branches_mixed_status(syntara_api: SyntaraApiRegistry
                 {
                     "id": "final",
                     "name": "Final",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo done"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo done"},
                 },
             ],
             "edges": [
@@ -581,7 +598,7 @@ def test_control_node_with_empty_settings_completes(syntara_api: SyntaraApiRegis
         "e2e-control-settings-empty",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -599,14 +616,14 @@ def test_control_node_with_empty_settings_completes(syntara_api: SyntaraApiRegis
                 {
                     "id": "action",
                     "name": "Action",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo matched"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo matched"},
                 },
                 {
                     "id": "default_action",
                     "name": "Default",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo default"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo default"},
                 },
             ],
             "edges": [
@@ -629,7 +646,6 @@ def test_control_node_with_empty_settings_completes(syntara_api: SyntaraApiRegis
 # ---------------------------------------------------------------------------
 
 
-@requires_httpbin
 @pytest.mark.e2e
 def test_http_request_per_node_timeout(syntara_api: SyntaraApiRegistry, first_project_id: UUID) -> None:
     """HTTP request node per-node timeout (2s) overrides global http_request_timeout_seconds."""
@@ -638,7 +654,7 @@ def test_http_request_per_node_timeout(syntara_api: SyntaraApiRegistry, first_pr
         "e2e-http-timeout-override",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -676,7 +692,7 @@ def test_retry_no_retry_on_permanent_error(
         "e2e-retry-permanent",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -714,7 +730,6 @@ def test_retry_no_retry_on_permanent_error(
 # ---------------------------------------------------------------------------
 
 
-@requires_httpbin
 @pytest.mark.e2e
 def test_global_retry_defaults_apply_to_http_request(syntara_api: SyntaraApiRegistry, first_project_id: UUID) -> None:
     """HTTP request with no per-node retry_policy uses global retry defaults."""
@@ -733,7 +748,7 @@ def test_global_retry_defaults_apply_to_http_request(syntara_api: SyntaraApiRegi
             "e2e-retry-global-default",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -755,7 +770,9 @@ def test_global_retry_defaults_apply_to_http_request(syntara_api: SyntaraApiRegi
 
         assert result.status == ExecutionStatus.FAILED, f"Expected FAILED, got {result.status}"
         # Global: 2 retries x 2s = 4s retry delay + poll/scheduling overhead > 5s
-        assert elapsed > 5, f"Global retry (2 retries x 2s) should take >5s, took {elapsed:.1f}s"
+        assert elapsed > 5, (
+            f"Global retry (2 retries x 2s) should take >5s, took {elapsed:.1f}s; error_details={result.error_details}"
+        )
     finally:
         _restore_settings(syntara_api, {key_max: orig_max, key_interval: orig_interval})
 
@@ -775,27 +792,27 @@ def test_sequential_cof_second_failure_without_cof_is_failed(
         "e2e-cof-chain-mixed",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "first_fail",
                     "name": "First Failure (recovered)",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "exit 1"},
+                    "type": "script_bash",
+                    "parameters": {"code": "exit 1"},
                     "settings": {"continue_on_failure": True},
                 },
                 {
                     "id": "second_fail",
                     "name": "Second Failure (unrecovered)",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "exit 1"},
+                    "type": "script_bash",
+                    "parameters": {"code": "exit 1"},
                 },
                 {
                     "id": "final",
                     "name": "Final",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo done"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo done"},
                 },
             ],
             "edges": [
@@ -804,6 +821,9 @@ def test_sequential_cof_second_failure_without_cof_is_failed(
                 {"from": "second_fail", "to": "final"},
             ],
         },
+        # Two sequential script nodes pay Execution Plane cold-start and queueing
+        # latency, which can exceed the default 60-second poll budget.
+        timeout=120,
         project_id=first_project_id,
     )
 

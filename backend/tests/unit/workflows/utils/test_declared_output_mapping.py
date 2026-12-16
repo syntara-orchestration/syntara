@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.utils.output_mapping import DeclaredOutputContractError, apply_declared_output_mapping
+from syntara.workflow_core.output_mapping import DeclaredOutputContractError, apply_declared_output_mapping
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 
 
 def _resolver() -> NamespaceResolver:

@@ -105,7 +105,19 @@ class AAPNotConfiguredError(SyntaraError): ...
 
 The `@fastapi_exception` decorator resolves string paths via `importlib` at registration time. See `src/syntara/auth/exceptions.py` for the reference implementation. See `src/syntara/core/exception_registry.py` line 59.
 
-All domains use string-based handler references. The only remaining import cycle edge is `auth.__init__` ↔ `auth.dependencies` (accepted — public API boundary).
+All domains use string-based handler references. The `auth.__init__` ↔
+`auth.dependencies` edge remains accepted as a public API boundary.
+
+### Workflow API and runtime boundary
+
+The workflow runtime currently imports API-owned SQLModel records and audit
+handlers because activity synchronization and execution services persist API
+records directly. API routers and services depend on the runtime through
+facades, so this migration intentionally retains a runtime-to-API dependency
+while the persistence boundary is being extracted. This is not yet a fully
+replaceable engine boundary; new engine-specific dependencies should remain
+behind runtime facades, and future engine replacement should introduce ports
+or move the persisted runtime records into `workflow_core`.
 
 ## TYPE_CHECKING Pattern
 
@@ -228,7 +240,7 @@ from syntara.api.auth import get_current_user
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.workflows.models import WorkflowListParams
-from syntara.workflows.services import WorkflowService
+from syntara.workflows.services.workflow_service import WorkflowService
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 ```
@@ -271,7 +283,7 @@ router = APIRouter(prefix="/workflows", tags=["workflows"])
 - Import ordering (Ruff isort rules via `make format` and `make lint`)
 - Unused imports in non-`__init__.py` files (Ruff F401)
 - Import style (Ruff I rules)
-- Import cycle detection (`make check-cycles` — see [Static Analysis](/docs/standards/static-analysis.md))
+- Import cycle detection (`make check-cycles` — see [Static Analysis](static-analysis.md))
 - Orphan module detection (`make check-orphans`)
 
 **Enforced by convention (code review):**

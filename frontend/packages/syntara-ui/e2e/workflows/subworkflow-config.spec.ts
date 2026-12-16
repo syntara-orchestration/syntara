@@ -3,8 +3,8 @@ import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
 import { expectSavedSubWorkflowInputMapping } from '../helpers/subworkflow'
-import { selectCategoryAndType } from '../helpers/v2-nodes'
-import { buildUniqueName, clickNode, closeNodeEditorPanel, saveWorkflow } from '../helpers/workflows'
+import { selectCategoryAndStepType } from '../helpers/v2-steps'
+import { buildUniqueName, clickNode, closeStepEditorPanel, saveWorkflow } from '../helpers/workflows'
 import { createWorkflowViaApi, deleteWorkflowViaApi, publishWorkflowViaApi } from '../utils/api'
 
 test('designer selects a published child, maps its inputs, and saves the Sub-workflow step', async ({ app }) => {
@@ -34,9 +34,9 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
       nodes: [
         {
           id: 'child_script',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           name: 'Echo input',
-          parameters: { language: 'python', code: 'print("hello")' },
+          parameters: { code: 'print("hello")' },
         },
       ],
       edges: [{ from: 'child_subworkflow_trigger', to: 'child_script' }],
@@ -51,9 +51,9 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
       nodes: [
         {
           id: 'parent_script',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           name: 'Prepare data',
-          parameters: { language: 'python', code: 'print("parent")' },
+          parameters: { code: 'print("parent")' },
         },
       ],
       edges: [{ from: 'parent_manual_trigger', to: 'parent_script' }],
@@ -63,14 +63,16 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
     await app.goto(toAppUrl(`/workflow-builder/${parent.id}`))
     await expect(app.getByText('Prepare data')).toBeVisible()
     await clickAddConnectedStep(app)
-    await selectCategoryAndType(app, 'Action', 'Sub-workflow')
+    await selectCategoryAndStepType(app, 'Action', 'Sub-workflow')
 
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Invoke child workflow')
     await app.getByPlaceholder('Search for a published workflow...').click()
+    // Filter the picker by name so selection is independent of pagination / project size.
+    await app.getByPlaceholder('Search for a published workflow...').fill(childName)
     await app.getByRole('option', { name: new RegExp(childName) }).click()
     await app.getByRole('textbox', { name: 'host', exact: true }).fill('parent-host.example')
     await app.getByRole('button', { name: 'Create', exact: true }).click()
-    await closeNodeEditorPanel(app)
+    await closeStepEditorPanel(app)
 
     await saveWorkflow(app, parentName)
 
@@ -95,8 +97,8 @@ test('input picker inserts nested declared output expressions without exposing i
     const childSteps = Array.from({ length: 64 }, (_, index) => ({
       id: `child_step_${index}`,
       name: `Child step ${index}`,
-      type: ActivityTypeEnum.SCRIPT,
-      parameters: { language: 'python', code: `print(${index})` },
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
+      parameters: { code: `print(${index})` },
     }))
     const child = await createWorkflowViaApi({
       app,
@@ -238,9 +240,9 @@ test('shows an access warning and hides declared outputs when the child schema r
       nodes: [
         {
           id: 'child_script',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           name: 'Produce child result',
-          parameters: { language: 'python', code: 'print("private")' },
+          parameters: { code: 'print("private")' },
         },
       ],
       edges: [{ from: 'child_subworkflow_trigger', to: 'child_script' }],
@@ -265,9 +267,9 @@ test('shows an access warning and hides declared outputs when the child schema r
         },
         {
           id: 'consume_protected_output',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           name: 'Consume protected output',
-          parameters: { language: 'python', code: 'print("consumer")' },
+          parameters: { code: 'print("consumer")' },
         },
       ],
       edges: [
@@ -289,7 +291,7 @@ test('shows an access warning and hides declared outputs when the child schema r
     await app.goto(toAppUrl(`/workflow-builder/${parent.id}`))
     await clickNode(app, 'Invoke protected child')
     await expect(app.getByText('You do not have permission to read this child workflow.')).toBeVisible()
-    await closeNodeEditorPanel(app)
+    await closeStepEditorPanel(app)
 
     await clickNode(app, 'Consume protected output')
     const inputPanel = app.locator('[class*="panelContainer"]').filter({
