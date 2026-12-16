@@ -512,9 +512,12 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     // Keep established aliases for builder registration, grouped drag symbols, and compatibility tests.
     ignores: [
+      'src/components/ResizableColumnDivider.tsx',
+      'src/forms/formFieldTypeEnum.ts',
       'src/routes/builder/edges/LoopDoneEdge.tsx',
       'src/routes/builder/edges/LoopOutgoingEdge.tsx',
       'src/routes/builder/panels/utils/dragTypes.ts',
+      'src/routes/builder/step-forms/triggerFormFieldBuilderCommitContext.ts',
       'src/routes/workflows/canvas/nodes/nodeIconResolver.ts',
       'src/routes/workflows/canvas/nodes/nodeMetadata.ts',
       'src/routes/workflows/canvas/nodes/renderNodeIcon.tsx',

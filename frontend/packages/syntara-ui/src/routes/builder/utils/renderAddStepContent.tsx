@@ -34,7 +34,7 @@ type RenderAddStepContentParams = {
 /** Removes __isGeneric from already-sanitized metadata; does not enforce the allowlist. */
 function cleanMetadata(metadata: ActivityMetadata | undefined): ActivityMetadata | undefined {
   if (!metadata) return undefined
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- destructure strips __isGeneric before returning the rest
   const { __isGeneric: _isGeneric, ...rest } = metadata
   return Object.keys(rest).length > 0 ? rest : undefined
 }
