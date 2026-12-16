@@ -1463,7 +1463,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if not target_version:
             raise WorkflowVersionNotFoundError(workflow_id, version)
 
-        previous_definition = target_version.workflow_definition
+        previous_definition: dict[str, Any] | None = target_version.workflow_definition
         if workflow_definition is not None:
             current_version = await self._get_version_or_none(workflow_id, workflow.current_version)
             previous_definition = current_version.workflow_definition if current_version else None

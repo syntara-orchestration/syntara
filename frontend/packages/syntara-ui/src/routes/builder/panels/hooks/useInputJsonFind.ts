@@ -1,11 +1,10 @@
-import { getNodeOutputSchema } from '@syntara/contracts'
 import { useMemo, useState } from 'react'
 
 import { countJsonMatches, formatMatchStatus } from '../../../../utils/highlightText'
 import type { WorkflowMetadata } from '../../types/workflowMetadata'
+import { getEffectiveOutputSchema } from '../utils/effectiveOutputSchema'
 import { countInputSchemaPreviewMatches } from '../utils/inputSchemaPreviewSearch'
 import { countPanelViewMatches } from '../utils/panelViewSearch'
-import { getTriggerInputSchemaFields } from '../utils/triggerSchemaUtils'
 import { countVariablesContextMatches } from '../utils/variablesContextSearch'
 import type { PanelView } from '../ViewToggle'
 
@@ -63,8 +62,7 @@ export function useInputJsonFind({
       if (executionPayload) {
         matches = countPanelViewMatches(executionPayload, searchTerm, activeView, 'input')
       } else {
-        const previewFields =
-          getNodeOutputSchema(node.type) ?? getTriggerInputSchemaFields(node.id, triggers) ?? undefined
+        const previewFields = getEffectiveOutputSchema(node, triggers) ?? undefined
         if (previewFields) {
           matches = countInputSchemaPreviewMatches(previewFields, searchTerm, activeView)
         }
