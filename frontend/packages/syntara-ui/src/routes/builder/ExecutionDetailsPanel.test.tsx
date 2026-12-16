@@ -267,6 +267,101 @@ describe('ExecutionDetailsPanel', () => {
 
       vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
     })
+
+    it('keeps the form trigger row and exposes its submitted form data', async () => {
+      const user = userEvent.setup()
+      const WORKFLOW_DEF_WITH_FORM_TRIGGER: WorkflowDefShape = {
+        nodes: [{ id: 'task-1', name: 'Process data' }],
+        triggers: [
+          {
+            id: 'intake',
+            type: 'form_trigger',
+            name: 'Request intake',
+            parameters: {
+              form_definition: {
+                fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+              },
+            },
+          },
+        ],
+      }
+      const EXECUTION_WITH_FORM_TRIGGER = {
+        ...EXECUTION,
+        data: {
+          ...EXECUTION.data,
+          activities: [
+            {
+              activity_id: 'intake',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:00Z',
+              completed_at: '2024-01-01T00:00:00Z',
+            },
+            {
+              activity_id: 'task-1',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:30Z',
+              completed_at: '2024-01-01T00:01:00Z',
+            },
+          ],
+        },
+      }
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_FORM_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_FORM_TRIGGER)
+
+      // Unlike other triggers, the form trigger stays in the list: it carries the
+      // submitted form inputs that execution details must keep inspectable.
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(2)
+
+      await user.click(screen.getByRole('link', { name: 'Details' }))
+      const activityList = screen.getByRole('list', { name: 'Activity list' })
+      await user.click(within(activityList).getByRole('listitem', { name: /Request intake/ }))
+
+      // Selecting the form trigger surfaces its submitted data in the configured field order.
+      expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
+
+    it('excludes the subworkflow trigger row while keeping executable activities', () => {
+      const WORKFLOW_DEF_WITH_SUBWORKFLOW_TRIGGER: WorkflowDefShape = {
+        nodes: [{ id: 'task-1', name: 'Process data' }],
+        triggers: [{ id: 'child-start', type: 'subworkflow_trigger', name: 'Child invocation' }],
+      }
+      const EXECUTION_WITH_SUBWORKFLOW_TRIGGER = {
+        ...EXECUTION,
+        data: {
+          ...EXECUTION.data,
+          activities: [
+            {
+              activity_id: 'child-start',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:00Z',
+              completed_at: '2024-01-01T00:00:00Z',
+            },
+            {
+              activity_id: 'task-1',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:30Z',
+              completed_at: '2024-01-01T00:01:00Z',
+            },
+          ],
+        },
+      }
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_SUBWORKFLOW_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_SUBWORKFLOW_TRIGGER)
+
+      // Non-form triggers (here subworkflow_trigger) stay filtered out of the list.
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.queryByText('Child invocation')).not.toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(1)
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
   })
 
   describe('activity table columns', () => {

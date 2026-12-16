@@ -1,4 +1,5 @@
 import type { ExecutionsAPI } from '@syntara/contracts'
+import { TriggerTypeEnum } from '@syntara/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../client'
@@ -101,7 +102,13 @@ export function ExecutionDetailsPanel({
   const formFieldOrderMap = useMemo(() => buildFormFieldOrderMap(workflowDefinition), [workflowDefinition])
 
   const executableActivityOrder = useMemo(
-    () => activityOrder.filter((item) => !isTriggerActivityType(item.type)),
+    () =>
+      activityOrder.filter(
+        // Form triggers capture user-submitted inputs that stay inspectable per
+        // run (ordered-field view in execution details); other triggers are
+        // entry points, not steps, so they remain filtered out of the list.
+        (item) => !isTriggerActivityType(item.type) || item.type === TriggerTypeEnum.FORM_TRIGGER
+      ),
     [activityOrder]
   )
 
