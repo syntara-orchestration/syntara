@@ -44,7 +44,7 @@ test.describe('Step editor panels', () => {
 
     // Output panel: no execution data → "No output data"
     await expect(app.getByText('No output data')).toBeVisible()
-    await expect(app.getByText('Run the workflow or test this step to see output data here.')).toBeVisible()
+    await expect(app.getByText('This step has not produced output data yet.')).toBeVisible()
 
     // Verify the close button works
     await closeStepEditorPanel(app)
