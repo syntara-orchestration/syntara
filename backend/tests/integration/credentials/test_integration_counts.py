@@ -228,10 +228,11 @@ class TestGetWorkflowCountsIntegration:
                 "nodes": [
                     {
                         "id": "script",
-                        "name": "Run Script",
-                        "type": "script_python",
+                        "name": "Run Request",
+                        "type": "http_request",
                         "parameters": {
-                            "code": "print('done')",
+                            "method": "GET",
+                            "url": "https://example.com",
                             "credential_bindings": [
                                 {
                                     "credential_recipe_id": "example.token",
@@ -252,7 +253,7 @@ class TestGetWorkflowCountsIntegration:
         assert await service.get_workflow_counts([credential.id]) == {credential.id: 1}
         references = await service.get_credential_workflows(credential.id)
         assert [reference.id for reference in references] == [workflow.id]
-        assert references[0].node_names == ["Run Script"]
+        assert references[0].node_names == ["Run Request"]
 
     async def test_counts_and_returns_integration_connection_credentials(
         self,
