@@ -165,9 +165,11 @@ async def test_missing_default_allow_fails_closed_until_the_seeder_restores_it(
     body = denied.json()
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
     blocked = {entry["kind"]: entry for entry in body["blocked_step_types"]}
-    assert set(blocked) == {"manual_trigger", "script_bash"}
+    # The definition from create_minimal_workflow_definition() defaults to a
+    # script_python node, so that is the kind reported as blocked.
+    assert set(blocked) == {"manual_trigger", "script_python"}
     assert {entry["reason"] for entry in blocked.values()} == {"no_matching_allow"}
-    assert blocked["script_bash"]["label"] == "Script"
+    assert blocked["script_python"]["label"] == "Python Script"
     assert "no matching write grant" in body["detail"]
     assert DEFAULT_ALLOW_POLICY not in denied.text
     assert DEFAULT_ALLOW_ROLE not in denied.text
