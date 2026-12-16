@@ -10,6 +10,8 @@ class NodeType(str, Enum):
     CONVERGE = "converge"
     EDA_TRIGGER = "eda_trigger"
     EVENT_SUBSCRIBE_TRIGGER = "event_subscribe_trigger"
+    FORM_PROMPT = "form_prompt"
+    FORM_TRIGGER = "form_trigger"
     HTTP_REQUEST = "http_request"
     INTERNAL_ACTIVITY = "internal_activity"
     KAFKA_PUBLISH = "kafka_publish"

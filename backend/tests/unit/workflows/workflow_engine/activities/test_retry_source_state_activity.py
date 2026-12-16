@@ -11,9 +11,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.retry_node_replay_activity import (
+    RETRY_TRIGGER_NODE_TYPES,
     fetch_retry_source_state_activity,
 )
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import ALLOWED_TRIGGER_TYPES
 from syntara.workflows.models.activity_execution import ActivityStatus
 
 
@@ -71,6 +74,38 @@ async def test_returns_timestamps_keyed_by_temporal_activity_id() -> None:
     assert "node_type" in str(queries[1])
     assert "started_at" in str(queries[1])
     assert "completed_at" in str(queries[1])
+
+
+@pytest.mark.parametrize("node_type", RETRY_TRIGGER_NODE_TYPES)
+@pytest.mark.asyncio
+async def test_trigger_timestamps_are_returned_and_queried(node_type: NodeType) -> None:
+    """Every trigger type is selected by the query and keyed by Temporal activity ID."""
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+    completed_at = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
+    temporal_activity_id = f"{node_type.value}-trigger"
+    states, queries = await _run(
+        [(temporal_activity_id, "completed", temporal_activity_id)],
+        trigger_timestamps=[(temporal_activity_id, started_at, completed_at)],
+    )
+
+    assert states["temporal_activity_timestamps"] == {
+        temporal_activity_id: {
+            "started_at": started_at.isoformat(),
+            "completed_at": completed_at.isoformat(),
+        }
+    }
+    bound_trigger_types = {
+        getattr(value, "value", value)
+        for values in queries[1].compile().params.values()
+        if isinstance(values, (list, tuple, set))
+        for value in values
+    }
+    assert node_type.value in bound_trigger_types
+
+
+def test_every_trigger_type_restores_source_timestamps() -> None:
+    """A trigger type missing here loses its source timestamps on retry, silently."""
+    assert {node_type.value for node_type in RETRY_TRIGGER_NODE_TYPES} == ALLOWED_TRIGGER_TYPES
 
 
 @pytest.mark.asyncio

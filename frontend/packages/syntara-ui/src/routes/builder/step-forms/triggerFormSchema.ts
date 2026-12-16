@@ -8,6 +8,7 @@ import {
 } from '@syntara/contracts'
 import { z } from 'zod'
 
+import { formDefinitionBuilderFormFieldSchema } from '../../../forms/formDefinitionSchema'
 import { safeJSONReviver } from '../../../utils/jsonSafeParse'
 import { parseRepeatingInterval } from '../../../utils/triggerFormatting'
 import { isValidWebhookPath } from '../../../utils/webhookPath'
@@ -51,6 +52,10 @@ const triggerFormSchemaBase = z.object({
   kafkaStart: kafkaStartSchema.optional(),
   kafkaGroupId: z.string().nullable().optional(),
   authorizedServiceAccountIds: z.array(z.uuid()).optional(),
+  form_definition: formDefinitionBuilderFormFieldSchema.optional(),
+  message: z.string().max(2000).optional(),
+  submit_label: z.string().max(64).optional(),
+  success_message: z.string().max(500).optional(),
 })
 
 function validateInputSchemaJson(schemaText: string | undefined, ctx: z.RefinementCtx) {
@@ -169,18 +174,12 @@ function validateKafkaSubscribe(data: z.infer<typeof triggerFormSchemaBase>, ctx
 
 export const AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE = 'At least one authorized service account is required'
 
-export const triggerFormSchema = triggerFormSchemaBase.superRefine((data, ctx) => {
-  if (
-    data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER ||
-    data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE ||
-    WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
-  ) {
-    validateInputSchemaJson(data.inputSchema, ctx)
-  }
+type TriggerFormSchemaInput = z.infer<typeof triggerFormSchemaBase>
 
-  if (data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) validateKafkaSubscribe(data, ctx)
+function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
+  if (data.triggerType !== TriggerTypeEnum.SCHEDULED) return
 
-  if (data.triggerType === TriggerTypeEnum.SCHEDULED && data.scheduleType === ScheduleTypeEnum.INTERVAL) {
+  if (data.scheduleType === ScheduleTypeEnum.INTERVAL) {
     if (!data.interval?.trim()) {
       ctx.addIssue({
         code: 'custom',
@@ -190,9 +189,10 @@ export const triggerFormSchema = triggerFormSchemaBase.superRefine((data, ctx) =
     } else {
       validateScheduleInterval(data, ctx)
     }
+    return
   }
 
-  if (data.triggerType === TriggerTypeEnum.SCHEDULED && data.scheduleType === ScheduleTypeEnum.CRON) {
+  if (data.scheduleType === ScheduleTypeEnum.CRON) {
     if (!data.cron?.trim()) {
       ctx.addIssue({
         code: 'custom',
@@ -203,13 +203,32 @@ export const triggerFormSchema = triggerFormSchemaBase.superRefine((data, ctx) =
       validateCronFormat(data.cron, ctx)
     }
   }
+}
 
+function refineWebhookStyleTriggerForm(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
   if (WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
     validateWebhookPathFormat(data.webhookPath, ctx)
   }
-})
+}
 
-export type TriggerFormData = z.infer<typeof triggerFormSchemaBase>
+function refineTriggerFormSchema(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
+  if (
+    data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER ||
+    data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE ||
+    WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
+  ) {
+    validateInputSchemaJson(data.inputSchema, ctx)
+  }
+
+  if (data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) validateKafkaSubscribe(data, ctx)
+
+  refineScheduledTriggerForm(data, ctx)
+  refineWebhookStyleTriggerForm(data, ctx)
+}
+
+export const triggerFormSchema = triggerFormSchemaBase.superRefine(refineTriggerFormSchema)
+
+export type TriggerFormData = z.infer<typeof triggerFormSchema>
 
 // Re-export webhook path utilities from their canonical location
 export { normalizeWebhookPath, isValidWebhookPath } from '../../../utils/webhookPath'

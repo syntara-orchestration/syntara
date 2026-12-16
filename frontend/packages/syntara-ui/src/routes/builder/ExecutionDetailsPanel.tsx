@@ -1,5 +1,5 @@
 import type { ExecutionsAPI } from '@syntara/contracts'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../client'
 import { useQueryState } from '../../components/states/useQueryState'
@@ -8,6 +8,7 @@ import { formatElapsedTime } from '../../utils/dateUtils'
 import { detachPromise } from '../../utils/detachPromise'
 import type { RetryInputOverridesState } from '../executions/retryInputOverrides'
 import type { RunDetailsPanelExpandControl } from '../executions/RunDetailsPanelExpandButton'
+import { parseCompositeKey } from '../workflows/execution/utils/activityState'
 import {
   selectRetryReplayBaseline,
   useExecutionStore,
@@ -22,6 +23,7 @@ import { SinglePanelLayout, ThreePanelLayout } from './ExecutionDetailsPanelLayo
 import { useSelectedActivity } from './hooks/useSelectedActivity'
 import { useActivityFilters } from './useActivityFilters'
 import { useActivityNameMap, type WorkflowDefShape } from './useActivityNameMap'
+import { buildFormFieldOrderMap } from './utils/formFieldOrder'
 
 export type { WorkflowDefShape } from './useActivityNameMap'
 
@@ -34,7 +36,7 @@ type ExecutionDetailsPanelProps = {
   workflowDefinition?: WorkflowDefShape | null
   selectedNodeId?: string | null
   selectedNodeName?: string | null
-  onNodeSelect?: (nodeId: string, nodeName: string) => void
+  onNodeSelect?: (nodeId: string, nodeName: string, activityKey?: string) => void
   headerLabel?: string
   onClosePanel?: () => void
   panelExpandControl?: RunDetailsPanelExpandControl
@@ -105,6 +107,7 @@ function ExecutionDetailsPanelBody({
   }, [activities, executionMetadata, setActivityExecutions, injectPreResolvedStates, setExecutionMetadata])
 
   const { nameMap, activityOrder } = useActivityNameMap(workflowDefinition, activityStates)
+  const formFieldOrderMap = useMemo(() => buildFormFieldOrderMap(workflowDefinition), [workflowDefinition])
 
   const { filters, filteredActivityOrder, handleFilterChange, hasActiveFilters } = useActivityFilters(
     activityOrder,
@@ -122,6 +125,8 @@ function ExecutionDetailsPanelBody({
     nameMap,
     onNodeSelect,
   })
+  const selectedNodeBaseId = effectiveKey ? parseCompositeKey(effectiveKey).baseId : undefined
+  const formFieldOrder = selectedNodeBaseId ? formFieldOrderMap.get(selectedNodeBaseId) : undefined
 
   const effectiveViewMode: ViewMode = retryMode ? retryModeViewMode : viewMode
 
@@ -167,6 +172,7 @@ function ExecutionDetailsPanelBody({
         executionId={executionId}
         selectedNodeState={selectedNodeState}
         selectedNodeType={selectedNodeType}
+        formFieldOrder={formFieldOrder}
         viewMode={effectiveViewMode}
         onViewModeChange={handleViewModeChange}
         onRowClick={handleRowClick}

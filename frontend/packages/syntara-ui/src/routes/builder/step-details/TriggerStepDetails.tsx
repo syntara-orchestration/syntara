@@ -4,17 +4,22 @@ import {
   ScheduleTypeEnum,
   TriggerTypeEnum,
   WEBHOOK_TRIGGER_TYPES,
+  type FormDefinition,
 } from '@syntara/contracts'
-import { use, useMemo, type ReactNode } from 'react'
+import { use, useEffect, useMemo, type ReactNode } from 'react'
 
+import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStoreActions } from '../../../stores/useWorkflowStore'
 import type { Trigger } from '../../../stores/workflowStoreTypes'
 import { parseJsonSchema } from '../../../utils/jsonSafeParse'
 import { isValidWebhookPath, normalizeWebhookPath } from '../../../utils/webhookPath'
 import { buildKafkaSubscribeTrigger, kafkaSubscribeFormDefaults } from '../step-forms/kafkaSubscribeMapping'
-import type { TriggerFormData } from '../step-forms/TriggerStepForm'
+import type { TriggerFormData } from '../step-forms/triggerFormSchema'
 import { TriggerStepForm } from '../step-forms/TriggerStepForm'
+import { isStoredFormDefinitionValid } from '../utils/clearNodeValidationErrors'
+import { buildFormTriggerActivityParameters } from '../utils/formTriggerActivityParameters'
+import { readDraftFormDefinitionFromParameters, readStoredFormDefinition } from '../utils/readStoredFormDefinition'
 import { WorkflowValidationContext } from '../WorkflowValidationContext'
 
 /**
@@ -195,7 +200,92 @@ function buildUpdatedTrigger(data: TriggerFormData, trigger: Trigger, name: stri
       TriggerTypeEnum.EDA_TRIGGER
     )
   }
+  if (data.triggerType === TriggerTypeEnum.FORM_TRIGGER) {
+    return {
+      id: trigger.id ?? 'form',
+      type: TriggerTypeEnum.FORM_TRIGGER,
+      name: name ?? 'Form trigger',
+      parameters: buildFormTriggerActivityParameters({
+        form_definition: data.form_definition ?? createEmptyFormDefinition(),
+        message: data.message,
+        submit_label: data.submit_label,
+        success_message: data.success_message,
+      }),
+    }
+  }
   throw new Error('Invalid trigger type')
+}
+
+function mapScheduledTriggerInitialData(trigger: Trigger): TriggerFormData {
+  const scheduleType = (trigger.parameters?.schedule_type as string) ?? ScheduleTypeEnum.INTERVAL
+  const timezone = trigger.parameters?.timezone as string | undefined
+  const missedSchedulePolicy = trigger.parameters?.missed_schedule_policy as MissedSchedulePolicy | undefined
+  const base = {
+    name: trigger.name,
+    triggerType: TriggerTypeEnum.SCHEDULED,
+    timezone,
+    missedSchedulePolicy,
+  }
+
+  if (scheduleType === ScheduleTypeEnum.CRON) {
+    return {
+      ...base,
+      scheduleType: ScheduleTypeEnum.CRON,
+      cron: trigger.parameters?.cron as string | undefined,
+    }
+  }
+
+  return {
+    ...base,
+    scheduleType: ScheduleTypeEnum.INTERVAL,
+    interval: trigger.parameters?.interval as string | undefined,
+  }
+}
+
+function mapFormTriggerInitialData(trigger: Trigger): TriggerFormData {
+  const params = trigger.parameters ?? {}
+  return {
+    name: trigger.name,
+    triggerType: TriggerTypeEnum.FORM_TRIGGER,
+    form_definition:
+      readDraftFormDefinitionFromParameters(params) ?? readStoredFormDefinition(params) ?? createEmptyFormDefinition(),
+    message: (params.message as string | undefined) ?? '',
+    submit_label: (params.submit_label as string | undefined) ?? '',
+    success_message: (params.success_message as string | undefined) ?? '',
+  }
+}
+
+function mapTriggerToInitialFormData(trigger: Trigger): TriggerFormData {
+  if (trigger.type === TriggerTypeEnum.MANUAL_TRIGGER) {
+    return {
+      name: trigger.name,
+      triggerType: TriggerTypeEnum.MANUAL_TRIGGER,
+      inputSchema: serializeInputSchema(trigger.parameters?.input_schema),
+    }
+  }
+
+  if (trigger.type === TriggerTypeEnum.SCHEDULED) {
+    return mapScheduledTriggerInitialData(trigger)
+  }
+
+  if (WEBHOOK_TRIGGER_TYPES.has(trigger.type)) {
+    return {
+      name: trigger.name,
+      triggerType: trigger.type,
+      webhookPath: (trigger.parameters?.webhook_path as string) ?? '',
+      inputSchema: serializeInputSchema(trigger.parameters?.input_schema),
+      authorizedServiceAccountIds: (trigger.parameters?.authorized_service_account_ids as string[] | undefined) ?? [],
+    }
+  }
+
+  if (trigger.type === TriggerTypeEnum.FORM_TRIGGER) {
+    return mapFormTriggerInitialData(trigger)
+  }
+
+  return {
+    name: trigger.name,
+    triggerType: TriggerTypeEnum.MANUAL_TRIGGER,
+  }
 }
 
 type TriggerStepDetailsProps = Readonly<{
@@ -205,6 +295,8 @@ type TriggerStepDetailsProps = Readonly<{
   triggerIndex: number
   onClose: () => void
   onHeaderContentChange?: (content: ReactNode | null) => void
+  serverValidationErrors?: ReadonlyArray<{ fieldPath?: string | null; message: string }>
+  onFormDefinitionCommitted?: (stepId: string, formDefinition: FormDefinition) => void
 }>
 
 export function TriggerStepDetails({
@@ -214,6 +306,8 @@ export function TriggerStepDetails({
   triggerIndex,
   onClose,
   onHeaderContentChange,
+  serverValidationErrors,
+  onFormDefinitionCommitted,
 }: TriggerStepDetailsProps) {
   const { showError } = useAlerts()
   const validation = use(WorkflowValidationContext)
@@ -225,58 +319,20 @@ export function TriggerStepDetails({
     if (trigger.type === TriggerTypeEnum.EVENT_SUBSCRIBE) {
       return kafkaSubscribeFormDefaults(trigger)
     }
-    if (trigger.type === TriggerTypeEnum.MANUAL_TRIGGER) {
-      return {
-        name: trigger.name,
-        triggerType: TriggerTypeEnum.MANUAL_TRIGGER,
-        inputSchema: serializeInputSchema(trigger.parameters?.input_schema),
-      }
-    }
-
-    if (trigger.type === TriggerTypeEnum.SCHEDULED) {
-      const scheduleType = (trigger.parameters?.schedule_type as string) ?? ScheduleTypeEnum.INTERVAL
-      const timezone = trigger.parameters?.timezone as string | undefined
-      const missedSchedulePolicy = trigger.parameters?.missed_schedule_policy as MissedSchedulePolicy | undefined
-
-      if (scheduleType === ScheduleTypeEnum.INTERVAL) {
-        return {
-          name: trigger.name,
-          triggerType: TriggerTypeEnum.SCHEDULED,
-          scheduleType: ScheduleTypeEnum.INTERVAL,
-          interval: trigger.parameters?.interval as string | undefined,
-          timezone,
-          missedSchedulePolicy,
-        }
-      }
-
-      if (scheduleType === ScheduleTypeEnum.CRON) {
-        return {
-          name: trigger.name,
-          triggerType: TriggerTypeEnum.SCHEDULED,
-          scheduleType: ScheduleTypeEnum.CRON,
-          cron: trigger.parameters?.cron as string | undefined,
-          timezone,
-          missedSchedulePolicy,
-        }
-      }
-    }
-
-    if (WEBHOOK_TRIGGER_TYPES.has(trigger.type)) {
-      return {
-        name: trigger.name,
-        triggerType: trigger.type,
-        webhookPath: (trigger.parameters?.webhook_path as string) ?? '',
-        inputSchema: serializeInputSchema(trigger.parameters?.input_schema),
-        authorizedServiceAccountIds: (trigger.parameters?.authorized_service_account_ids as string[] | undefined) ?? [],
-      }
-    }
-
-    // Default fallback
-    return {
-      name: trigger.name,
-      triggerType: TriggerTypeEnum.MANUAL_TRIGGER,
-    }
+    return mapTriggerToInitialFormData(trigger)
   }, [trigger])
+
+  useEffect(() => {
+    if (trigger.type !== TriggerTypeEnum.FORM_TRIGGER) {
+      return
+    }
+    const definition = initialData.form_definition
+    if (!definition || !isStoredFormDefinitionValid(definition)) {
+      return
+    }
+    // Clear stale verify findings when reopening a trigger whose saved definition is already valid.
+    onFormDefinitionCommitted?.(trigger.id, definition)
+  }, [initialData.form_definition, onFormDefinitionCommitted, trigger.id, trigger.type])
 
   const handleSubmit = (data: TriggerFormData) => {
     try {
@@ -284,6 +340,10 @@ export function TriggerStepDetails({
       const updatedTrigger = buildUpdatedTrigger(data, trigger, name)
 
       // Only update if the trigger actually changed
+      if (data.triggerType === TriggerTypeEnum.FORM_TRIGGER && data.form_definition) {
+        onFormDefinitionCommitted?.(trigger.id, data.form_definition)
+      }
+
       if (!triggersEqual(trigger, updatedTrigger)) {
         updateTrigger(triggerIndex, updatedTrigger)
       }
@@ -296,6 +356,11 @@ export function TriggerStepDetails({
     }
   }
 
+  const formServerErrors = serverValidationErrors?.map((err) => ({
+    fieldPath: err.fieldPath,
+    message: err.message,
+  }))
+
   return (
     <WorkflowValidationContext value={{ errors: validation.errors, nodeId: trigger.id }}>
       <TriggerStepForm
@@ -305,6 +370,7 @@ export function TriggerStepDetails({
         initialData={initialData}
         onSubmit={handleSubmit}
         onHeaderContentChange={onHeaderContentChange}
+        serverValidationErrors={formServerErrors}
       />
     </WorkflowValidationContext>
   )
