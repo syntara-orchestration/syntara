@@ -54,12 +54,15 @@ def generate_server_cert(
     certs_dir: Path,
     ca_key: rsa.RSAPrivateKey,
     ca_cert: x509.Certificate,
+    *,
+    common_name: str = "localhost",
+    subject_alternative_names: Sequence[x509.GeneralName] | None = None,
 ) -> None:
-    """Generate a server certificate signed by *ca_key*/*ca_cert* with localhost SAN."""
+    """Generate a server certificate signed by *ca_key*/*ca_cert*."""
     from ipaddress import IPv4Address
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
@@ -69,7 +72,11 @@ def generate_server_cert(
         .not_valid_before(datetime.now(UTC))
         .not_valid_after(datetime.now(UTC) + timedelta(days=1))
         .add_extension(
-            x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.IPAddress(IPv4Address("127.0.0.1"))]),
+            x509.SubjectAlternativeName(
+                subject_alternative_names
+                if subject_alternative_names is not None
+                else [x509.DNSName("localhost"), x509.IPAddress(IPv4Address("127.0.0.1"))]
+            ),
             critical=False,
         )
         .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
