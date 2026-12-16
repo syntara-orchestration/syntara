@@ -85,7 +85,7 @@ describe('ApprovalStepDetails Component', () => {
       'approval-1',
       expect.objectContaining({
         name: 'Updated Approval',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
         parameters: expect.objectContaining({
           approver_users: ['admin'],
           // approver_groups is omitted when empty

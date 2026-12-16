@@ -148,7 +148,7 @@ import { resetPollingConnectionCounter } from '../routes/builder/utils/edgeConne
 // async third-party code (e.g. PatternFly Popper) triggers the warning.
 let actWarnings: string[] = []
 
-/* eslint-disable no-console */
+/* eslint-disable no-console -- harness swaps console.error to collect React act() warnings */
 const originalConsoleError = console.error
 beforeAll(() => {
   console.error = (...args: unknown[]) => {

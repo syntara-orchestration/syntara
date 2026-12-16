@@ -129,7 +129,7 @@ export default tseslint.config(
     },
     rules: {
       '@eslint-community/eslint-comments/require-description': [
-        'warn',
+        'error',
         { ignore: ['eslint-enable', 'eslint', 'eslint-env', 'exported', 'global', 'globals'] },
       ],
     },

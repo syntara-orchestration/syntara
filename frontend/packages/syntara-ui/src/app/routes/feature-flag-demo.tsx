@@ -9,7 +9,7 @@ import { rootRoute, type AppRouterContext } from './__root'
 export function guardFeatureFlagDemoRoute({ context }: { context: AppRouterContext }) {
   if (context.featureFlags.workflow_builder_qol !== true) {
     // TanStack Router uses thrown redirect objects to stop route loading.
-    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack Router redirects are thrown to abort route loading, not real errors
     throw redirect({ to: AppRoute.Workflows.Root, replace: true })
   }
 }

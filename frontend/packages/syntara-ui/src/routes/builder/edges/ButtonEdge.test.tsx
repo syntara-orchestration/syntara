@@ -328,12 +328,12 @@ describe('ButtonEdge', () => {
 
       // eslint-disable-next-line testing-library/prefer-user-event -- ButtonEdge uses onMouseDown (not onClick) to initiate React Flow drag; userEvent triggers the full pointer sequence which interferes with the drag-start handler
       fireEvent.mouseDown(addButton)
-      // eslint-disable-next-line testing-library/prefer-user-event
+      // eslint-disable-next-line testing-library/prefer-user-event -- drag teardown fires on document; userEvent cannot target document
       fireEvent.mouseUp(document)
 
       // The dragging state should have been reset
       // We can verify by clicking - if not dragging, onButtonClick should be called
-      // eslint-disable-next-line testing-library/prefer-user-event
+      // eslint-disable-next-line testing-library/prefer-user-event -- raw click avoids userEvent pointer events restarting the drag guard
       fireEvent.click(addButton)
       expect(defaultProps.data.onButtonClick).toHaveBeenCalled()
     })
@@ -350,14 +350,14 @@ describe('ButtonEdge', () => {
 
       // eslint-disable-next-line testing-library/prefer-user-event -- ButtonEdge uses onMouseDown (not onClick) to initiate React Flow drag; userEvent triggers the full pointer sequence which interferes with the drag-start handler
       fireEvent.mouseDown(addButton)
-      // eslint-disable-next-line testing-library/prefer-user-event
+      // eslint-disable-next-line testing-library/prefer-user-event -- raw click avoids userEvent pointer events restarting the drag guard
       fireEvent.click(addButton)
       expect(onButtonClick).not.toHaveBeenCalled()
 
-      // eslint-disable-next-line testing-library/prefer-user-event
+      // eslint-disable-next-line testing-library/prefer-user-event -- drag teardown fires on document; userEvent cannot target document
       fireEvent.mouseUp(document)
 
-      // eslint-disable-next-line testing-library/prefer-user-event
+      // eslint-disable-next-line testing-library/prefer-user-event -- raw click confirms the drag guard released without restarting drag
       fireEvent.click(addButton)
       expect(onButtonClick).toHaveBeenCalled()
     })

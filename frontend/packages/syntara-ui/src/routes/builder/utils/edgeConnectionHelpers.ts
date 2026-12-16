@@ -214,7 +214,7 @@ export function applyEdgeConnection(options: {
   const { result, params, targetId, reactFlowInstance, onComplete } = options
   // SECURITY: Prevent DoS - reject if too many concurrent connections
   if (activeConnections.size >= MAX_CONCURRENT_CONNECTIONS) {
-    // eslint-disable-next-line no-console
+    // eslint-disable-next-line no-console -- security diagnostic when the concurrent-connection limit trips
     console.warn(
       `Edge connection rejected: max concurrent limit (${MAX_CONCURRENT_CONNECTIONS}) reached. ` +
         `This may indicate a malicious workflow or performance issue.`
@@ -275,7 +275,7 @@ export function applyEdgeConnection(options: {
     } else if (attempts++ < 40) {
       // SECURITY: Check if we've exceeded the total timer limit before creating a new timer
       if (activeTimers.size >= MAX_TOTAL_TIMERS) {
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- safety diagnostic when the retry timer limit trips
         console.warn(
           `Timer limit reached (${MAX_TOTAL_TIMERS}). Stopping retries for edge connection to prevent resource exhaustion.`
         )

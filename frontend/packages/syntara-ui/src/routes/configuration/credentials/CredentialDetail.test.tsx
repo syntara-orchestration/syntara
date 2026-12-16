@@ -255,7 +255,7 @@ function mockQuery(
   credentialType: typeof mockCredentialType | null = mockCredentialType,
   options?: { credentialTypeQueryError?: boolean }
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
   return (_method: string, path: string): any => {
     if (path === '/credentials/{credential_id}') {
       return {
@@ -307,7 +307,7 @@ describe('CredentialDetail', () => {
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
 
     vi.mocked(credentialsClient.useQuery).mockImplementation(mockQuery())
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mock returns a partial mutation result cast as any
     vi.mocked(credentialsClient.useMutation).mockReturnValue({ mutate: mockMutate, isPending: false } as any)
     await loadCredentialDetailTestRouter()
   })
@@ -421,7 +421,7 @@ describe('CredentialDetail', () => {
   })
 
   it('renders loading state', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
       if (path === '/credentials/{credential_id}') {
         return {
@@ -440,7 +440,7 @@ describe('CredentialDetail', () => {
 
   it('calls refetch when retry is clicked on retryable error', async () => {
     const mockRefetch = vi.fn().mockResolvedValue({})
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
       if (path === '/credentials/{credential_id}') {
         return {
@@ -464,7 +464,7 @@ describe('CredentialDetail', () => {
   })
 
   it('renders error state', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
       if (path === '/credentials/{credential_id}') {
         return {
@@ -816,7 +816,7 @@ describe('CredentialDetail', () => {
   })
 
   it('shows em-dash when credential type is null with no error', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
       if (path === '/credentials/{credential_id}') {
         // Use a credential with no credential_type_id to prevent the type query from running
@@ -1031,7 +1031,7 @@ describe('CredentialDetail', () => {
   })
 
   it('passes enabled: false to useCredentialPermissions while credential is loading', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
       if (path === '/credentials/{credential_id}') {
         return { data: undefined, isPending: true, error: null, refetch: vi.fn() }

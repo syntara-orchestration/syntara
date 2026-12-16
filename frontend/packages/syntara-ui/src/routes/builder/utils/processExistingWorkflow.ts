@@ -89,7 +89,7 @@ export function convertV2Definition(
       const targetExists = validNodeIds.has(edge.target)
       const isValid = sourceExists && targetExists
       if (!isValid && import.meta.env.DEV) {
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- dev-only diagnostic for orphaned edges when loading a workflow
         console.warn(`Filtered orphaned edge: ${edge.id} (${edge.source} -> ${edge.target})`, {
           sourceExists,
           targetExists,

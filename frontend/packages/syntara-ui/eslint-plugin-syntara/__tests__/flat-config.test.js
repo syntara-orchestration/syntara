@@ -578,7 +578,7 @@ describe('flat ESLint config rule inheritance', () => {
     ]
 
     expect(ruleIds.every((ruleId) => config?.rules[ruleId]?.[0] === 2)).toBe(true)
-    expect(config?.rules['@eslint-community/eslint-comments/require-description']?.[0]).toBe(1)
+    expect(config?.rules['@eslint-community/eslint-comments/require-description']?.[0]).toBe(2)
   })
 
   it('allows XMLHttpRequest only in the upload progress hook', async () => {

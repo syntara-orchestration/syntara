@@ -83,7 +83,7 @@ export function useNodeUpdates({
     previousInitialEdgesRef.current = initialEdges
     newlyAddedNodeIdsRef.current = new Set()
     // Only reset on version change, not when initialNodes changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only on workflowVersion change; initial nodes/edges are read imperatively
   }, [workflowVersion])
 
   // Update nodes when workflow changes

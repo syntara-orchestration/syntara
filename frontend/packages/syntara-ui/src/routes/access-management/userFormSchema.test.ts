@@ -26,7 +26,7 @@ describe('userFormSchema', () => {
     })
 
     it('accepts undefined password (edit mode)', () => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- rest destructure omits password from the parse payload
       const { password: _, ...dataWithoutPassword } = validData
       const result = userFormSchema.safeParse(dataWithoutPassword)
       expect(result.success).toBe(true)
@@ -67,7 +67,7 @@ describe('userFormSchema', () => {
     })
 
     it('accepts undefined email (optional)', () => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- rest destructure omits email from the parse payload
       const { email: _, ...dataWithoutEmail } = validData
       const result = userFormSchema.safeParse(dataWithoutEmail)
       expect(result.success).toBe(true)
@@ -122,7 +122,7 @@ describe('userCreateSchema', () => {
   })
 
   it('rejects missing password on create', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- rest destructure omits password from the parse payload
     const { password: _, ...dataWithoutPassword } = validData
     const result = userCreateSchema.safeParse(dataWithoutPassword)
     expect(result.success).toBe(false)

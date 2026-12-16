@@ -128,7 +128,7 @@ describe('AIAgentStepDetails Component', () => {
         type: 'agentic',
         id: 'agent-1',
         name: 'Updated Agent',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
         parameters: expect.objectContaining({
           llm_model_id: 'test-model-uuid',
           prompt: 'Updated prompt',

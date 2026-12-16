@@ -354,6 +354,6 @@ export function useNodePositioning({
         loopPositionTimerRef.current = null
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refs are stable; updateNode is only needed when layout inputs change
   }, [nodes, edges, isInitialized, getViewport, setNodes, updateNodePositions, desiredPosition, onClearDesiredPosition])
 }

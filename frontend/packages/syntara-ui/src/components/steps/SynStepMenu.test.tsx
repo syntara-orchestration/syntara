@@ -246,7 +246,7 @@ describe('SynStepMenu', () => {
       const actions = [createMenuAction()]
 
       render(
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onClick={parentClickHandler}>
           <SynStepMenu menuActions={actions} />
         </div>
@@ -263,7 +263,7 @@ describe('SynStepMenu', () => {
       const actions = [createMenuAction()]
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onMouseDown={parentMouseDownHandler}>
           <SynStepMenu menuActions={actions} />
         </div>
@@ -280,7 +280,7 @@ describe('SynStepMenu', () => {
       const actions = [createMenuAction()]
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onKeyDown={parentKeyDownHandler}>
           <SynStepMenu menuActions={actions} />
         </div>
@@ -298,7 +298,7 @@ describe('SynStepMenu', () => {
       const actions = [createMenuAction()]
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onKeyDown={parentKeyDownHandler}>
           <SynStepMenu menuActions={actions} />
         </div>
@@ -316,7 +316,7 @@ describe('SynStepMenu', () => {
       const actions = [createMenuAction()]
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onKeyDown={parentKeyDownHandler}>
           <SynStepMenu menuActions={actions} />
         </div>

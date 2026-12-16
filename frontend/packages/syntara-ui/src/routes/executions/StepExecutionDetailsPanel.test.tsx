@@ -516,9 +516,9 @@ describe('StepExecutionDetailsPanel', () => {
       'get',
       '/executions/{execution_id}/activities',
       expect.objectContaining({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
         params: expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
           query: expect.objectContaining({ activity_name: 'run_aap_vm' }),
         }),
       }),

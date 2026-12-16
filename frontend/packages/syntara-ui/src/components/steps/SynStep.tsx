@@ -125,7 +125,7 @@ function StepBottomBadge({
   )
 }
 
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity -- step card branches across semantic zoom, handles, and execution-state props
 export function SynStep(props: {
   children: React.ReactNode
   nodeProps: NodeProps

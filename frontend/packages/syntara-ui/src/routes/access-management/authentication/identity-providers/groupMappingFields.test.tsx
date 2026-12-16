@@ -172,7 +172,7 @@ describe('MappedGroupMappingSelect', () => {
 
     const filterInput = screen.getByPlaceholderText('Select a group...')
     // Traverse to our wrapper (data-group-mapping-invalid), not PatternFly layout classes
-    // eslint-disable-next-line testing-library/no-node-access
+    // eslint-disable-next-line testing-library/no-node-access -- custom data attribute has no role-based query; closest() reaches the wrapper
     expect(filterInput.closest('[data-group-mapping-invalid]')).toHaveAttribute('data-group-mapping-invalid', 'true')
   })
 
@@ -433,7 +433,7 @@ describe('MappingRow', () => {
       )
 
       const filterInput = screen.getByPlaceholderText('Select a group...')
-      // eslint-disable-next-line testing-library/no-node-access
+      // eslint-disable-next-line testing-library/no-node-access -- custom data attribute has no role-based query; closest() reaches the wrapper
       expect(filterInput.closest('[data-group-mapping-invalid]')).toHaveAttribute('data-group-mapping-invalid', 'true')
     })
   })

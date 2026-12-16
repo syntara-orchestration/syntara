@@ -68,8 +68,8 @@ import { VersionInfoCard } from './VersionInfoCard'
 import { VersionViewProvider } from './VersionViewProvider'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
-/* eslint-disable max-lines */
-// eslint-disable-next-line max-lines-per-function, complexity
+/* eslint-disable max-lines -- builder shell keeps layout, dialogs, and toolbar wiring in one file */
+// eslint-disable-next-line max-lines-per-function, complexity -- page shell wires toolbar, panels, dialogs, and validation in one component
 export function BuilderContent(props: BuilderContentProps) {
   const {
     workflow,

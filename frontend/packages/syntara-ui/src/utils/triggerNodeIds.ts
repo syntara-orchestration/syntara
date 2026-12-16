@@ -25,7 +25,7 @@ export function toPositionKey(nodeId: string, triggers: Array<{ id: string }>): 
     const trigger = triggers[index]
     if (!trigger) {
       if (process.env.NODE_ENV !== 'production') {
-        // eslint-disable-next-line no-console
+        // eslint-disable-next-line no-console -- dev-only diagnostic when the trigger index is out of bounds
         console.warn(
           `toPositionKey: trigger index ${index} out of bounds (${triggers.length} triggers), falling back to display ID "${nodeId}"`
         )

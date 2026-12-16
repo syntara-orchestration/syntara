@@ -209,7 +209,7 @@ describe('StandardStepHeader', () => {
     const menuActions = [{ id: 'delete', label: 'Delete', onClick: vi.fn() }]
 
     render(
-      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
       <div onClick={parentClickHandler}>
         <StandardStepHeader title="Test Step" subtitle="Task" menuActions={menuActions} />
       </div>

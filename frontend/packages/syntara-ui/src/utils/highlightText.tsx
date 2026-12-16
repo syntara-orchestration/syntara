@@ -64,7 +64,7 @@ export function highlightText(text: string, searchTerm: string): ReactNode {
       return (
         <mark
           // Using part content + index for key since parts can repeat
-          // eslint-disable-next-line react/no-array-index-key
+          // eslint-disable-next-line react/no-array-index-key -- matched parts can repeat, so the key pairs content with index
           key={`match-${part.slice(0, 10)}-${index}`}
           className={styles.match}
         >
@@ -97,7 +97,7 @@ export function highlightTextLines(text: string, searchTerm: string): ReactNode 
     // Add line breaks between lines (except after the last line)
     return (
       // Using line content + index for key since lines can repeat
-      // eslint-disable-next-line react/no-array-index-key
+      // eslint-disable-next-line react/no-array-index-key -- lines can repeat, so the key pairs content with index
       <span key={`line-${index}-${line.slice(0, 20)}`}>
         {highlighted}
         {index < lines.length - 1 && '\n'}

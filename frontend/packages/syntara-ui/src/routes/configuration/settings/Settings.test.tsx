@@ -319,7 +319,7 @@ describe('Settings', () => {
           updates: [{ key: 'context_manager.max_total_tokens', value: 4001, expected_version: 1 }],
         },
       },
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
     )
     expect(mockShowSuccess).not.toHaveBeenCalled()

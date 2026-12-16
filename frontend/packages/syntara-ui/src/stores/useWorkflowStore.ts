@@ -58,7 +58,7 @@ function beginTemporalBatch(set: (partial: Partial<WorkflowStore>) => void) {
 
 export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
   temporal(
-    // eslint-disable-next-line max-lines-per-function
+    // eslint-disable-next-line max-lines-per-function -- store creator defines all workflow actions in one object literal
     (set, get) => ({
       currentWorkflow: null,
       projectId: null,

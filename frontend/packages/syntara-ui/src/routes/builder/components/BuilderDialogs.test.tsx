@@ -12,7 +12,7 @@ import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { BuilderDialogs } from './BuilderDialogs'
 
 vi.mock('../../../stores/useWorkflowStore', () => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- store mock feeds a partial fixture state to the selector
   useWorkflowStore: vi.fn((selector: (s: any) => unknown) => selector({ isDirty: false, markDirty: vi.fn() })),
 }))
 
@@ -75,7 +75,7 @@ function renderDialogs(overrides: Partial<React.ComponentProps<typeof BuilderDia
 
 describe('BuilderDialogs', () => {
   beforeEach(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- store mock feeds a partial fixture state to the selector
     vi.mocked(useWorkflowStore).mockImplementation((selector: (s: any) => unknown) => selector({ isDirty: false }))
 
     vi.mocked(approvalsClient.useQuery).mockReturnValue({ data: undefined, refetch: vi.fn() })
@@ -151,7 +151,7 @@ describe('BuilderDialogs', () => {
   })
 
   it('shows save warning and "Save and run" label when workflow is dirty', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- store mock feeds a partial fixture state to the selector
     vi.mocked(useWorkflowStore).mockImplementation((selector: (s: any) => unknown) => selector({ isDirty: true }))
     renderDialogs({ confirmDialogOpen: true })
 

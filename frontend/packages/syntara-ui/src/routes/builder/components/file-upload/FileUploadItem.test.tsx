@@ -292,7 +292,7 @@ describe('FileUploadItem', () => {
       const file = createFile('test.png')
       const { container } = render(<FileUploadItem file={file} fileId="1" className="custom-class" />)
 
-      // eslint-disable-next-line testing-library/no-node-access
+      // eslint-disable-next-line testing-library/no-node-access -- custom className is the assertion target; no role-based query reaches it
       expect(container.firstChild).toHaveClass('custom-class')
     })
   })

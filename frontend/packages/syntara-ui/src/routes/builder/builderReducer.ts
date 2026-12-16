@@ -421,7 +421,7 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
 
   // Remaining complex actions
   // Exhaustiveness checked in helper functions; switch only handles unrouted actions
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- routed actions are exhaustive in helpers above; this switch handles the remainder
   switch (action.type) {
     case 'TOGGLE_DETAILS': {
       const panelIsOpening = !state.detailsOpen

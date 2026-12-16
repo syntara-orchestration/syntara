@@ -260,7 +260,7 @@ describe('WhoCanView', () => {
     await waitFor(() => {
       expect(mockMutate).toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
           body: expect.objectContaining({
             action: 'read',
             resource_type: 'workflow',
@@ -398,7 +398,7 @@ describe('WhoCanView', () => {
         const lastCall = mockMutate.mock.calls.at(-1) as unknown[]
         expect(lastCall[0]).toEqual(
           expect.objectContaining({
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
             body: expect.objectContaining({ cursor: 'cursor-abc' }),
           })
         )

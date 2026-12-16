@@ -14,16 +14,16 @@ function ThrowError({ shouldThrow }: { shouldThrow: boolean }) {
 
 describe('ErrorBoundary', () => {
   // Suppress console.error during error boundary tests
-  // eslint-disable-next-line no-console
+  // eslint-disable-next-line no-console -- capture original console.error to restore after stubbing
   const originalConsoleError = console.error
 
   beforeEach(() => {
-    // eslint-disable-next-line no-console
+    // eslint-disable-next-line no-console -- stub console.error so error-boundary noise stays out of test output
     console.error = vi.fn()
   })
 
   afterEach(() => {
-    // eslint-disable-next-line no-console
+    // eslint-disable-next-line no-console -- restore console.error after stubbing
     console.error = originalConsoleError
   })
 

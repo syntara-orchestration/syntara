@@ -13,7 +13,7 @@ import type { EdgeType } from './workflowToGraph'
  * @param _nodes - All nodes in the workflow (unused)
  * @returns Set of node IDs that should have reversed handles (currently always empty)
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept for future handle-reversal support; parameters intentionally unused
 export function detectLoopBackNodes(_edges: EdgeType[], _nodes: NodeType[]): Set<string> {
   // No nodes should have reversed handles - loop nodes use standard orientation
   return new Set<string>()

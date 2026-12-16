@@ -57,6 +57,18 @@ import { getStepDisplayNameForNode } from './utils/stepNaming'
  * closes automatically after modifications.
  */
 
+/**
+ * Remove __isGeneric from already-sanitized metadata.
+ * SECURITY: Input MUST be pre-sanitized by getActivityMetadata().
+ * This function only removes __isGeneric; it does NOT enforce the allowlist.
+ */
+function cleanMetadata(metadata: ActivityMetadata | undefined): ActivityMetadata | undefined {
+  if (!metadata) return undefined
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- destructure strips __isGeneric before returning the rest
+  const { __isGeneric: _isGeneric, ...rest } = metadata
+  return Object.keys(rest).length > 0 ? rest : undefined
+}
+
 /** Get formId for add mode based on step type and subtype */
 function getAddModeFormId(
   stepTypeId: string | null | undefined,

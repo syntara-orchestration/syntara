@@ -31,7 +31,7 @@ describe('EdgeLabel', () => {
   it('positions label using transform style', () => {
     render(<EdgeLabel labelX={100} labelY={50} label="Test Label" />)
 
-    // eslint-disable-next-line testing-library/no-node-access
+    // eslint-disable-next-line testing-library/no-node-access -- transform style lives on an unlabelled wrapper; closest() from text is the only hook
     const labelDiv = screen.getByText('Test Label').closest('div')
     expect(labelDiv).toHaveStyle({
       position: 'absolute',

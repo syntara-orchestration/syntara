@@ -159,7 +159,7 @@ const mockTypes = [
 ]
 
 function mockQuery(resources: typeof mockCredentials, workflowsOverride?: { data?: unknown; error?: unknown }) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
   return (_method: string, path: string): any => {
     if (path === '/credentials') {
       return {
@@ -331,7 +331,7 @@ describe('Credentials', () => {
   })
 
   it('renders loading state', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((): any => ({
       data: undefined,
       isLoading: true,
@@ -498,7 +498,7 @@ describe('Credentials', () => {
   })
 
   it('renders total count when more results exist', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
       if (path === '/credentials') {
         return {
@@ -595,7 +595,7 @@ describe('Credentials', () => {
   })
 
   it('renders error state from query', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
     vi.mocked(credentialsClient.useQuery).mockImplementation((): any => ({
       data: undefined,
       isLoading: false,

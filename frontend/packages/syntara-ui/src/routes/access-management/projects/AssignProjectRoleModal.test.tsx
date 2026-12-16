@@ -317,7 +317,7 @@ describe('AssignProjectRoleModal', () => {
     await fillAndSubmitForm()
 
     const callbacks = mockMutate.mock.calls[0][1] as { onSuccess: () => void }
-    // eslint-disable-next-line @typescript-eslint/require-await
+    // eslint-disable-next-line @typescript-eslint/require-await -- act() async wrapper keeps callback flush semantics with no awaits inside
     await act(async () => {
       callbacks.onSuccess()
     })

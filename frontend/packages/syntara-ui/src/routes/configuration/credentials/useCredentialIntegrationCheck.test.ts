@@ -23,7 +23,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: undefined,
       error: null,
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     const { result } = renderHook(() => useCredentialIntegrationCheck(null))
@@ -42,7 +42,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: { resources: mockIntegrations },
       error: null,
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     const { result } = renderHook(() => useCredentialIntegrationCheck('cred-123'))
@@ -57,7 +57,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: undefined,
       error: new Error('Network error'),
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     const { result } = renderHook(() => useCredentialIntegrationCheck('cred-123'))
@@ -72,7 +72,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: undefined,
       error: null,
       isLoading: true,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     const { result } = renderHook(() => useCredentialIntegrationCheck('cred-123'))
@@ -85,7 +85,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: undefined,
       error: null,
       isLoading: true,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     const { result } = renderHook(() => useCredentialIntegrationCheck(null))
@@ -98,7 +98,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: { resources: [] },
       error: null,
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     renderHook(() => useCredentialIntegrationCheck('test-cred-456'))
@@ -116,7 +116,7 @@ describe('useCredentialIntegrationCheck', () => {
       data: undefined,
       error: null,
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; hook reads only data/error/isLoading fields
     } as any)
 
     renderHook(() => useCredentialIntegrationCheck(null))

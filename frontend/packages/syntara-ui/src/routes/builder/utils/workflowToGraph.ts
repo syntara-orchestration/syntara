@@ -39,7 +39,7 @@ export type EdgeType = {
     isActive?: boolean
     isPending?: boolean
     executionStatus?: 'passed' | 'pending'
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- node data carries arbitrary step metadata beyond the known keys
     [key: string]: any
   }
   markerEnd?: typeof markerEnd

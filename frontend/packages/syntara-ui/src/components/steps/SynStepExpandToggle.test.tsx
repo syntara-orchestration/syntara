@@ -97,7 +97,7 @@ describe('SynStepExpandToggle', () => {
       const parentClickHandler = vi.fn()
 
       render(
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onClick={parentClickHandler}>
           <StatefulWrapper />
         </div>
@@ -115,7 +115,7 @@ describe('SynStepExpandToggle', () => {
       const parentMouseDownHandler = vi.fn()
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onMouseDown={parentMouseDownHandler}>
           <StatefulWrapper />
         </div>
@@ -134,7 +134,7 @@ describe('SynStepExpandToggle', () => {
       const parentKeyDownHandler = vi.fn()
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onKeyDown={parentKeyDownHandler}>
           <StatefulWrapper />
         </div>
@@ -153,7 +153,7 @@ describe('SynStepExpandToggle', () => {
       const parentKeyDownHandler = vi.fn()
 
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onKeyDown={parentKeyDownHandler}>
           <StatefulWrapper />
         </div>
