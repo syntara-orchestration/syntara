@@ -190,6 +190,7 @@ function renderEditModeContent(params: {
     onClose,
     onHeaderContentChange,
     projectId,
+    workflowId,
     validationErrors,
     onFormDefinitionCommitted,
   } = params

@@ -2530,6 +2530,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             record_publish_invocation(prepared, sizes, size_bucket, sys.exception() if not succeeded else None)
             self._scrub_activity_credentials(prepared)
+
     async def _dispatch_executor_activity(
         self,
         node: ActivityNode,

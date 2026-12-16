@@ -268,6 +268,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         workflow: Workflow,
         workflow_definition: dict[str, Any],
         change_description: str | None,
+        current_version: WorkflowVersion | None = None,
     ) -> WorkflowVersion | None:
         """Create a new version record without validation.
 
@@ -275,7 +276,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         matches the current version. Callers are responsible for
         validation.
         """
-        current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
+        if current_version is None:
+            current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
 
         if current_version:
             try:
@@ -316,19 +318,22 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         fallback: WorkflowVersion,
         workflow_definition: dict[str, Any],
         change_description: str | None,
+        current_version: WorkflowVersion | None = None,
     ) -> WorkflowVersion:
         """Return the corrected version, reusing the current record when identical."""
         new_version = await self._create_version_record(
             workflow,
             workflow_definition=workflow_definition,
             change_description=change_description,
+            current_version=current_version,
         )
         if new_version:
             await self.session.flush()
             return new_version
         if fallback.version == workflow.current_version:
             return fallback
-        current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
+        if current_version is None:
+            current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
         if current_version is None:
             raise WorkflowVersionNotFoundError(workflow.id, workflow.current_version)
         return current_version
@@ -1775,7 +1780,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             previous_definition = current_version.workflow_definition if current_version else None
             workflow_definition = prepare_workflow_definition_for_persistence(workflow_definition, previous_definition)
             target_version = await self._create_and_flush_version(
-                workflow, target_version, workflow_definition, change_description
+                workflow,
+                target_version,
+                workflow_definition,
+                change_description,
+                current_version=current_version,
             )
 
         definition = target_version.workflow_definition

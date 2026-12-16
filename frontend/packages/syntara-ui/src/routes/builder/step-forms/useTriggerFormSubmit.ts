@@ -10,11 +10,24 @@ import {
 } from './kafkaPublishedGroups'
 import { normalizeWebhookPath, type TriggerFormData } from './triggerFormSchema'
 
+function formTriggerFields(data: TriggerFormData, isFormTrigger: boolean): Partial<TriggerFormData> {
+  if (!isFormTrigger) {
+    return { form_definition: undefined, message: undefined, submit_label: undefined, success_message: undefined }
+  }
+  return {
+    form_definition: data.form_definition,
+    message: data.message,
+    submit_label: data.submit_label,
+    success_message: data.success_message,
+  }
+}
+
 function submitData(data: TriggerFormData): TriggerFormData {
   const isManual = data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER
   const isKafka = data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE
   const isScheduled = data.triggerType === TriggerTypeEnum.SCHEDULED
   const isWebhookStyle = WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
+  const isFormTrigger = data.triggerType === TriggerTypeEnum.FORM_TRIGGER
 
   return {
     name: data.name,
@@ -32,6 +45,7 @@ function submitData(data: TriggerFormData): TriggerFormData {
     filterExpression: isKafka ? data.filterExpression : undefined,
     ...(isKafka && { kafkaStart: data.kafkaStart, kafkaGroupId: data.kafkaGroupId }),
     authorizedServiceAccountIds: isWebhookStyle ? data.authorizedServiceAccountIds : undefined,
+    ...formTriggerFields(data, isFormTrigger),
   }
 }
 
