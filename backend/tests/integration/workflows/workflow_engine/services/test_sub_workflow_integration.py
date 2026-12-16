@@ -3009,3 +3009,135 @@ class TestSubWorkflowWorkerRestart:
                     await asyncio.wait_for(child_handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
         finally:
             set_activity_sync_service(previous_sync_service)
+
+
+async def test_setup_activity_persists_child_execution_with_a_real_session(
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Create a child execution through SubWorkflowSetupActivity on the real session.
+
+    Every other test in this module hands the activity a ``_MockSession`` whose
+    ``commit`` mirrors the child Execution into the database through the EP bridge
+    (``_bridge_persist_execution``), so production's own ``session.add`` + ``commit``
+    and the workflow->version->execution FK ordering are never exercised; a
+    regression in that path would go unnoticed. This test wires the activity to the
+    real ``test_db_session_factory`` and asserts the child Execution row is written
+    by production code, covering the commit/FK-ordering path the bridged suite cannot.
+    """
+    actor_id = UUID(_PARENT_USER_ID)
+    child_workflow_id = uuid4()
+    child_version_id = uuid4()
+    parent_workflow_id = uuid4()
+    parent_version_id = uuid4()
+    parent_execution_id = str(uuid4())
+    parent_node_id = "sub_workflow_node"
+
+    async with test_db_session_factory() as session:
+        # Reuse the baseline project/users the autouse bridge fixture already seeded.
+        await _bridge_ensure_user(session, actor_id)
+        await _bridge_ensure_user(session, _CHILD_CREATED_BY)
+        await _bridge_ensure_project(session, _CHILD_PROJECT_ID)
+
+        # Publish the child: create it disabled, add its version, then enable it, so
+        # the circular workflow<->version FK and the
+        # ``(published_version_id IS NULL) = (NOT is_enabled)`` check both hold.
+        child_workflow = Workflow(
+            id=child_workflow_id,
+            name="real-session-child",
+            created_by=_CHILD_CREATED_BY,
+            project_id=_CHILD_PROJECT_ID,
+            is_enabled=False,
+        )
+        session.add(child_workflow)
+        await session.flush()
+        session.add(
+            WorkflowVersion(
+                id=child_version_id,
+                workflow_id=child_workflow_id,
+                version=1,
+                schema_version="2.1.0",
+                workflow_definition=_CHILD_WORKFLOW_DEF,
+                created_by=_CHILD_CREATED_BY,
+            )
+        )
+        await session.flush()
+        child_workflow.published_version_id = child_version_id
+        child_workflow.is_enabled = True
+        session.add(child_workflow)
+        await session.flush()
+
+        # A parent execution in the SAME project, so the project-scope gate passes.
+        parent_workflow = Workflow(
+            id=parent_workflow_id,
+            name="real-session-parent",
+            created_by=actor_id,
+            project_id=_CHILD_PROJECT_ID,
+            is_enabled=False,
+        )
+        session.add(parent_workflow)
+        await session.flush()
+        session.add(
+            WorkflowVersion(
+                id=parent_version_id,
+                workflow_id=parent_workflow_id,
+                version=1,
+                schema_version="2.1.0",
+                workflow_definition=_parent_workflow_def(),
+                created_by=actor_id,
+            )
+        )
+        await session.flush()
+        session.add(
+            Execution(
+                id=UUID(parent_execution_id),
+                workflow_id=parent_workflow_id,
+                workflow_version_id=parent_version_id,
+                project_id=_CHILD_PROJECT_ID,
+                created_by=actor_id,
+                updated_by=actor_id,
+                status=ExecutionStatus.RUNNING,
+                temporal_workflow_id=f"real-session-parent-{parent_execution_id}",
+            )
+        )
+        await session.commit()
+
+    # The derived child id must not exist before the activity runs: the seeding above
+    # creates the child workflow/version and the parent execution, never the child
+    # Execution. Production's idempotency guard therefore takes the new-invocation path.
+    expected_child_id = uuid5(_SUB_WORKFLOW_NAMESPACE, f"{parent_execution_id}:{parent_node_id}")
+    async with test_db_session_factory() as session:
+        assert await session.get(Execution, expected_child_id) is None, "child Execution must not pre-exist"
+
+    # Production entry point on the REAL session factory (no _MockSession, no bridge).
+    # evaluator=None skips the execute-permission check, as in the other tests.
+    setup = SubWorkflowSetupActivity(
+        session_factory=test_db_session_factory,  # type: ignore[arg-type]
+        task_queue=_TASK_QUEUE,
+    )
+    result = await setup.run(
+        parameters={
+            "workflow_id": str(child_workflow_id),
+            "trigger_node_id": "child_trigger",
+            "input_mapping": {"region": "west"},
+        },
+        parent_execution_id=parent_execution_id,
+        parent_node_id=parent_node_id,
+        created_by_user_id=_PARENT_USER_ID,
+        current_depth=0,
+    )
+
+    assert result["execution_id"] == str(expected_child_id)
+
+    # Re-open the DB and assert the row was persisted by production code itself.
+    async with test_db_session_factory() as session:
+        persisted = await session.get(Execution, expected_child_id)
+    assert persisted is not None, "SubWorkflowSetupActivity did not persist the child Execution"
+    assert persisted.workflow_id == child_workflow_id
+    assert persisted.workflow_version_id == child_version_id
+    assert persisted.project_id == _CHILD_PROJECT_ID
+    assert persisted.status == ExecutionStatus.PENDING
+    assert persisted.created_by == actor_id
+    assert persisted.input_data == {"region": "west"}
+    assert persisted.trigger_type == ActivityName.SUBWORKFLOW_TRIGGER.value
+    assert persisted.execution_metadata["parent_execution_id"] == parent_execution_id
+    assert persisted.execution_metadata["parent_node_id"] == parent_node_id
