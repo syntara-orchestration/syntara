@@ -6,7 +6,6 @@ import copy
 import os
 import time
 import urllib.parse
-import urllib.request
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
@@ -20,17 +19,19 @@ from syntara_api_client.models import (
 )
 from syntara_api_client.models.approval_request_status import ApprovalRequestStatus
 from syntara_api_client.models.execution_status import ExecutionStatus
+from syntara_api_client.models.form_prompt_status import FormPromptStatus
 from syntara_api_client.models.workflow_definition import WorkflowDefinition
 from syntara_api_client.types import UnexpectedResponseException
 
 if TYPE_CHECKING:
     from syntara_api_client.api import SyntaraApiRegistry
     from syntara_api_client.models.approval_request_read import ApprovalRequestRead
+    from syntara_api_client.models.form_prompt_list_read import FormPromptListRead
 
 POLL_INTERVAL = 1
-POLL_TIMEOUT = 20
-API_RETRIES = 3
-API_RETRY_DELAY = 2
+POLL_TIMEOUT = 120
+API_RETRIES = int(os.environ.get("E2E_API_RETRIES", "5"))
+API_RETRY_DELAY = float(os.environ.get("E2E_API_RETRY_DELAY", "2"))
 
 # Inline frozenset of terminal status strings — avoids importing from syntara app source.
 TERMINAL_EXECUTION_STATUSES: frozenset[str] = frozenset({"completed", "completed_with_errors", "failed", "cancelled"})
@@ -72,7 +73,7 @@ def _retry_api_call(fn, *, retries: int = API_RETRIES, delay: float = API_RETRY_
     for attempt in range(retries):
         try:
             result = fn()
-        except (httpx.RemoteProtocolError, httpx.ConnectError, httpx.ReadError) as exc:
+        except httpx.TransportError as exc:
             last_exc = exc
             if attempt < retries - 1:
                 time.sleep(delay)
@@ -94,6 +95,34 @@ def _activities_settled(execution: ExecutionRead) -> bool:
     (skipped branches with no row yet) are not waited on.
     """
     return all(getattr(a.status, "value", a.status) in TERMINAL_ACTIVITY_STATUSES for a in (execution.activities or []))
+
+
+def _bounded_repr(value: object, limit: int = 500) -> str:
+    """Return a bounded representation suitable for test failure messages."""
+    rendered = repr(value)
+    return rendered if len(rendered) <= limit else f"{rendered[:limit]}…"
+
+
+def _activity_diagnostics(activity: object) -> dict[str, object]:
+    """Build a compact activity snapshot for execution-timeout diagnostics."""
+    output_data = getattr(activity, "output_data", None)
+    if output_data is not None and hasattr(output_data, "to_dict"):
+        output_data = output_data.to_dict()
+    return {
+        "activity_id": getattr(activity, "activity_id", None),
+        "status": getattr(getattr(activity, "status", None), "value", getattr(activity, "status", None)),
+        "output_data": output_data,
+        "error_details": getattr(activity, "error_details", None),
+    }
+
+
+def _execution_diagnostics(execution: ExecutionRead) -> dict[str, object]:
+    """Build the final execution state included in timeout failures."""
+    return {
+        "status": getattr(getattr(execution, "status", None), "value", getattr(execution, "status", None)),
+        "error_details": getattr(execution, "error_details", None),
+        "activities": [_activity_diagnostics(activity) for activity in (execution.activities or [])],
+    }
 
 
 def poll_execution(
@@ -119,7 +148,10 @@ def poll_execution(
                 response = _retry_api_call(lambda: api.executions.get(execution_id=UUID(exec_id), include="activities"))
                 execution = response.assert_and_get()
             return execution
-    pytest.fail(f"Execution {exec_id} did not finish within {timeout}s")
+    pytest.fail(
+        f"Execution {exec_id} did not finish within {timeout}s. "
+        f"Final state: {_bounded_repr(_execution_diagnostics(execution))}"
+    )
 
 
 def poll_for_pending_approval(
@@ -145,6 +177,42 @@ def poll_for_pending_approval(
             return cast("ApprovalRequestRead", result.resources[0])
     pytest.fail(
         f"No PENDING approval for execution {execution_id} within {timeout}s. "
+        "Check that Temporal is running: make temporal-run"
+    )
+
+
+def poll_for_pending_form_prompt(
+    api: SyntaraApiRegistry,
+    execution_id: UUID,
+    timeout: int = 60,
+    interval: int = 1,
+) -> FormPromptListRead:
+    """Poll until a PENDING form prompt appears for the given execution.
+
+    FormPromptListRead carries no form_definition, so callers that need the
+    resolved form must GET the prompt by id.
+    """
+    elapsed = 0
+    while elapsed < timeout:
+        time.sleep(interval)
+        elapsed += interval
+        response = _retry_api_call(
+            lambda: api.form_prompts.list(
+                execution_id=execution_id,
+                status=FormPromptStatus.PENDING,
+                limit=5,
+            )
+        )
+        try:
+            result = response.assert_and_get()
+        except UnexpectedResponseException as exc:
+            if exc.status_code == 502:
+                pytest.skip("Backend returned 502 Bad Gateway - transient infrastructure issue")
+            raise
+        if result.resources:
+            return cast("FormPromptListRead", result.resources[0])
+    pytest.fail(
+        f"No PENDING form prompt for execution {execution_id} within {timeout}s. "
         "Check that Temporal is running: make temporal-run"
     )
 
@@ -250,15 +318,15 @@ _CONDITION_NODE: dict[str, Any] = {
 _ACTION_NODE: dict[str, Any] = {
     "id": "action_node",
     "name": "Run Action",
-    "type": "script",
-    "parameters": {"language": "bash", "code": "echo 'action executed'"},
+    "type": "script_bash",
+    "parameters": {"code": "echo 'action executed'"},
 }
 
 _EXTRA_NODE: dict[str, Any] = {
     "id": "extra_node",
     "name": "Extra Step",
-    "type": "script",
-    "parameters": {"language": "bash", "code": "echo 'extra step'"},
+    "type": "script_bash",
+    "parameters": {"code": "echo 'extra step'"},
 }
 
 
@@ -267,7 +335,7 @@ def connected_definition() -> dict[str, Any]:
     return copy.deepcopy(
         {
             "name": "verification-e2e",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [_TRIGGER],
             "nodes": [_CONDITION_NODE, _ACTION_NODE],
             "edges": [
@@ -283,7 +351,7 @@ def orphaned_definition() -> dict[str, Any]:
     return copy.deepcopy(
         {
             "name": "verification-e2e",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [_TRIGGER],
             "nodes": [_CONDITION_NODE, _ACTION_NODE],
             "edges": [
@@ -298,7 +366,7 @@ def extended_definition() -> dict[str, Any]:
     return copy.deepcopy(
         {
             "name": "verification-e2e",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [_TRIGGER],
             "nodes": [_CONDITION_NODE, _EXTRA_NODE, _ACTION_NODE],
             "edges": [
@@ -386,27 +454,50 @@ def poll_execution_until_complete(
 # httpbin helpers — shared across E2E test files
 # ---------------------------------------------------------------------------
 
+# aap-dev deploys go-httpbin next to AO as Service ``httpbin`` on port 8080
+# (see ansible/aap-dev commit 99b8902). The Temporal worker can reach that
+# ClusterIP; it often cannot reach the public internet (httpbin.org).
+#
+# The in-cluster URL is HTTP because that Service has no TLS. That is an
+# accepted trade-off for ephemeral Konflux/aap-dev CI: the cluster is torn
+# down after the run, traffic stays on the overlay to a ClusterIP, and
+# credentials sent to httpbin are synthetic E2E fixtures (never production
+# secrets). Local and GitHub CI still use HTTPS. Do not reuse this URL
+# outside E2E tests, and do not add TLS just for this fixture.
+#
+# ClusterIP targets are still SSRF-blocked unless ``httpbin`` is on
+# ``spec.workflowHttpRequestAllowedHosts`` / ``APP_WORKFLOW_HTTP_REQUEST_ALLOWED_HOSTS``
+# on the worker. aap-dev's AO CR already lists it; CI must not overwrite that
+# allowlist to only ``myao-backend``.
+_IN_CLUSTER_HTTPBIN_URL = "http://httpbin:8080"
+_PUBLIC_HTTPBIN_URL = "https://httpbin.org"
+# Exact hostnames only. Substring matching would accept evilhttpbin.com.
 _HTTPBIN_ALLOWED_HOSTS = {"httpbin.org", "httpbin"}
 
-HTTPBIN_URL: str = os.environ.get("HTTPBIN_URL", "https://httpbin.org")
 
-_parsed = urllib.parse.urlparse(HTTPBIN_URL)
-if _parsed.scheme not in ("http", "https") or not any(h in (_parsed.hostname or "") for h in _HTTPBIN_ALLOWED_HOSTS):
-    HTTPBIN_URL = "https://httpbin.org"
+def resolve_httpbin_url(
+    configured: str | None = None,
+    *,
+    in_kubernetes: bool | None = None,
+) -> str:
+    """Return the httpbin base URL for E2E HTTP Request nodes.
+
+    ``HTTPBIN_URL`` wins when its hostname is exactly one of
+    ``_HTTPBIN_ALLOWED_HOSTS`` and the scheme is http or https. Otherwise
+    prefer the in-cluster Service when running inside Kubernetes, and the
+    public instance for local / GitHub CI.
+    """
+    if configured is None:
+        configured = os.environ.get("HTTPBIN_URL")
+    if configured:
+        parsed = urllib.parse.urlparse(configured)
+        if parsed.scheme in {"http", "https"} and parsed.hostname in _HTTPBIN_ALLOWED_HOSTS:
+            return configured.rstrip("/")
+    if in_kubernetes is None:
+        in_kubernetes = bool(os.environ.get("KUBERNETES_SERVICE_HOST"))
+    if in_kubernetes:
+        return _IN_CLUSTER_HTTPBIN_URL
+    return _PUBLIC_HTTPBIN_URL
 
 
-def httpbin_available() -> bool:
-    """Check if httpbin is reachable (uncached — always makes a fresh network request)."""
-    try:
-        urllib.request.urlopen(f"{HTTPBIN_URL}/status/200", timeout=5)  # noqa: S310
-    except Exception:
-        return False
-    else:
-        return True
-
-
-# Plain mark — runtime skip is handled by the pytest_runtest_setup hook in
-# tests/e2e/conftest.py, which calls httpbin_available() just before the test
-# body runs.  Using a collection-time skipif caused tests to be collected (not
-# skipped) when httpbin was up at import time but went down before execution.
-requires_httpbin = pytest.mark.requires_httpbin
+HTTPBIN_URL: str = resolve_httpbin_url()

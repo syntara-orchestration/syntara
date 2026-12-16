@@ -17,8 +17,8 @@ import { test, expect } from './fixtures'
 import { WCAG_TAGS } from './fixtures/accessibility'
 import { triggerVerifyWorkflow, VALIDATE_ROUTE } from './helpers/workflow-verify'
 import {
-  addScriptNode,
-  addScriptNodeUnconnected,
+  addPythonScriptStep,
+  addPythonScriptStepUnconnected,
   buildUniqueName,
   clickSaveAndWait,
   createBasicWorkflowViaApi,
@@ -185,7 +185,7 @@ test.describe('Validation error panel', () => {
     }
   })
 
-  test('clicking node name in error panel opens node editor', async ({ app }) => {
+  test('clicking step name in error panel opens step editor', async ({ app }) => {
     const workflowName = buildUniqueName('e2e-error-goto')
     const stepName = 'Goto step'
 
@@ -206,13 +206,13 @@ test.describe('Validation error panel', () => {
 
       await expect(app.getByText(/Verification failed/)).toBeVisible({ timeout: VERIFY_BANNER_TIMEOUT })
 
-      await app.getByRole('button', { name: /alert details/i }).click()
+      await app.getByRole('button', { name: /Danger alert details/i }).click()
 
-      const nodeLink = app.getByRole('button', { name: stepName })
+      const nodeLink = app.getByRole('button', { name: stepName, exact: true })
       await expect(nodeLink).toBeVisible({ timeout: VERIFY_BANNER_TIMEOUT })
       await nodeLink.click()
 
-      await expect(app.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible({
+      await expect(app.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(stepName, {
         timeout: VERIFY_BANNER_TIMEOUT,
       })
     } finally {
@@ -222,8 +222,8 @@ test.describe('Validation error panel', () => {
   })
 })
 
-test.describe('Error indicators on canvas nodes', () => {
-  test('validation error badge appears on nodes with errors', async ({ app }) => {
+test.describe('Error indicators on canvas steps', () => {
+  test('validation error badge appears on steps with errors', async ({ app }) => {
     const workflowName = buildUniqueName('e2e-error-badge')
 
     try {
@@ -331,7 +331,7 @@ test.describe('Save with warnings', () => {
 })
 
 test.describe('Variable reference validation', () => {
-  test('reference to nonexistent node shows validation error', async ({ app }) => {
+  test('reference to nonexistent step shows validation error', async ({ app }) => {
     test.setTimeout(90_000)
     const workflowName = buildUniqueName('e2e-varref-invalid')
 
@@ -339,22 +339,33 @@ test.describe('Variable reference validation', () => {
     const workflowId = getWorkflowIdFromUrl(app)
 
     try {
-      await addScriptNode(app, 'Ref step', 'echo ${nonexistent_node.result}')
+      await addPythonScriptStep(app, 'Ref step', 'echo ${nonexistent_node.result}')
 
       await clickSaveAndWait(app)
 
-      await triggerVerifyWorkflow(app)
+      // Variable-reference errors are computed in the browser; pin the validate API so a
+      // slow or empty backend response cannot race the banner (same pattern as the trigger-field test).
+      await mockValidateEndpoint(app, { valid: true })
 
-      await expect(app.getByText(/Verification failed/)).toBeVisible({ timeout: VERIFY_BANNER_TIMEOUT })
+      // triggerVerifyWorkflow can spend up to 30s on a single attempt; keep retry budget above that.
+      await expect(async () => {
+        await triggerVerifyWorkflow(app)
+        await expect(
+          app
+            .getByRole('heading', { name: /Verification failed/i })
+            .or(app.getByRole('heading', { name: /Saved with \d+ issue/i }))
+        ).toBeVisible({ timeout: 5_000 })
+      }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] })
 
       await app.getByRole('button', { name: /alert details/i }).click()
       await expect(app.getByText(/does not exist in this workflow/i)).toBeVisible({ timeout: VERIFY_BANNER_TIMEOUT })
     } finally {
+      await app.unroute(VALIDATE_ROUTE)
       await deleteWorkflowViaApi(app, workflowId)
     }
   })
 
-  test.skip('reference to existing node that is not upstream shows validation error', async ({ app }) => {
+  test.skip('reference to existing step that is not upstream shows validation error', async ({ app }) => {
     test.setTimeout(90_000)
     const workflowName = buildUniqueName('e2e-varref-upstream')
 
@@ -362,14 +373,14 @@ test.describe('Variable reference validation', () => {
     const workflowId = getWorkflowIdFromUrl(app)
 
     try {
-      await addScriptNode(app, 'Upstream step', 'echo hello')
+      await addPythonScriptStep(app, 'Upstream step', 'echo hello')
 
       const upstreamNode = app
         .locator('[role="group"][aria-roledescription="node"]')
         .filter({ hasText: 'Upstream step' })
       const upstreamNodeId = await upstreamNode.getAttribute('data-id')
 
-      await addScriptNodeUnconnected(app, 'Isolated step', `echo \${${upstreamNodeId}.result}`)
+      await addPythonScriptStepUnconnected(app, 'Isolated step', `echo \${${upstreamNodeId}.result}`)
 
       await clickSaveAndWait(app)
 
@@ -392,7 +403,7 @@ test.describe('Variable reference validation', () => {
     const workflowId = getWorkflowIdFromUrl(app)
 
     try {
-      await addScriptNode(app, 'Field ref step', 'echo ${trigger.missing_field}')
+      await addPythonScriptStep(app, 'Field ref step', 'echo ${trigger.missing_field}')
 
       await clickSaveAndWait(app)
 

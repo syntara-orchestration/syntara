@@ -19,7 +19,7 @@ _SAFE_TEST_PASSWORD_PUNCTUATION = "!@#$%^&*(),.?-_"  # noqa: S105
 
 MINIMAL_WORKFLOW_DEFINITION: WorkflowDefinition = WorkflowDefinition.from_dict(
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "e2e-rbac-minimal",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [],

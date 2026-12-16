@@ -27,7 +27,7 @@ async def _create_and_publish_version_with_output_schema(
     """Create and publish a workflow version with output_schema."""
     workflow_name = f"child-contract-{uuid4().hex[:8]}"
     definition: dict[str, Any] = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": workflow_name,
         "triggers": [
             {
@@ -46,8 +46,8 @@ async def _create_and_publish_version_with_output_schema(
         "nodes": [
             {
                 "id": "produce",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo output"},
+                "type": "script_bash",
+                "parameters": {"code": "echo output"},
             }
         ],
         "edges": [{"from": "subworkflow_trigger", "to": "produce"}],

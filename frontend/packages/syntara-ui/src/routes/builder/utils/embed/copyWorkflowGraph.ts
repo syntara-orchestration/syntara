@@ -1,5 +1,5 @@
 /**
- * Pure graph-copy transform for Embed Mode (SDP R12).
+ * Pure graph-copy transform for Embed Mode.
  *
  * Input: a published source workflow definition (the v2 export shape:
  *   { nodes: [{id,type,parameters,position}], edges: [{from,to,from_port?,to_port?}], triggers: [...] }).
@@ -7,7 +7,7 @@
  *   useWorkflowStore.batchAddActivitiesAndEdges, with every id freshly minted so the
  *   embedded subgraph is unique within the parent and carries NO reference to the source.
  *
- * Guarantees (SDP R12 / Embed Mode AC):
+ * Guarantees:
  *  - Source TRIGGER steps are excluded; no new execution entry path is introduced.
  *  - Copied steps get ids unique within the parent (generateActivityId).
  *  - Internal edges and `${...}` expression references are remapped to the copied ids.
@@ -18,11 +18,11 @@
  *    child execution). The referenced child is never fetched or expanded, and no reference to
  *    the *source* workflow is introduced.
  *
- * Security (SDP R5 / Feature-Lead instruction): resource references
+ * Security: resource references
  *  (credential_id / integration_id / integration_ids / credentials) are DETECTED and
  *  REPORTED via `resourceReferenceNodes`. This module does NOT silently strip or
  *  preserve them as authorized — the caller surfaces them and the embed is gated
- *  pending the authorization-at-use decision (documented OPEN for Sagar/security).
+ *  pending the authorization-at-use decision.
  */
 
 import type { Activity } from '../../../../stores/workflowStoreTypes'
@@ -123,7 +123,7 @@ export function copyWorkflowGraph(
   const offset = options?.positionOffset ?? DEFAULT_OFFSET
   const nodes = definition.nodes ?? []
 
-  // Trigger ids are excluded from the copy (SDP R12: no trigger steps, no new entry path).
+  // Trigger ids are excluded from the copy (no trigger steps, no new entry path).
   const triggerIds = new Set((definition.triggers ?? []).map((t) => t.id).filter((id): id is string => Boolean(id)))
   const sourceNodes = nodes.filter((n) => Boolean(n.id) && !triggerIds.has(n.id))
   const sourceNodeIds = new Set(sourceNodes.map((n) => n.id))

@@ -3,7 +3,7 @@ import { RhUiErrorIcon } from '@patternfly/react-icons'
 import type { FieldError } from 'react-hook-form'
 
 type FormFieldErrorProps = Readonly<{
-  /** ID referenced by the field's aria-describedby attribute. */
+  /** ID referenced by the associated form control's aria-describedby attribute. */
   id?: string
   /** Error message text. Takes precedence over `error` when both are provided. */
   message?: string
@@ -27,7 +27,7 @@ export function FormFieldError({ id, message, error }: FormFieldErrorProps) {
 }
 
 type FormFieldHintOrErrorProps = Readonly<{
-  /** ID referenced by the field's aria-describedby attribute. */
+  /** ID referenced by the associated form control's aria-describedby attribute. */
   id?: string
   /** Static helper text shown when there is no validation error. */
   hint: string
@@ -39,7 +39,7 @@ type FormFieldHintOrErrorProps = Readonly<{
  * Shows a hint below a field when valid, or an error message (with icon) when invalid.
  * Use for fields where a persistent hint should be replaced by the validation error.
  */
-export function FormFieldHintOrError({ id, error, hint }: FormFieldHintOrErrorProps) {
+export function FormFieldHintOrError({ error, hint, id }: FormFieldHintOrErrorProps) {
   if (error) {
     return <FormFieldError id={id} error={error} />
   }

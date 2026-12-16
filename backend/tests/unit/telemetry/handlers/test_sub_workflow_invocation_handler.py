@@ -9,8 +9,8 @@ from syntara.telemetry.events.sub_workflow_invocation import (
     SubWorkflowInvocationMode,
 )
 from syntara.telemetry.handlers.sub_workflow_invocation import SubWorkflowInvocationTelemetryHandler
+from syntara.workflow_core.models import WorkflowTerminalStatus
 from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
-from syntara.workflows.workflow_engine.models.workflow_definition import WorkflowTerminalStatus
 
 
 def _domain_event() -> SubWorkflowInvocationCompletedEvent:

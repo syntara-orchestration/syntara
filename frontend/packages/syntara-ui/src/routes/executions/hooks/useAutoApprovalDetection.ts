@@ -6,22 +6,28 @@ import { useExecutionStore } from '../../workflows/stores/useExecutionStore'
 
 type UseAutoApprovalDetectionOptions = {
   executionId: string | undefined
-  fetchForNode: (approvalNodeId: string) => Promise<Approval | null>
+  fetchForStep: (approvalNodeId: string) => Promise<Approval | null>
   onApprovalDetected: (approval: Approval) => void
+  /**
+   * WAITING is used by human-in-the-loop steps (e.g. approvals and form prompts).
+   * Callers that only care about approvals should pass a predicate that limits
+   * which canvas node IDs trigger `fetchForStep`.
+   */
+  shouldProbeWaitingNode?: (canvasNodeId: string) => boolean
 }
 
 /**
- * Watches the execution store for any activity entering "waiting" status.
- * The "waiting" status is exclusively used by approval nodes, so any node
- * that enters this state triggers an approval fetch.
+ * Watches the execution store for any activity entering "waiting" status and
+ * runs `fetchForStep` for the first matching node.
  *
- * This enables auto-show behavior: when a live execution reaches an approval
- * node, the approval review panel opens automatically.
+ * WAITING is not approval-exclusive — use `shouldProbeWaitingNode` when the
+ * fetch only applies to approval steps (e.g. in the workflow builder).
  */
 export function useAutoApprovalDetection({
   executionId,
-  fetchForNode,
+  fetchForStep,
   onApprovalDetected,
+  shouldProbeWaitingNode,
 }: UseAutoApprovalDetectionOptions): void {
   const detectedNodeIds = useRef(new Set<string>())
   const fetchingRef = useRef(false)
@@ -45,13 +51,17 @@ export function useAutoApprovalDetection({
         continue
       }
 
+      if (shouldProbeWaitingNode && !shouldProbeWaitingNode(nodeId)) {
+        continue
+      }
+
       if (detectedNodeIds.current.has(nodeId)) continue
 
       detectedNodeIds.current.add(nodeId)
       fetchingRef.current = true
       const generation = generationRef.current
 
-      fetchForNode(nodeId)
+      fetchForStep(nodeId)
         .then((approval) => {
           if (generation !== generationRef.current) return
           if (approval) {
@@ -71,7 +81,7 @@ export function useAutoApprovalDetection({
         })
       break
     }
-  }, [executionId, fetchForNode, onApprovalDetected])
+  }, [executionId, fetchForStep, onApprovalDetected, shouldProbeWaitingNode])
 
   useEffect(() => {
     scanRef.current = checkAndFetch

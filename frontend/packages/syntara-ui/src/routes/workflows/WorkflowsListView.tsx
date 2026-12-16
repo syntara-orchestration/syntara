@@ -17,18 +17,19 @@ type Workflow = WorkflowAPI.components['schemas']['WorkflowRead']
 
 type GroupedWorkflows = Map<string, { project: ProjectRead | null; workflows: Workflow[] }>
 
+const EMPTY_USED_BY_COUNTS: ReadonlyMap<string, number> = new Map()
+
 export type WorkflowsListViewProps = Readonly<{
   isPending: boolean
   error: unknown
   onRetry: () => void
-  isFetching?: boolean
   sortedWorkflows: Workflow[]
   hasActiveFilters: boolean
   filterFieldDefinitions: FilterFieldDefinition[]
   filters: FilterConfig[]
   onFilterChange: (filters: FilterConfig[]) => void
   onClearAllFilters: () => void
-  onCreateWorkflow?: () => void
+  createWorkflowTo?: string
   footer?: TableFooterProps
   getSortParams: (columnField: string) => ThProps['sort']
   isAllProjects: boolean
@@ -44,20 +45,17 @@ export type WorkflowsListViewProps = Readonly<{
   usedByCountsById?: Map<string, number>
 }>
 
-const EMPTY_USED_BY_COUNTS: ReadonlyMap<string, number> = new Map()
-
 export function WorkflowsListView({
   isPending,
   error,
   onRetry,
-  isFetching,
   sortedWorkflows,
   hasActiveFilters,
   filterFieldDefinitions,
   filters,
   onFilterChange,
   onClearAllFilters,
-  onCreateWorkflow,
+  createWorkflowTo,
   footer,
   getSortParams,
   isAllProjects,
@@ -80,7 +78,6 @@ export function WorkflowsListView({
         tabKey={tabKey}
         tabLabel={tabLabel}
         isPending={isPending}
-        isFetching={isFetching}
         error={error}
         errorTitle="Error loading workflows"
         onRetry={onRetry}
@@ -92,7 +89,7 @@ export function WorkflowsListView({
             title="No workflows yet"
             description="Create your first workflow to get started."
             buttonText="Create workflow"
-            addData={onCreateWorkflow}
+            linkTo={createWorkflowTo}
           />
         }
         toolbar={
@@ -109,7 +106,7 @@ export function WorkflowsListView({
           <SynListPanelTable caption="Workflows table" footer={footer}>
             <Thead>
               <Tr>
-                <Th width={35} sort={getSortParams('name')}>
+                <Th width={showRowActions ? 25 : 35} sort={getSortParams('name')}>
                   Name
                 </Th>
                 <Th width={20} sort={getSortParams('created_at')}>

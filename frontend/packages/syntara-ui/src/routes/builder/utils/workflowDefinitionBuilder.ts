@@ -6,6 +6,10 @@ import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { EdgeConnection } from '../types/edge'
 
 import { handleToV2Port } from './edgeHelpers'
+import {
+  normalizeFormPromptActivityForDefinition,
+  normalizeFormTriggerForDefinition,
+} from './formPromptSettingsNormalization'
 
 // Type guard for Activity with inputs property
 function hasInputs(activity: Activity): activity is Activity & { inputs: Record<string, unknown> } {
@@ -195,7 +199,7 @@ function transformConditionForBackend(condition: string | undefined): string | u
  * Consolidates condition, switch, approval, and converge transforms
  * so both `buildWorkflowDefinition` and version-duplication share one path.
  */
-export function transformNodeParameters(type: string, parameters: Record<string, unknown>): Record<string, unknown> {
+export function transformStepParameters(type: string, parameters: Record<string, unknown>): Record<string, unknown> {
   let result = parameters
 
   if ((type === ActivityTypeEnum.CONDITION || type === ActivityTypeEnum.LOOP) && typeof result.condition === 'string') {
@@ -251,26 +255,29 @@ export function buildWorkflowDefinition(params: {
   const sanitizedName = workflowName.replace(CONTROL_CHAR_PATTERN, '')
   const sanitizedDescription = workflowDescription?.replace(CONTROL_CHAR_PATTERN, '') || undefined
 
-  validateEntityIds(activities, triggers, edges)
+  const activitiesForDefinition = activities.map((activity) => normalizeFormPromptActivityForDefinition(activity))
+  const triggersForDefinition = triggers.map((trigger) => normalizeFormTriggerForDefinition(trigger))
+
+  validateEntityIds(activitiesForDefinition, triggers, edges)
 
   // SECURITY: Build allowlist of known real IDs for positive validation of edge endpoints.
   // After trigger display IDs are resolved, every edge source/target must match a known
   // activity or trigger ID. This is more robust than negative prefix checks alone.
   const knownIds = new Set<string>()
-  for (const a of activities) {
+  for (const a of activitiesForDefinition) {
     knownIds.add(a.id)
   }
-  for (const t of triggers) {
+  for (const t of triggersForDefinition) {
     if (hasId(t)) {
       knownIds.add(t.id)
     }
   }
 
   return {
-    schema_version: '2.0.0' as const,
+    schema_version: '2.1.0' as const,
     name: sanitizedName,
     description: sanitizedDescription,
-    triggers: triggers.map((t) => {
+    triggers: triggersForDefinition.map((t) => {
       validateNameLength(t.name, 'Trigger name')
       const sanitizedTriggerName = t.name?.replace(CONTROL_CHAR_PATTERN, '')
       return {
@@ -281,12 +288,12 @@ export function buildWorkflowDefinition(params: {
         ...(nodePositions[t.id] ? { position: nodePositions[t.id] } : {}),
       }
     }),
-    nodes: activities.map((a) => {
+    nodes: activitiesForDefinition.map((a) => {
       validateNameLength(a.name, 'Step name')
       const sanitizedNodeName = a.name?.replace(CONTROL_CHAR_PATTERN, '')
       const inputs = hasInputs(a) ? a.inputs : undefined
 
-      const parameters = transformNodeParameters(a.type, a.parameters ?? {})
+      const parameters = transformStepParameters(a.type, a.parameters ?? {})
 
       return {
         id: a.id,

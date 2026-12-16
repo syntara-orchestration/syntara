@@ -9,11 +9,19 @@ export interface OutputFieldDef {
   name: string
   type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'unknown'
   description: string
+  additionalProperties?: unknown
   children?: OutputFieldDef[]
-  additionalProperties?: OutputFieldDef[]
 }
 
 export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
+  form_trigger: [
+    {
+      name: 'response_data',
+      type: 'object',
+      description: 'Submitted form values keyed by field value_name.',
+      additionalProperties: true,
+    },
+  ],
   scheduled_trigger: [
     {
       name: 'scheduled_at',
@@ -22,7 +30,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     },
     { name: 'triggered_at', type: 'string', description: 'ISO 8601 timestamp of when the execution actually started' },
   ],
-  script: [
+  script_python: [
     { name: 'status', type: 'string', description: 'Script execution completed' },
     { name: 'return_code', type: 'number', description: 'Script exit code (0 = success)' },
     { name: 'stdout', type: 'string', description: 'Standard output from script execution' },
@@ -34,6 +42,12 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
         'Parsed JSON from stdout (Python scripts only). Present if stdout contains valid JSON (entire stdout or last line).',
     },
   ],
+  script_bash: [
+    { name: 'status', type: 'string', description: 'Script execution completed' },
+    { name: 'return_code', type: 'number', description: 'Script exit code (0 = success)' },
+    { name: 'stdout', type: 'string', description: 'Standard output from script execution' },
+    { name: 'stderr', type: 'string', description: 'Standard error from script execution' },
+  ],
   aap_job_template: [
     { name: 'status', type: 'string', description: 'Execution succeeded' },
     { name: 'job_id', type: 'number', description: 'Ansible Automation Platform job ID' },
@@ -42,7 +56,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     { name: 'started', type: 'string', description: 'Job start timestamp (ISO 8601)' },
     { name: 'finished', type: 'string', description: 'Job finish timestamp (ISO 8601)' },
     { name: 'job_url', type: 'string', description: 'URL to view job in Ansible Automation Platform UI' },
-    { name: 'artifacts', type: 'object', description: 'Job artifacts/facts' },
+    { name: 'artifacts', type: 'object', description: 'Job artifacts/facts', additionalProperties: true },
   ],
   aap_workflow_job_template: [
     { name: 'status', type: 'string', description: 'Execution succeeded' },
@@ -56,13 +70,13 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       description: 'URL to view workflow job in Ansible Automation Platform UI',
     },
     { name: 'workflow_job_status', type: 'string', description: 'Workflow job status (successful, failed, etc.)' },
-    { name: 'artifacts', type: 'object', description: 'Workflow job artifacts' },
+    { name: 'artifacts', type: 'object', description: 'Workflow job artifacts', additionalProperties: true },
   ],
   http_request: [
     { name: 'status', type: 'string', description: 'Execution succeeded' },
     { name: 'status_code', type: 'number', description: 'HTTP status code' },
     { name: 'body', type: 'unknown', description: 'Response body (parsed JSON or raw string)' },
-    { name: 'headers', type: 'object', description: 'Response headers', additionalProperties: [] },
+    { name: 'headers', type: 'object', description: 'Response headers', additionalProperties: { type: 'string' } },
     { name: 'elapsed', type: 'number', description: 'Request duration in seconds' },
   ],
   agentic: [
@@ -79,6 +93,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       name: 'structured_output_metadata',
       type: 'object',
       description: 'Metadata about structured output generation when response_schema is defined',
+      additionalProperties: false,
       children: [
         {
           name: 'fallback_strategy_used',
@@ -109,6 +124,17 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       description: "Optional notes provided by approver or system (e.g., 'Auto-rejected due to timeout')",
     },
   ],
+  form_prompt: [
+    { name: 'status', type: 'string', description: 'Form was submitted or timed out' },
+    { name: 'outcome', type: 'string', description: 'Specific outcome' },
+    {
+      name: 'responded_by',
+      type: 'string',
+      description: "Username of the user who submitted (or 'system' for timeout/cancellation)",
+    },
+    { name: 'responded_at', type: 'string', description: 'When the response occurred (ISO 8601)' },
+    { name: 'response_data', type: 'object', description: 'Submitted form field values' },
+  ],
   sub_workflow: [
     {
       name: 'child_execution_id',
@@ -133,7 +159,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       type: 'object',
       description:
         "Values mapped to the selected SubWorkflow Trigger's declared public output contract. Internal child step names are not exposed.",
-      additionalProperties: [],
+      additionalProperties: { $ref: '#/$defs/JSONValue' },
     },
   ],
   internal_activity: [{ name: 'status', type: 'string', description: 'Operation result status' }],
@@ -149,7 +175,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       type: 'object',
       description:
         'Aggregated variables from loop body iterations. Key = variable name with namespace (node_id.output_field), Value = list of values from each iteration.',
-      additionalProperties: [],
+      additionalProperties: { type: 'array', description: 'List of values from each iteration for this variable' },
     },
   ],
   converge: [

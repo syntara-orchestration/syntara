@@ -1,7 +1,7 @@
 """Tests for ALLOWED_TRIGGER_TYPES in dynamic_workflow."""
 
-from syntara.workflows.workflow_engine.dynamic_workflow import ALLOWED_TRIGGER_TYPES
-from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName
+from syntara.workflow_core.models import ActivityName
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import ALLOWED_TRIGGER_TYPES
 
 
 async def test_allowed_trigger_types_are_valid_triggers() -> None:
@@ -11,6 +11,7 @@ async def test_allowed_trigger_types_are_valid_triggers() -> None:
         ActivityName.SCHEDULED_TRIGGER,
         ActivityName.WEBHOOK_TRIGGER,
         ActivityName.EDA_TRIGGER,
+        ActivityName.FORM_TRIGGER,
         ActivityName.SUBWORKFLOW_TRIGGER,
     }
     assert trigger_activity_names >= ALLOWED_TRIGGER_TYPES

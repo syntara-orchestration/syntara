@@ -2,18 +2,18 @@
  * E2E Tests (UI-20): Execution — Manual Run from Canvas
  *
  * Objective: Verify that a workflow can be manually run from the builder canvas,
- * that the live run details panel appears, and that node status badges update
+ * that the live run details panel appears, and that step status badges update
  * in real time as Temporal executes the workflow.
  *
  * Test coverage:
  * - Clicking Run and confirming opens the "Run details" panel
- * - Node status badges show Success after execution completes
- * - Failed nodes show an error status badge
+ * - Step status badges show Success after execution completes
+ * - Failed steps show an error status badge
  */
 
 import { type Page } from '../fixtures'
 import { test, expect } from '../fixtures'
-import { buildUniqueName, openBuilderById } from '../helpers/workflows'
+import { buildUniqueName, openBuilderById, expectCanvasStepTitleVisible } from '../helpers/workflows'
 import { createWorkflowViaApi, deleteWorkflowViaApi } from '../utils/api'
 
 /**
@@ -38,14 +38,12 @@ test.skip('clicking Run and confirming opens the live run details panel', async 
     app,
     name: workflowName,
     triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-    nodes: [
-      { id: 'action_1', type: 'script', name: 'Test step', parameters: { language: 'python', code: "print('hi')" } },
-    ],
+    nodes: [{ id: 'action_1', type: 'script_python', name: 'Test step', parameters: { code: "print('hi')" } }],
     edges: [{ from: 'trigger_1', to: 'action_1' }],
   })
   try {
     await openBuilderById(app, workflowId)
-    await expect(app.getByText('Manual trigger')).toBeVisible({ timeout: 30_000 })
+    await expectCanvasStepTitleVisible(app, 'Manual trigger', { timeout: 30_000 })
 
     await app.getByRole('button', { name: 'Run' }).click()
     const dialog = app.getByRole('dialog')
@@ -60,7 +58,7 @@ test.skip('clicking Run and confirming opens the live run details panel', async 
   }
 })
 
-test.skip('node status badges show success after execution completes', async ({ app }) => {
+test.skip('step status badges show success after execution completes', async ({ app }) => {
   test.setTimeout(120_000)
   const workflowName = buildUniqueName('e2e-manual-run-badge')
   const { id: workflowId } = await createWorkflowViaApi({
@@ -70,16 +68,16 @@ test.skip('node status badges show success after execution completes', async ({ 
     nodes: [
       {
         id: 'action_1',
-        type: 'script',
+        type: 'script_python',
         name: 'Test action',
-        parameters: { language: 'python', code: "print('hi')" },
+        parameters: { code: "print('hi')" },
       },
     ],
     edges: [{ from: 'trigger_1', to: 'action_1' }],
   })
   try {
     await openBuilderById(app, workflowId)
-    await expect(app.getByText('Manual trigger')).toBeVisible({ timeout: 30_000 })
+    await expectCanvasStepTitleVisible(app, 'Manual trigger', { timeout: 30_000 })
 
     await app.getByRole('button', { name: 'Run' }).click()
     await app.getByRole('dialog').getByRole('button', { name: 'Run now' }).click()
@@ -90,7 +88,7 @@ test.skip('node status badges show success after execution completes', async ({ 
   }
 })
 
-test.skip('failed nodes show an error status badge', async ({ app }) => {
+test.skip('failed steps show an error status badge', async ({ app }) => {
   test.setTimeout(120_000)
   const workflowName = buildUniqueName('e2e-manual-run-fail')
   const { id: workflowId } = await createWorkflowViaApi({
@@ -100,21 +98,21 @@ test.skip('failed nodes show an error status badge', async ({ app }) => {
     nodes: [
       {
         id: 'action_1',
-        type: 'script',
+        type: 'script_python',
         name: 'Failing action',
-        parameters: { language: 'python', code: 'raise Exception("fail")' },
+        parameters: { code: 'raise Exception("fail")' },
       },
     ],
     edges: [{ from: 'trigger_1', to: 'action_1' }],
   })
   try {
     await openBuilderById(app, workflowId)
-    await expect(app.getByText('Manual trigger')).toBeVisible({ timeout: 30_000 })
+    await expectCanvasStepTitleVisible(app, 'Manual trigger', { timeout: 30_000 })
 
     await app.getByRole('button', { name: 'Run' }).click()
     await app.getByRole('dialog').getByRole('button', { name: 'Run now' }).click()
 
-    // Failed node shows an error badge
+    // Failed step shows an error badge
     await waitForBadge(app, 'Error')
   } finally {
     await deleteWorkflowViaApi(app, workflowId)

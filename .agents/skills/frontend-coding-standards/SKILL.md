@@ -22,7 +22,7 @@ Before writing custom utilities, hooks, or helpers, check whether the library or
 
 **Libraries first:**
 
-- **TanStack Query** provides `select`, `placeholderData`, `enabled`, `retry`, `staleTime` -- do not re-implement data transformation, caching, or conditional fetching with custom hooks wrapping `useEffect` + `useState`
+- **TanStack Query** provides `select`, `placeholderData`, `enabled`, `retry`, `staleTime`, and `refetchInterval` for polling -- do not re-implement data transformation, caching, conditional fetching, or polling with custom hooks wrapping `useEffect` + `useState`
 - **react-hook-form** provides `useFieldArray`, `useWatch`, `setValue`, `reset` -- do not manage dynamic form arrays or field dependencies with manual state
 - **Zod** provides `.transform()`, `.refine()`, `.superRefine()`, `.pipe()` -- do not post-process validated data with separate transformation functions
 - **PatternFly** provides layout components (Stack, Flex, Grid), form components, and design tokens -- do not build custom equivalents
@@ -142,9 +142,9 @@ const { register, handleSubmit } = useForm<FormData>({
 
 ### Step form (with Zod)
 
-1. Create a schema file next to your form: `myNodeFormSchema.ts` — define shape and validation with `z.object()` (use `.superRefine()` for conditional rules, or `z.discriminatedUnion()` for executor-type-style forms). Export the schema and `type MyFormData = z.infer<typeof myNodeFormSchema>`. Import `z` from `'zod'`.
-2. For optional number fields use `optionalNumber` from `src/routes/builder/node-forms/shared/formSchemaUtils` so empty `valueAsNumber` inputs (NaN) validate
-3. In form component: `useForm<MyFormData>({ resolver: zodResolver(myNodeFormSchema, undefined, { mode: 'sync' }), defaultValues })` — import `zodResolver` from `./shared/formSchemaUtils`
+1. Create a schema file next to your form: `myStepFormSchema.ts` — define shape and validation with `z.object()` (use `.superRefine()` for conditional rules, or `z.discriminatedUnion()` for executor-type-style forms). Export the schema and `type MyFormData = z.infer<typeof myStepFormSchema>`. Import `z` from `'zod'`.
+2. For optional number fields use `optionalNumber` from `src/routes/builder/step-forms/shared/formSchemaUtils` so empty `valueAsNumber` inputs (NaN) validate
+3. In form component: `useForm<MyFormData>({ resolver: zodResolver(myStepFormSchema, undefined, { mode: 'sync' }), defaultValues })` — import `zodResolver` from `./shared/formSchemaUtils`
 4. Use `useFormMutationErrorHandler(setError)` for API 422 field errors; Zod handles client-side only. See: [`frontend/docs/error-handling.md`](../../../frontend/docs/error-handling.md) - "Client-side validation (Zod + @hookform/resolvers)"
 
 ---
@@ -214,14 +214,18 @@ const isCancellable = isExecutionCancellable(status)
 
 ```tsx
 // ❌ BAD: Repeated JSX pattern
-<div className="glass rounded-lg p-4">
-  <h3 className="text-lg font-bold">{title1}</h3>
-  <p className="text-white/60">{description1}</p>
-</div>
-<div className="glass rounded-lg p-4">
-  <h3 className="text-lg font-bold">{title2}</h3>
-  <p className="text-white/60">{description2}</p>
-</div>
+<Card>
+  <CardTitle>{title1}</CardTitle>
+  <CardBody>
+    <Content component={ContentVariants.p}>{description1}</Content>
+  </CardBody>
+</Card>
+<Card>
+  <CardTitle>{title2}</CardTitle>
+  <CardBody>
+    <Content component={ContentVariants.p}>{description2}</Content>
+  </CardBody>
+</Card>
 
 // ✅ GOOD: Extract to component
 <InfoCard title={title1} description={description1} />
@@ -1211,6 +1215,77 @@ useEffect(() => { setIsChecked(checked) }, [checked])
 
 ---
 
+## 24. Documentation Links -- `useDocLink` Hook
+
+**Never hardcode documentation URLs.** Use the `useDocLink` hook to resolve documentation links. Community builds open the shared repo README for every key; extended builds resolve per-key product URLs when configured.
+
+### Architecture
+
+The doc link system has five parts:
+
+1. **`frontend/packages/syntara-ui/src/utils/docs/docsUrls.json`** -- flat map of logical doc keys to **path fragments** (one string per key). Adding a new page means adding a new entry here.
+2. **`frontend/packages/syntara-ui/src/utils/docs/docsConfig.json`** -- community homepage URL + docs `version` used when substituting `{version}` in product bases.
+3. **`frontend/packages/syntara-ui/src/utils/docs/loadDocsConfig.ts`** -- build-time merge via `import.meta.glob` of optional `docsConfig.overlay.json` / `docsUrls.overlay.json` (gitignored; injected only on extended builds).
+4. **`frontend/packages/syntara-ui/src/utils/docs/types.ts`** -- `DocKey` type is derived from `keyof typeof docsUrls`, so TypeScript rejects any key not in the JSON at compile time.
+5. **`frontend/packages/syntara-ui/src/utils/docs/DocLinkProvider.tsx` + `useDocLink.ts`** -- React context (wired in `App.tsx`) reads `VITE_EXTENDED` for community vs extended mode, then `resolveDocUrl` builds the final URL.
+
+### Usage
+
+```typescript
+import { useDocLink } from '../../utils/docs/useDocLink'
+
+function WorkflowsPage() {
+  const docLink = useDocLink('workflows')  // type-safe DocKey
+  return <SynPageHeader title="Workflows" docLink={docLink} />
+}
+```
+
+`SynPageHeader` renders the `docLink` as an external link icon next to the page title.
+
+For the workflow builder's step editor panel, pass `docLink` as a prop to `StepEditorLayout`, which enables its "Documentation" button (previously disabled with "Coming soon").
+
+The sidebar help icon (`AppDockedNav`) uses the `home` key. In community mode that is the same README URL as every other key; in extended mode it resolves to the configured product landing page.
+
+### Adding a New Doc Link
+
+1. Add a flat path entry to `frontend/packages/syntara-ui/src/utils/docs/docsUrls.json`:
+
+```json
+{
+  "myNewPage": "__PLACEHOLDER__/my-new-page"
+}
+```
+
+2. Use it in your component -- the `DocKey` type updates automatically from the JSON:
+
+```typescript
+const docLink = useDocLink('myNewPage')
+```
+
+3. Pass it to `SynPageHeader`:
+
+```typescript
+<SynPageHeader title="My New Page" docLink={docLink} />
+```
+
+### Community vs extended
+
+Controlled by **`VITE_EXTENDED`** (`true` / `1` = extended; unset = community). Do not use `VITE_DOC_MODE` or `VITE_APP_MODE` — they are ignored.
+
+| Build | Help link |
+|-------|-----------|
+| Community | Always community README for every key |
+| Extended | Per-key product URL when configured, otherwise community README |
+
+### Rules
+
+1. **Never hardcode doc URLs** -- always use `useDocLink(key)` so links follow community vs extended resolution
+2. **Every page with `SynPageHeader` should have a `docLink`** -- pass the hook result to the `docLink` prop
+3. **`DocKey` is enforced by TypeScript** -- passing a string not in `docsUrls.json` is a compile error
+4. **Keep paths as obvious placeholders until real URLs exist** -- use `__PLACEHOLDER__/...` (not subtle strings that could look real)
+
+---
+
 ## 25. Prefer CSS Modules Over Inline Style Objects
 
 Inline style objects (`style={{ margin: 0, color: '...' }}`) create a new object reference on every render and cannot be cached by the browser. Use CSS module classes instead.
@@ -1387,6 +1462,7 @@ function UserFormFields({ isEdit, control }: Props) {
 | Concern                      | Use this                                                       | Not this                                     |
 | ---------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
 | **Server state (queries)**   | TanStack Query `useQuery` / `useQueries` via typed API clients | Manual `useEffect` + `useState` + `fetch`    |
+| **Query polling**            | TanStack Query `refetchInterval` / `enabled`                   | Component `setInterval` + effect + `refetch()` |
 | **Server state (mutations)** | TanStack Query `useMutation` via typed API clients             | Manual `useEffect` + `Promise` chains        |
 | **Form state**               | `react-hook-form` + Zod `zodResolver`                          | Manual `useState` per field                  |
 | **Client state (global)**    | Zustand stores (workflow builder)                              | React Context with manual reducers           |
@@ -1395,6 +1471,8 @@ function UserFormFields({ isEdit, control }: Props) {
 | **Error handling**           | `useQueryState`, `useMutationErrorHandler`, `SynErrorState`     | Ad-hoc try/catch with custom JSX             |
 | **Pagination**               | `useCursorPagination`                                          | Manual cursor/filter/queryParams state       |
 | **Dialogs**                  | `SynConfirmationDialog` + `useDialogState`                      | Raw `Modal` + manual open/close state        |
+
+For polling, configure `refetchInterval` on the query (and `enabled` when the query should start or stop conditionally) instead of starting a timer in a component effect and calling `refetch()`. TanStack Query's query result object is not referentially stable, so do not put the whole result in an effect dependency array. Prefer query options and render from query state; if an effect is necessary, depend only on the specific values it uses.
 
 ### Browser-Native APIs First
 
@@ -1638,77 +1716,6 @@ export type SwitchConfig = { cases: Array<{ label: string }> }
 
 ---
 
-## 33. Documentation Links -- `useDocLink` Hook
-
-**Never hardcode documentation URLs.** Use the `useDocLink` hook to resolve documentation links. Community builds open the shared repo README for every key; extended builds resolve per-key product URLs when configured.
-
-### Architecture
-
-The doc link system has five parts:
-
-1. **`frontend/packages/syntara-ui/src/utils/docs/docsUrls.json`** -- flat map of logical doc keys to **path fragments** (one string per key). Adding a new page means adding a new entry here.
-2. **`frontend/packages/syntara-ui/src/utils/docs/docsConfig.json`** -- community homepage URL + docs `version` used when substituting `{version}` in product bases.
-3. **`frontend/packages/syntara-ui/src/utils/docs/loadDocsConfig.ts`** -- build-time merge via `import.meta.glob` of optional `docsConfig.overlay.json` / `docsUrls.overlay.json` (gitignored; injected only on extended builds).
-4. **`frontend/packages/syntara-ui/src/utils/docs/types.ts`** -- `DocKey` type is derived from `keyof typeof docsUrls`, so TypeScript rejects any key not in the JSON at compile time.
-5. **`frontend/packages/syntara-ui/src/utils/docs/DocLinkProvider.tsx` + `useDocLink.ts`** -- React context (wired in `App.tsx`) reads `VITE_EXTENDED` for community vs extended mode, then `resolveDocUrl` builds the final URL.
-
-### Usage
-
-```typescript
-import { useDocLink } from '../../utils/docs/useDocLink'
-
-function WorkflowsPage() {
-  const docLink = useDocLink('workflows')  // type-safe DocKey
-  return <SynPageHeader title="Workflows" docLink={docLink} />
-}
-```
-
-`SynPageHeader` renders the `docLink` as an external link icon next to the page title.
-
-For the workflow builder's node editor panel, pass `docLink` as a prop to `NodeEditorLayout`, which enables its "Documentation" button (previously disabled with "Coming soon").
-
-The sidebar help icon (`AppDockedNav`) uses the `home` key. In community mode that is the same README URL as every other key; in extended mode it resolves to the configured product landing page.
-
-### Adding a New Doc Link
-
-1. Add a flat path entry to `frontend/packages/syntara-ui/src/utils/docs/docsUrls.json`:
-
-```json
-{
-  "myNewPage": "__PLACEHOLDER__/my-new-page"
-}
-```
-
-2. Use it in your component -- the `DocKey` type updates automatically from the JSON:
-
-```typescript
-const docLink = useDocLink('myNewPage')
-```
-
-3. Pass it to `SynPageHeader`:
-
-```typescript
-<SynPageHeader title="My New Page" docLink={docLink} />
-```
-
-### Community vs extended
-
-Controlled by **`VITE_EXTENDED`** (`true` / `1` = extended; unset = community). Do not use `VITE_DOC_MODE` or `VITE_APP_MODE` — they are ignored.
-
-| Build | Help link |
-|-------|-----------|
-| Community | Always community README for every key |
-| Extended | Per-key product URL when configured, otherwise community README |
-
-### Rules
-
-1. **Never hardcode doc URLs** -- always use `useDocLink(key)` so links follow community vs extended resolution
-2. **Every page with `SynPageHeader` should have a `docLink`** -- pass the hook result to the `docLink` prop
-3. **`DocKey` is enforced by TypeScript** -- passing a string not in `docsUrls.json` is a compile error
-4. **Keep paths as obvious placeholders until real URLs exist** -- use `__PLACEHOLDER__/...` (not subtle strings that could look real)
-
----
-
 ## 34. Use `<Link>` for Navigation, `<Button>` for Actions
 
 **For in-app route changes, always use `<Link>` from the router.** Never use `<Button onClick={() => navigate(...)}>` or `<a href="...">`. A raw `<a>` with `href` bypasses the router and causes a full page reload.
@@ -1743,6 +1750,17 @@ Controlled by **`VITE_EXTENDED`** (`true` / `1` = extended; unset = community). 
 - **Empty-state CTAs** like "Go to settings" -- use `<Link>` if it navigates
 - **Breadcrumb-like buttons** that go "back" to a list -- use `<Link>`
 - **Card titles** that open a detail view -- use `<Link>`
+
+### URL Search State
+
+For Router API details, read TanStack's upstream [search-params agent skill](https://github.com/TanStack/router/blob/main/packages/router-core/skills/router-core/search-params/SKILL.md). Follow Syntara's route configuration and existing hooks when applying those patterns.
+
+When state should survive refresh, browser back/forward, or sharing a URL, use TanStack Router as its source of truth:
+
+1. Declare route-owned search parameters in that route's `validateSearch` schema.
+2. Read them with `useSearch` and update them with `useNavigate` (or an existing routing hook such as `useUrlTab`).
+3. For list filters and sorting, use `useCursorPagination` and the existing filter hooks. They synchronize filters and sort with the URL and build the request's `queryParams`; do not add parallel local/URL state or duplicate filter-to-query conversion.
+4. Pass the resulting `queryParams` to the typed API client. Add other route search values to a request only when the endpoint supports them.
 
 ---
 
@@ -1844,27 +1862,28 @@ if (isNotFound) {
 
 Look at sibling pages in the same route directory. If `IdentityProviderDetail.tsx` uses `<SynEmptyState>` for its not-found state, the new `EditGroupMapping.tsx` in the same directory must match that pattern -- not introduce raw text.
 
-## 37. Browser Tab Titles -- `toPageTitle`
+## 37. Browser Tab Titles -- `SynPageTitle`
 
-Every top-level page component (default export with an `<SynPage>` render) must include `<title>` as the first child of `<SynPage>`. React 19 hoists it to `<head>` automatically — no third-party library needed.
+Every top-level page component (default export with an `<SynPage>` render) must render `<SynPageTitle>` as the first child of `<SynPage>`. It renders a `<title>` built with `toPageTitle`, and React 19 hoists it to `<head>` automatically. ESLint (`syntara/require-page-title`) fails route files that render no title; placement as the first child is a review check.
 
 ```tsx
-import { toPageTitle } from '../../utils/toPageTitle'
+import { SynPageTitle } from '../../components/SynPageTitle'
 
 export default function Workflows() {
   return (
     <SynPage>
-      <title>{toPageTitle(['Workflows'])}</title>
+      <SynPageTitle segments={['Workflows']} />
       <SynPageHeader title="Workflows" ... />
     </SynPage>
   )
 }
 ```
 
-- **Static pages**: pass a string literal — `toPageTitle(['Credentials'])`
-- **Dynamic pages**: pass the entity name — `toPageTitle([integration.name])` (falls back gracefully if undefined/null)
-- **Loading/error states**: use a static fallback — `toPageTitle(['Integration'])`
-- **Multi-segment pages**: `toPageTitle(['admin', 'Users'])` → `admin | Users | Syntara`
+- **Static pages**: pass a string literal — `segments={['Credentials']}`
+- **Dynamic pages**: pass the entity name — `segments={[integration.name]}` (null/undefined/blank segments are dropped)
+- **Loading/error states**: use a static fallback — `segments={['Integration']}`
+- **Multi-segment pages**: `segments={['admin', 'Users']}` → `admin | Users | Syntara`
+- Call `toPageTitle` directly only when you need the title string itself rather than a rendered `<title>`
 
 ## 38. React 19 Ref Patterns — No `forwardRef`; Prefer Ref Cleanup Functions
 
@@ -2005,6 +2024,6 @@ import { bar } from './bar'
 import { foo, bar } from './index'
 ```
 
-**Enforcement:** `barrel-files/avoid-barrel-files` is set to `warn` in `eslint.config.js`, scoped to `src/**/*.{ts,tsx}` only. It fires when a file has more than 3 re-exports and few or no local declarations of its own. This is a warning, not an error, so existing barrel files are not a hard build break. New or changed `src/` code must not add a new warning — see the Zero New Warnings Policy in section 8.
+**Enforcement:** `barrel-files/avoid-barrel-files` is set to `error` in `eslint.config.js`, scoped to `src/**/*.{ts,tsx}` only. It fires when a file has more than 3 re-exports and few or no local declarations of its own. New or changed `src/` code must pass this rule.
 
 **This rule does not apply to `e2e/` or other non-production directories.** The tree-shaking, bundle-size, and circular-dependency concerns that motivate this rule are about code shipped to users; they don't apply to test-only helpers, where a grouped re-export can be a reasonable convenience. If you need to group many related helpers for import convenience in `src/`, don't use a barrel file there — ask the reviewer for the best pattern for that specific case first.

@@ -1,6 +1,6 @@
 /**
  * Inserts an embedded (design-time copied) subgraph into the current workflow as a
- * single undoable operation (SDP R12).
+ * single undoable operation.
  *
  * The caller computes the copy with copyWorkflowGraph() (so the confirmation dialog can
  * preview counts, excluded triggers, resource references and sub-workflow references first);

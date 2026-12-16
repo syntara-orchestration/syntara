@@ -32,14 +32,14 @@ pytestmark = [pytest.mark.e2e]
 def _script_workflow_def(name: str, code: str) -> dict[str, object]:
     return {
         "name": name,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
                 "id": "script_node",
                 "name": "Script",
-                "type": "script",
-                "parameters": {"language": "bash", "code": code},
+                "type": "script_bash",
+                "parameters": {"code": code},
             },
         ],
         "edges": [{"from": "trigger", "to": "script_node"}],
@@ -113,20 +113,20 @@ class TestRetryExecution:
                 workflow_definition=WorkflowDefinition.from_dict(
                     {
                         "name": name,
-                        "schema_version": "2.0.0",
+                        "schema_version": "2.1.0",
                         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                         "nodes": [
                             {
                                 "id": "node_a",
                                 "name": "Node A",
-                                "type": "script",
-                                "parameters": {"language": "bash", "code": "echo a"},
+                                "type": "script_bash",
+                                "parameters": {"code": "echo a"},
                             },
                             {
                                 "id": "node_b",
                                 "name": "Node B",
-                                "type": "script",
-                                "parameters": {"language": "bash", "code": "echo b"},
+                                "type": "script_bash",
+                                "parameters": {"code": "echo b"},
                             },
                         ],
                         "edges": [

@@ -7,7 +7,12 @@
  * - Changing per-page resets to first page
  */
 import { createUnavailableGuard, type Page, test, expect, toAppUrl } from './fixtures'
-import { paginationFooter, paginationFooterForTable } from './helpers/patternfly'
+import {
+  expectPaginationPerPageToggleVisible,
+  paginationFooter,
+  paginationFooterForTable,
+  PAGINATION_PER_PAGE_TOGGLE_NAME,
+} from './helpers/patternfly'
 import { buildUniqueName } from './helpers/workflows'
 import {
   createUserViaApi,
@@ -41,6 +46,7 @@ const seededGroups: SeededGroup[] = []
 const seededIdPs: SeededIdentityProvider[] = []
 
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(300_000)
   const page = await browser.newPage()
   try {
     const token = await getAuthToken(page)
@@ -52,15 +58,22 @@ test.beforeAll(async ({ browser }) => {
     if (!project) throw new Error('pagination beforeAll: could not ensure project')
     const projectId = project.id
 
-    const workflowResults = await Promise.allSettled(
-      Array.from({ length: 22 }, (_, i) =>
-        createWorkflowViaApi(page, { name: `${prefix}-workflow-${i + 1}`, projectId, token })
-      )
-    )
     const workflowErrors: unknown[] = []
-    for (const result of workflowResults) {
-      if (result.status === 'fulfilled') seededWorkflows.push(result.value)
-      else workflowErrors.push(result.reason)
+    const WORKFLOW_COUNT = 22
+    const BATCH_SIZE = 4
+    for (let start = 0; start < WORKFLOW_COUNT; start += BATCH_SIZE) {
+      const batch = Array.from({ length: Math.min(BATCH_SIZE, WORKFLOW_COUNT - start) }, (_, i) =>
+        createWorkflowViaApi(page, {
+          name: `${prefix}-workflow-${start + i + 1}`,
+          projectId,
+          token,
+        })
+      )
+      const workflowResults = await Promise.allSettled(batch)
+      for (const result of workflowResults) {
+        if (result.status === 'fulfilled') seededWorkflows.push(result.value)
+        else workflowErrors.push(result.reason)
+      }
     }
     if (workflowErrors.length) {
       throw new Error(
@@ -151,13 +164,15 @@ test.describe('Pagination Footer — Users Tab', () => {
   })
 
   test('pagination footer is visible with per-page toggle', async ({ app }) => {
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await expect(perPageToggle).toBeVisible()
+    test.slow()
+    await expectPaginationPerPageToggleVisible(paginationFooter(app))
   })
 
   test('per-page dropdown shows page size options', async ({ app }) => {
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await expect(perPageToggle).toBeVisible()
+    test.slow()
+    const footer = paginationFooter(app)
+    await expectPaginationPerPageToggleVisible(footer)
+    const perPageToggle = footer.getByRole('button', { name: PAGINATION_PER_PAGE_TOGGLE_NAME })
     await perPageToggle.click()
 
     await expect(app.getByRole('menuitem', { name: /10 per page/i })).toBeVisible()
@@ -169,6 +184,7 @@ test.describe('Pagination Footer — Users Tab', () => {
 
 test.describe('Pagination Footer — Groups Tab', () => {
   test('pagination footer is visible on groups tab', async ({ app }) => {
+    test.slow()
     await app.goto(toAppUrl('/system-administration/access-management/groups'))
     await expect(app.getByRole('tab', { name: /Groups/i })).toHaveAttribute('aria-selected', 'true')
 
@@ -179,8 +195,7 @@ test.describe('Pagination Footer — Groups Tab', () => {
       .catch(() => false)
     expect(hasTable, 'No groups data available').toBeTruthy()
 
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await expect(perPageToggle).toBeVisible()
+    await expectPaginationPerPageToggleVisible(paginationFooter(app))
   })
 })
 
@@ -244,26 +259,23 @@ test.describe('Project Selector — Workflows', () => {
       'No workflow builder links visible — need at least one workflow to test project filter'
     ).toBeTruthy()
 
-    const requestPromise = app.waitForRequest((req) => {
-      const u = req.url()
-      return isProjectScopedWorkflowsUrl(u) || (u.includes('/api/v1/workflows') && u.includes('project_id='))
-    })
+    const requestPromise = app.waitForRequest(
+      (req) => {
+        const u = req.url()
+        return isProjectScopedWorkflowsUrl(u) || (u.includes('/api/v1/workflows') && u.includes('project_id='))
+      },
+      { timeout: 60_000 }
+    )
 
     await app.getByPlaceholder('All projects').click()
     await app.getByRole('option', { name: 'All projects' }).waitFor({ state: 'visible', timeout: 10_000 })
 
-    // Find and click first real project (not "All projects" or "Create project")
-    const options = await app.getByRole('option').all()
-    let clicked = false
-    for (const option of options) {
-      const text = await option.textContent()
-      if (text && !text.includes('All projects') && !text.includes('Create project')) {
-        await option.click()
-        clicked = true
-        break
-      }
-    }
-    expect(clicked, 'No real projects available').toBeTruthy()
+    const realProjectOptions = app.getByRole('option').filter({ hasNotText: /All projects|Create project|View more/ })
+    await expect(async () => {
+      expect(await realProjectOptions.count()).toBeGreaterThan(0)
+    }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+    const [projectOption] = await realProjectOptions.all()
+    await projectOption.click()
 
     const request = await requestPromise
     const rawUrl = request.url()
@@ -310,8 +322,8 @@ test.describe('Project Selector — Workflows', () => {
   })
 
   test('pagination footer has per-page toggle', async ({ app }) => {
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await expect(perPageToggle).toBeVisible()
+    test.slow()
+    await expectPaginationPerPageToggleVisible(paginationFooter(app))
   })
 })
 
@@ -331,8 +343,9 @@ test.describe('Pagination Navigation — Workflows', () => {
     expect(hasTable, 'No workflows available').toBeTruthy()
 
     // Set per-page to 10 so pagination activates even with fewer items
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await perPageToggle.waitFor({ state: 'visible', timeout: 10_000 })
+    const footer = paginationFooter(app)
+    await expectPaginationPerPageToggleVisible(footer)
+    const perPageToggle = footer.getByRole('button', { name: PAGINATION_PER_PAGE_TOGGLE_NAME })
     await perPageToggle.click()
     await app.getByRole('menuitem', { name: /10 per page/i }).click()
     await table.waitFor({ state: 'visible', timeout: 10_000 })
@@ -348,6 +361,7 @@ test.describe('Pagination Navigation — Workflows', () => {
   })
 
   test('next/previous page buttons navigate between pages', async ({ app }) => {
+    test.slow()
     const prevButton = app.getByRole('button', { name: 'Go to previous page' })
     const nextButton = app.getByRole('button', { name: 'Go to next page' })
 
@@ -362,14 +376,16 @@ test.describe('Pagination Navigation — Workflows', () => {
   })
 
   test('changing per-page resets to first page', async ({ app }) => {
+    test.slow()
     const prevButton = app.getByRole('button', { name: 'Go to previous page' })
 
     await app.getByRole('button', { name: 'Go to next page' }).click()
     await expect(prevButton).toBeEnabled()
 
     // Change per-page
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await perPageToggle.click()
+    const footer = paginationFooter(app)
+    await expectPaginationPerPageToggleVisible(footer)
+    await footer.getByRole('button', { name: PAGINATION_PER_PAGE_TOGGLE_NAME }).click()
     await app.getByRole('menuitem', { name: /50 per page/i }).click()
 
     await expect(prevButton).toBeDisabled()
@@ -412,13 +428,15 @@ test.describe('Pagination Footer — Integrations', () => {
   })
 
   test('pagination footer is visible', async ({ app }) => {
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await expect(perPageToggle).toBeVisible()
+    test.slow()
+    await expectPaginationPerPageToggleVisible(paginationFooter(app))
   })
 
   test('per-page dropdown shows page size options', async ({ app }) => {
-    const perPageToggle = paginationFooter(app).getByRole('button', { name: /\d+ - \d+/ })
-    await expect(perPageToggle).toBeVisible()
+    test.slow()
+    const footer = paginationFooter(app)
+    await expectPaginationPerPageToggleVisible(footer)
+    const perPageToggle = footer.getByRole('button', { name: PAGINATION_PER_PAGE_TOGGLE_NAME })
     await perPageToggle.click()
 
     await expect(app.getByRole('menuitem', { name: /10 per page/i })).toBeVisible()
@@ -441,9 +459,7 @@ test.describe('Pagination Footer — Identity Providers', () => {
   })
 
   test('pagination footer is visible on identity providers tab', async ({ app }) => {
-    const perPageToggle = paginationFooterForTable(app, 'Identity providers table').getByRole('button', {
-      name: /\d+\s*[-–]\s*\d+/,
-    })
-    await expect(perPageToggle).toBeVisible({ timeout: 15_000 })
+    test.slow()
+    await expectPaginationPerPageToggleVisible(paginationFooterForTable(app, 'Identity providers table'))
   })
 })

@@ -8,6 +8,7 @@ import {
   deleteWorkflowViaApi,
   getAuthToken,
   pollExecutionStatus,
+  pollPendingApprovalId,
   publishWorkflowViaApi,
 } from '../utils/api'
 
@@ -22,7 +23,7 @@ test('multi-approval navigation: Previous/Next buttons and deep-link counter', a
   const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
   const nodes = approvalNames.flatMap((name, i) => [
     { id: `approval_${i + 1}`, type: 'approval', name, parameters: {} },
-    { id: `post_${i + 1}`, type: 'script', name: `Post ${name}`, parameters: { language: 'python', code: 'pass' } },
+    { id: `post_${i + 1}`, type: 'script_python', name: `Post ${name}`, parameters: { code: 'pass' } },
   ])
   const edges = approvalNames.flatMap((_, i) => [
     { from: 'trigger_1', to: `approval_${i + 1}` },
@@ -56,13 +57,12 @@ test('multi-approval navigation: Previous/Next buttons and deep-link counter', a
     const probeResp = await apiRequest(app, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
     test.skip(!probeResp.ok(), `Approvals API returned ${probeResp.status()} — service may be unavailable`)
 
-    let approvalIds: string[] = []
-    await expect(async () => {
-      const r = await apiRequest(app, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
-      const body = (await r.json()) as { resources?: Array<{ id: string }> }
-      approvalIds = (body.resources ?? []).map((a) => a.id)
-      expect(approvalIds).toHaveLength(2)
-    }).toPass({ timeout: 60_000, intervals: [2_000] })
+    const approvalIds = await Promise.all(
+      approvalNames.map((approvalName) =>
+        pollPendingApprovalId(app, { approvalName, executionId }, { token, timeout: 60_000 })
+      )
+    )
+    expect(approvalIds).toHaveLength(2)
 
     // --- Part 1: Deep-link to first approval, verify counter and navigation ---
     // The component fetches pending approvals once on load. If it only gets 1 back

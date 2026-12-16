@@ -59,6 +59,8 @@ vi.mock('@xyflow/react', () => ({
     getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
     getNode: vi.fn(),
   }),
+  useStore: (selector: (state: { transform: [number, number, number]; nodes: unknown[] }) => unknown) =>
+    selector({ transform: [0, 0, 1], nodes: [] }),
   useUpdateNodeInternals: () => vi.fn(),
 }))
 
@@ -147,6 +149,7 @@ vi.mock('../workflows/stores/useExecutionStore', () => {
   const stableState = { activityStates: new Map<string, unknown>(), visualization: undefined }
   return {
     useExecutionStore: (selector: (state: typeof stableState) => unknown) => selector(stableState),
+    selectRetryReplayBaseline: () => null,
   }
 })
 
@@ -159,7 +162,7 @@ const sampleWorkflow = {
   triggers: [{ type: 'manual_trigger', name: 'Manual Trigger' }],
   workflow: {
     activities: [
-      { id: 'task-1', type: 'script', name: 'Script 1', parameters: { type: 'script', language: 'python', code: '' } },
+      { id: 'task-1', type: 'script_python', name: 'Script 1', parameters: { type: 'script_python', code: '' } },
     ],
   },
 }
@@ -183,9 +186,9 @@ const loopWorkflow = {
       },
       {
         id: 'task-1',
-        type: 'script',
+        type: 'script_python',
         name: 'Loop body',
-        parameters: { type: 'script', language: 'python', code: 'print("body")' },
+        parameters: { type: 'script_python', code: 'print("body")' },
       },
     ],
   },

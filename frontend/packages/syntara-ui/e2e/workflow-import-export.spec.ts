@@ -14,10 +14,10 @@ import {
   clickAddConnectedStep,
   selectProjectIfRequired,
   selectFirstProject,
-  closeNodeEditorPanel,
+  closeStepEditorPanel,
   startWorkflowWithTrigger,
   saveWorkflow,
-  verifyNodeVisible,
+  verifyStepVisible,
   waitForUIReady,
 } from './helpers/workflows'
 import { ensureProject } from './utils/api'
@@ -137,7 +137,7 @@ test.describe('Workflow Import/Export', () => {
     const workflowName = buildUniqueName('import-list')
     const workflowDef = {
       triggers: [{ id: 'trigger_manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-      nodes: [{ id: 'n1', type: 'script', name: 'Script', parameters: { language: 'python', code: 'print("test")' } }],
+      nodes: [{ id: 'n1', type: 'script_python', name: 'Script', parameters: { code: 'print("test")' } }],
       edges: [{ from: 'trigger_manual', to: 'n1' }],
     } as unknown as V2WorkflowDefinition
 
@@ -175,9 +175,9 @@ test.describe('Workflow Import/Export', () => {
       nodes: [
         {
           id: 'n1',
-          type: 'script',
+          type: 'script_python',
           name: 'Imported Script',
-          parameters: { language: 'python', code: 'print("imported")' },
+          parameters: { code: 'print("imported")' },
         },
       ],
       edges: [{ from: 'triggers/0', to: 'n1' }],
@@ -192,8 +192,8 @@ test.describe('Workflow Import/Export', () => {
       await app.getByLabel('Workflow actions').click()
       await app.getByRole('menuitem', { name: 'Import workflow' }).click()
 
-      await verifyNodeVisible(app, 'Imported Trigger')
-      await verifyNodeVisible(app, 'Imported Script')
+      await verifyStepVisible(app, 'Imported Trigger')
+      await verifyStepVisible(app, 'Imported Script')
 
       await saveWorkflow(app, workflowName)
     } finally {
@@ -228,9 +228,9 @@ test.describe('Workflow Import/Export', () => {
       nodes: [
         {
           id: 'n1',
-          type: 'script',
+          type: 'script_python',
           name: 'Positioned Script',
-          parameters: { language: 'python', code: 'print("positioned")' },
+          parameters: { code: 'print("positioned")' },
           position: { x: 400, y: 300 },
         },
       ],
@@ -246,8 +246,8 @@ test.describe('Workflow Import/Export', () => {
       await app.getByLabel('Workflow actions').click()
       await app.getByRole('menuitem', { name: 'Import workflow' }).click()
 
-      await verifyNodeVisible(app, 'Manual trigger')
-      await verifyNodeVisible(app, 'Positioned Script')
+      await verifyStepVisible(app, 'Manual trigger')
+      await verifyStepVisible(app, 'Positioned Script')
 
       const exportedDef = await downloadAndParseWorkflow(app, async () => {
         await app.getByLabel('Workflow actions').click()
@@ -296,7 +296,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(credToggle).toContainText(credName)
 
       await app.getByRole('button', { name: 'Create' }).click()
-      await closeNodeEditorPanel(app)
+      await closeStepEditorPanel(app)
       await saveWorkflow(app, workflowName)
 
       const exportedDef = await exportFromWorkflowsList(app, workflowName)
@@ -443,7 +443,7 @@ test.describe('Workflow Import/Export', () => {
       const definition = {
         schema_version: '1.0.0',
         triggers: [{ type: 'manual_trigger' }],
-        nodes: [{ id: 'n1', type: 'script' }],
+        nodes: [{ id: 'n1', type: 'script_python' }],
         edges: [],
       }
       const fileInput = app.locator('input[type="file"]')

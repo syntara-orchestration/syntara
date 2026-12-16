@@ -20,6 +20,12 @@
 
 import { loginAsUser } from './authorization/fixtures'
 import { type Page, test, expect, toAppUrl, appBaseUrl } from './fixtures'
+import { clickMainNavEntry, expectDockedNavGroupChildLinks, mainNavGroup, mainNavigation } from './helpers/docked-nav'
+import {
+  createExecutionTargetViaApi,
+  deleteExecutionTargetViaApi,
+  isExecutionPlaneListReachable,
+} from './helpers/execution-plane'
 import { openRowKebab } from './helpers/patternfly'
 import { buildUniqueName } from './helpers/workflows'
 import {
@@ -58,7 +64,7 @@ async function createTestWorkflow(adminApp: Page): Promise<{ id: string; name: s
       name,
       project_id: project.id,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
         nodes: [],
@@ -128,15 +134,15 @@ async function createPublishedWorkflowForProjectAdmin(
         name,
         project_id: projectId,
         workflow_definition: {
-          schema_version: '2.0.0',
+          schema_version: '2.1.0',
           name,
           triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
           nodes: [
             {
               id: 'node_1',
-              type: 'script',
+              type: 'script_python',
               name: 'E2E admin step',
-              parameters: { language: 'python', code: 'print("e2e")' },
+              parameters: { code: 'print("e2e")' },
             },
           ],
           edges: [{ from: 'trigger_1', to: 'node_1' }],
@@ -176,69 +182,72 @@ async function createTestCredential(adminApp: Page): Promise<{ id: string; name:
 
 test.describe('Permission gating — Navigation visibility', () => {
   test('admin sees all navigation items', async ({ app }) => {
-    const nav = app.getByRole('navigation', { name: 'Main navigation' })
+    const nav = mainNavigation(app)
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
 
-    const configItem = nav.getByLabel('Configuration')
-    await expect(configItem).toBeVisible()
-    await configItem.click()
-    await expect(app.getByRole('menuitem', { name: 'Integrations' })).toBeVisible()
-    await expect(app.getByRole('menuitem', { name: 'Credentials' })).toBeVisible()
-    await app.keyboard.press('Escape')
-    // Wait for the Configuration flyout to fully close before opening the next one
-    await expect(app.getByRole('menuitem', { name: 'Integrations' })).toBeHidden()
+    await expect(mainNavGroup(app, 'Configuration')).toBeVisible()
+    await expectDockedNavGroupChildLinks(app, 'Configuration', ['Integrations', 'Credentials'], 'Integrations')
 
-    const sysAdminItem = nav.getByLabel('System Administration')
-    await expect(sysAdminItem).toBeVisible()
-    await sysAdminItem.click()
-    await expect(app.getByRole('menuitem', { name: 'Access Management' })).toBeVisible()
-    await expect(app.getByRole('menuitem', { name: 'Identity Providers' })).toBeVisible()
-    await expect(app.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+    await expect(mainNavGroup(app, 'System Administration')).toBeVisible()
+    await expectDockedNavGroupChildLinks(
+      app,
+      'System Administration',
+      ['Access Management', 'Identity Providers', 'Settings'],
+      'Access Management'
+    )
   })
 
   test('viewer sees only operational items — no System Administration', async ({ viewerApp }) => {
-    const nav = viewerApp.getByRole('navigation', { name: 'Main navigation' })
+    const nav = mainNavigation(viewerApp)
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
-    await expect(nav.getByLabel('Configuration')).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
+    await expect(mainNavGroup(viewerApp, 'Configuration')).toBeVisible()
 
-    await expect(nav.getByLabel('System Administration')).not.toBeVisible()
+    await expect(mainNavGroup(viewerApp, 'System Administration')).not.toBeVisible()
   })
 
   test('auditor sees all navigation items', async ({ auditorApp }) => {
-    const nav = auditorApp.getByRole('navigation', { name: 'Main navigation' })
+    const nav = mainNavigation(auditorApp)
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
-    await expect(nav.getByLabel('Configuration')).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
+    await expect(mainNavGroup(auditorApp, 'Configuration')).toBeVisible()
 
-    const sysAdminItem = nav.getByLabel('System Administration')
-    await expect(sysAdminItem).toBeVisible()
-    await sysAdminItem.click()
-    await expect(auditorApp.getByRole('menuitem', { name: 'Access Management' })).toBeVisible()
-    await expect(auditorApp.getByRole('menuitem', { name: 'Identity Providers' })).toBeVisible()
-    await expect(auditorApp.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+    await expect(mainNavGroup(auditorApp, 'System Administration')).toBeVisible()
+    await expectDockedNavGroupChildLinks(
+      auditorApp,
+      'System Administration',
+      ['Access Management', 'Identity Providers', 'Settings'],
+      'Access Management'
+    )
   })
 
   test('user sees Access Management but not Identity Providers or Settings', async ({ userApp }) => {
-    const nav = userApp.getByRole('navigation', { name: 'Main navigation' })
+    const nav = mainNavigation(userApp)
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
-    await expect(nav.getByLabel('Configuration')).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
 
-    // When only one SA child is visible (Access Management), the nav renders
-    // a direct link instead of a flyout dropdown.
-    const sysAdminLink = nav.getByLabel('System Administration')
-    await expect(sysAdminLink).toBeVisible()
-    await sysAdminLink.click()
+    // User has credential read only (no integration) → Configuration is a single nav link.
+    await expect(mainNavGroup(userApp, 'Configuration')).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Integrations', exact: true })).not.toBeVisible()
+
+    await expect(mainNavGroup(userApp, 'Identity Providers')).not.toBeVisible()
+    await expect(mainNavGroup(userApp, 'Settings')).not.toBeVisible()
+
+    // Only Access Management under SA → single "System Administration" link (no expand toggle).
+    await expect(mainNavGroup(userApp, 'System Administration')).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Identity Providers', exact: true })).not.toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Settings', exact: true })).not.toBeVisible()
+
+    await clickMainNavEntry(userApp, 'System Administration')
     await expect(userApp.getByRole('heading', { name: 'Access Management' })).toBeVisible()
   })
 })
@@ -580,9 +589,9 @@ test.describe('Permission gating — Workflow actions', () => {
       await expect(projectAdminApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
       await expect(projectAdminApp.getByPlaceholder('All projects')).toBeVisible()
 
-      const createButton = projectAdminApp.getByRole('button', { name: /Create workflow/i })
-      await expect(createButton).toBeVisible()
-      await expect(createButton).not.toHaveAttribute('aria-disabled', 'true')
+      const createLink = projectAdminApp.getByRole('link', { name: /Create workflow/i })
+      await expect(createLink).toBeVisible()
+      await expect(createLink).not.toHaveAttribute('aria-disabled', 'true')
 
       await filterWorkflowsByName(projectAdminApp, workflow.name)
 
@@ -671,7 +680,7 @@ test.describe('Permission gating — Project actions', () => {
           name: workflowName,
           project_id: project.id,
           workflow_definition: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             name: workflowName,
             triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
             nodes: [],
@@ -737,7 +746,7 @@ test.describe('Permission gating — Project actions', () => {
           name: workflowName,
           project_id: project.id,
           workflow_definition: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             name: workflowName,
             triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
             nodes: [],
@@ -802,7 +811,7 @@ test.describe('Permission gating — Project actions', () => {
           name: workflowName,
           project_id: project.id,
           workflow_definition: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             name: workflowName,
             triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
             nodes: [],
@@ -813,14 +822,23 @@ test.describe('Permission gating — Project actions', () => {
       if (!createWorkflowResp.ok()) throw new Error('Workflow creation failed')
       const workflow = (await createWorkflowResp.json()) as { id: string }
 
-      // Viewer cannot select individual projects — dropdown only shows "All projects"
+      // Viewer lacks project update/delete — header project kebab must stay hidden even when
+      // a project is selected (mock API lists all projects; real backend may hide options).
       await viewerApp.goto(toAppUrl('/workflows'))
-      const projectSelector = viewerApp.getByRole('textbox', { name: 'Project' })
+      const projectSelector = viewerApp.getByTestId('page-header').getByRole('textbox', { name: 'Project' })
       await projectSelector.click()
-      await expect(viewerApp.getByRole('option', { name: 'All projects' })).toBeVisible()
-      await expect(viewerApp.getByRole('option', { name: projectName })).not.toBeVisible()
-      await expect(viewerApp.getByRole('option', { name: project.id })).not.toBeVisible()
-      await viewerApp.keyboard.press('Escape')
+      await projectSelector.fill(projectName)
+      const projectOption = viewerApp.getByRole('option', { name: projectName })
+      const optionVisible = await projectOption.isVisible({ timeout: 10_000 }).catch(() => false)
+      if (optionVisible && (await projectOption.isEnabled())) {
+        await projectOption.click()
+        await expect(viewerApp.getByRole('button', { name: 'Project actions' })).not.toBeVisible()
+      } else {
+        // Real backend: option missing or aria-disabled (no project:read) — cannot select a project.
+        if (optionVisible) await expect(projectOption).toHaveAttribute('aria-disabled', 'true')
+        await expect(viewerApp.getByRole('option', { name: 'All projects' })).toBeVisible()
+        await viewerApp.keyboard.press('Escape')
+      }
 
       // Clean up
       await apiRequest(app, 'delete', `/workflows/${workflow.id}`)
@@ -950,6 +968,139 @@ test.describe('Permission gating — Credential actions', () => {
   })
 })
 
+// ── Action gating — Execution targets ────────────────────────────────────
+//
+// Backend role conventions: execution_target:read = admin+auditor;
+// execution_target:create / update / delete = admin only. Viewer/user
+// cannot load the list at all — they are gated by the route/nav read check,
+// not a disabled create button.
+
+test.describe('Permission gating — Execution target actions', () => {
+  test('auditor: Configure execution target button is disabled with tooltip', async ({ app, auditorApp }) => {
+    // Compose CI does not start execution-plane-api; the list error state has no create CTA.
+    test.skip(
+      !(await isExecutionPlaneListReachable(app)),
+      'Execution Plane API is not available in this environment (compose CI does not start execution-plane-api)'
+    )
+
+    // Toolbar Configure CTA only renders when the list has rows. Create a fixture so
+    // an empty live EP still exercises aria-disabled + tooltip (not empty-state gating).
+    const name = buildUniqueName('e2e-et-perm-configure')
+    const created = await createExecutionTargetViaApi(app, { name })
+
+    try {
+      await auditorApp.goto(toAppUrl('/execution-plane'))
+      await expect(auditorApp.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
+
+      const configureButton = auditorApp.getByRole('button', { name: 'Configure execution target' })
+      await expect(configureButton).toBeVisible({ timeout: 15_000 })
+      await expect(configureButton).toHaveAttribute('aria-disabled', 'true')
+      await configureButton.hover()
+      await expect(auditorApp.getByRole('tooltip').filter({ hasText: 'execution_target:create' })).toBeVisible()
+    } finally {
+      await deleteExecutionTargetViaApi(app, created.id)
+    }
+  })
+
+  test('auditor: Edit and Delete execution target kebabs are aria-disabled', async ({ app, auditorApp }) => {
+    test.skip(
+      !(await isExecutionPlaneListReachable(app)),
+      'Execution Plane API is not available in this environment (compose CI does not start execution-plane-api)'
+    )
+
+    const name = buildUniqueName('e2e-et-perm-kebab')
+    const created = await createExecutionTargetViaApi(app, { name })
+
+    try {
+      await auditorApp.goto(toAppUrl('/execution-plane'))
+      await expect(auditorApp.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
+
+      await auditorApp.getByPlaceholder('Filter by name').fill(name)
+      await auditorApp.getByRole('button', { name: 'Apply filter' }).click()
+
+      const row = auditorApp.getByRole('row', { name: new RegExp(name) })
+      await expect(row).toBeVisible({ timeout: 15_000 })
+      await openRowKebab(row, /Edit execution target/i)
+      await expect(auditorApp.getByRole('menuitem', { name: /Edit execution target/i })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+      await expect(auditorApp.getByRole('menuitem', { name: /Delete execution target/i })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    } finally {
+      await deleteExecutionTargetViaApi(app, created.id)
+    }
+  })
+
+  test('auditor: enable/disable toggle is aria-disabled with tooltip', async ({ app, auditorApp }) => {
+    test.skip(
+      !(await isExecutionPlaneListReachable(app)),
+      'Execution Plane API is not available in this environment (compose CI does not start execution-plane-api)'
+    )
+
+    const name = buildUniqueName('e2e-et-perm-toggle')
+    const created = await createExecutionTargetViaApi(app, { name })
+
+    try {
+      await auditorApp.goto(toAppUrl('/execution-plane'))
+      await expect(auditorApp.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
+
+      await auditorApp.getByPlaceholder('Filter by name').fill(name)
+      await auditorApp.getByRole('button', { name: 'Apply filter' }).click()
+
+      const row = auditorApp.getByRole('row', { name: new RegExp(name) })
+      await expect(row).toBeVisible({ timeout: 15_000 })
+
+      const toggle = row.getByRole('switch', { name: `Toggle ${name}` })
+      // Permission gating uses aria-disabled (not native disabled) so tooltips still receive hover.
+      // Playwright's toBeDisabled() treats aria-disabled as disabled, so assert the attribute only.
+      // PF Switch hides the input behind a styled span — force hover like credential enable toggles.
+      await expect(toggle).toHaveAttribute('aria-disabled', 'true')
+      await toggle.hover({ force: true })
+      await expect(auditorApp.getByRole('tooltip').filter({ hasText: 'execution_target:update' })).toBeVisible()
+    } finally {
+      await deleteExecutionTargetViaApi(app, created.id)
+    }
+  })
+
+  test('viewer: direct URL to Execution Plane list shows access denied', async ({ viewerApp }) => {
+    await viewerApp.goto(toAppUrl('/execution-plane'))
+    await expect(viewerApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+
+  test('user: direct URL to Execution Plane list shows access denied', async ({ userApp }) => {
+    await userApp.goto(toAppUrl('/execution-plane'))
+    await expect(userApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+
+  test('viewer: direct URL to Configure execution target shows access denied', async ({ viewerApp }) => {
+    await viewerApp.goto(toAppUrl('/execution-plane/create'))
+    await expect(viewerApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+
+  test('user: direct URL to Configure execution target shows access denied', async ({ userApp }) => {
+    await userApp.goto(toAppUrl('/execution-plane/create'))
+    await expect(userApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+
+  test('auditor: direct URL to Configure execution target shows access denied', async ({ auditorApp }) => {
+    await auditorApp.goto(toAppUrl('/execution-plane/create'))
+    await expect(auditorApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+
+  test('viewer: direct URL to Edit execution target shows access denied', async ({ viewerApp }) => {
+    await viewerApp.goto(toAppUrl('/execution-plane/a1000000-0000-4000-8000-000000000002/edit'))
+    await expect(viewerApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+
+  test('auditor: direct URL to Edit execution target shows access denied', async ({ auditorApp }) => {
+    await auditorApp.goto(toAppUrl('/execution-plane/a1000000-0000-4000-8000-000000000002/edit'))
+    await expect(auditorApp.getByRole('heading', { name: 'Access denied', level: 2 })).toBeVisible()
+  })
+})
+
 // ── Action gating — Access Management ────────────────────────────────────
 
 test.describe('Permission gating — Access Management actions', () => {
@@ -1018,7 +1169,7 @@ test.describe('Permission gating — Detail page header actions', () => {
       await expect(auditorApp.getByRole('heading', { level: 1, name: username })).toBeVisible()
 
       // aria-disabled is set after the permissions API resolves — give it extra time
-      await expect(auditorApp.getByRole('button', { name: 'Edit user' })).toHaveAttribute('aria-disabled', 'true', {
+      await expect(auditorApp.getByRole('link', { name: 'Edit user' })).toHaveAttribute('aria-disabled', 'true', {
         timeout: 30_000,
       })
 
@@ -1109,7 +1260,7 @@ test.describe('Permission gating — Detail page header actions', () => {
       await expect(auditorApp.getByRole('heading', { level: 1, name: idpName })).toBeVisible()
 
       // aria-disabled is set after the permissions API resolves — give it extra time
-      await expect(auditorApp.getByRole('button', { name: 'Edit provider' })).toHaveAttribute('aria-disabled', 'true', {
+      await expect(auditorApp.getByRole('link', { name: 'Edit provider' })).toHaveAttribute('aria-disabled', 'true', {
         timeout: 30_000,
       })
 

@@ -24,12 +24,12 @@ test.describe('Workflows - Create New Workflow', () => {
       await app.goto(toAppUrl('/workflows'))
       await expect(app.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const createButton = app.getByRole('button', { name: 'Create workflow' })
-      await expect(createButton).toBeVisible()
-      await createButton.click()
+      const createLink = app.getByRole('link', { name: 'Create workflow' })
+      await expect(createLink).toBeVisible()
+      await createLink.click()
 
       await expect(app).toHaveURL(/workflow-builder\/new/)
-      await expect(app.getByRole('heading', { name: 'Select a trigger node' })).toBeVisible()
+      await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
       await app.getByRole('button', { name: 'Manual trigger' }).click()
       await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
@@ -67,14 +67,14 @@ test.describe('Workflows - Create New Workflow', () => {
     await app.goto(toAppUrl('/workflows'))
     await expect(app.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-    await app.getByRole('button', { name: 'Create workflow' }).click()
+    await app.getByRole('link', { name: 'Create workflow' }).click()
 
     await expect(app).toHaveURL(/workflow-builder\/new/)
 
     const workflowNameInput = app.getByPlaceholder('Workflow name')
     await expect(workflowNameInput).toBeVisible()
 
-    await expect(app.getByRole('heading', { name: 'Select a trigger node' })).toBeVisible()
+    await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
   })
 
   test('workflow name can be customized before saving', async ({ app }) => {
@@ -82,7 +82,7 @@ test.describe('Workflows - Create New Workflow', () => {
 
     try {
       await app.goto(toAppUrl('/workflow-builder/new'))
-      await expect(app.getByRole('heading', { name: 'Select a trigger node' })).toBeVisible()
+      await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
       await app.getByRole('button', { name: 'Manual trigger' }).click()
       await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
@@ -109,7 +109,7 @@ test.describe('Workflows - Create New Workflow', () => {
     try {
       // Create workflow via Create button
       await app.goto(toAppUrl('/workflows'))
-      await app.getByRole('button', { name: 'Create workflow' }).click()
+      await app.getByRole('link', { name: 'Create workflow' }).click()
 
       await expect(app).toHaveURL(/workflow-builder\/new/)
       await app.getByRole('button', { name: 'Manual trigger' }).click()
@@ -138,7 +138,7 @@ test.describe('Workflows - Create New Workflow', () => {
     try {
       // Create first workflow
       await app.goto(toAppUrl('/workflows'))
-      await app.getByRole('button', { name: 'Create workflow' }).click()
+      await app.getByRole('link', { name: 'Create workflow' }).click()
       await expect(app).toHaveURL(/workflow-builder\/new/)
 
       await app.getByRole('button', { name: 'Manual trigger' }).click()
@@ -153,7 +153,7 @@ test.describe('Workflows - Create New Workflow', () => {
 
       // Go back and create second workflow
       await app.goto(toAppUrl('/workflows'))
-      await app.getByRole('button', { name: 'Create workflow' }).click()
+      await app.getByRole('link', { name: 'Create workflow' }).click()
       await expect(app).toHaveURL(/workflow-builder\/new/)
 
       await app.getByRole('button', { name: 'Manual trigger' }).click()

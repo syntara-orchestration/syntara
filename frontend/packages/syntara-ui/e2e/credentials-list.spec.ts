@@ -20,7 +20,7 @@ import {
   filterCredentialByName,
   goToCredentialsList,
 } from './helpers/credentials'
-import { paginationFooter } from './helpers/patternfly'
+import { expectPaginationPerPageToggleVisible, paginationFooter } from './helpers/patternfly'
 import { buildUniqueName } from './helpers/workflows'
 import { createCredentialSeed, deleteCredentialViaApi, type SeededCredential } from './seeds/resources'
 import { getAuthToken } from './utils/api'
@@ -147,8 +147,10 @@ test.describe('Cursor-Based Pagination', () => {
   })
 
   test('pagination footer displays credential count', async ({ app }) => {
-    const credentialCountText = paginationFooter(app).getByText(/of \d+/)
-    await expect(credentialCountText).toBeVisible()
+    test.slow()
+    const footer = paginationFooter(app)
+    await expectPaginationPerPageToggleVisible(footer)
+    await expect(footer.getByText(/of \d+/)).toBeVisible()
   })
 
   test('next/previous controls navigate between pages when available', async ({ app }) => {

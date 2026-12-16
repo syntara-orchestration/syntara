@@ -20,7 +20,7 @@ vi.mock('../../../client', () => ({
   },
 }))
 
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showError: mocks.showError, showSuccess: mocks.showSuccess }),
 }))
 
@@ -172,6 +172,33 @@ describe('useVersionHistoryPublishing', () => {
     })
 
     expect(result.current.reviewedPublishVersion).toBeNull()
+    expect(mocks.mutate).not.toHaveBeenCalled()
+  })
+
+  it('does not publish and surfaces an error alert when the contract review fails', async () => {
+    mocks.review.mockImplementation((_definition: unknown, onError: (error: unknown) => void) => {
+      onError(new Error('review request failed'))
+      return Promise.resolve(undefined)
+    })
+
+    const { result } = renderHook(
+      () =>
+        useVersionHistoryPublishing({
+          workflowId: 'workflow-1',
+          versions,
+          refetchVersions: vi.fn().mockResolvedValue(undefined),
+        }),
+      { wrapper: createWrapper() }
+    )
+
+    act(() => result.current.publishVersion(2, 'Release 2', 'Publish with failing review'))
+
+    await waitFor(() =>
+      expect(mocks.showError).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Failed to check output contract changes' })
+      )
+    )
+    // A publish was attempted but the failing contract review must stop it reaching the mutation.
     expect(mocks.mutate).not.toHaveBeenCalled()
   })
 })

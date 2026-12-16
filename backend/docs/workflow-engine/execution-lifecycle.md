@@ -44,7 +44,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Temporal
     participant AAP as AAP Controller
-    participant Approvals as Approval Store
+    participant HITL as Approvals / Forms API
 
     Client->>API: POST /executions/{id}/cancel
     API->>DB: Load execution, check not terminal
@@ -55,7 +55,7 @@ sequenceDiagram
         API-->>Client: 202 Accepted
         Note over Temporal: Propagates CancelledError to running activities
         Temporal->>AAP: POST .../jobs/{id}/cancel/ (if AAP activity)
-        Temporal->>Approvals: Batch cancel pending requests (if approval activity)
+        Temporal->>HITL: Batch cancel pending approvals/forms
         Note over Temporal: Workflow reaches CANCELLED terminal state
     end
 ```
@@ -78,13 +78,17 @@ If the workflow has already completed before the cancel signal arrives, Temporal
 Each activity type handles cancellation differently:
 
 - **AAP nodes**: Send `POST /api/controller/v2/{job_type}/{id}/cancel/` to AAP controller (best-effort — logged but not retried if the cancel request itself fails). See [AAP Nodes — Cancellation Propagation](aap-nodes.md#cancellation-propagation) for the full fire-and-poll cancellation flow.
-- **Approval nodes**: All pending approval requests for the execution are cancelled via the internal API (`cancel_approval_requests_activity`), which batch-updates their status so approvers see them as cancelled rather than still awaiting a decision.
+- **Approval and form prompt nodes**: All pending approval requests and form prompts for the execution are cancelled via the internal API (`cancel_approval_requests_activity` and `cancel_form_prompts_activity`), which batch-updates their status so approvers and responders see them as cancelled rather than still awaiting a response.
 - **Script nodes**: The container process is killed
 - **Wait nodes**: The durable timer is cancelled
 
-Both AAP and approval cancellation follow the same principle: propagate cancellation to the external system (AAP controller / approval request store) so resources aren't left dangling.
+AAP, approval, and form prompt cancellation follow the same principle: propagate cancellation to the external system (AAP controller / approvals and forms APIs) so resources aren't left dangling.
 
 ## Retry Execution
+
+Retry from selected failure points has a separate preview and replay path. See
+[Retry From Failure](retry-from-failure.md) for validation, replay, loop, and
+input-override behavior.
 
 ### How It Works
 
@@ -144,7 +148,7 @@ Mode affects behavior across the system:
 | File | What it does |
 |------|-------------|
 | `workflows/services/execution_service.py` | `cancel_execution()`, `retry_execution()`, `create_execution()` |
-| `workflows/workflow_engine/services/temporal_execution_service.py` | `cancel_workflow()` — Temporal handle interaction |
-| `workflows/workflow_engine/services/activity_sync_service.py` | Polls Temporal, propagates state to DB/Redis/WebSocket |
+| `workflow_runtime/engines/temporal/services/temporal_execution_service.py` | `cancel_workflow()` — Temporal handle interaction |
+| `workflow_runtime/engines/temporal/services/activity_sync_service.py` | Polls Temporal, propagates state to DB/Redis/WebSocket |
 | `workflows/models/execution.py` | `Execution` model, `ExecutionStatus`, `ExecutionMode`, `TERMINAL_EXECUTION_STATUSES` |
 | `workflows/exceptions.py` | `ExecutionInTerminalStateError`, `ExecutionNotRetryableError` |

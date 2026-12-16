@@ -10,6 +10,7 @@ type ActivityLike = {
   id?: string
   name?: string | null
   type?: string
+  parameters?: Record<string, unknown>
   branches?: (ActivityLike[] | ActivityLike | string)[]
   steps?: ActivityLike[]
   then?: ActivityLike[]
@@ -112,21 +113,22 @@ function buildDefinitionNameMap(def: WorkflowDefShape | null | undefined): {
   nameMap: Map<string, string>
   typeMap: Map<string, string>
 } {
+  const fromTriggers = buildNameMap(def?.triggers)
   const fromActivities = buildNameMap(def?.workflow?.activities)
   const fromNodes = buildNameMap(def?.nodes)
-  // Triggers are stored in a separate top-level `triggers` array in v2 (not in
-  // `nodes`), so merge them in explicitly; otherwise a trigger row in the
-  // activity list has no type and cannot be classified as a trigger.
-  const fromTriggers = buildNameMap(def?.triggers)
-  const mergedNames = new Map(fromActivities.nameMap)
-  const mergedTypes = new Map(fromActivities.typeMap)
-  for (const source of [fromNodes, fromTriggers]) {
-    for (const [id, name] of source.nameMap) {
-      mergedNames.set(id, name)
-    }
-    for (const [id, type] of source.typeMap) {
-      mergedTypes.set(id, type)
-    }
+  const mergedNames = new Map(fromTriggers.nameMap)
+  const mergedTypes = new Map(fromTriggers.typeMap)
+  for (const [id, name] of fromActivities.nameMap) {
+    mergedNames.set(id, name)
+  }
+  for (const [id, type] of fromActivities.typeMap) {
+    mergedTypes.set(id, type)
+  }
+  for (const [id, name] of fromNodes.nameMap) {
+    mergedNames.set(id, name)
+  }
+  for (const [id, type] of fromNodes.typeMap) {
+    mergedTypes.set(id, type)
   }
   return { nameMap: mergedNames, typeMap: mergedTypes }
 }
@@ -289,7 +291,13 @@ export function useActivityNameMap(
   const { nameMap, typeMap } = useMemo(() => {
     const hasStoreData = (storeActivities && storeActivities.length > 0) || (storeTriggers && storeTriggers.length > 0)
     if (hasStoreData) {
-      return buildStoreNameMap(storeActivities ?? [], storeTriggers ?? [])
+      const fromStore = buildStoreNameMap(storeActivities ?? [], storeTriggers ?? [])
+      const fromDefinition = buildDefinitionNameMap(workflowDefinition)
+      const mergedTypes = new Map(fromDefinition.typeMap)
+      for (const [id, type] of fromStore.typeMap) {
+        mergedTypes.set(id, type)
+      }
+      return { nameMap: fromStore.nameMap, typeMap: mergedTypes }
     }
     return buildDefinitionNameMap(workflowDefinition)
   }, [storeActivities, storeTriggers, workflowDefinition])
@@ -311,10 +319,10 @@ export function useActivityNameMap(
     return sortActivityOrder(unsorted, workflowDefinition?.edges, activityStates)
   }, [activityStates, nameMap, typeMap, workflowDefinition])
 
-  return { nameMap, activityOrder }
+  return { nameMap, typeMap, activityOrder }
 }
 
-export function resolveNodeName(nameMap: Map<string, string>, nodeId?: string | null): string | undefined {
+export function resolveStepName(nameMap: Map<string, string>, nodeId?: string | null): string | undefined {
   if (!nodeId) return undefined
   return nameMap.get(nodeId) ?? nodeId
 }

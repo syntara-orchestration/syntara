@@ -15,7 +15,9 @@ import { BuilderContent } from './BuilderContent'
 import type { ExecutionCopyData } from './hooks/useExecutionCopyToEditor'
 
 export default function BuilderEdit() {
-  const { workflowId: workflowIdParam }: { workflowId: string } = useParams({ strict: false })
+  const { workflowId: workflowIdParam, stepId: routeStepId }: { workflowId: string; stepId?: string } = useParams({
+    strict: false,
+  })
   const workflowId = workflowIdParam ?? null
   const searchParams = useRouterState({ select: (s) => s.location.searchStr.replace(/^\?/, '') })
   const parsedParams = useMemo(() => {
@@ -54,7 +56,10 @@ export default function BuilderEdit() {
         query: { include: 'workflow_definition' },
       },
     },
-    { enabled: !!executionIdParam }
+    {
+      enabled: !!executionIdParam,
+      refetchOnMount: 'always',
+    }
   )
 
   const executionCopy = useMemo((): ExecutionCopyData | undefined => {
@@ -110,7 +115,10 @@ export default function BuilderEdit() {
         isNew={false}
         workflowId={workflowId}
         executionCopy={executionCopy}
+        pendingCopyNavigation={!!executionIdParam}
+        copyNavigationExecutionId={executionIdParam}
         initialViewVersion={initialViewVersion}
+        routeStepId={routeStepId}
       />
     </ReactFlowProvider>
   )

@@ -4,7 +4,7 @@
     "github-actions[bot]",
     "41898282+github-actions[bot]@users.noreply.github.com"
   ],
-  "baseBranchPatterns": ["devel", "early-access"],
+  "baseBranchPatterns": ["devel"],
   "automerge": false,
   "vulnerabilityAlerts": {
     "enabled": true,
@@ -123,11 +123,6 @@
       "commitMessageTopic": "DOWNSTREAM_OVERRIDE digest",
       "commitMessageExtra": "in Tekton pipelines",
       "prBodyTemplate": "{{{header}}}## Summary\n\nUpdates the pinned `DOWNSTREAM_OVERRIDE` container digest in Tekton pipeline manifests.\n\nImage coordinates and digest values are intentionally omitted from this description. Review the file diff.\n\n## Test plan\n\n- [ ] UI and backend Konflux PipelineRuns succeed after merge\n- [ ] Downstream branding still applies in built images\n{{{controls}}}"
-    },
-    {
-      "description": "Disable all renovate updates on the early-access branch",
-      "matchBaseBranches": ["early-access"],
-      "enabled": false
     }
   ]
 }

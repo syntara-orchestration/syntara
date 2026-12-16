@@ -32,13 +32,13 @@ from sqlmodel import col, select
 from syntara.authz.models import Project
 from syntara.core.models import User
 from syntara.core.seed_context import strict_mode_context_var
+from syntara.workflow_core.constants import AGENT_EXECUTION_TIMEOUT_SECONDS
 from syntara.workflows.constants import BUILTIN_PROJECT_NAME
 from syntara.workflows.exceptions import ScheduledTriggerSyncError
 from syntara.workflows.models import Workflow, WorkflowVersion
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
 from syntara.workflows.validators import workflow_validator
-from syntara.workflows.workflow_engine.constants import AGENT_EXECUTION_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -49,7 +49,7 @@ logger = structlog.stdlib.get_logger(__name__)
 
 _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Document Conversion",
         "description": (
             "System workflow that converts uploaded documents to markdown format. "
@@ -78,7 +78,7 @@ _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "edges": [{"from": "trigger_api", "to": "convert"}],
     },
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Agent Execution",
         "description": (
             "System workflow that executes agent invocations. Triggered automatically when an invocation is created."
@@ -99,7 +99,7 @@ _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "edges": [{"from": "trigger_api", "to": "execute"}],
     },
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Integration Health Check",
         "description": (
             "Scheduled workflow that validates integrations on a recurring interval. "
@@ -138,7 +138,7 @@ _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "edges": [{"from": "trigger_schedule", "to": "health_check"}],
     },
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Integration Resource Discovery",
         "description": (
             "Scheduled workflow that re-discovers and syncs integration resources "
@@ -309,7 +309,7 @@ async def _seed_one(
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version=workflow_dict.get("schema_version", "2.0.0"),
+            schema_version=workflow_dict.get("schema_version", "2.1.0"),
             workflow_definition=workflow_dict,
             created_by=creator_id,
             change_description="Initial builtin workflow",
@@ -359,7 +359,7 @@ async def _seed_one(
             id=uuid4(),
             workflow_id=existing.id,
             version=new_version_num,
-            schema_version=workflow_dict.get("schema_version", "2.0.0"),
+            schema_version=workflow_dict.get("schema_version", "2.1.0"),
             workflow_definition=workflow_dict,
             created_by=creator_id,
             change_description="Updated builtin workflow definition",

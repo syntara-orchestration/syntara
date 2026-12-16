@@ -9,6 +9,19 @@ import { useBuilderVersionHistory } from './useBuilderVersionHistory'
 const mockLoadWorkflowWithEdges = vi.fn()
 const mockRestoreMutate = vi.fn()
 const mockRefetch = vi.fn().mockResolvedValue({})
+
+const FULL_VIEWED_VERSION = {
+  created_at: '2026-05-19T14:30:00.000Z',
+  change_description: 'Bug fix',
+  name: 'Release 1.0',
+  workflow_definition: {
+    schema_version: '2.1.0',
+    name: 'test',
+    triggers: [],
+    nodes: [],
+    edges: [],
+  },
+}
 const mockViewedVersionQuery = vi.hoisted(() => ({ value: null as Record<string, unknown> | null }))
 
 const mockVersions = [
@@ -78,7 +91,7 @@ function createDefaultParams() {
       name: 'test-workflow',
       version: {
         workflow_definition: {
-          schema_version: '2.0.0' as const,
+          schema_version: '2.1.0' as const,
           name: 'current',
           triggers: [],
           nodes: [],
@@ -100,18 +113,7 @@ describe('useBuilderVersionHistory', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockViewedVersionQuery.value = {
-      created_at: '2026-05-19T14:30:00.000Z',
-      change_description: 'Bug fix',
-      name: 'Release 1.0',
-      workflow_definition: {
-        schema_version: '2.0.0',
-        name: 'test',
-        triggers: [],
-        nodes: [],
-        edges: [],
-      },
-    }
+    mockViewedVersionQuery.value = FULL_VIEWED_VERSION
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   })
 

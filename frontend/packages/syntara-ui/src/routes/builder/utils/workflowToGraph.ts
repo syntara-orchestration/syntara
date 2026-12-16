@@ -56,12 +56,14 @@ export function extractTaskActivities(activities: Activity[]): Activity[] {
     // In v2, executor types are direct activity types
     // Also include 'generic' type for placeholder nodes (UI-only concept)
     if (
-      activity.type === ActivityTypeEnum.SCRIPT ||
+      activity.type === ActivityTypeEnum.SCRIPT_PYTHON ||
+      activity.type === ActivityTypeEnum.SCRIPT_BASH ||
       activity.type === ActivityTypeEnum.HTTP_REQUEST ||
       activity.type === ActivityTypeEnum.AGENTIC ||
       activity.type === ActivityTypeEnum.AAP_JOB_TEMPLATE ||
       activity.type === ActivityTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE ||
       activity.type === ActivityTypeEnum.APPROVAL ||
+      activity.type === ActivityTypeEnum.FORM_PROMPT ||
       activity.type === ActivityTypeEnum.SUB_WORKFLOW ||
       activity.type === ActivityTypeEnum.INTERNAL_ACTIVITY ||
       activity.type === 'generic'
@@ -117,6 +119,9 @@ export function getTriggerDisplayData(trigger: Trigger): { name: string; details
       break
     case TriggerTypeEnum.EDA_TRIGGER:
       details = getWebhookStyleDetails(trigger.parameters, 'EDA')
+      break
+    case TriggerTypeEnum.FORM_TRIGGER:
+      details = 'Form'
       break
     case TriggerTypeEnum.SUBWORKFLOW_TRIGGER:
       details = 'Workflow trigger'

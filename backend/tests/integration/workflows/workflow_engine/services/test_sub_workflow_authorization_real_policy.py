@@ -29,10 +29,10 @@ from syntara.authz import resource_actions as _resource_actions
 from syntara.authz.evaluator import RegoEvaluator
 from syntara.authz.models import RoleAssignment
 from syntara.authz.resource_actions import _set_registry
-from syntara.workflows.models.execution import Execution, ExecutionStatus
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     SubWorkflowSetupActivity,
 )
+from syntara.workflows.models.execution import Execution, ExecutionStatus
 from tests.integration.helpers.subworkflow import seed_parent_execution
 from tests.integration.workflows.workflow_engine.services.test_sub_workflow_authorization import (
     _AUTHZ_ERROR,

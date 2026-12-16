@@ -24,17 +24,17 @@ from syntara.telemetry.events.workflow_execution import (
 from syntara.telemetry.handlers.node_execution import NodeExecutedTelemetryHandler
 from syntara.telemetry.handlers.sub_workflow_invocation import SubWorkflowInvocationTelemetryHandler
 from syntara.telemetry.handlers.workflow_completed import WorkflowCompletedTelemetryHandler
-from syntara.workflows.audit.execution_completed import WorkflowCompletedEvent
-from syntara.workflows.audit.node_execution import NodeExecutedEvent
-from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
-from syntara.workflows.models.execution import ExecutionMode, ExecutionStatus
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.models import (
     ActivityTerminalStatus,
     NodeType,
     WorkflowTerminalStatus,
 )
-from syntara.workflows.workflow_engine.services.activity_sync_service import ActivitySyncService
-from syntara.workflows.workflow_engine.services.activity_sync_types import ExecutionMonitorMetadata
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
+from syntara.workflows.audit.execution_completed import WorkflowCompletedEvent
+from syntara.workflows.audit.node_execution import NodeExecutedEvent
+from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
+from syntara.workflows.models.execution import ExecutionMode, ExecutionStatus
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -219,7 +219,7 @@ class TestEndToEndWorkflowTelemetry:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                "syntara.workflow_runtime.engines.temporal.services.activity_execution_state.get_telemetry_registry",
                 return_value=registry,
             ),
             patch("syntara.telemetry.handlers.workflow_completed.get_telemetry_registry", return_value=registry),

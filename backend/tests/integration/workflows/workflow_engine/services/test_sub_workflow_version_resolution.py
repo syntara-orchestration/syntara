@@ -29,22 +29,24 @@ from temporalio.api.enums.v1 import EventType
 from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
-from syntara.workflows.models.execution import Execution
-from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.utils.workflow_metadata import build_workflow_metadata
-from syntara.workflows.workflow_engine.activities.converge import converge
-from syntara.workflows.workflow_engine.activities.manual_trigger import manual_trigger
-from syntara.workflows.workflow_engine.activities.runtime_settings_activity import fetch_workflow_runtime_settings
-from syntara.workflows.workflow_engine.activities.script_activity import execute_script_activity
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_core.models import ActivityName
+from syntara.workflow_runtime.engines.temporal.activities.converge import converge
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import execute_bash_script_activity
+from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
+from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
+    fetch_workflow_runtime_settings,
+)
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
-from syntara.workflows.workflow_engine.activities.subworkflow_trigger import subworkflow_trigger
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
+from syntara.workflow_runtime.engines.temporal.activities.subworkflow_trigger import subworkflow_trigger
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
+from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata
+from syntara.workflows.models.execution import Execution
+from syntara.workflows.models.workflow import Workflow
+from syntara.workflows.models.workflow_version import WorkflowVersion
 from tests.integration.helpers.subworkflow import seed_parent_execution
 
 if TYPE_CHECKING:
@@ -61,9 +63,10 @@ _TASK_QUEUE = "sub-wf-version-resolution"
 def _child_def(code: str) -> dict[str, Any]:
     """A minimal published-child definition whose script code identifies the version."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
+        "name": "child",
         "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
-        "nodes": [{"id": "child_script", "type": "script", "parameters": {"language": "bash", "code": code}}],
+        "nodes": [{"id": "child_script", "type": "script_bash", "parameters": {"code": code}}],
         "edges": [{"from": "child_trigger", "to": "child_script"}],
     }
 
@@ -103,7 +106,7 @@ async def _create_child_workflow(
             id=uuid4(),
             workflow_id=workflow_id,
             version=num,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_child_def(code),
             created_by=created_by,
         )
@@ -197,6 +200,7 @@ def _parent_workflow_for_child(child_workflow_id: UUID) -> dict[str, Any]:
     """Build a minimal parent that consumes the child's declared version output."""
     return {
         "schema_version": "2.0.0",
+        "name": "parent",
         "triggers": [{"id": "parent_trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
@@ -244,7 +248,7 @@ async def _run_parent_with_setup_activity_retry(
     activities: list[Callable[..., Any]] = [
         manual_trigger,
         subworkflow_trigger,
-        execute_script_activity,
+        execute_bash_script_activity,
         fetch_workflow_runtime_settings,
         converge,
         setup_activity,

@@ -12,6 +12,7 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
+import pytest_asyncio
 import uvicorn
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
@@ -22,7 +23,7 @@ from syntara.core.tls.temporal import build_temporal_tls_config
 from tests.fixtures.tls import generate_ca, generate_service_cert
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import AsyncGenerator, Generator
     from pathlib import Path
 
     from starlette.requests import Request
@@ -33,6 +34,17 @@ def _clear_tls_caches() -> None:
     """Clear cached TLS configs between tests to ensure isolation."""
     build_internal_ssl_context.cache_clear()
     build_temporal_tls_config.cache_clear()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _seed_authenticated_group() -> None:
+    """Override shared database seeding for TLS-boundary integration tests."""
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_outbox_worker_for_test() -> AsyncGenerator[None, None]:
+    """Keep TLS-boundary tests independent of the shared database fixtures."""
+    yield
 
 
 @pytest.fixture(scope="module")

@@ -1,5 +1,6 @@
 import * as ApprovalsAPI from './approvals-api.js'
 import * as ExecutionsAPI from './executions-api.js'
+import * as FormsAPI from './forms-api.js'
 import * as ToolManagerAPI from './tool-manager.js'
 import * as UsersAPI from './users-api.js'
 import * as WorkflowAPI from './workflow-api.js'
@@ -21,13 +22,15 @@ export type Workflow = WithId<WorkflowAPI.components['schemas']['WorkflowRead']>
  * In v2, executor types are first-class node types — no 'task' wrapper.
  */
 export const ActivityTypeEnum = {
-  SCRIPT: 'script',
+  SCRIPT_PYTHON: 'script_python',
+  SCRIPT_BASH: 'script_bash',
   HTTP_REQUEST: 'http_request',
   AGENTIC: 'agentic',
   AAP_JOB_TEMPLATE: 'aap_job_template',
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
   APPROVAL: 'approval',
   SUB_WORKFLOW: 'sub_workflow',
+  FORM_PROMPT: 'form_prompt',
   CONDITION: 'condition',
   LOOP: 'loop',
   CONVERGE: 'converge',
@@ -41,6 +44,7 @@ export const ActivityTypeEnum = {
  */
 export const TriggerTypeEnum = {
   MANUAL_TRIGGER: 'manual_trigger',
+  FORM_TRIGGER: 'form_trigger',
   SCHEDULED: 'scheduled_trigger',
   EVENT: 'event',
   WEBHOOK_TRIGGER: 'webhook_trigger',
@@ -76,6 +80,30 @@ export const MissedSchedulePolicyEnum = {
 export type MissedSchedulePolicy = (typeof MissedSchedulePolicyEnum)[keyof typeof MissedSchedulePolicyEnum]
 
 /**
+ * Form field type discriminators — matches OpenAPI / backend `type` values.
+ */
+export const FormFieldTypeEnum = {
+  TEXT: 'text',
+  EMAIL: 'email',
+  NUMBER: 'number',
+  CHECKBOX: 'checkbox',
+  DATE: 'date',
+  DROPDOWN: 'dropdown',
+  MULTI_SELECT: 'multi_select',
+} as const
+
+export type FormFieldType = (typeof FormFieldTypeEnum)[keyof typeof FormFieldTypeEnum]
+
+/** UI rendering hint for text fields. The backend preserves this value but does not interpret it. */
+export const FormFieldDisplayEnum = {
+  SINGLE_LINE: 'single_line',
+  MULTI_LINE: 'multi_line',
+  MASKED: 'masked',
+} as const
+
+export type FormFieldDisplay = (typeof FormFieldDisplayEnum)[keyof typeof FormFieldDisplayEnum]
+
+/**
  * Trigger types that share webhook-style config (webhook_path, input_schema).
  */
 export const WEBHOOK_TRIGGER_TYPES: ReadonlySet<string> = new Set([
@@ -88,7 +116,8 @@ export const WEBHOOK_TRIGGER_TYPES: ReadonlySet<string> = new Set([
  * In v2, executor types are the node type directly — no task.executor wrapper.
  */
 export const ExecutorTypeEnum = {
-  SCRIPT: 'script',
+  SCRIPT_PYTHON: 'script_python',
+  SCRIPT_BASH: 'script_bash',
   HTTP_REQUEST: 'http_request',
   AGENTIC: 'agentic',
   AAP_JOB_TEMPLATE: 'aap_job_template',
@@ -109,6 +138,8 @@ export const EdgeHandleEnum = {
   FALSE: 'false',
   APPROVED: 'approved',
   REJECTED: 'rejected',
+  SUBMITTED: 'submitted',
+  FALLBACK: 'fallback',
   DONE: 'done',
   DEFAULT: 'default',
   // Target handles
@@ -163,6 +194,7 @@ export const IntegrationTypeEnum = {
   MCP_SERVER: 'mcp_server',
   LLM_PROVIDER: 'llm_provider',
   ANSIBLE_AUTOMATION_PLATFORM: 'ansible_automation_platform',
+  OPENSHIFT: 'openshift',
 } as const
 
 /**
@@ -187,6 +219,7 @@ export const IntegrationStatusEnum = {
   AVAILABLE: 'available',
   ERROR: 'error',
 } as const
+
 export type WorkflowsResponse =
   WorkflowAPI.paths['/workflows']['get']['responses']['200']['content']['application/json']
 export type WorkflowWithVersion = WorkflowAPI.components['schemas']['WorkflowReadWithVersion']
@@ -233,13 +266,16 @@ export interface NodeSettings {
 // Parameters Type Aliases (from Pydantic models via OpenAPI spec)
 // ============================================================================
 
-export type ScriptConfig = WorkflowAPI.components['schemas']['ScriptExecutorParameters']
+export type PythonScriptConfig = WorkflowAPI.components['schemas']['PythonScriptExecutorParameters']
+export type BashScriptConfig = WorkflowAPI.components['schemas']['BashScriptExecutorParameters']
 export type HttpRequestConfig = WorkflowAPI.components['schemas']['APIExecutorParameters']
 export type AgenticConfig = WorkflowAPI.components['schemas']['AgenticExecutorParameters']
 export type AAPJobTemplateConfig = WorkflowAPI.components['schemas']['AAPJobTemplateExecutorParameters']
 export type AAPWorkflowJobTemplateConfig = WorkflowAPI.components['schemas']['AAPWorkflowJobTemplateExecutorParameters']
-export type SubWorkflowConfig = WorkflowAPI.components['schemas']['SubWorkflowExecutorParameters']
 export type ApprovalConfig = WorkflowAPI.components['schemas']['ApprovalNodeParameters']
+export type FormPromptConfig = WorkflowAPI.components['schemas']['FormPromptNodeParameters']
+export type FormDefinition = FormsAPI.components['schemas']['FormDefinition']
+export type FormField = FormDefinition['fields'][number]
 export type ConditionConfig = WorkflowAPI.components['schemas']['ConditionNodeParameters']
 export type LoopConfig =
   | WorkflowAPI.components['schemas']['ForEachLoopParameters']
@@ -263,7 +299,7 @@ interface ActivityBase {
   metadata?: Record<string, unknown>
   // SECURITY NOTE: Index signature allows arbitrary properties but TypedActivity interfaces
   // provide type safety for known activity types. Always use TypedActivity discriminated union
-  // (ScriptActivity, HttpRequestActivity, etc.) instead of generic Activity type.
+  // (PythonScriptActivity, BashScriptActivity, HttpRequestActivity, etc.) instead of generic Activity type.
   // The index signature is kept for backward compatibility with existing code.
   [key: string]: unknown
 }
@@ -272,10 +308,16 @@ interface ActivityBase {
 // Typed Activity Interfaces (one per node type)
 // ============================================================================
 
-/** Script execution node */
-export interface ScriptActivity extends ActivityBase {
-  type: 'script'
-  parameters: ScriptConfig & { [key: string]: unknown }
+/** Python script execution node */
+export interface PythonScriptActivity extends ActivityBase {
+  type: 'script_python'
+  parameters: PythonScriptConfig & { [key: string]: unknown }
+}
+
+/** Bash script execution node */
+export interface BashScriptActivity extends ActivityBase {
+  type: 'script_bash'
+  parameters: BashScriptConfig & { [key: string]: unknown }
 }
 
 /** HTTP request node */
@@ -302,16 +344,27 @@ export interface AAPWorkflowJobTemplateActivity extends ActivityBase {
   parameters: AAPWorkflowJobTemplateConfig & { [key: string]: unknown }
 }
 
-/** Sub-workflow executor node */
-export interface SubWorkflowActivity extends ActivityBase {
-  type: 'sub_workflow'
-  parameters: SubWorkflowConfig & { [key: string]: unknown }
-}
-
 /** Approval gate node */
 export interface ApprovalActivity extends ActivityBase {
   type: 'approval'
   parameters: ApprovalConfig & { [key: string]: unknown }
+}
+
+/** Sub-workflow invocation node */
+export interface SubWorkflowActivity extends ActivityBase {
+  type: 'sub_workflow'
+  parameters: {
+    workflow_id: string
+    trigger_node_id: string
+    input_mapping?: Record<string, unknown>
+    [key: string]: unknown
+  }
+}
+
+/** Form prompt node */
+export interface FormPromptActivity extends ActivityBase {
+  type: 'form_prompt'
+  parameters: FormPromptConfig & { [key: string]: unknown }
 }
 
 /** Conditional branch node */
@@ -355,17 +408,19 @@ export interface WaitActivity extends ActivityBase {
  *
  * @example
  * function processActivity(activity: TypedActivity) {
- *   if (activity.type === 'script') {
- *     // activity.parameters is now ScriptConfig
- *     const language = activity.parameters.language  // ✅ Type-safe!
+ *   if (activity.type === 'script_python') {
+ *     // activity.parameters is now PythonScriptConfig
+ *     const code = activity.parameters.code
  *   }
  * }
  *
  * @example
  * function getExecutor(activity: TypedActivity): string {
  *   switch (activity.type) {
- *     case 'script':
- *       return `${activity.parameters.language} script`  // ✅ parameters is ScriptConfig
+ *     case 'script_python':
+ *       return 'Python script'  // ✅ parameters is PythonScriptConfig
+ *     case 'script_bash':
+ *       return 'Bash script'  // ✅ parameters is BashScriptConfig
  *     case 'http_request':
  *       return `HTTP ${activity.parameters.method}`  // ✅ parameters is HttpRequestConfig
  *     // ... TypeScript ensures all cases are handled
@@ -373,13 +428,15 @@ export interface WaitActivity extends ActivityBase {
  * }
  */
 export type TypedActivity =
-  | ScriptActivity
+  | PythonScriptActivity
+  | BashScriptActivity
   | HttpRequestActivity
   | AgenticActivity
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity
-  | SubWorkflowActivity
   | ApprovalActivity
+  | SubWorkflowActivity
+  | FormPromptActivity
   | ConditionActivity
   | LoopActivity
   | ConvergeActivity
@@ -414,7 +471,8 @@ export interface Activity {
 
 /** Executor nodes (nodes that perform work) */
 export type TaskActivity =
-  | ScriptActivity
+  | PythonScriptActivity
+  | BashScriptActivity
   | HttpRequestActivity
   | AgenticActivity
   | AAPJobTemplateActivity

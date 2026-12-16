@@ -11,7 +11,7 @@ import jsonschema
 import pytest
 from referencing.exceptions import Unresolvable
 
-from syntara.workflows.json_schema_validation import (
+from syntara.workflow_core.validation import (
     apply_schema_defaults,
     has_dangerous_pattern,
     validate_json_schema_definition,
@@ -57,6 +57,14 @@ class TestValidateJsonSchemaDefinition:
         schema = {"type": "not_a_valid_type"}
         with pytest.raises(ValueError, match="Invalid JSON Schema"):
             validate_json_schema_definition(schema)
+
+    def test_draft_2020_12_meta_schema_validation_rejects_invalid_keywords(self) -> None:
+        """Draft 2020-12 keyword shapes must be checked by their own meta-schema."""
+        schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", "prefixItems": {"type": "string"}}
+
+        validate_json_schema_definition(schema)
+        with pytest.raises(ValueError, match="Invalid JSON Schema"):
+            validate_json_schema_definition(schema, draft="draft-2020-12")
 
     def test_ref_at_top_level_rejected(self) -> None:
         """A $ref at the top level should be rejected."""

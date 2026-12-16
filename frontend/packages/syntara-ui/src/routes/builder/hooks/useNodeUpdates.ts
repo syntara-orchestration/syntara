@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { toPositionKey } from '../../../utils/triggerNodeIds'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
@@ -22,14 +22,24 @@ export function mergeNodesPreservingPositions(
     const existingNode = prevNodeMap.get(newNode.id)
     if (existingNode) {
       const existingData = existingNode.data as Record<string, unknown> | undefined
-      const merged = { ...newNode, position: existingNode.position, measured: existingNode.measured }
+      const newData = newNode.data as Record<string, unknown> | undefined
+      let data = newData ?? {}
+      if (existingData?.__executionState !== undefined && newData?.__executionState === undefined) {
+        data = { ...data, __executionState: existingData.__executionState }
+      }
+      const merged = {
+        ...newNode,
+        position: existingNode.position,
+        measured: existingNode.measured,
+        data,
+      }
       if (existingData?.__validationError === true) {
         return {
           ...merged,
-          data: { ...(merged.data as Record<string, unknown>), __validationError: true },
+          data: { ...merged.data, __validationError: true },
         } as unknown as NodeType
       }
-      return merged
+      return merged as unknown as NodeType
     }
     // A brand-new node adopts its stored position when one exists (e.g. an embedded group whose
     // layout is written to the store before the nodes render). Without this, a batch of new nodes

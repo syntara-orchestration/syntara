@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.e2e]
 def _simple_definition(activity_id: str = "task1", description: str = "v1") -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "e2e-version-ops",
             "description": description,
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
@@ -42,8 +42,8 @@ def _simple_definition(activity_id: str = "task1", description: str = "v1") -> W
                 {
                     "id": activity_id,
                     "name": activity_id,
-                    "type": "script",
-                    "parameters": {"language": "python", "code": f'print("{description}")'},
+                    "type": "script_python",
+                    "parameters": {"code": f'print("{description}")'},
                 },
             ],
             "edges": [{"from": "trigger", "to": activity_id}],
@@ -301,7 +301,7 @@ class TestPublishWithUnsavedChanges:
             workflow_id=wf_id,
             version=1,
             body=PublishVersionRequest.from_dict(
-                {"workflow_definition": {"schema_version": "2.0.0", "name": "invalid"}}
+                {"workflow_definition": {"schema_version": "2.1.0", "name": "invalid"}}
             ),
         )
         assert pub_resp.status_code in (
@@ -331,8 +331,8 @@ class TestPublishWithUnsavedChanges:
                 {
                     "id": nid,
                     "name": nid,
-                    "type": "script",
-                    "parameters": {"language": "python", "code": f'print("{nid}")'},
+                    "type": "script_python",
+                    "parameters": {"code": f'print("{nid}")'},
                 }
                 for nid in node_ids
             ]
@@ -341,7 +341,7 @@ class TestPublishWithUnsavedChanges:
                 edges.append({"from": node_ids[i], "to": node_ids[i + 1]})
             return WorkflowDefinition.from_dict(
                 {
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "name": "incremental-build",
                     "description": "incremental build test",
                     "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],

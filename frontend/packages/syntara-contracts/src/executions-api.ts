@@ -88,6 +88,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/executions/{execution_id}/retry_from_failure_preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Preview retry from failure
+     * @description Report whether an execution can be retried from its failure points, and what would re-run. An optional retry_point_ids query parameter previews a selected subset; when omitted, the preview uses all currently failed nodes. Returns the eligible retry points, the re-run step count for each, the deduplicated total, and completed results retained outside the retry paths. Purely informational: the retry endpoint independently re-validates the selection and any input parameter overrides. Never mutates any state.
+     */
+    get: operations['retry_from_failure_preview']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/executions/{execution_id}/retry_from_failure': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Retry from failure
+     * @description Retry a failed execution from the given failure points, optionally overriding input parameters of the starting nodes for this run only. Independently repeats all validation checks, then creates a new execution linked to the source and triggers a Temporal run carrying retry context.
+     */
+    post: operations['retry_from_failure']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/executions/{execution_id}/activities': {
     parameters: {
       query?: never
@@ -244,7 +284,7 @@ export interface components {
       retried_from_execution_id?: string | null
       /**
        * Trigger Type
-       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)
+       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, form_trigger, subworkflow_trigger)
        */
       trigger_type?: string | null
       /**
@@ -386,6 +426,7 @@ export interface components {
       | 'webhook_trigger'
       | 'eda_trigger'
       | 'subworkflow_trigger'
+      | 'form_trigger'
       | 'condition'
       | 'converge'
       | 'loop'
@@ -395,9 +436,11 @@ export interface components {
       | 'aap_workflow_job_template'
       | 'agentic'
       | 'approval'
+      | 'form_prompt'
       | 'http_request'
       | 'internal_activity'
-      | 'script'
+      | 'script_python'
+      | 'script_bash'
       | 'sub_workflow'
     /**
      * CurrentActivity
@@ -527,6 +570,83 @@ export interface components {
       use_published?: boolean
     }
     /**
+     * RetryFailureRequest
+     * @description Request body for POST /executions/{id}/retry_from_failure.
+     */
+    RetryFailureRequest: {
+      /**
+       * Retry Point Ids
+       * @description Retry points to resume from (node IDs from the source execution). A subset may be passed when multiple parallel branches failed; unselected branches reuse their recorded output (completed results are retained, unselected failures stay failed). Empty selects the default: all currently failed nodes. This is what the caller asks for; the points that will actually run come back as eligible_point_ids on the response, which can differ.
+       */
+      retry_point_ids?: string[]
+      /**
+       * Input Parameter Overrides
+       * @description Input parameter overrides for the retry's starting nodes, keyed by node id then parameter name (SDP AC-14/R10c). Each override replaces the value the node would otherwise receive, after upstream outputs are injected, so the supplied value is what executes. Parameter names must already exist on that node in the retained workflow version, and node ids must be among the retry's starting points; anything else is rejected. Overrides apply to this retry run only — the workflow definition is never modified, and a permanent change requires editing, saving, and publishing the workflow.
+       */
+      input_parameter_overrides?: {
+        [key: string]: {
+          [key: string]: unknown
+        }
+      }
+    }
+    /**
+     * RetryFromFailureValidationResponse
+     * @description Retry preview (GET /executions/{id}/retry_from_failure_preview).
+     */
+    RetryFromFailureValidationResponse: {
+      /**
+       * Eligible
+       * @description Whether the retry is allowed to proceed
+       */
+      eligible: boolean
+      /**
+       * Reason
+       * @description Rejection reason when eligible is false, null otherwise
+       */
+      reason?: string | null
+      /**
+       * Eligible Point Ids
+       * @description The retry points that will actually run, after cleanup (trimmed, deduped, sorted). Equal to the requested retry_point_ids except where sanitized nodes are auto-included and superseded failed points are dropped, so it is not always a verbatim echo of the request. On a rejection it reports the pre-expansion selection that was assessed.
+       */
+      eligible_point_ids?: string[]
+      /**
+       * Sanitized Node Ids
+       * @description Upstream nodes with sanitized stored outputs referenced on the retry path. Populated when the verdict rejects; empty on eligible verdicts (see auto_included_node_ids).
+       */
+      sanitized_node_ids?: string[]
+      /**
+       * Auto Included Node Ids
+       * @description Sanitized nodes added as retry points so redacted outputs can be regenerated. Set on the default path and when an explicit sanitized replacement still has further sanitized ancestors. Empty when that chain was already selected, or when an explicit failed node with sanitized dependencies is rejected.
+       */
+      auto_included_node_ids?: string[]
+      /**
+       * Sanitized Replacements
+       * @description For each currently-failed node, the sanitized nodes it must be replaced by, if any.
+       */
+      sanitized_replacements?: {
+        [key: string]: string[]
+      }
+      /**
+       * Step Count By Eligible Point
+       * @description Re-run step count for each eligible retry point.
+       */
+      step_count_by_eligible_point?: {
+        [key: string]: number
+      }
+      /**
+       * Total Step Count
+       * @description Deduplicated total of steps that will re-run across the eligible points.
+       * @default 0
+       */
+      total_step_count?: number
+      /**
+       * Retained Result Count
+       * @description Number of completed activity results outside the selected retry paths that will be retained.
+       * @default 0
+       */
+      retained_result_count?: number
+    }
+    /**
      * TestExecutionCreate
      * @description Request body for POST /workflows/{workflow_id}/test.
      */
@@ -643,6 +763,23 @@ export interface components {
       y: number
     }
     /**
+     * CredentialBinding
+     * @description Recipe-to-credential mapping for a workflow node.
+     */
+    CredentialBinding: {
+      /**
+       * Credential Recipe Id
+       * @description Qualified credential recipe identifier requested by the workload.
+       */
+      credential_recipe_id: string
+      /**
+       * Credential Ref
+       * Format: uuid
+       * @description Syntara credential selected for the credential recipe.
+       */
+      credential_ref: string
+    }
+    /**
      * AAPVerbosity
      * @description Ansible Automation Platform job verbosity levels (0-5).
      * @enum {integer}
@@ -667,6 +804,11 @@ export interface components {
        * @description Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
       /**
        * Integration Id
        * @description UUID of the Ansible Automation Platform Gateway integration for connection URL resolution.
@@ -876,6 +1018,11 @@ export interface components {
        */
       credential_id?: string | null
       /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
+      /**
        * Integration Id
        * @description UUID of the Ansible Automation Platform Gateway integration for connection URL resolution.
        */
@@ -1028,6 +1175,11 @@ export interface components {
        */
       credential_id?: string | null
       /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
+      /**
        * File Ids
        * @description File IDs for agent context
        */
@@ -1060,7 +1212,7 @@ export interface components {
     }
     /**
      * NodeSettingsNoRetry
-     * @description Settings with disabled, continue_on_failure, and timeout (script, agentic, approval).
+     * @description Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval).
      */
     NodeSettingsNoRetry: {
       /** Continue On Failure */
@@ -1119,6 +1271,11 @@ export interface components {
        * @description Syntara credential UUID
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
       /**
        * Approver Users
        * @description Usernames who can approve
@@ -1181,6 +1338,404 @@ export interface components {
       type: 'approval'
       parameters: components['schemas']['ApprovalNodeParameters']
       settings?: components['schemas']['NodeSettingsNoRetry'] | null
+    } & {
+      [key: string]: unknown
+    }
+    /**
+     * TextField
+     * @description Text field. The backend preserves `display` but does not interpret it.
+     */
+    TextField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'text'
+      /**
+       * Display
+       * @default single_line
+       * @enum {string}
+       */
+      display?: 'single_line' | 'multi_line' | 'masked'
+      /** Default */
+      default?: string | null
+    }
+    /**
+     * EmailField
+     * @description Email field.
+     */
+    EmailField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'email'
+      /** Default */
+      default?: string | null
+    }
+    /**
+     * NumberField
+     * @description Numeric field supporting int or float.
+     */
+    NumberField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'number'
+      /** Default */
+      default?: number | null
+    }
+    /**
+     * CheckboxField
+     * @description Boolean checkbox field.
+     */
+    CheckboxField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @description When true the checkbox must be checked to submit, for example a terms of service or acknowledgment. An unchecked required checkbox fails with error code 'must_be_checked'.
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'checkbox'
+      /**
+       * Default
+       * @default false
+       */
+      default?: boolean
+    }
+    /**
+     * DateValue
+     * @description The date, time, and timezone components of a date field value.
+     */
+    DateValue: {
+      /**
+       * Date
+       * @description ISO 8601 calendar date in YYYY-MM-DD format.
+       */
+      date?: string | null
+      /**
+       * Time
+       * @description 24-hour time in HH:MM format.
+       */
+      time?: string | null
+      /**
+       * Timezone
+       * @description IANA timezone name, such as America/New_York.
+       */
+      timezone?: string | null
+    }
+    /**
+     * DateField
+     * @description Date field collecting a valid combination of date, time, and timezone.
+     */
+    DateField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'date'
+      /**
+       * Include Date
+       * @description Collect a calendar date, either alone or with time and timezone.
+       * @default true
+       */
+      include_date?: boolean
+      /**
+       * Include Time
+       * @description Collect a 24-hour time in HH:MM format. A timezone is required; a date may also be collected.
+       * @default false
+       */
+      include_time?: boolean
+      /**
+       * Include Timezone
+       * @description Collect an IANA timezone name with a time; a date may also be collected.
+       * @default false
+       */
+      include_timezone?: boolean
+      /** @description Default value used when the responder submits nothing. Must supply exactly the included components. */
+      default?: components['schemas']['DateValue'] | null
+    }
+    /**
+     * StaticOption
+     * @description A single static option for dropdown or multi-select.
+     */
+    StaticOption: {
+      /** Display Label */
+      display_label: string
+      /** Value */
+      value: string
+    }
+    /**
+     * StaticOptions
+     * @description Static option list for dropdown or multi-select.
+     */
+    StaticOptions: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      source: 'static'
+      /** Values */
+      values: components['schemas']['StaticOption'][]
+    }
+    /**
+     * DynamicOptions
+     * @description Dynamic option list resolved from a non-empty array of upstream objects.
+     *
+     *     Each object must contain a string label and scalar value at the required
+     *     ``label_key`` and ``value_key``.
+     */
+    DynamicOptions: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      source: 'dynamic'
+      /**
+       * Expression
+       * @description Template expression resolving to a non-empty array of objects. Each object must contain a string label and scalar value at the required 'label_key' and 'value_key'.
+       */
+      expression: string
+      /**
+       * Value Key
+       * @description Required object key containing the typed option value.
+       */
+      value_key: string
+      /**
+       * Label Key
+       * @description Required object key containing the option label.
+       */
+      label_key: string
+    }
+    /**
+     * FormPromptDropdownField
+     * @description Dropdown field on a form prompt. Static or dynamic options; not engine-resolved.
+     */
+    FormPromptDropdownField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'dropdown'
+      /** Options */
+      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
+      /** Default */
+      default?: string | number | boolean | null
+    }
+    /**
+     * FormPromptMultiSelectField
+     * @description Multi-select field on a form prompt. Static or dynamic options; not engine-resolved.
+     */
+    FormPromptMultiSelectField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'multi_select'
+      /** Options */
+      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
+      /** Default */
+      default?: (string | number | boolean)[] | null
+    }
+    /**
+     * FormPromptDefinition
+     * @description Authored form definition for a form prompt; resolved snapshots are engine-only.
+     */
+    FormPromptDefinition: {
+      /** Fields */
+      fields: (
+        | components['schemas']['TextField']
+        | components['schemas']['EmailField']
+        | components['schemas']['NumberField']
+        | components['schemas']['CheckboxField']
+        | components['schemas']['DateField']
+        | components['schemas']['FormPromptDropdownField']
+        | components['schemas']['FormPromptMultiSelectField']
+      )[]
+    }
+    /**
+     * FormPromptNodeParameters
+     * @description Parameters for form prompt nodes.
+     */
+    FormPromptNodeParameters: {
+      /**
+       * Message
+       * @description Message shown above the form. Supports ${...} template expressions.
+       */
+      message?: string | null
+      /** @description Form definition describing the fields shown to responders. */
+      form_definition: components['schemas']['FormPromptDefinition']
+      /**
+       * Response Schema
+       * @description Backend-generated JSON Schema for normalized response_data values.
+       */
+      response_schema?: {
+        [key: string]: unknown
+      } | null
+      /**
+       * Responder Users
+       * @description Usernames allowed to respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no users, the form-prompt node fails before creating a prompt.
+       */
+      responder_users?: string[] | null
+      /**
+       * Responder Groups
+       * @description Group names whose members may respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no groups, the form-prompt node fails before creating a prompt.
+       */
+      responder_groups?: string[] | null
+      /**
+       * Response Window
+       * @description Seconds the responder has before the prompt expires. Falls back to workflow_engine.form_prompt_response_window_seconds.
+       */
+      response_window?: number | null
+      /**
+       * Fallback Decision
+       * @description Decision when form prompt times out with continue_on_failure enabled
+       */
+      fallback_decision?: ('submit' | 'fallback') | null
+      /**
+       * Submit Label
+       * @description Submit button label.
+       */
+      submit_label?: string | null
+      /**
+       * Success Message
+       * @description Shown after submission.
+       */
+      success_message?: string | null
+    }
+    /**
+     * NodeSettingsCofDisabled
+     * @description Settings with disabled and continue_on_failure (wait, form_prompt).
+     */
+    NodeSettingsCofDisabled: {
+      /** Continue On Failure */
+      continue_on_failure?: boolean | null
+      /** Disabled */
+      disabled?: boolean | null
+    }
+    /**
+     * FormPromptNode
+     * @description Form prompt node — pauses execution to collect structured user input.
+     */
+    FormPromptNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'form_prompt'
+      parameters: components['schemas']['FormPromptNodeParameters']
+      settings?: components['schemas']['NodeSettingsCofDisabled'] | null
     } & {
       [key: string]: unknown
     }
@@ -1348,6 +1903,11 @@ export interface components {
        * @description Syntara credential UUID for authentication or Secret URL.
        */
       credential_id?: string | null
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
     }
     /**
      * HTTPRequestNode
@@ -1471,17 +2031,32 @@ export interface components {
       [key: string]: unknown
     }
     /**
-     * ScriptLanguage
-     * @description Supported script languages for script executor.
-     * @enum {string}
+     * ExecutionTargetProfile
+     * @description Execution Plane profile that selects a specific Execution Target.
      */
-    ScriptLanguage: 'bash' | 'python'
+    ExecutionTargetProfile: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'execution_target'
+      /**
+       * Execution Target Id
+       * Format: uuid
+       * @description UUID of the Execution Plane execution target selected for this workload.
+       */
+      execution_target_id: string
+    }
     /**
-     * ScriptExecutorParameters
-     * @description Parameters for script executor.
+     * PythonScriptExecutorParameters
+     * @description Parameters for Python script executor.
      */
-    ScriptExecutorParameters: {
-      language: components['schemas']['ScriptLanguage']
+    PythonScriptExecutorParameters: {
+      /**
+       * Execution Profile
+       * @description Execution Plane placement profile for this workload.
+       */
+      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
       /**
        * Code
        * @description Script code to execute
@@ -1494,12 +2069,17 @@ export interface components {
       environment?: {
         [key: string]: string
       }
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
     }
     /**
-     * ScriptNode
-     * @description Script executor node.
+     * PythonScriptNode
+     * @description Python script executor node.
      */
-    ScriptNode: {
+    PythonScriptNode: {
       /**
        * Id
        * @description Unique identifier for the node within the workflow
@@ -1528,8 +2108,75 @@ export interface components {
        * @description discriminator enum property added by openapi-typescript
        * @enum {string}
        */
-      type: 'script'
-      parameters: components['schemas']['ScriptExecutorParameters']
+      type: 'script_python'
+      parameters: components['schemas']['PythonScriptExecutorParameters']
+      settings?: components['schemas']['NodeSettingsNoRetry'] | null
+    } & {
+      [key: string]: unknown
+    }
+    /**
+     * BashScriptExecutorParameters
+     * @description Parameters for Bash script executor.
+     */
+    BashScriptExecutorParameters: {
+      /**
+       * Execution Profile
+       * @description Execution Plane placement profile for this workload.
+       */
+      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
+      /**
+       * Code
+       * @description Script code to execute
+       */
+      code: string
+      /**
+       * Environment
+       * @description Environment variables
+       */
+      environment?: {
+        [key: string]: string
+      }
+      /**
+       * Credential Bindings
+       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
+       */
+      credential_bindings?: components['schemas']['CredentialBinding'][]
+    }
+    /**
+     * BashScriptNode
+     * @description Bash script executor node.
+     */
+    BashScriptNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'script_bash'
+      parameters: components['schemas']['BashScriptExecutorParameters']
       settings?: components['schemas']['NodeSettingsNoRetry'] | null
     } & {
       [key: string]: unknown
@@ -1703,16 +2350,6 @@ export interface components {
       duration: number
     }
     /**
-     * NodeSettingsCofDisabled
-     * @description Settings with disabled and continue_on_failure (wait).
-     */
-    NodeSettingsCofDisabled: {
-      /** Continue On Failure */
-      continue_on_failure?: boolean | null
-      /** Disabled */
-      disabled?: boolean | null
-    }
-    /**
      * WaitNode
      * @description Wait (delay) control node.
      */
@@ -1767,9 +2404,9 @@ export interface components {
       /**
        * Schema Version
        * @description Schema version that this workflow definition conforms to
-       * @constant
+       * @enum {string}
        */
-      schema_version: '2.0.0'
+      schema_version: '2.0.0' | '2.1.0'
       /**
        * Name
        * @description Workflow name
@@ -1796,9 +2433,11 @@ export interface components {
         | components['schemas']['AAPWorkflowJobTemplateNode']
         | components['schemas']['HTTPRequestNode']
         | components['schemas']['AgenticNode']
-        | components['schemas']['ScriptNode']
+        | components['schemas']['PythonScriptNode']
+        | components['schemas']['BashScriptNode']
         | components['schemas']['ApprovalNode']
         | components['schemas']['SubWorkflowNode']
+        | components['schemas']['FormPromptNode']
         | components['schemas']['ConditionNode']
         | components['schemas']['SwitchNode']
         | components['schemas']['LoopNode']
@@ -2243,6 +2882,73 @@ export interface operations {
       cookie?: never
     }
     requestBody?: never
+    responses: {
+      /** @description New execution created from retry */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ExecutionRead']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  retry_from_failure_preview: {
+    parameters: {
+      query?: {
+        /** @description Optional failure points to preview. Repeat the parameter to preview a subset; omitting it previews all currently failed points. */
+        retry_point_ids?: string[] | null
+      }
+      header?: never
+      path: {
+        execution_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Retry preview */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RetryFromFailureValidationResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  retry_from_failure: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        execution_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetryFailureRequest']
+      }
+    }
     responses: {
       /** @description New execution created from retry */
       201: {

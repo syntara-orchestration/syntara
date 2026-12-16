@@ -1,8 +1,10 @@
 export const AppRoute = {
   Dashboard: '/dashboard',
+  FeatureFlagDemo: '/feature-flag-demo',
   WorkflowBuilder: {
     New: '/workflow-builder/new',
     Edit: '/workflow-builder/:workflowId',
+    Step: '/workflow-builder/:workflowId/steps/:stepId',
   },
   Workflows: {
     Root: '/workflows',
@@ -11,8 +13,18 @@ export const AppRoute = {
     Root: '/executions',
     Execution: '/executions/:executionId',
   },
+  Tasks: {
+    Root: '/tasks',
+    Tab: '/tasks/$tab',
+  },
   Approvals: {
     Root: '/approvals',
+  },
+  ExecutionPlane: {
+    Root: '/execution-plane',
+    Create: '/execution-plane/create',
+    Detail: '/execution-plane/:executionTargetId',
+    Edit: '/execution-plane/:executionTargetId/edit',
   },
   Configuration: {
     Overview: '/configuration',
@@ -72,10 +84,4 @@ export const AppRoute = {
     Root: '/my-profile',
     Tab: '/my-profile/:tab',
   },
-  Support: {
-    Root: '/support/glossary',
-    Documentation: '/support/documentation',
-    FAQ: '/support/faq',
-    Glossary: '/support/glossary',
-  },
-}
+} as const

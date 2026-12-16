@@ -8,7 +8,7 @@ import { useEditTestConnection } from './useEditTestConnection'
 const mockShowAlert = vi.fn()
 const mockMutate = vi.fn()
 
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: vi.fn(() => ({ showAlert: mockShowAlert })),
 }))
 
@@ -113,6 +113,47 @@ describe('useEditTestConnection', () => {
     const [request] = mockMutate.mock.calls[0] as [{ body: Record<string, unknown> }]
     expect(request.body).toMatchObject({
       integration_type: 'mcp_server',
+      credential_id: 'cred-1',
+    })
+  })
+
+  it('sends matching openshift integration_type values for Execution plane infrastructure', () => {
+    const openshiftIntegration: IntegrationRead = {
+      ...BASE_INTEGRATION,
+      name: 'EP Cluster',
+      integration_type: 'openshift',
+      configuration: {
+        integration_type: 'openshift',
+        base_url: 'https://ep-control-plane:6443',
+        allow_http: false,
+        insecure_skip_tls_verify: false,
+        ca_certificate: '-----BEGIN CERTIFICATE-----\n...',
+      },
+    }
+    const getValues = vi.fn(() =>
+      makeFormValues({
+        integration_type: 'openshift',
+        base_url: 'https://ep-control-plane:6443',
+        ca_certificate: '-----BEGIN CERTIFICATE-----\n...',
+      })
+    )
+    const { result } = renderHook(() => useEditTestConnection(openshiftIntegration, getValues))
+
+    act(() => {
+      result.current.handleTestConnection()
+    })
+
+    expect(mockMutate).toHaveBeenCalledOnce()
+    const [request] = mockMutate.mock.calls[0] as [{ body: Record<string, unknown> }]
+    expect(request.body).toEqual({
+      integration_type: 'openshift',
+      configuration: {
+        integration_type: 'openshift',
+        base_url: 'https://ep-control-plane:6443',
+        allow_http: false,
+        insecure_skip_tls_verify: false,
+        ca_certificate: '-----BEGIN CERTIFICATE-----\n...',
+      },
       credential_id: 'cred-1',
     })
   })

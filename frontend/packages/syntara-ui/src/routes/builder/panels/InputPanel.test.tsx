@@ -12,30 +12,17 @@ function renderWithProvider(ui: React.ReactElement) {
 }
 
 const mockUseUpstreamNodes = vi.fn<(...args: unknown[]) => { id: string; name: string; type: string }[]>()
-vi.mock('./hooks/useUpstreamNodes', () => {
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value)
+vi.mock('./hooks/useUpstreamSteps', () => ({
+  useUpstreamSteps: (...args: unknown[]) =>
+    mockUseUpstreamNodes(...args) as { id: string; name: string; type: string }[],
+  toUpstreamStepInfo: (activity: { id: string; name?: string; type: string }) => ({
+    id: activity.id,
+    name: activity.name,
+    type: activity.type,
+  }),
+}))
 
-  return {
-    useUpstreamNodes: (...args: unknown[]) =>
-      mockUseUpstreamNodes(...args) as { id: string; name: string; type: string }[],
-    toUpstreamNodeInfo: (activity: { id: string; name?: string; type: string; parameters?: unknown }) => {
-      const parameters =
-        activity.type === 'sub_workflow' && isRecord(activity.parameters) ? activity.parameters : undefined
-      return {
-        id: activity.id,
-        name: activity.name,
-        type: activity.type,
-        ...(typeof parameters?.['workflow_id'] === 'string' && { childWorkflowId: parameters['workflow_id'] }),
-        ...(typeof parameters?.['trigger_node_id'] === 'string' && {
-          childTriggerNodeId: parameters['trigger_node_id'],
-        }),
-      }
-    },
-  }
-})
-
-const mockActivities = vi.fn<() => { id: string; name: string; type: string; parameters?: unknown }[] | undefined>()
+const mockActivities = vi.fn<() => { id: string; name: string; type: string }[] | undefined>()
 const mockTriggers = vi.fn<() => { id: string; name: string; type: string }[] | undefined>()
 vi.mock('../../../stores/useWorkflowStore', () => ({
   useWorkflowStore: (selector: (state: unknown) => unknown) =>
@@ -91,7 +78,7 @@ vi.mock('../../../stores/useMockDataStore', () => ({
   ),
 }))
 
-const upstreamNodes = [{ id: 'upstream-1', name: 'Previous Step', type: 'script' }]
+const upstreamNodes = [{ id: 'upstream-1', name: 'Previous Step', type: 'script_python' }]
 
 const executionData = {
   'upstream-1': {
@@ -175,7 +162,7 @@ describe('InputPanel', () => {
     expect(screen.getByRole('heading', { name: 'Input' })).toBeInTheDocument()
   })
 
-  it('passes the nodeId to useUpstreamNodes', () => {
+  it('passes the nodeId to useUpstreamSteps', () => {
     mockUseUpstreamNodes.mockReturnValue([])
 
     render(<InputPanel nodeId="test-node-42" />)
@@ -232,14 +219,14 @@ describe('InputPanel', () => {
   it('shows type-label section headers when upstream activity names are empty', () => {
     mockUseUpstreamNodes.mockReturnValue([
       { id: 'up-1', name: '', type: 'converge' },
-      { id: 'up-2', name: '   ', type: 'script' },
-      { id: 'up-3', name: 'Custom Name', type: 'script' },
+      { id: 'up-2', name: '   ', type: 'script_python' },
+      { id: 'up-3', name: 'Custom Name', type: 'script_python' },
     ])
 
     render(<InputPanel nodeId="node-1" />)
 
     expect(screen.getByRole('button', { name: 'Converge' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Script' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Python Script' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Custom Name' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Variables and context/i })).toBeInTheDocument()
   })
@@ -248,7 +235,7 @@ describe('InputPanel', () => {
     const user = userEvent.setup()
     mockUseUpstreamNodes.mockReturnValue([
       { id: 'up-1', name: '', type: 'converge' },
-      { id: 'up-2', name: '', type: 'script' },
+      { id: 'up-2', name: '', type: 'script_python' },
     ])
 
     render(<InputPanel nodeId="node-1" />)
@@ -256,7 +243,7 @@ describe('InputPanel', () => {
     await user.click(screen.getByRole('button', { name: /Set mock data/i }))
 
     expect(screen.getByRole('menuitem', { name: 'Converge' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Script' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Python Script' })).toBeInTheDocument()
   })
 
   it('opens mock editor with type-label predecessor name for unnamed upstream', async () => {
@@ -293,7 +280,7 @@ describe('InputPanel', () => {
 
   it('shows schema preview via sourceNodeId fallback when no edges exist', () => {
     mockUseUpstreamNodes.mockReturnValue([])
-    mockActivities.mockReturnValue([{ id: 'source-1', name: 'Fetch Data', type: 'script' }])
+    mockActivities.mockReturnValue([{ id: 'source-1', name: 'Fetch Data', type: 'script_python' }])
 
     render(<InputPanel nodeId="" sourceNodeId="source-1" />)
 
@@ -306,11 +293,11 @@ describe('InputPanel', () => {
     // 6-node chain: trigger → A → B → C → D → E
     // All are script nodes so they have known output schemas
     const fullChain = [
-      { id: 'node-a', name: 'Step A', type: 'script' },
-      { id: 'node-b', name: 'Step B', type: 'script' },
-      { id: 'node-c', name: 'Step C', type: 'script' },
-      { id: 'node-d', name: 'Step D', type: 'script' },
-      { id: 'node-e', name: 'Step E', type: 'script' },
+      { id: 'node-a', name: 'Step A', type: 'script_python' },
+      { id: 'node-b', name: 'Step B', type: 'script_python' },
+      { id: 'node-c', name: 'Step C', type: 'script_python' },
+      { id: 'node-d', name: 'Step D', type: 'script_python' },
+      { id: 'node-e', name: 'Step E', type: 'script_python' },
       { id: 'trigger-1', name: 'Trigger', type: 'manual_trigger' },
     ]
 
@@ -359,7 +346,7 @@ describe('InputPanel', () => {
 
     it('after deleting a middle node, downstream only sees remaining connected ancestors', () => {
       // Delete node-c: node-e now only sees node-d (isolated after the break)
-      const brokenChain = [{ id: 'node-d', name: 'Step D', type: 'script' }]
+      const brokenChain = [{ id: 'node-d', name: 'Step D', type: 'script_python' }]
       mockUseUpstreamNodes.mockReturnValue(brokenChain)
 
       const brokenExecutionData = {
@@ -376,7 +363,7 @@ describe('InputPanel', () => {
     it('after deleting a middle node, the pre-break chain remains intact', () => {
       // node-b still sees node-a and trigger (unaffected by the break after node-c)
       const preBreakChain = [
-        { id: 'node-a', name: 'Step A', type: 'script' },
+        { id: 'node-a', name: 'Step A', type: 'script_python' },
         { id: 'trigger-1', name: 'Trigger', type: 'manual_trigger' },
       ]
       mockUseUpstreamNodes.mockReturnValue(preBreakChain)
@@ -397,9 +384,9 @@ describe('InputPanel', () => {
       const user = userEvent.setup()
       // Reconnect: node-b → node-d (skipping deleted node-c)
       const reconnectedChain = [
-        { id: 'node-d', name: 'Step D', type: 'script' },
-        { id: 'node-b', name: 'Step B', type: 'script' },
-        { id: 'node-a', name: 'Step A', type: 'script' },
+        { id: 'node-d', name: 'Step D', type: 'script_python' },
+        { id: 'node-b', name: 'Step B', type: 'script_python' },
+        { id: 'node-a', name: 'Step A', type: 'script_python' },
         { id: 'trigger-1', name: 'Trigger', type: 'manual_trigger' },
       ]
       mockUseUpstreamNodes.mockReturnValue(reconnectedChain)
@@ -427,7 +414,7 @@ describe('InputPanel', () => {
 
     it('schema preview reflects broken chain when no execution data exists', () => {
       // Same broken chain scenario but without execution data (design-time)
-      const brokenChain = [{ id: 'node-d', name: 'Step D', type: 'script' }]
+      const brokenChain = [{ id: 'node-d', name: 'Step D', type: 'script_python' }]
       mockUseUpstreamNodes.mockReturnValue(brokenChain)
 
       render(<InputPanel nodeId="node-e" />)
@@ -441,9 +428,9 @@ describe('InputPanel', () => {
     it('schema preview shows all ancestors after reconnection without execution data', () => {
       // Reconnected chain, design-time (no execution data)
       const reconnectedChain = [
-        { id: 'node-d', name: 'Step D', type: 'script' },
-        { id: 'node-b', name: 'Step B', type: 'script' },
-        { id: 'node-a', name: 'Step A', type: 'script' },
+        { id: 'node-d', name: 'Step D', type: 'script_python' },
+        { id: 'node-b', name: 'Step B', type: 'script_python' },
+        { id: 'node-a', name: 'Step A', type: 'script_python' },
         { id: 'trigger-1', name: 'Trigger', type: 'manual_trigger' },
       ]
       mockUseUpstreamNodes.mockReturnValue(reconnectedChain)
@@ -1025,6 +1012,84 @@ describe('InputPanel', () => {
     })
   })
 
+  describe('configured form outputs', () => {
+    const form_definition = {
+      fields: [
+        { type: 'text', value_name: 'email', label: 'Email' },
+        { type: 'number', value_name: 'age', label: 'Age' },
+      ],
+    }
+
+    it('previews configured form fields from upstream step parameters', () => {
+      mockUseUpstreamNodes.mockReturnValue([
+        { id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="node-1" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+      expect(screen.getByText('# age')).toBeInTheDocument()
+    })
+
+    it('previews configured form fields for a source activity when adding a node', () => {
+      mockUseUpstreamNodes.mockReturnValue([])
+      mockActivities.mockReturnValue([
+        { id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="" sourceNodeId="prompt-1" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+      expect(screen.getByText('# age')).toBeInTheDocument()
+    })
+
+    it('previews configured form fields for a source form trigger resolved by actual id', () => {
+      mockUseUpstreamNodes.mockReturnValue([])
+      mockTriggers.mockReturnValue([
+        { id: 'real-form-trigger', name: 'Form', type: 'form_trigger', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="" sourceNodeId="real-form-trigger" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+    })
+
+    it('previews configured form fields for a source form trigger resolved by canvas display id', () => {
+      mockUseUpstreamNodes.mockReturnValue([])
+      mockTriggers.mockReturnValue([
+        { id: 'real-form-trigger', name: 'Form', type: 'form_trigger', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="" sourceNodeId="trigger-0" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+      expect(screen.getByText('# age')).toBeInTheDocument()
+    })
+
+    it('shows only the fields of each form when two forms are configured differently', () => {
+      mockUseUpstreamNodes.mockReturnValue([
+        {
+          id: 'prompt-a',
+          name: 'First',
+          type: 'form_prompt',
+          parameters: { form_definition: { fields: [{ type: 'text', value_name: 'alpha', label: 'Alpha' }] } },
+        },
+        {
+          id: 'prompt-b',
+          name: 'Second',
+          type: 'form_prompt',
+          parameters: { form_definition: { fields: [{ type: 'text', value_name: 'beta', label: 'Beta' }] } },
+        },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="node-1" />)
+
+      // Collapsed sections stay mounted, so a leak would render each field twice
+      expect(screen.getAllByText('T alpha')).toHaveLength(1)
+      expect(screen.getAllByText('T beta')).toHaveLength(1)
+    })
+  })
+
   describe('effectiveUpstream fallback to sourceNodeId', () => {
     it('includes source trigger in effectiveUpstream when no upstream edges exist', () => {
       mockUseUpstreamNodes.mockReturnValue([])
@@ -1161,6 +1226,25 @@ describe('InputPanel', () => {
       // Should display the pinned output mock as input
       expect(screen.getByText('mocked_value')).toBeInTheDocument()
     })
+
+    it('updates existing node inputs when an upstream output mock changes', () => {
+      mockUseUpstreamNodes.mockReturnValue(upstreamNodes)
+      const staleExecutionData = { 'upstream-1': { mocked_field: 'stale-execution-value' } }
+
+      const { rerender } = render(<InputPanel nodeId="node-1" executionData={staleExecutionData} />)
+
+      expect(screen.getByText('stale-execution-value')).toBeInTheDocument()
+
+      mockPinnedData = {
+        'upstream-1': {
+          outputMock: { mocked_field: 'freshly-pinned-value' },
+        },
+      }
+      rerender(<InputPanel nodeId="node-1" executionData={staleExecutionData} />)
+
+      expect(screen.getByText('freshly-pinned-value')).toBeInTheDocument()
+      expect(screen.queryByText('stale-execution-value')).not.toBeInTheDocument()
+    })
   })
 
   describe('Unpin single predecessor inline button', () => {
@@ -1215,9 +1299,9 @@ describe('InputPanel', () => {
     it('Unpin dropdown only shows predecessors that have input mocks', async () => {
       const user = userEvent.setup()
       const multipleUpstream = [
-        { id: 'upstream-1', name: 'Step 1', type: 'script' },
-        { id: 'upstream-2', name: 'Step 2', type: 'script' },
-        { id: 'upstream-3', name: 'Step 3', type: 'script' },
+        { id: 'upstream-1', name: 'Step 1', type: 'script_python' },
+        { id: 'upstream-2', name: 'Step 2', type: 'script_python' },
+        { id: 'upstream-3', name: 'Step 3', type: 'script_python' },
       ]
       mockUseUpstreamNodes.mockReturnValue(multipleUpstream)
       mockGetInputMockCount.mockReturnValue(2)
@@ -1313,8 +1397,8 @@ describe('InputPanel', () => {
     it('Multiple predecessor mock editing updates editingPredecessorId correctly', async () => {
       const user = userEvent.setup()
       const multipleUpstream = [
-        { id: 'upstream-1', name: 'Step 1', type: 'script' },
-        { id: 'upstream-2', name: 'Step 2', type: 'script' },
+        { id: 'upstream-1', name: 'Step 1', type: 'script_python' },
+        { id: 'upstream-2', name: 'Step 2', type: 'script_python' },
       ]
       mockUseUpstreamNodes.mockReturnValue(multipleUpstream)
 

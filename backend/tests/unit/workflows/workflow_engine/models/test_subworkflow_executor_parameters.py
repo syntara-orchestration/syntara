@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from syntara.workflows.workflow_engine.models.workflow_definition import SubWorkflowExecutorParameters
+from syntara.workflow_core.models import SubWorkflowExecutorParameters
 
 
 @pytest.fixture

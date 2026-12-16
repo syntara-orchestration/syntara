@@ -24,6 +24,15 @@ test('shows an advisory when the editor cannot execute the selected child workfl
           parameters: { input_schema: { type: 'object', properties: {} } },
         },
       ],
+      nodes: [
+        {
+          id: 'child_step',
+          type: 'script_python',
+          name: 'Child step',
+          parameters: { code: 'print("child")' },
+        },
+      ],
+      edges: [{ from: 'child_entry', to: 'child_step' }],
     })
     childWorkflowId = child.id
     await publishWorkflowViaApi(app, child.id, child.versionNumber)

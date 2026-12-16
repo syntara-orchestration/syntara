@@ -17,6 +17,7 @@ import { parseCompositeKey } from '../workflows/execution/utils/activityState'
 import styles from './ExecutionActivityTable.module.css'
 import { ActivityStatusLabel } from './ExecutionStatus'
 import { ACTIVITY_STATUS } from './utils/executionState/executionHelpers'
+import { getRetryActivityMarkers } from './utils/replayedNodes'
 
 function parseTimeMs(value: string | null | undefined): number | null {
   if (value == null) return null
@@ -51,6 +52,8 @@ type ExecutionActivityTableProps = {
   onRowClick?: (nodeId: string, nodeName: string) => void
   /** Currently selected node ID for row highlighting. */
   selectedNodeId?: string | null
+  /** Timestamp replayed steps predate; set only for retry executions. */
+  replayBaselineAt?: string | null
 }
 
 const DASH = (
@@ -83,6 +86,28 @@ function AAPJobLink({ url }: Readonly<{ url: string }>) {
   )
 }
 
+function ActivityErrorDetailsRow({
+  errorDetails,
+  executionError,
+  columnCount,
+}: Readonly<{
+  errorDetails?: string | null
+  executionError?: string | null
+  columnCount: number
+}>) {
+  if (!errorDetails || errorDetails === executionError) return null
+
+  return (
+    <Tr>
+      <Td colSpan={columnCount} style={{ paddingTop: 0 }}>
+        <Content component={ContentVariants.small} style={ERROR_STYLE}>
+          {errorDetails}
+        </Content>
+      </Td>
+    </Tr>
+  )
+}
+
 function ActivityNameCell({
   displayName,
   type,
@@ -105,24 +130,6 @@ function ActivityNameCell({
   )
 }
 
-function ActivityErrorRow({
-  errorDetails,
-  executionError,
-  hasAAPColumn,
-}: Readonly<{ errorDetails?: string | null; executionError?: string | null; hasAAPColumn: boolean }>) {
-  if (!errorDetails || errorDetails === executionError) return null
-  const columnCount = hasAAPColumn ? 6 : 5
-  return (
-    <Tr>
-      <Td colSpan={columnCount} className={styles.errorCell}>
-        <Content component={ContentVariants.small} style={ERROR_STYLE}>
-          {errorDetails}
-        </Content>
-      </Td>
-    </Tr>
-  )
-}
-
 function ActivityRow({
   id,
   name,
@@ -133,6 +140,7 @@ function ActivityRow({
   onRowClick,
   isSelected,
   hasAAPColumn,
+  replayBaselineAt,
 }: Readonly<{
   id: string
   name?: string
@@ -143,10 +151,13 @@ function ActivityRow({
   onRowClick?: (nodeId: string, nodeName: string) => void
   isSelected?: boolean
   hasAAPColumn: boolean
+  replayBaselineAt?: string | null
 }>) {
   const elapsedMs = computeActivityDurationMs(state, now) ?? undefined
   const displayName = name ?? id
   const jobUrl = isAAPNodeType(type) ? extractAAPJobUrl(state?.outputData) : null
+  const columnCount = hasAAPColumn ? 6 : 5
+  const { replayed, retainedFailure, triggerInputReused } = getRetryActivityMarkers(state, replayBaselineAt, type)
 
   return (
     <Fragment>
@@ -160,14 +171,20 @@ function ActivityRow({
         <Td dataLabel="Ended">{state?.completedAt ? <ExecutionTimestamp dateString={state.completedAt} /> : DASH}</Td>
         <Td dataLabel="Elapsed time">{elapsedMs === undefined ? DASH : formatElapsedTime(elapsedMs)}</Td>
         <Td dataLabel="Status" modifier="nowrap">
-          <ActivityStatusLabel status={state?.status ?? 'pending'} nodeType={type} />
+          <ActivityStatusLabel
+            status={state?.status ?? 'pending'}
+            nodeType={type}
+            replayed={replayed}
+            retainedFailure={retainedFailure}
+            triggerInputReused={triggerInputReused}
+          />
         </Td>
         {hasAAPColumn && <Td dataLabel="AAP Job">{jobUrl ? <AAPJobLink url={jobUrl} /> : null}</Td>}
       </Tr>
-      <ActivityErrorRow
+      <ActivityErrorDetailsRow
         errorDetails={state?.errorDetails}
         executionError={executionError}
-        hasAAPColumn={hasAAPColumn}
+        columnCount={columnCount}
       />
     </Fragment>
   )
@@ -180,11 +197,12 @@ export function ExecutionActivityTable({
   executionError,
   onRowClick,
   selectedNodeId,
+  replayBaselineAt,
 }: ExecutionActivityTableProps) {
   const hasAAPColumn = useMemo(() => activityOrder.some((a) => isAAPNodeType(a.type)), [activityOrder])
 
   return (
-    <SynScrollableTableContainer caption="Activity states" useFixedLayout={false} variant="compact">
+    <SynScrollableTableContainer caption="Activity states" useFixedLayout={false}>
       <Thead>
         <Tr>
           <Th modifier="nowrap">Name</Th>
@@ -206,8 +224,9 @@ export function ExecutionActivityTable({
             now={now}
             executionError={executionError}
             onRowClick={onRowClick}
-            isSelected={parseCompositeKey(id).baseId === selectedNodeId}
+            isSelected={id === selectedNodeId || parseCompositeKey(id).baseId === selectedNodeId}
             hasAAPColumn={hasAAPColumn}
+            replayBaselineAt={replayBaselineAt}
           />
         ))}
       </Tbody>
