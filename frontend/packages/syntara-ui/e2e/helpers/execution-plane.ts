@@ -131,6 +131,16 @@ export function isExecutionTargetPatchResponse(response: Response): boolean {
 export const EXECUTION_TARGET_PATCH_TIMEOUT = 20_000
 
 /**
+ * Outer budget for retrying a toggle click that React 19 optimistic transitions
+ * can silently swallow while the detail route is still rendering. Spent across
+ * repeated attempts, each bounded by {@link EXECUTION_TARGET_TOGGLE_ATTEMPT_TIMEOUT}.
+ */
+export const EXECUTION_TARGET_TOGGLE_RETRY_BUDGET = 20_000
+
+/** Per-attempt budget for a single toggle click to take effect before retrying. */
+export const EXECUTION_TARGET_TOGGLE_ATTEMPT_TIMEOUT = 3_000
+
+/**
  * Confirm the disable dialog and wait for a successful PATCH.
  * Armed before the confirm click so optimistic UI alone cannot race past the server write.
  */

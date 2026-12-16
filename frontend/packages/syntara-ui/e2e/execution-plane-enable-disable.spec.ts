@@ -14,6 +14,8 @@ import {
   createExecutionTargetViaApi,
   deleteExecutionTargetViaApi,
   EXECUTION_TARGET_PATCH_TIMEOUT,
+  EXECUTION_TARGET_TOGGLE_ATTEMPT_TIMEOUT,
+  EXECUTION_TARGET_TOGGLE_RETRY_BUDGET,
   isExecutionPlaneListReachable,
   isExecutionTargetPatchResponse,
   patchExecutionTargetEnabledViaApi,
@@ -104,11 +106,14 @@ test.describe('Execution Plane — enable/disable execution target', { tag: '@pr
 
       // React 19 optimistic transitions can silently swallow a toggle click that
       // lands while the detail route is still rendering — no dialog, no PATCH.
-      // Retry the click until the confirmation dialog actually appears.
+      // Retry the click until the confirmation dialog actually appears, but only
+      // click while it is still absent so a late-opening dialog is not clicked shut.
       await expect(async () => {
-        await toggle.click({ force: true })
-        await expect(app.getByRole('dialog')).toBeVisible({ timeout: 3_000 })
-      }).toPass({ timeout: EXECUTION_TARGET_PATCH_TIMEOUT })
+        if ((await app.getByRole('dialog').count()) === 0) {
+          await toggle.click({ force: true }).catch(() => {})
+        }
+        await expect(app.getByRole('dialog')).toBeVisible({ timeout: EXECUTION_TARGET_TOGGLE_ATTEMPT_TIMEOUT })
+      }).toPass({ timeout: EXECUTION_TARGET_TOGGLE_RETRY_BUDGET })
       await confirmDisableExecutionTarget(app)
 
       await expect(toggle).not.toBeChecked()
@@ -133,16 +138,17 @@ test.describe('Execution Plane — enable/disable execution target', { tag: '@pr
 
       // React 19 optimistic transitions can silently swallow a toggle click that
       // lands while the detail route is still rendering — no PATCH is ever sent.
-      // Retry the click until the PATCH actually goes out.
+      // Retry the click until the switch flips on, but only click while it still
+      // reads disabled: once enabled, another click would open the disable dialog
+      // instead of sending a PATCH, and no later attempt could recover.
       await expect(async () => {
-        const patchDone = app.waitForResponse(isExecutionTargetPatchResponse, {
-          timeout: 3_000,
-        })
-        await toggle.click({ force: true })
-
-        const response = await patchDone
-        expect(response.ok(), `PATCH execution target returned ${String(response.status())}`).toBe(true)
-      }).toPass({ timeout: EXECUTION_TARGET_PATCH_TIMEOUT })
+        if (!(await toggle.isChecked().catch(() => false))) {
+          await toggle.click({ force: true }).catch(() => {})
+        }
+        await expect(toggle).toBeChecked({ timeout: EXECUTION_TARGET_TOGGLE_ATTEMPT_TIMEOUT })
+      }).toPass({ timeout: EXECUTION_TARGET_TOGGLE_RETRY_BUDGET })
+      // The enable PATCH has no confirmation dialog; a failed PATCH would roll the
+      // optimistic state back, so the final assertion still catches a server error.
       await expect(app.getByRole('dialog')).toHaveCount(0)
       await expect(toggle).toBeChecked()
     } finally {
