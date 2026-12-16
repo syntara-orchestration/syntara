@@ -10,6 +10,7 @@ import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { downloadVersionExport } from '../../../utils/downloadWorkflowExport'
+import { getWorkflowValidationFailureDescription } from '../useWorkflowVerification'
 import { processExistingWorkflow } from '../utils/processExistingWorkflow'
 
 import { buildWorkflowVersionsQuery } from './buildWorkflowVersionsQuery'
@@ -151,7 +152,10 @@ export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVe
             )
           },
           onError: (error: unknown) => {
-            showError({ title: 'Failed to publish version', description: getErrorMessage(error) })
+            showError({
+              title: 'Failed to publish version',
+              description: getWorkflowValidationFailureDescription(error) ?? getErrorMessage(error),
+            })
           },
           onSettled,
         }

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from .executions import ExecutionsApi
     from .files import FilesApi
     from .filtering import FilteringApi
+    from .form_prompts import FormPromptsApi
     from .groups import GroupsApi
     from .groups_directory import GroupsDirectoryApi
     from .identity_providers import IdentityProvidersApi
@@ -107,6 +108,12 @@ class SyntaraApiRegistry:
         from .filtering import FilteringApi
 
         return FilteringApi(client=self._client)
+
+    @cached_property
+    def form_prompts(self) -> FormPromptsApi:
+        from .form_prompts import FormPromptsApi
+
+        return FormPromptsApi(client=self._client)
 
     @cached_property
     def identity_providers(self) -> IdentityProvidersApi:

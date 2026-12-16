@@ -1,20 +1,29 @@
-import { RhUiCalendarIcon, RhUiDataSourceIcon, RhUiLanguageIcon, RhUiPlayIcon } from '@patternfly/react-icons'
+import {
+  RhUiCalendarIcon,
+  RhUiDataSourceIcon,
+  RhUiDocumentIcon,
+  RhUiLanguageIcon,
+  RhUiPlayIcon,
+} from '@patternfly/react-icons'
 import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
 
 import EdaIcon from '../../../../assets/eda.svg?react'
+import { createEmptyFormDefinition } from '../../../../components/forms/formFieldBuilder/createDefaultField'
 import { RegistryStepId } from '../../../../constants/registryStepIds'
+import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import {
+  createEdaTrigger,
+  createFormTrigger,
   createManualTrigger,
   createScheduledTrigger,
-  createEdaTrigger,
   createWebhookTrigger,
-  useWorkflowStore,
-} from '../../../../stores/useWorkflowStore'
+} from '../../../../stores/workflowFactories'
 import { parseJsonSchema } from '../../../../utils/jsonSafeParse'
 import { normalizeWebhookPath } from '../../../../utils/webhookPath'
 import { buildKafkaSubscribeTrigger } from '../../step-forms/kafkaSubscribeMapping'
-import { TriggerStepForm, type TriggerFormData } from '../../step-forms/TriggerStepForm'
-import { buildNamedTrigger } from '../../utils/stepCreationHelpers'
+import { TriggerStepForm } from '../../step-forms/TriggerStepForm'
+import type { TriggerFormData } from '../../step-forms/triggerFormSchema'
+import { buildNamedFormTrigger, buildNamedTrigger } from '../../utils/stepCreationHelpers'
 import { getDefaultStepBaseName } from '../../utils/stepNaming'
 import { createCustomStep } from '../helpers/stepTemplates'
 import { StepRegistry } from '../StepRegistry'
@@ -43,6 +52,7 @@ export default function registerTriggerStep() {
           'eda',
           'kafka',
           'subscribe',
+          'form',
         ],
         order: 100,
         selectionTitle: 'Select a trigger step type',
@@ -87,11 +97,35 @@ export default function registerTriggerStep() {
             formTitle: 'Configure EDA Trigger',
             initialData: { triggerType: TriggerTypeEnum.EDA_TRIGGER },
           },
+          {
+            id: RegistryStepId.TRIGGER_FORM,
+            label: 'Form trigger',
+            icon: RhUiDocumentIcon,
+            description: 'Workflow will start after a user submits a configured form.',
+            formTitle: 'Configure Form Trigger',
+            initialData: { triggerType: TriggerTypeEnum.FORM_TRIGGER },
+          },
         ],
         formComponent: TriggerStepForm,
       },
       (data, onSuccess, onError) => {
         try {
+          if (data.triggerType === TriggerTypeEnum.FORM_TRIGGER) {
+            const { trigger } = buildNamedFormTrigger(data.name, (triggerId, name) =>
+              createFormTrigger({
+                id: triggerId,
+                name,
+                form_definition: data.form_definition ?? createEmptyFormDefinition(),
+                message: data.message,
+                submit_label: data.submit_label,
+                success_message: data.success_message,
+              })
+            )
+            useWorkflowStore.getState().addTrigger(trigger)
+            onSuccess()
+            return
+          }
+
           const baseName = getDefaultStepBaseName({ stepTypeId: RegistryStepId.TRIGGER, label: 'Trigger' })
           const { trigger } = buildNamedTrigger(baseName, data.name, (triggerId, name) => {
             if (data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {

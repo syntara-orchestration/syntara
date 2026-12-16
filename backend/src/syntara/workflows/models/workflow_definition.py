@@ -21,6 +21,7 @@ from syntara.workflow_core.models import (
     ConvergeNodeParameters,
     DoWhileLoopParameters,
     ForEachLoopParameters,
+    FormPromptNodeParameters,
     InternalActivityExecutorParameters,
     NodeSettingsBase,
     NodeSettingsCof,
@@ -129,6 +130,14 @@ class ApprovalNode(WorkflowNodeBase):
     settings: NodeSettingsNoRetry | None = None
 
 
+class FormPromptNode(WorkflowNodeBase):
+    """Form prompt node — pauses execution to collect structured user input."""
+
+    type: Literal["form_prompt"]
+    parameters: FormPromptNodeParameters
+    settings: NodeSettingsCofDisabled | None = None
+
+
 class ConditionNode(WorkflowNodeBase):
     """Binary conditional branching node."""
 
@@ -179,6 +188,7 @@ _AllNodeTypes = (
     | PythonScriptNode
     | BashScriptNode
     | ApprovalNode
+    | FormPromptNode
     | ConditionNode
     | SwitchNode
     | LoopNode

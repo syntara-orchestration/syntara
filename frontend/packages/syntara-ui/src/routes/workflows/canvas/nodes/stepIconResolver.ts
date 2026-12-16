@@ -41,19 +41,23 @@ export function getTaskIconDescriptor(taskData: TaskActivity): IconDescriptor {
 }
 
 function getTriggerIconDescriptor(triggerType: string | undefined): IconDescriptor {
-  if (triggerType === TriggerTypeEnum.SCHEDULED) {
-    return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
+  if (triggerType === undefined) {
+    return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
   }
-  if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
-    return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
+  switch (triggerType) {
+    case TriggerTypeEnum.SCHEDULED:
+      return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
+    case TriggerTypeEnum.WEBHOOK_TRIGGER:
+      return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
+    case TriggerTypeEnum.EDA_TRIGGER:
+      return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
+    case TriggerTypeEnum.EVENT_SUBSCRIBE:
+      return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
+    case TriggerTypeEnum.FORM_TRIGGER:
+      return { icon: stepMetadata.formTrigger.icon, id: RegistryStepId.TRIGGER_FORM }
+    default:
+      return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
   }
-  if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
-    return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
-  }
-  if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
-    return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
-  }
-  return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
 }
 
 export function getCanvasStepIconDescriptor(
@@ -85,6 +89,10 @@ export function getCanvasStepIconDescriptor(
 
   if (node.type === 'approval') {
     return { icon: executorMetadata.approval.icon, id: RegistryStepId.APPROVAL }
+  }
+
+  if (node.type === 'form_prompt') {
+    return { icon: stepMetadata.form_prompt.icon, id: RegistryStepId.FORM_PROMPT }
   }
 
   if (node.type === 'wait') {
