@@ -292,7 +292,9 @@ def _get_node_credential_ids(node: dict[str, Any]) -> set[str]:
 def _credential_jsonpath(credential_id: UUID) -> Any:  # noqa: ANN401
     """Build a JSON path matching legacy IDs and modern binding references."""
     return literal_column(
-        f'\'$.** ? (@.credential_id == "{credential_id}" || @.credential_ref == "{credential_id}")\'::jsonpath'
+        "'$.nodes[*].parameters ? "
+        f'(@.credential_id == "{credential_id}" || '
+        f'exists(@.credential_bindings[*] ? (@.credential_ref == "{credential_id}")))\'::jsonpath'
     )
 
 

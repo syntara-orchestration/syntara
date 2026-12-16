@@ -149,6 +149,58 @@ class TestGetIntegrationCountsIntegration:
 class TestGetWorkflowCountsIntegration:
     """Verify workflow credential reference SQL against a real database."""
 
+    async def test_ignores_credential_references_outside_node_bindings(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+        bearer_type: CredentialType,
+        test_project_id: str,
+    ) -> None:
+        credential = await _create_credential(test_db_session, test_user, bearer_type, test_project_id)
+        workflow = Workflow(
+            name=f"unused-credential-workflow-{uuid4().hex[:8]}",
+            created_by=test_user.id,
+            is_enabled=False,
+            current_version=1,
+            project_id=UUID(test_project_id),
+        )
+        test_db_session.add(workflow)
+        test_db_session.add(
+            WorkflowVersion(
+                workflow_id=workflow.id,
+                version=1,
+                schema_version="2.1.0",
+                workflow_definition={
+                    "schema_version": "2.1.0",
+                    "name": workflow.name,
+                    "metadata": {"notes": {"credential_ref": str(credential.id)}},
+                    "triggers": [{"id": "trigger", "type": "manual_trigger"}],
+                    "nodes": [
+                        {
+                            "id": "http",
+                            "name": "Send data",
+                            "type": "http_request",
+                            "parameters": {
+                                "method": "POST",
+                                "url": "https://api.example.com",
+                                "body": {
+                                    "meta": {"credential_ref": str(credential.id)},
+                                    "items": [{"credential_id": str(credential.id)}],
+                                },
+                            },
+                        }
+                    ],
+                    "edges": [{"from": "trigger", "to": "http"}],
+                },
+                created_by=test_user.id,
+            )
+        )
+        await test_db_session.commit()
+
+        service = CredentialService(test_db_session, test_user, MagicMock())
+        assert await service.get_workflow_counts([credential.id]) == {credential.id: 0}
+        assert await service.get_credential_workflows(credential.id) == []
+
     async def test_counts_and_returns_credential_bindings(
         self,
         test_db_session: AsyncSession,
