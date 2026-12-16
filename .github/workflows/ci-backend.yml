@@ -792,7 +792,7 @@ jobs:
         env:
           APP_BASE_URL: https://localhost:8000
           APP_WORKER_BASE_URL: https://host.containers.internal:8000
-          APP_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SEGMENT_SERVER_URL: http://localhost:9999
 
       - name: Run E2E tests (global revocation, isolated session)
