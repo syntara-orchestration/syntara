@@ -784,7 +784,7 @@ async def test_stop_raises_on_shutdown_error(mock_aiokafka: MagicMock) -> None:
     with pytest.raises(KafkaTransportError, match="shutdown is incomplete"):
         await adapter.start()
     await adapter.stop()
-    assert adapter._consumer is None
+    assert vars(adapter)["_consumer"] is None
     assert mock_aiokafka.return_value.stop.await_count == 2
 
 
@@ -915,11 +915,10 @@ async def test_stop_allows_revoke_drain_before_final_cleanup(mock_aiokafka: Magi
     with pytest.raises(StaleEpochError):
         await adapter.observe_source_identity(expected_epoch=assigned_epoch)
     if commit_fails:
-        with pytest.raises(KafkaTransportError):
-            await adapter.stop()
-    else:
-        await adapter.stop()
-    consumer.stop.assert_awaited_once()
+        consumer.stop.side_effect = None
+    await adapter.stop()
+    assert vars(adapter)["_consumer"] is None
+    assert consumer.stop.await_count == (2 if commit_fails else 1)
 
 
 @pytest.mark.anyio

@@ -351,7 +351,7 @@ def test_public_registry_denies_resource_retrieval() -> None:
 
 def test_runtime_registry_blocks_refs_without_definition_guard() -> None:
     """Runtime validation stays closed even if a caller bypasses schema checks."""
-    with patch("syntara.eventstreams.core.serialization.validate_json_schema_definition", return_value=None):
+    with patch("syntara.eventstreams.core.serialization.validate_event_payload_schema", return_value=None):
         result = JsonEventDecoder().decode(_event(b"{}"), schema={"$ref": "urn:syntara:blocked"})
     assert isinstance(result, EventDecodeFailure)
     assert result.code == EventFailureCode.invalid_schema

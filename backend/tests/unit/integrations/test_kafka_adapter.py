@@ -435,11 +435,13 @@ class TestKafkaTlsContext:
         )
         adapter = KafkaAdapter(config)
         with (
+            patch.object(ssl, "create_default_context", wraps=ssl.create_default_context) as create_context,
             patch.object(ssl.SSLContext, "load_verify_locations") as load_ca,
             patch.object(ssl.SSLContext, "load_default_certs") as load_system_cas,
         ):
             context = adapter._ssl_context()
-        load_ca.assert_called_once_with(cafile=None, capath=None, cadata=config.ca_certificate)
+        create_context.assert_called_once_with(cadata=config.ca_certificate)
+        load_ca.assert_called_once()
         load_system_cas.assert_not_called()
         assert context.verify_mode == ssl.CERT_REQUIRED
         assert context.check_hostname
