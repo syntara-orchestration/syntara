@@ -1,5 +1,4 @@
 import {
-  Button,
   Label,
   LabelGroup,
   MenuToggle,
@@ -12,6 +11,7 @@ import {
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import { type Ref, useCallback, useMemo, useRef, useState } from 'react'
 
+import { SynButton } from '../../components/SynButton'
 import { SynSelect } from '../../components/SynSelect'
 
 import styles from './AssignRoleModal.module.css'
@@ -143,7 +143,7 @@ export function MultiRoleSelect({
         </TextInputGroupMain>
         {selected.length > 0 && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(e) => {
                 e.stopPropagation()
@@ -152,7 +152,7 @@ export function MultiRoleSelect({
               aria-label="Clear all"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>

@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Checkbox,
   ClipboardCopy,
   Content,
@@ -18,6 +17,7 @@ import { useCallback } from 'react'
 import { SynForm } from '../../../components/forms/SynForm'
 import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../components/forms/SynTextField'
+import { SynButton } from '../../../components/SynButton'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { formatExpirationDate } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -172,12 +172,12 @@ export function CreateServiceAccountInlineModal({ isOpen, onClose, onCreated, pr
       </ModalBody>
       <ModalFooter>
         {showCredentials ? (
-          <Button variant="primary" isDisabled={!savedAck} onClick={handleClose}>
+          <SynButton variant="primary" isDisabled={!savedAck} onClick={handleClose}>
             Close
-          </Button>
+          </SynButton>
         ) : (
           <>
-            <Button
+            <SynButton
               variant="primary"
               onClick={handleCreateClick}
               isDisabled={isPending}
@@ -185,10 +185,10 @@ export function CreateServiceAccountInlineModal({ isOpen, onClose, onCreated, pr
               icon={<RhUiAddIcon />}
             >
               Create service account
-            </Button>
-            <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+            </SynButton>
+            <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
               Cancel
-            </Button>
+            </SynButton>
           </>
         )}
       </ModalFooter>

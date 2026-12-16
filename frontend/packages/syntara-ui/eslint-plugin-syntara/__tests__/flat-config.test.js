@@ -713,6 +713,10 @@ describe('flat ESLint config rule inheritance', () => {
       'src/components/SynLink.tsx',
       "import { Link } from '@tanstack/react-router'; export { Link }"
     )
+    const patternFlyButtonMessages = await lintMessages(
+      'src/routes/access-management/AssignRoleModal.tsx',
+      "import { Button } from '@patternfly/react-core'; export { Button }"
+    )
 
     expect(
       iconSourceMessages.some((message) => message.ruleId === 'no-restricted-imports' && message.severity === 2)
@@ -731,6 +735,9 @@ describe('flat ESLint config rule inheritance', () => {
       false
     )
     expect(synLinkMessages.some((message) => message.ruleId === '@typescript-eslint/no-restricted-imports')).toBe(false)
+    expect(
+      patternFlyButtonMessages.some((message) => message.ruleId === '@typescript-eslint/no-restricted-imports')
+    ).toBe(true)
   })
 
   it('allows approved icon names and rejects all other PatternFly icons', async () => {

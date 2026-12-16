@@ -1,6 +1,8 @@
-import { Button, Content, ContentVariants, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { useMemo, useState } from 'react'
+
+import { SynButton } from '../SynButton'
 
 import { ShikiServiceLoaderContext } from './shiki-service-context'
 import type { ShikiServiceLoader } from './shiki-service-context'
@@ -140,19 +142,19 @@ function ShikiLoadingStatesDemo() {
         <StackItem>
           <Flex gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
             <FlexItem>
-              <Button type="button" variant="primary" onClick={resolveLoad} isDisabled={demo.phase !== 'pending'}>
+              <SynButton type="button" variant="primary" onClick={resolveLoad} isDisabled={demo.phase !== 'pending'}>
                 Resolve Shiki load
-              </Button>
+              </SynButton>
             </FlexItem>
             <FlexItem>
-              <Button type="button" variant="secondary" onClick={rejectLoad} isDisabled={demo.phase !== 'pending'}>
+              <SynButton type="button" variant="secondary" onClick={rejectLoad} isDisabled={demo.phase !== 'pending'}>
                 Reject Shiki load
-              </Button>
+              </SynButton>
             </FlexItem>
             <FlexItem>
-              <Button type="button" variant="secondary" onClick={resetDemo}>
+              <SynButton type="button" variant="secondary" onClick={resetDemo}>
                 Reset demo
-              </Button>
+              </SynButton>
             </FlexItem>
           </Flex>
         </StackItem>

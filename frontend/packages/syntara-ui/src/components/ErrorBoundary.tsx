@@ -3,6 +3,7 @@ import { Component, type ReactNode } from 'react'
 import { SynPage, SynPageBody } from './layout/SynPage'
 import { SynPageHeader } from './layout/SynPageHeader'
 import { SynPanel } from './layout/SynPanel'
+import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from './layout/SynPanelCompactListBody'
 import { SynErrorState } from './states/SynErrorState'
 
 type ErrorBoundaryProps = {
@@ -39,7 +40,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <SynPage>
           <SynPageHeader title="Something went wrong" />
           <SynPageBody>
-            <SynPanel isFullHeight>
+            <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
               <SynErrorState
                 title="Something went wrong"
                 message={this.state.error?.message ?? 'An unexpected error occurred'}

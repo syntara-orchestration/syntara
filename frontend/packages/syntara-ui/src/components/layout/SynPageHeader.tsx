@@ -1,18 +1,21 @@
 import {
-  Button,
   CompassMainHeader,
   Flex,
   FlexItem,
   Stack,
   StackItem,
   Title,
+  TitleSizes,
   Tooltip,
   type TitleProps,
 } from '@patternfly/react-core'
 import { RhUiInformationIcon } from '@patternfly/react-icons'
-import type { ReactNode } from 'react'
+import { type ReactNode, use } from 'react'
+
+import { SynButton } from '../SynButton'
 
 import { SynPageBreadcrumbs, type AppBreadcrumbItem } from './SynPageBreadcrumbs'
+import { SynPageCompactContext } from './SynPageCompactContext'
 import styles from './SynPageHeader.module.css'
 
 export type { AppBreadcrumbItem }
@@ -36,7 +39,7 @@ export type SynPageHeaderProps = Readonly<{
    *
    * @example
    * // Correct: link cancel left, primary rightmost
-   * toolbar={<><Button variant="link">Cancel</Button><Button variant="primary">Save</Button></>}
+   * toolbar={<><SynButton variant="link">Cancel</SynButton><SynButton variant="primary">Save</SynButton></>}
    */
   toolbar?: ReactNode
   /** Optional content before the default title (e.g. provider icon). Ignored when `titleSlot` is set. */
@@ -55,12 +58,14 @@ export type SynPageHeaderProps = Readonly<{
   titleSlot?: ReactNode
   /** Extra props for the default PatternFly `Title` (`headingLevel` is always `h1`). */
   titleProps?: Readonly<Pick<TitleProps, 'size' | 'className'>>
+  /** Opt out of compact header chrome when rendered outside a compact `SynPage` (Storybook baseline). */
+  spaciousPageChrome?: boolean
 }>
 
-export function DocLinkButton({ href }: Readonly<{ href: string }>) {
+export function DocLinkButton({ href, compact }: Readonly<{ href: string; compact?: boolean }>) {
   return (
     <Tooltip content="View documentation">
-      <Button
+      <SynButton
         variant="plain"
         component="a"
         href={href}
@@ -68,17 +73,20 @@ export function DocLinkButton({ href }: Readonly<{ href: string }>) {
         rel="noopener noreferrer"
         aria-label="View documentation (opens in a new tab)"
         icon={<RhUiInformationIcon />}
+        size={compact ? 'sm' : 'default'}
       />
     </Tooltip>
   )
 }
 
-function renderTitleRegion(props: SynPageHeaderProps): ReactNode {
+function renderTitleRegion(props: SynPageHeaderProps, compact: boolean): ReactNode {
   if (isRenderableSlot(props.titleSlot)) {
     return props.titleSlot
   }
 
   const { title, docLink, titleLeading, titleAddons, projectSelector, titleProps } = props
+  const resolvedTitleProps = compact ? { size: TitleSizes.xl, ...titleProps } : titleProps
+  const titleRowGap = compact ? 'gapSm' : 'gapMd'
 
   const useCompositeRow =
     isRenderableSlot(titleLeading) ||
@@ -88,26 +96,26 @@ function renderTitleRegion(props: SynPageHeaderProps): ReactNode {
 
   if (!useCompositeRow) {
     return (
-      <Title headingLevel="h1" {...titleProps}>
+      <Title headingLevel="h1" {...resolvedTitleProps}>
         {title}
       </Title>
     )
   }
 
   return (
-    <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }} flexWrap={{ default: 'wrap' }}>
+    <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: titleRowGap }} flexWrap={{ default: 'wrap' }}>
       {isRenderableSlot(titleLeading) && (
         <FlexItem style={{ display: 'flex', alignItems: 'center' }}>{titleLeading}</FlexItem>
       )}
       <FlexItem>
-        <Title headingLevel="h1" {...titleProps}>
+        <Title headingLevel="h1" {...resolvedTitleProps}>
           {title}
         </Title>
       </FlexItem>
       {isRenderableSlot(titleAddons) ? titleAddons : null}
       {docLink !== undefined && (
         <FlexItem>
-          <DocLinkButton href={docLink} />
+          <DocLinkButton href={docLink} compact={compact} />
         </FlexItem>
       )}
       {isRenderableSlot(projectSelector) && <FlexItem>{projectSelector}</FlexItem>}
@@ -116,12 +124,15 @@ function renderTitleRegion(props: SynPageHeaderProps): ReactNode {
 }
 
 export function SynPageHeader(props: SynPageHeaderProps) {
-  const titleRegion = renderTitleRegion(props)
+  const inheritedCompact = use(SynPageCompactContext)
+  const compact = props.spaciousPageChrome === true ? false : inheritedCompact
+  const titleRegion = renderTitleRegion(props, compact)
+  const headerClass = [styles.header, compact ? styles.compactHeader : undefined].filter(Boolean).join(' ')
 
   const crumbs = props.breadcrumbs
   const showCrumbs = crumbs !== undefined && crumbs.length >= 2
   const titleForCompass = showCrumbs ? (
-    <Stack hasGutter>
+    <Stack hasGutter={!compact} className={compact ? styles.compactBreadcrumbStack : undefined}>
       <StackItem>
         <SynPageBreadcrumbs items={crumbs} />
       </StackItem>
@@ -131,17 +142,26 @@ export function SynPageHeader(props: SynPageHeaderProps) {
     titleRegion
   )
 
+  const toolbarGap = compact ? 'gapSm' : 'gapMd'
+
+  const panelProps = compact
+    ? {
+        isGlass: true,
+        className: styles.compactHeaderPanel,
+      }
+    : { isGlass: true }
+
   return (
     <CompassMainHeader
       data-testid="page-header"
-      className={styles.header}
-      panelProps={{ isGlass: true }}
+      className={headerClass}
+      panelProps={panelProps}
       title={titleForCompass}
       toolbar={
         isRenderableSlot(props.toolbar) ? (
           <Flex
             alignItems={{ default: 'alignItemsCenter' }}
-            gap={{ default: 'gapMd' }}
+            gap={{ default: toolbarGap }}
             flexWrap={{ default: 'nowrap' }}
           >
             <FlexItem grow={{ default: 'grow' }} />

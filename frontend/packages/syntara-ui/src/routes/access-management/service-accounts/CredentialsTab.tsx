@@ -1,4 +1,4 @@
-import { Button, ClipboardCopy, Switch } from '@patternfly/react-core'
+import { ClipboardCopy, Switch } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiRefreshIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo, useState } from 'react'
@@ -8,6 +8,7 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { IconLabel } from '../../../components/IconLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../components/SynButton'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { DateCell } from '../../../components/table/DateCell'
@@ -416,14 +417,14 @@ export function CredentialsTab({
               clearAllFilters={handleClearAllFilters}
               actions={
                 <DisabledWithTooltip isDisabled={!permissions.canUpdate || atLimit} content={createDisabledTooltip}>
-                  <Button
+                  <SynButton
                     variant="primary"
                     icon={<RhUiAddIcon />}
                     isAriaDisabled={!permissions.canUpdate || atLimit}
                     onClick={permissions.canUpdate && !atLimit ? actions.openCreateModal : undefined}
                   >
                     Create credential
-                  </Button>
+                  </SynButton>
                 </DisabledWithTooltip>
               }
             />

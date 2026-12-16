@@ -1,8 +1,9 @@
-import { ActionGroup, Button, Form, FormSection } from '@patternfly/react-core'
+import { ActionGroup, Form, FormSection } from '@patternfly/react-core'
 import type { SettingsAPI } from '@syntara/contracts'
 import { useMemo } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
+import { SynButton } from '../../../components/SynButton'
 import { useDialogState } from '../../../hooks/useDialogState'
 
 import { SettingField } from './SettingField'
@@ -111,9 +112,9 @@ export function SettingsCategoryTab({
 
       {!readOnly && (
         <ActionGroup>
-          <Button variant="secondary" onClick={() => resetDialog.open(undefined)} isDisabled={!hasNonDefaults}>
+          <SynButton variant="secondary" onClick={() => resetDialog.open(undefined)} isDisabled={!hasNonDefaults}>
             Reset to defaults
-          </Button>
+          </SynButton>
         </ActionGroup>
       )}
 

@@ -1,7 +1,8 @@
-import { Button, TextInput } from '@patternfly/react-core'
+import { TextInput } from '@patternfly/react-core'
 
 import { FormFieldHintOrError } from '../../../../components/FormFieldError'
 import { SynFormField } from '../../../../components/forms/SynFormField'
+import { SynButton } from '../../../../components/SynButton'
 
 import { type IdentityProviderFormData } from './identityProviderFormSchema'
 import { idpHelp } from './idpFieldHelp'
@@ -37,9 +38,13 @@ export function JmespathExpressionField({ idpType }: Readonly<{ idpType?: string
               hint="JMESPath expression to extract group values from the ID token. Pre-filled by provider template selection."
             />
             {showReset && (
-              <Button variant="link" onClick={() => field.onChange(defaultExpression)} className={styles.resetButton}>
+              <SynButton
+                variant="link"
+                onClick={() => field.onChange(defaultExpression)}
+                className={styles.resetButton}
+              >
                 Reset to default for {IDP_TYPE_PRESETS[idpType ?? '']?.label ?? 'this provider'}
-              </Button>
+              </SynButton>
             )}
           </>
         )

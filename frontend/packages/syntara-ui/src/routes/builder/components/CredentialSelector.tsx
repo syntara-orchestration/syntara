@@ -1,5 +1,4 @@
 import {
-  Button,
   Divider,
   FormGroup,
   FormHelperText,
@@ -16,6 +15,7 @@ import { RhUiAddIcon, RhUiErrorIcon } from '@patternfly/react-icons'
 import React, { type ReactElement, useCallback, useMemo, useState } from 'react'
 
 import { credentialsClient } from '../../../client'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { Credential, CredentialType } from '../../configuration/credentials/credentialConstants'
@@ -357,9 +357,9 @@ export function CredentialSelector({
       <FieldError message={errorMessage} />
       <ReadOnlyCredentialWarning show={isReadOnlyCredential} />
       {isError && (
-        <Button variant="link" size="sm" onClick={() => detachPromise(refetch())}>
+        <SynButton variant="link" size="sm" onClick={() => detachPromise(refetch())}>
           Retry loading credentials
-        </Button>
+        </SynButton>
       )}
       {allowCreate && (
         <CredentialFormModal

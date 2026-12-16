@@ -1,5 +1,4 @@
 import {
-  Button,
   Flex,
   FlexItem,
   Icon,
@@ -24,6 +23,7 @@ import { useMemo, useState, type ComponentType } from 'react'
 
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynErrorState } from '../../components/states/SynErrorState'
+import { SynButton } from '../../components/SynButton'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { useElapsedTime } from '../../hooks/useElapsedTime'
 import { extractAAPJobUrl, isAAPNodeType } from '../../utils/aapJobUrl'
@@ -239,7 +239,7 @@ function StepContentArea({
                 titleAction={
                   retryEditorProps.canEdit ? (
                     <Tooltip content="Edit parameters for retry">
-                      <Button
+                      <SynButton
                         variant="plain"
                         aria-label="Edit parameters for retry"
                         isDisabled={retryEditorProps.isDisabled}

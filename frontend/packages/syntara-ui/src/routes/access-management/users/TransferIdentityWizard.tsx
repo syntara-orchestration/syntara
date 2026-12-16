@@ -2,7 +2,6 @@ import {
   ActionList,
   ActionListGroup,
   ActionListItem,
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -28,6 +27,7 @@ import { DocLinkButton, SynPageHeader } from '../../../components/layout/SynPage
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { SynLoadingState } from '../../../components/states/SynLoadingState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { useMutationErrorHandler } from '../../../hooks/useMutationErrorHandler'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
@@ -55,14 +55,14 @@ function WizardFooterStep1({ isNextDisabled, onCancel }: Readonly<{ isNextDisabl
       <ActionList>
         <ActionListGroup>
           <ActionListItem>
-            <Button variant="secondary" isDisabled>
+            <SynButton variant="secondary" isDisabled>
               Back
-            </Button>
+            </SynButton>
           </ActionListItem>
           <ActionListItem>
-            <Button variant="primary" isDisabled={isNextDisabled} onClick={() => detachPromise(goToNextStep())}>
+            <SynButton variant="primary" isDisabled={isNextDisabled} onClick={() => detachPromise(goToNextStep())}>
               Next
-            </Button>
+            </SynButton>
           </ActionListItem>
         </ActionListGroup>
         <ActionListGroup>
@@ -93,14 +93,14 @@ function WizardFooterStep2({
       <ActionList>
         <ActionListGroup>
           <ActionListItem>
-            <Button variant="secondary" onClick={goToPrevStep}>
+            <SynButton variant="secondary" onClick={goToPrevStep}>
               Back
-            </Button>
+            </SynButton>
           </ActionListItem>
           <ActionListItem>
-            <Button variant="primary" onClick={onAttach} isDisabled={isAttachDisabled} isLoading={isAttaching}>
+            <SynButton variant="primary" onClick={onAttach} isDisabled={isAttachDisabled} isLoading={isAttaching}>
               {isAttaching ? 'Transferring...' : 'Transfer identity'}
-            </Button>
+            </SynButton>
           </ActionListItem>
         </ActionListGroup>
         <ActionListGroup>

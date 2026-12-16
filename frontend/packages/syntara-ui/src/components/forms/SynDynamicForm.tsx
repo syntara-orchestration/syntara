@@ -1,4 +1,4 @@
-import { Button, Content, ContentVariants, Form, Stack, StackItem } from '@patternfly/react-core'
+import { Content, ContentVariants, Form, Stack, StackItem } from '@patternfly/react-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 
@@ -8,6 +8,7 @@ import { FormDataValidationError, FormDefinitionValidationError } from '../../fo
 import { detachPromise } from '../../utils/detachPromise'
 import { DisabledWithTooltip } from '../DisabledWithTooltip'
 import { SynErrorState } from '../states/SynErrorState'
+import { SynButton } from '../SynButton'
 
 import { applyValidationErrors } from './dynamicForm/applyValidationErrors'
 import { buildDefaultValues } from './dynamicForm/buildDefaultValues'
@@ -138,9 +139,14 @@ export function SynDynamicForm({
         </StackItem>
         {showSubmit ? (
           <StackItem>
-            <Button type="submit" variant="primary" isDisabled={fieldsDisabled} isLoading={isLoading || isSubmitting}>
+            <SynButton
+              type="submit"
+              variant="primary"
+              isDisabled={fieldsDisabled}
+              isLoading={isLoading || isSubmitting}
+            >
               {submitLabel}
-            </Button>
+            </SynButton>
           </StackItem>
         ) : null}
       </Stack>

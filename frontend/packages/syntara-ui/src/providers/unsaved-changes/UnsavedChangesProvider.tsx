@@ -1,7 +1,8 @@
-import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { SynButton } from '../../components/SynButton'
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { resetAll } from '../../stores/workflowStoreActions'
@@ -205,7 +206,7 @@ export function UnsavedChangesProvider({ children }: Readonly<UnsavedChangesProv
         <ModalBody id="unsaved-changes-modal-body">{modalBody}</ModalBody>
         <ModalFooter>
           {(hasSaveAction || isOnBuilder) && (
-            <Button
+            <SynButton
               key="save"
               variant="primary"
               onClick={handleSave}
@@ -213,14 +214,14 @@ export function UnsavedChangesProvider({ children }: Readonly<UnsavedChangesProv
               isDisabled={isSaving || !hasSaveAction}
             >
               {saveLabel}
-            </Button>
+            </SynButton>
           )}
-          <Button key="exit" variant="secondary" onClick={handleExitWithoutSaving} isDisabled={isSaving}>
+          <SynButton key="exit" variant="secondary" onClick={handleExitWithoutSaving} isDisabled={isSaving}>
             Exit without saving
-          </Button>
-          <Button key="cancel" variant="link" onClick={cancelNavigation} isDisabled={isSaving}>
+          </SynButton>
+          <SynButton key="cancel" variant="link" onClick={cancelNavigation} isDisabled={isSaving}>
             Cancel
-          </Button>
+          </SynButton>
         </ModalFooter>
       </Modal>
     </UnsavedChangesContext.Provider>

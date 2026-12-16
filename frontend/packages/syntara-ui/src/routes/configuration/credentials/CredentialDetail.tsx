@@ -1,4 +1,4 @@
-import { Badge, Button, DescriptionList, Switch, Tab } from '@patternfly/react-core'
+import { Badge, DescriptionList, Switch, Tab } from '@patternfly/react-core'
 import {
   RhUiCheckCircleIcon,
   RhUiEditIcon,
@@ -18,15 +18,15 @@ import { IconLabel } from '../../../components/IconLabel'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
-import { SynPanel } from '../../../components/layout/SynPanel'
+import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { SynLoadingState } from '../../../components/states/SynLoadingState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { UserTimestamp } from '../../../components/table/UserTimestamp'
-import { SynUrlTabs } from '../../../components/tabs/SynUrlTabs'
 import { useDeleteAction } from '../../../hooks/useDeleteAction'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
@@ -34,7 +34,6 @@ import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 
 import { ENCRYPTED_SENTINEL, type Credential } from './credentialConstants'
-import styles from './CredentialDetail.module.css'
 import { CredentialIntegrationsTab } from './CredentialIntegrationsTab'
 import { CredentialWorkflowsTab } from './CredentialWorkflowsTab'
 import { DeleteCredentialDialog } from './DeleteCredentialDialog'
@@ -45,7 +44,6 @@ import { useCredentialDetailPermissions } from './useCredentialDetailPermissions
 import { useCredentialPermissions } from './useCredentialPermissions'
 import { useDeleteCredentialState } from './useDeleteCredentialState'
 import { useDisableCredentialState } from './useDisableCredentialState'
-
 type CredentialTab = 'details' | 'workflows' | 'integrations'
 const ALL_CREDENTIAL_TABS: CredentialTab[] = ['details', 'workflows', 'integrations']
 const CREDENTIAL_TAB_PANEL_LABELS: Readonly<Record<CredentialTab, string>> = {
@@ -197,9 +195,9 @@ function CredentialDetailToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={updateDisabled} content={tooltips.update}>
-        <Button variant="primary" icon={<RhUiEditIcon />} isAriaDisabled={updateDisabled} onClick={onEditClick}>
+        <SynButton variant="primary" icon={<RhUiEditIcon />} isAriaDisabled={updateDisabled} onClick={onEditClick}>
           Edit credential
-        </Button>
+        </SynButton>
       </DisabledWithTooltip>
       <SynKebabMenu actions={kebabActions} aria-label="Credential actions" />
     </>
@@ -390,9 +388,9 @@ export default function CredentialDetail() {
         <SynPageTitle segments={['Credential', 'Credentials']} />
         <SynPageHeader title="Error" breadcrumbs={breadcrumbsCredentialEarlyShell('Error')} />
         <SynPageBody>
-          <SynPanel isFullHeight>
+          <SynDetailsPanel>
             <SynErrorState title="Invalid credential" message="No credential ID provided" />
-          </SynPanel>
+          </SynDetailsPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -404,7 +402,7 @@ export default function CredentialDetail() {
         <SynPageTitle segments={['Credential', 'Credentials']} />
         <SynPageHeader title="Credential" breadcrumbs={breadcrumbsCredentialEarlyShell('Credential')} />
         <SynPageBody>
-          <SynPanel isFullHeight>{queryState}</SynPanel>
+          <SynDetailsPanel>{queryState}</SynDetailsPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -418,9 +416,9 @@ export default function CredentialDetail() {
         <SynPageTitle segments={['Credential', 'Credentials']} />
         <SynPageHeader title="Credential" breadcrumbs={breadcrumbsCredentialEarlyShell('Credential')} />
         <SynPageBody>
-          <SynPanel isFullHeight>
+          <SynDetailsPanel>
             <SynLoadingState />
-          </SynPanel>
+          </SynDetailsPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -432,9 +430,9 @@ export default function CredentialDetail() {
         <SynPageTitle segments={['Credential', 'Credentials']} />
         <SynPageHeader title="Credential" breadcrumbs={breadcrumbsCredentialEarlyShell('Credential')} />
         <SynPageBody>
-          <SynPanel isFullHeight>
+          <SynDetailsPanel>
             <SynErrorState title="Access Denied" message={tooltips.read} />
-          </SynPanel>
+          </SynDetailsPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -467,14 +465,13 @@ export default function CredentialDetail() {
         />
 
         <SynPageBody>
-          <SynPanel isFullHeight className={styles.tabsFullHeight}>
-            <SynUrlTabs
+          <SynDetailsPanel>
+            <SynDetailsPanelTabs
               basePath={credentialBasePath}
               defaultTab="details"
               validTabs={validTabs}
               aria-label="Credential details"
               renderPanel={() => <Outlet />}
-              routePanelLayout="detail"
               tabPanelLabels={CREDENTIAL_TAB_PANEL_LABELS}
             >
               <Tab eventKey="details" title="Details" />
@@ -500,8 +497,8 @@ export default function CredentialDetail() {
                   }
                 />
               )}
-            </SynUrlTabs>
-          </SynPanel>
+            </SynDetailsPanelTabs>
+          </SynDetailsPanel>
         </SynPageBody>
 
         <DisableCredentialDialog

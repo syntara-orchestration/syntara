@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Form,
@@ -14,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
+import { SynButton } from '../../components/SynButton'
 import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
 import { useSynForm } from '../../hooks/useSynForm'
 import { useAlerts } from '../../providers/alerts/AlertContext'
@@ -168,7 +168,7 @@ export function EditAssignmentDialog({ row, displayName, onClose, onSuccess }: R
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           form="edit-assignment-form"
           type="submit"
@@ -176,10 +176,10 @@ export function EditAssignmentDialog({ row, displayName, onClose, onSuccess }: R
           isLoading={isPending}
         >
           Save assignment
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

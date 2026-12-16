@@ -1,6 +1,7 @@
-import { Button, Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { useCallback, useState } from 'react'
 
+import { SynButton } from '../../components/SynButton'
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
 
 type SaveBeforeViewDialogProps = Readonly<{
@@ -41,15 +42,15 @@ export function SaveBeforeViewDialog({
         <Content>{bodyText}</Content>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={handleSave} isLoading={isSaving} isDisabled={isSaving}>
+        <SynButton variant="primary" onClick={handleSave} isLoading={isSaving} isDisabled={isSaving}>
           Save workflow
-        </Button>
-        <Button variant="secondary" onClick={onViewWithoutSaving} isDisabled={isSaving}>
+        </SynButton>
+        <SynButton variant="secondary" onClick={onViewWithoutSaving} isDisabled={isSaving}>
           {buttonLabel}
-        </Button>
-        <Button variant="link" onClick={onCancel} isDisabled={isSaving}>
+        </SynButton>
+        <SynButton variant="link" onClick={onCancel} isDisabled={isSaving}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

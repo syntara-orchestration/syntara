@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Checkbox,
   ClipboardCopy,
   FormGroup,
@@ -14,6 +13,7 @@ import {
 } from '@patternfly/react-core'
 import { useState } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { formatExpirationDate } from '../../../utils/dateUtils'
 
 import { formatGracePeriodDuration } from './rotateDialogUtils'
@@ -108,9 +108,9 @@ export function SecretRevealModal({
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" isDisabled={!savedAck} onClick={handleClose}>
+        <SynButton variant="primary" isDisabled={!savedAck} onClick={handleClose}>
           Close
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

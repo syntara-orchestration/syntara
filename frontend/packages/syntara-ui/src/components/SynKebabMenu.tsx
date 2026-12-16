@@ -33,6 +33,8 @@ type SynKebabMenuProps = Readonly<{
   'aria-label': string
   /** Called when the dropdown opens or closes. */
   onOpenChange?: (isOpen: boolean) => void
+  /** Override compact menu toggle sizing when UX approves an exception. */
+  toggleSize?: 'sm'
 }>
 
 /** Ensures only one SynKebabMenu is open at a time across the app. */
@@ -54,20 +56,29 @@ function KebabToggle({
   isExpanded,
   ariaLabel,
   onToggle,
+  toggleSize,
 }: Readonly<{
   toggleRef: React.Ref<MenuToggleElement>
   isExpanded: boolean
   ariaLabel: string
   onToggle: () => void
+  toggleSize?: 'sm'
 }>) {
   return (
-    <MenuToggle ref={toggleRef} variant="plain" onClick={onToggle} isExpanded={isExpanded} aria-label={ariaLabel}>
+    <MenuToggle
+      ref={toggleRef}
+      variant="plain"
+      onClick={onToggle}
+      isExpanded={isExpanded}
+      aria-label={ariaLabel}
+      size={toggleSize ?? 'sm'}
+    >
       <RhUiEllipsisVerticalFillIcon />
     </MenuToggle>
   )
 }
 
-export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }: SynKebabMenuProps) {
+export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange, toggleSize }: SynKebabMenuProps) {
   const menuId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const toggleRef = useRef<MenuToggleElement>(null)
@@ -97,6 +108,7 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
   const renderToggle = useCallback(
     (ref: React.Ref<MenuToggleElement>) => (
       <KebabToggle
+        toggleSize={toggleSize}
         toggleRef={(node: MenuToggleElement | null) => {
           toggleRef.current = node
           if (typeof ref === 'function') ref(node)
@@ -107,7 +119,7 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
         onToggle={() => handleOpenChange(!isOpen)}
       />
     ),
-    [isOpen, ariaLabel, handleOpenChange]
+    [isOpen, ariaLabel, handleOpenChange, toggleSize]
   )
 
   const handleItemClick = useCallback(

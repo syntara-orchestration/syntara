@@ -1,9 +1,10 @@
-import { Button, FlexItem } from '@patternfly/react-core'
+import { FlexItem } from '@patternfly/react-core'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import type { ReactNode } from 'react'
 
 import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
 import { SynLabel } from '../../components/labels/SynLabel'
+import { SynButton } from '../../components/SynButton'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { StatusLabel } from '../builder/ExecutionStatus'
@@ -161,9 +162,9 @@ export function ExecutionDetailHeaderToolbar({
         <CancelExecutionButton executionId={executionId} projectId={execution.project_id} />
       )}
       {!isRetryMode && retryAction}
-      <Button variant="secondary" onClick={onCopyToEditor}>
+      <SynButton variant="secondary" onClick={onCopyToEditor}>
         Copy to editor
-      </Button>
+      </SynButton>
       <BackToEditorLink
         editorTo={editorTo}
         showApprovalActionStrip={showApprovalActionStrip}

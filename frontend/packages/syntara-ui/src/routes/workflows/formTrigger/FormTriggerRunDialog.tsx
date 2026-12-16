@@ -1,4 +1,4 @@
-import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
+import { Alert, Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 
@@ -6,6 +6,7 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { SynDynamicForm } from '../../../components/forms/SynDynamicForm'
 import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
 import formStepResponseSurfaceStyles from '../../../components/forms/synFormStepResponseSurface.module.css'
+import { SynButton } from '../../../components/SynButton'
 import { FormDataValidationError } from '../../../forms/formValidationErrors'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
@@ -130,9 +131,9 @@ export function FormTriggerRunDialog({
       </ModalBody>
       <ModalFooter>
         <DisabledWithTooltip isDisabled={!mayRun && !isCheckingPermissions} content={runTooltip}>
-          <Button type="submit" form={formId} variant="primary" isDisabled={submitDisabled} isLoading={formBusy}>
+          <SynButton type="submit" form={formId} variant="primary" isDisabled={submitDisabled} isLoading={formBusy}>
             {submitLabel}
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
         <SynFormCancelButton onClick={handleClose} />
       </ModalFooter>

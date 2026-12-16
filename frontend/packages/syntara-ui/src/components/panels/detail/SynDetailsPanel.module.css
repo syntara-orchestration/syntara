@@ -1,0 +1,38 @@
+/*
+ * Full-height flex for URL-routed tabs (SynUrlTabs + renderPanel). PatternFly Tabs do not expose
+ * className on tab content wrappers; :global() targets the generated node so nested routes scroll.
+ */
+.panel :global(.pf-v6-c-tab-content:not([hidden])) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--pf-t--global--spacer--md);
+  box-sizing: border-box;
+}
+
+.panel :global(.pf-v6-c-panel__main-body:not(:has(.pf-v6-c-tabs))) {
+  padding: var(--pf-t--global--spacer--md);
+  box-sizing: border-box;
+}
+
+/*
+ * Tabbed detail: default panel body padding is lg; tighten block-start so the tab strip sits higher.
+ * Inline padding matches tab-content md; block-end is 0 — tab panels supply their own padding.
+ */
+.panel :global(.pf-v6-c-panel__main-body:has(.pf-v6-c-tabs)) {
+  --pf-v6-c-panel__main-body--PaddingBlockStart: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-panel__main-body--PaddingBlockEnd: 0;
+  --pf-v6-c-panel__main-body--PaddingInlineStart: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingInlineEnd: var(--pf-t--global--spacer--md);
+  box-sizing: border-box;
+}
+
+/** Wrap SynUrlTabs when using renderPanel so the tab strip + outlet share the panel flex column. */
+.tabsWithPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  flex: 1;
+}

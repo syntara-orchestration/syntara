@@ -1,5 +1,5 @@
 import { CodeEditor, CodeEditorControl, Language } from '@patternfly/react-code-editor'
-import { Button, Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type * as monacoEditorCore from 'monaco-editor-core'
 import type { KeyboardEvent, Ref } from 'react'
@@ -7,6 +7,7 @@ import { useCallback, useImperativeHandle, useState } from 'react'
 
 import { loadShikiService } from '../../../components/details/shiki-service-loader'
 import { getShikiTheme } from '../../../components/details/shiki-theme'
+import { SynButton } from '../../../components/SynButton'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useDropTarget } from '../../../hooks/useDropTarget'
 import { useMonacoBlur } from '../../../hooks/useMonacoBlur'
@@ -248,9 +249,9 @@ export function ExpandableCodeEditor({
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="primary" onClick={handleModalClose}>
+          <SynButton variant="primary" onClick={handleModalClose}>
             Close
-          </Button>
+          </SynButton>
         </ModalFooter>
       </Modal>
     </>

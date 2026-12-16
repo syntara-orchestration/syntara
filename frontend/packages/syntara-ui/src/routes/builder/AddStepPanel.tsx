@@ -1,8 +1,9 @@
-import { Button, Flex, FlexItem, Icon, Stack, StackItem, Title, TitleSizes } from '@patternfly/react-core'
+import { Flex, FlexItem, Icon, Stack, StackItem, Title, TitleSizes } from '@patternfly/react-core'
 import { RhUiCloseIcon, RhUiArrowLeftIcon, RhUiAddSquareIcon } from '@patternfly/react-icons'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 
 import { StepRegistry } from './registry/StepRegistry'
 import { StepTypeOptionsList } from './StepTypeOptionsList'
@@ -25,11 +26,11 @@ export function AddStepPanelHeader({
   let leadingControl: ReactNode = null
   if (isShowingSubtypeList && !hasNoWorkflowSteps) {
     leadingControl = (
-      <Button variant="plain" onClick={onBack} aria-label="Back">
+      <SynButton variant="plain" onClick={onBack} aria-label="Back">
         <Icon>
           <RhUiArrowLeftIcon />
         </Icon>
-      </Button>
+      </SynButton>
     )
   } else if (!isShowingSubtypeList) {
     leadingControl = (
@@ -58,11 +59,11 @@ export function AddStepPanelHeader({
         </FlexItem>
         {!hasNoWorkflowSteps && (
           <FlexItem>
-            <Button variant="plain" onClick={onClose} aria-label="Close add step panel">
+            <SynButton variant="plain" onClick={onClose} aria-label="Close add step panel">
               <Icon>
                 <RhUiCloseIcon />
               </Icon>
-            </Button>
+            </SynButton>
           </FlexItem>
         )}
       </Flex>

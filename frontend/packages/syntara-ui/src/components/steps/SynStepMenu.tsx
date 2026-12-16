@@ -61,6 +61,7 @@ export function SynStepMenu(props: Readonly<SynStepMenuProps>) {
             isExpanded={isMenuOpen}
             aria-label="Step actions menu"
             className="nodrag nopan"
+            size="sm"
           >
             <RhUiEllipsisVerticalFillIcon />
           </MenuToggle>

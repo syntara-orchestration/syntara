@@ -1,10 +1,11 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useEffect, useMemo } from 'react'
 import { z } from 'zod'
 
 import { SynForm } from '../../../components/forms/SynForm'
 import { SynFormField } from '../../../components/forms/SynFormField'
+import { SynButton } from '../../../components/SynButton'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { accessClient } from '../../access/accessClient'
@@ -109,7 +110,7 @@ export function AddMemberModal({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="add-member-form"
@@ -118,10 +119,10 @@ export function AddMemberModal({
           icon={<RhUiAddIcon />}
         >
           Add member
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

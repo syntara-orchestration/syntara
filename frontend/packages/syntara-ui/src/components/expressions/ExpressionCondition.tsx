@@ -19,7 +19,6 @@ import {
   SelectList,
   SelectOption,
   TextInput,
-  Button,
   Stack,
   StackItem,
 } from '@patternfly/react-core'
@@ -28,6 +27,7 @@ import { useCallback, useState } from 'react'
 
 import { isUnaryOperator, OPERATOR_LABELS, OPERATOR_GROUPS } from '../../utils/expressions/defaults'
 import type { ExpressionCondition as ExpressionConditionType, ComparisonOperator } from '../../utils/expressions/types'
+import { SynButton } from '../SynButton'
 import { SynSelect } from '../SynSelect'
 
 import { HelpPopover } from './HelpPopover'
@@ -207,9 +207,9 @@ export function ExpressionCondition(props: ExpressionConditionProps) {
               right: 'var(--pf-t--global--spacer--sm)',
             }}
           >
-            <Button variant="plain" isDanger onClick={onRemove} aria-label="Remove condition">
+            <SynButton variant="plain" isDanger onClick={onRemove} aria-label="Remove condition">
               <RhUiTrashIcon />
-            </Button>
+            </SynButton>
           </div>
         )}
 

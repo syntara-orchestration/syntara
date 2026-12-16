@@ -1,7 +1,8 @@
-import { Button, FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
+import { FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
 import { useFormContext } from 'react-hook-form'
 
 import { SynFormField } from '../../../components/forms/SynFormField'
+import { SynButton } from '../../../components/SynButton'
 import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 import { isValidAAPTemplateURL } from '../../../utils/urlValidation'
 
@@ -132,7 +133,7 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
           <FormHelperText>
             <HelperText>
               <HelperTextItem>
-                <Button
+                <SynButton
                   variant="link"
                   component="a"
                   href={browser.templateDetail.url}
@@ -141,7 +142,7 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
                   isInline
                 >
                   View job template in AAP
-                </Button>
+                </SynButton>
               </HelperTextItem>
             </HelperText>
           </FormHelperText>

@@ -1,8 +1,9 @@
-import { Alert, Button, Flex, FlexItem, Label, Stack, StackItem } from '@patternfly/react-core'
+import { Alert, Flex, FlexItem, Label, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import { TriggerTypeEnum } from '@syntara/contracts'
 import { useMemo } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { formFieldOrderFromParameters, orderFormActivityData } from '../utils/formFieldOrder'
 
 import type { UpstreamStepInfo } from './hooks/useUpstreamSteps'
@@ -56,9 +57,9 @@ function ExpectedSchemaPreview({
       {onRunPreviousSteps && workflowId && (
         <StackItem>
           <Alert variant="info" isInline isPlain title="Expected input fields">
-            <Button variant="link" onClick={onRunPreviousSteps} isInline>
+            <SynButton variant="link" onClick={onRunPreviousSteps} isInline>
               Run previous steps
-            </Button>{' '}
+            </SynButton>{' '}
             to see actual values
           </Alert>
         </StackItem>
@@ -151,9 +152,9 @@ export function InputPanelStepSection({
               </Label>
             </FlexItem>
             <FlexItem>
-              <Button variant="link" isDanger onClick={() => handleUnpinSingle(upstreamNode.id)}>
+              <SynButton variant="link" isDanger onClick={() => handleUnpinSingle(upstreamNode.id)}>
                 <RhUiCloseIcon /> Unpin data
-              </Button>
+              </SynButton>
             </FlexItem>
           </Flex>
         </FlexItem>

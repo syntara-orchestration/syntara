@@ -1,7 +1,6 @@
 import {
   ActionGroup,
   Alert,
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -19,6 +18,7 @@ import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynEmptyStateAccessDenied } from '../../components/states/SynEmptyStateAccessDenied'
 import { useQueryState } from '../../components/states/useQueryState'
+import { SynButton } from '../../components/SynButton'
 import { formDefinitionHasUnresolvedDynamicOptions } from '../../forms/formPromptDynamicOptions'
 import { formFieldValueNames, orderValuesByFieldOrder } from '../../forms/orderFormValues'
 import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
@@ -225,7 +225,7 @@ function FormPromptResponseBody({
         <FormPromptRespondPanelFooterSlot>
           <ActionGroup>
             <DisabledWithTooltip isDisabled={submitDisabled} content={submitTooltip}>
-              <Button
+              <SynButton
                 type="submit"
                 form={responseFormId}
                 variant="primary"
@@ -233,7 +233,7 @@ function FormPromptResponseBody({
                 isLoading={submitMutation.isPending}
               >
                 {submitLabel}
-              </Button>
+              </SynButton>
             </DisabledWithTooltip>
           </ActionGroup>
         </FormPromptRespondPanelFooterSlot>
@@ -257,9 +257,9 @@ function renderPermissionVerificationError(onRetry: () => void) {
       isInline
       title="Could not verify permissions"
       actionLinks={
-        <Button variant="link" isInline onClick={onRetry}>
+        <SynButton variant="link" isInline onClick={onRetry}>
           Retry
-        </Button>
+        </SynButton>
       }
     >
       Authorization checks failed. Try again in a moment.

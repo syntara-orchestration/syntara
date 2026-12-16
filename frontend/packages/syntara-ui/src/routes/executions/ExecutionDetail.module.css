@@ -3,3 +3,9 @@
   align-self: stretch;
   min-width: 0;
 }
+
+.mainPanelColumn {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}

@@ -1,5 +1,4 @@
 import {
-  Button,
   Divider,
   MenuToggle,
   type MenuToggleElement,
@@ -12,6 +11,7 @@ import {
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 
 import styles from './ToolsMultiSelect.module.css'
@@ -156,9 +156,9 @@ function ToolsMenuToggle({
         />
         {isExpanded && filterText && (
           <TextInputGroupUtilities>
-            <Button variant="plain" onClick={() => onFilterChange('')} aria-label="Clear filter">
+            <SynButton variant="plain" onClick={() => onFilterChange('')} aria-label="Clear filter">
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>

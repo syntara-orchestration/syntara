@@ -1,8 +1,9 @@
-import { Button, Stack, StackItem } from '@patternfly/react-core'
+import { Stack, StackItem } from '@patternfly/react-core'
 
 import { OIDC_AUTHORIZE_PATH } from '../client'
 import { ProviderIcon } from '../components/ProviderIcon'
 import { EXPLICIT_LOGOUT_KEY } from '../components/session/sessionTimeoutConstants'
+import { SynButton } from '../components/SynButton'
 
 import type { AuthProvider } from './useAuthProviders'
 
@@ -20,7 +21,7 @@ export function IdentityProviderButtons({ providers }: Readonly<IdentityProvider
     <Stack hasGutter>
       {providers.map((provider) => (
         <StackItem key={provider.id}>
-          <Button
+          <SynButton
             variant="primary"
             isBlock
             onClick={() => handleClick(provider.id)}
@@ -28,7 +29,7 @@ export function IdentityProviderButtons({ providers }: Readonly<IdentityProvider
           >
             <ProviderIcon name={provider.name} idpType={provider.provider_template} />
             Log in with {provider.name}
-          </Button>
+          </SynButton>
         </StackItem>
       ))}
     </Stack>

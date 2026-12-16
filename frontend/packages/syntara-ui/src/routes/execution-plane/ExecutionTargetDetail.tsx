@@ -1,5 +1,4 @@
 import {
-  Button,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
@@ -30,6 +29,7 @@ import { SynPanel } from '../../components/layout/SynPanel'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
 import { SynErrorState } from '../../components/states/SynErrorState'
 import { useQueryState } from '../../components/states/useQueryState'
+import { SynButton } from '../../components/SynButton'
 import { SynDetailEditLink } from '../../components/SynDetailEditLink'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
 import { SynLink } from '../../components/SynLink'
@@ -140,9 +140,9 @@ function ExecutionTargetNotFound({ onRetry }: Readonly<{ onRetry: () => void }>)
           <SynLink to={AppRoute.ExecutionPlane.Root} variant="primary" icon={<RhUiArrowLeftIcon />}>
             Back to Execution Plane
           </SynLink>
-          <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
+          <SynButton variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
             Retry
-          </Button>
+          </SynButton>
         </EmptyStateActions>
       </EmptyStateFooter>
     </EmptyState>

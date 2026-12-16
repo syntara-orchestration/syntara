@@ -1,10 +1,11 @@
-import { Button, Flex, FlexItem, Icon, TextInput, TitleSizes, Tooltip } from '@patternfly/react-core'
+import { Flex, FlexItem, Icon, TextInput, Tooltip } from '@patternfly/react-core'
 import { RhUiClockIcon, RhUiUndoIcon } from '@patternfly/react-icons'
 import type { ExecutionStatus } from '@syntara/contracts'
 import { type Dispatch, type ReactNode } from 'react'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
+import { SynButton } from '../../components/SynButton'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { WorkflowPublishStatusBadge } from '../../components/WorkflowPublishStatusBadge'
 import { useDialogState } from '../../hooks/useDialogState'
@@ -118,7 +119,7 @@ function BuilderToolbarContent({
       <>
         {onRestoreVersion && (
           <DisabledWithTooltip isDisabled={!builderPermissions.canEdit} content={builderPermissions.tooltips.edit}>
-            <Button
+            <SynButton
               variant="secondary"
               onClick={onRestoreVersion}
               isAriaDisabled={!builderPermissions.canEdit}
@@ -129,14 +130,14 @@ function BuilderToolbarContent({
               }
             >
               Restore version
-            </Button>
+            </SynButton>
           </DisabledWithTooltip>
         )}
-        <Button variant="primary" onClick={onExitVersionView}>
+        <SynButton variant="primary" onClick={onExitVersionView}>
           Back to editor
-        </Button>
+        </SynButton>
         {onToggleVersionHistory && (
-          <Button
+          <SynButton
             variant="plain"
             onClick={onToggleVersionHistory}
             isClicked={versionHistoryOpen}
@@ -146,7 +147,7 @@ function BuilderToolbarContent({
             <Icon isInline>
               <RhUiClockIcon />
             </Icon>
-          </Button>
+          </SynButton>
         )}
       </>
     )
@@ -157,21 +158,21 @@ function BuilderToolbarContent({
     return (
       <>
         {hasApprovalPending && onReviewApproval && (
-          <Button
+          <SynButton
             variant="primary"
             isLoading={isApprovalLoading}
             isAriaDisabled={isApprovalPanelOpen}
             onClick={isApprovalPanelOpen ? undefined : onReviewApproval}
           >
             Review approval
-          </Button>
+          </SynButton>
         )}
         {isCancellable && executionId && projectId && (
           <CancelExecutionButton executionId={executionId} projectId={projectId} />
         )}
-        <Button variant="primary" onClick={onBackToEditor}>
+        <SynButton variant="primary" onClick={onBackToEditor}>
           Back to editor
-        </Button>
+        </SynButton>
       </>
     )
   }
@@ -442,7 +443,6 @@ export function BuilderWorkflowPageHeader({
         <SynPageHeader
           title={workflowName}
           docLink={builderDocLink}
-          titleProps={{ size: TitleSizes['2xl'] }}
           titleAddons={
             builderVersionViewHasTitleRowExtras(viewedVersionDate, viewedVersionStatus) ? (
               <BuilderVersionViewTitleRowAddons

@@ -90,7 +90,7 @@ export type UseExecutionDataReturn = {
  *     }
  *   }
  *
- *   return <Button onClick={handleLoad}>Load Execution</Button>
+ *   return <SynButton onClick={handleLoad}>Load Execution</SynButton>
  * }
  * ```
  */

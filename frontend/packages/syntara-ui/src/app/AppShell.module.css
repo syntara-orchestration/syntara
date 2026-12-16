@@ -10,3 +10,16 @@
   outline: none;
   min-width: 0;
 }
+
+/*
+ * Product CRUD pages: tighten Compass page gutters when a route uses default `SynPage` chrome
+ * (class `syn-compact-page-chrome`). Uses sm (8px) insets vs default page-chrome / glass md.
+ */
+.compass:has(:global(.syn-compact-page-chrome)) {
+  --pf-v6-c-compass--Padding: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-compass--Gap: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-compass__content--PaddingBlockStart--glass: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-compass__content--PaddingBlockEnd--glass: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-compass__content--PaddingInlineStart--glass: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-compass__content--PaddingInlineEnd--glass: var(--pf-t--global--spacer--sm);
+}

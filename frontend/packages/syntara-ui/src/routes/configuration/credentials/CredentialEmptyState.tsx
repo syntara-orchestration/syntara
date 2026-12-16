@@ -1,5 +1,7 @@
-import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { PlusCircleIcon, RhUiAddIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../../components/SynButton'
 
 type CredentialEmptyStateProps = {
   onCreateCredential?: () => void
@@ -15,9 +17,9 @@ export function CredentialEmptyState({ onCreateCredential }: Readonly<Credential
       {onCreateCredential && (
         <EmptyStateFooter>
           <EmptyStateActions>
-            <Button variant="primary" icon={<RhUiAddIcon />} onClick={onCreateCredential}>
+            <SynButton variant="primary" icon={<RhUiAddIcon />} onClick={onCreateCredential}>
               Create credential
-            </Button>
+            </SynButton>
           </EmptyStateActions>
         </EmptyStateFooter>
       )}

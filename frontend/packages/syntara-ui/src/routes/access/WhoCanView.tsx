@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -20,6 +19,7 @@ import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
 import { SynErrorState } from '../../components/states/SynErrorState'
+import { SynButton } from '../../components/SynButton'
 import { LinkCell } from '../../components/table/LinkCell'
 import { SynScrollableTableContainer } from '../../components/table/SynScrollableTableContainer'
 import { useSynForm } from '../../hooks/useSynForm'
@@ -90,22 +90,22 @@ function WhoCanResults({
               </FlexItem>
               {(hasPrevPage || nextCursor) && (
                 <Flex gap={{ default: 'gapSm' }}>
-                  <Button
+                  <SynButton
                     variant="plain"
                     isDisabled={!hasPrevPage || isPending}
                     onClick={onPrevPage}
                     aria-label="Previous page"
                   >
                     <RhUiCaretLeftIcon /> Previous
-                  </Button>
-                  <Button
+                  </SynButton>
+                  <SynButton
                     variant="plain"
                     isDisabled={!nextCursor || isPending}
                     onClick={onNextPage}
                     aria-label="Next page"
                   >
                     Next <RhUiCaretRightIcon />
-                  </Button>
+                  </SynButton>
                 </Flex>
               )}
             </Flex>
@@ -285,14 +285,14 @@ export function WhoCanView({ resourceTypes, actionsByResource }: Readonly<Resour
             </SynFormField>
           </SynForm>
 
-          <Button
+          <SynButton
             variant="primary"
             type="submit"
             isDisabled={!resourceType.trim() || !action.trim()}
             isLoading={whoCanMutation.isPending}
           >
             Find users
-          </Button>
+          </SynButton>
         </Form>
       </FlexItem>
 

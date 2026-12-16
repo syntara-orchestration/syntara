@@ -1,7 +1,8 @@
-import { Button, Switch } from '@patternfly/react-core'
+import { Switch } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { useState } from 'react'
 
+import { SynButton } from '../SynButton'
 import { SynKebabMenu } from '../SynKebabMenu'
 
 import { SynPageHeader } from './SynPageHeader'
@@ -47,7 +48,7 @@ function LongTitleDetailPageHeader() {
             isChecked={enabled}
             onChange={(_event, checked) => setEnabled(checked)}
           />
-          <Button variant="secondary">Edit</Button>
+          <SynButton variant="secondary">Edit</SynButton>
           <SynKebabMenu aria-label="More actions" actions={kebabActions} />
         </>
       }
@@ -69,7 +70,7 @@ function DetailPageToolbarHeader() {
             isChecked={enabled}
             onChange={(_event, checked) => setEnabled(checked)}
           />
-          <Button variant="secondary">Edit</Button>
+          <SynButton variant="secondary">Edit</SynButton>
           <SynKebabMenu aria-label="More actions" actions={kebabActions} />
         </>
       }
@@ -114,7 +115,7 @@ export const PrimaryAction: Story = {
     },
   },
   args: {
-    toolbar: <Button variant="primary">Create workflow</Button>,
+    toolbar: <SynButton variant="primary">Create workflow</SynButton>,
   },
 }
 
@@ -129,7 +130,7 @@ export const SecondaryAction: Story = {
     },
   },
   args: {
-    toolbar: <Button variant="secondary">Edit</Button>,
+    toolbar: <SynButton variant="secondary">Edit</SynButton>,
   },
 }
 
@@ -145,8 +146,8 @@ export const WithToolbar: Story = {
   args: {
     toolbar: (
       <>
-        <Button variant="secondary">Export</Button>
-        <Button variant="primary">Create</Button>
+        <SynButton variant="secondary">Export</SynButton>
+        <SynButton variant="primary">Create</SynButton>
       </>
     ),
   },
@@ -242,8 +243,8 @@ export const WithBreadcrumbsAndToolbar: Story = {
     ],
     toolbar: (
       <>
-        <Button variant="link">Cancel</Button>
-        <Button variant="primary">Save</Button>
+        <SynButton variant="link">Cancel</SynButton>
+        <SynButton variant="primary">Save</SynButton>
       </>
     ),
   },

@@ -1,4 +1,4 @@
-import { ActionGroup, Alert, Button, Stack, StackItem, Tab } from '@patternfly/react-core'
+import { ActionGroup, Alert, Stack, StackItem, Tab } from '@patternfly/react-core'
 import { useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -11,6 +11,7 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { SynEmptyStateAccessDenied } from '../../../components/states/SynEmptyStateAccessDenied'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { SynUrlTabs } from '../../../components/tabs/SynUrlTabs'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
@@ -217,14 +218,14 @@ export default function Settings() {
           footer={
             canWrite ? (
               <ActionGroup>
-                <Button
+                <SynButton
                   variant="primary"
                   onClick={handleSave}
                   isDisabled={!hasChanges || isSaving || hasValidationErrors}
                   isLoading={isSaving}
                 >
                   Save settings
-                </Button>
+                </SynButton>
               </ActionGroup>
             ) : undefined
           }

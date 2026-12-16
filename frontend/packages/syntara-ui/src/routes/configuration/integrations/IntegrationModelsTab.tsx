@@ -1,4 +1,4 @@
-import { Button, Content, ContentVariants, StackItem, ToolbarItem, Tooltip } from '@patternfly/react-core'
+import { Content, ContentVariants, StackItem, ToolbarItem, Tooltip } from '@patternfly/react-core'
 import { RhUiSyncIcon, RhUiWarningFillIcon } from '@patternfly/react-icons'
 import { Tbody, Th, Thead, Tr } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
@@ -12,6 +12,7 @@ import { SynEmptyStateFilter } from '../../../components/states/SynEmptyStateFil
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { SynLoadingState } from '../../../components/states/SynLoadingState'
+import { SynButton } from '../../../components/SynButton'
 import { SynScrollableTableContainer } from '../../../components/table/SynScrollableTableContainer'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import type { FilterConfig, FilterFieldDefinition } from '../../../types/filters'
@@ -171,7 +172,7 @@ function ModelsToolbar({
             </Content>
           </ToolbarItem>
           <ToolbarItem>
-            <Button
+            <SynButton
               variant="plain"
               aria-label="Refresh models"
               icon={<RhUiSyncIcon />}

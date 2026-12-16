@@ -1,4 +1,4 @@
-import { Button, Flex, Tooltip } from '@patternfly/react-core'
+import { Flex, Tooltip } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiCloseCircleIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
@@ -8,6 +8,7 @@ import { SynLabel } from '../../components/labels/SynLabel'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../components/SynButton'
 import { useClientPagination } from '../../hooks/useClientPagination'
 import type { FilterConfig, FilterFieldDefinition } from '../../types/filters'
 import { FilterOperatorEnum, FilterTypeEnum } from '../../types/filters'
@@ -211,7 +212,7 @@ export function MyPermissionsView() {
             clearAllFilters={clearAllFilters}
             toolbarItemsAfterFilters={
               <Tooltip content="Refresh permissions">
-                <Button
+                <SynButton
                   variant="plain"
                   aria-label="Refresh permissions"
                   onClick={() => detachPromise(refetch())}

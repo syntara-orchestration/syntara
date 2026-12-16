@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -19,6 +18,7 @@ import { SynFormField } from '../../components/forms/SynFormField'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
 import { SynErrorState } from '../../components/states/SynErrorState'
+import { SynButton } from '../../components/SynButton'
 import { useSynForm } from '../../hooks/useSynForm'
 import { getErrorMessage } from '../../utils/apiErrors'
 
@@ -227,14 +227,14 @@ export function CheckAccessView({ resourceTypes, actionsByResource }: Readonly<R
             </SynFormField>
           </SynForm>
 
-          <Button
+          <SynButton
             variant="primary"
             type="submit"
             isDisabled={!resourceType.trim() || !action.trim()}
             isLoading={canIMutation.isPending}
           >
             Check access
-          </Button>
+          </SynButton>
         </Form>
       </FlexItem>
 

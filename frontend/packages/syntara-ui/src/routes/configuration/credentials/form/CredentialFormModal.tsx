@@ -1,7 +1,8 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useCallback } from 'react'
 
+import { SynButton } from '../../../../components/SynButton'
 import { useSynForm } from '../../../../hooks/useSynForm'
 import { detachPromise } from '../../../../utils/detachPromise'
 import type { Credential } from '../credentialConstants'
@@ -124,7 +125,7 @@ function CredentialFormModalContent({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="button"
           onClick={handlePrimaryClick}
@@ -133,10 +134,10 @@ function CredentialFormModalContent({
           icon={isEditMode ? undefined : <RhUiAddIcon />}
         >
           {isEditMode ? 'Save credential' : 'Create credential'}
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isSubmitting}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isSubmitting}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </>
   )

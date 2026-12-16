@@ -1,8 +1,9 @@
-import { Button, Content, ContentVariants, Flex, FlexItem, Icon, Title, TitleSizes } from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Icon, Title, TitleSizes } from '@patternfly/react-core'
 import { RhUiCaretLeftIcon, RhUiCaretRightIcon, RhUiCloseIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 
 import styles from './ApprovalNavigationHeader.module.css'
+import { SynButton } from './SynButton'
 
 type ApprovalNavigationHeaderProps = Readonly<{
   /** The title text displayed in the panel header. */
@@ -96,7 +97,7 @@ export function ApprovalNavigationHeader({
           {showNavigation && (
             <>
               <FlexItem>
-                <Button
+                <SynButton
                   variant="plain"
                   aria-label={navigatePrevAriaLabel}
                   isAriaDisabled={!hasPrev}
@@ -105,10 +106,10 @@ export function ApprovalNavigationHeader({
                   <Icon>
                     <RhUiCaretLeftIcon />
                   </Icon>
-                </Button>
+                </SynButton>
               </FlexItem>
               <FlexItem>
-                <Button
+                <SynButton
                   variant="plain"
                   aria-label={navigateNextAriaLabel}
                   isAriaDisabled={!hasNext}
@@ -117,16 +118,16 @@ export function ApprovalNavigationHeader({
                   <Icon>
                     <RhUiCaretRightIcon />
                   </Icon>
-                </Button>
+                </SynButton>
               </FlexItem>
             </>
           )}
           <FlexItem>
-            <Button variant="plain" onClick={onClose} aria-label={closeAriaLabel}>
+            <SynButton variant="plain" onClick={onClose} aria-label={closeAriaLabel}>
               <Icon>
                 <RhUiCloseIcon />
               </Icon>
-            </Button>
+            </SynButton>
           </FlexItem>
         </Flex>
       </FlexItem>

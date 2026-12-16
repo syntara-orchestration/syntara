@@ -1,7 +1,8 @@
-import { Button, Content, Flex, FlexItem, Skeleton } from '@patternfly/react-core'
+import { Content, Flex, FlexItem, Skeleton } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiWarningFillIcon } from '@patternfly/react-icons'
 import { useState } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { useCredentialName } from '../../workflows/canvas/nodes/hooks/useCredentialName'
 
 import styles from './AAPCredentialStatus.module.css'
@@ -57,9 +58,9 @@ export function AAPCredentialStatus({
           </Flex>
           {!isDisabled && (
             <FlexItem>
-              <Button variant="link" size="sm" onClick={() => setIsPickerOpen(true)}>
+              <SynButton variant="link" size="sm" onClick={() => setIsPickerOpen(true)}>
                 Change
-              </Button>
+              </SynButton>
             </FlexItem>
           )}
         </Flex>
@@ -84,9 +85,9 @@ export function AAPCredentialStatus({
         </Flex>
         {!isDisabled && (
           <FlexItem>
-            <Button variant="link" size="sm" onClick={() => setIsPickerOpen((prev) => !prev)}>
+            <SynButton variant="link" size="sm" onClick={() => setIsPickerOpen((prev) => !prev)}>
               {showPicker ? 'Cancel' : 'Set up connection'}
-            </Button>
+            </SynButton>
           </FlexItem>
         )}
       </Flex>

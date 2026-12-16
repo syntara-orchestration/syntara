@@ -1,8 +1,9 @@
-import { Button, Label, Tooltip } from '@patternfly/react-core'
+import { Label, Tooltip } from '@patternfly/react-core'
 import { RhUiCopyIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 import { useCallback, useRef, useState } from 'react'
 
+import { SynButton } from '../../../../components/SynButton'
 import { useCopyToClipboard } from '../../../../hooks/useCopyToClipboard'
 
 import styles from './DraggableTreeLeaf.module.css'
@@ -63,7 +64,7 @@ export function CopyExpressionAction({ expressionText }: Readonly<{ expressionTe
   return (
     <>
       <Tooltip content={isCopied ? 'Copied!' : `Copy ${expressionText}`}>
-        <Button
+        <SynButton
           variant="plain"
           aria-label={`Copy expression ${expressionText}`}
           onClick={handleCopy}

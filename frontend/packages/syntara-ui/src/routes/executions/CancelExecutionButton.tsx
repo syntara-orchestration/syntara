@@ -1,6 +1,5 @@
-import { Button } from '@patternfly/react-core'
-
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
+import { SynButton } from '../../components/SynButton'
 import { permissionTooltip } from '../../hooks/permissionUtils'
 import { useCanI } from '../../hooks/useCanI'
 
@@ -23,7 +22,7 @@ export function CancelExecutionButton({ executionId, projectId }: CancelExecutio
 
   return (
     <DisabledWithTooltip isDisabled={permissionDenied} content={cancelTooltip}>
-      <Button
+      <SynButton
         variant="secondary"
         isDanger
         onClick={isCancelDisabled ? undefined : cancel.handleCancel}
@@ -31,7 +30,7 @@ export function CancelExecutionButton({ executionId, projectId }: CancelExecutio
         isAriaDisabled={isCancelDisabled}
       >
         Cancel run
-      </Button>
+      </SynButton>
     </DisabledWithTooltip>
   )
 }

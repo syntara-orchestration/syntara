@@ -1,5 +1,4 @@
 import {
-  Button,
   Form,
   MenuToggle,
   Modal,
@@ -17,6 +16,7 @@ import { useWatch } from 'react-hook-form'
 import { FormFieldWarning } from '../../components/FormFieldError'
 import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
+import { SynButton } from '../../components/SynButton'
 import { SynSelect } from '../../components/SynSelect'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { useSynForm } from '../../hooks/useSynForm'
@@ -308,7 +308,7 @@ export function AssignRoleModal({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="assign-role-form"
@@ -317,10 +317,10 @@ export function AssignRoleModal({
           icon={<RhUiAddIcon />}
         >
           {roleIds.length > 1 ? `Assign roles (${String(roleIds.length)})` : 'Assign role'}
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

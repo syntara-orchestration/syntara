@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Form,
@@ -9,7 +8,6 @@ import {
   ModalHeader,
   Stack,
   StackItem,
-  type ButtonProps,
 } from '@patternfly/react-core'
 import { RhUiDislikeIcon, RhUiLikeIcon } from '@patternfly/react-icons'
 import type { ReactElement } from 'react'
@@ -17,6 +15,7 @@ import { useEffect } from 'react'
 
 import { SynForm } from '../../components/forms/SynForm'
 import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
+import { SynButton, type SynButtonProps } from '../../components/SynButton'
 import { useSynForm } from '../../hooks/useSynForm'
 import { APPROVAL_NOTES_MAX_LENGTH } from '../executions/approvalDecisionSchema'
 
@@ -31,7 +30,7 @@ type BulkDecisionConfig = {
   noteFieldId: string
   noteLabel: string
   notePlaceholder: string
-  buttonVariant: ButtonProps['variant']
+  buttonVariant: SynButtonProps['variant']
   buttonIcon: ReactElement
   titleIconVariant?: 'warning'
 }
@@ -143,7 +142,7 @@ function BulkDecisionDialog({
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           icon={config.buttonIcon}
           variant={config.buttonVariant}
           onClick={handleSubmit(onSubmit)}
@@ -151,10 +150,10 @@ function BulkDecisionDialog({
           isDisabled={isLoading}
         >
           {decisionLabel}
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isLoading}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isLoading}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

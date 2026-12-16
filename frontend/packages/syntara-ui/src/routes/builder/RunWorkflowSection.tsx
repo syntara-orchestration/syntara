@@ -1,8 +1,9 @@
-import { Button, Dropdown, Icon, MenuToggle, type MenuToggleElement } from '@patternfly/react-core'
+import { Dropdown, Icon, MenuToggle, type MenuToggleElement } from '@patternfly/react-core'
 import { RhUiPlayIcon } from '@patternfly/react-icons'
 import { useCallback, useState, type Dispatch, type ReactElement, type Ref } from 'react'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
+import { SynButton } from '../../components/SynButton'
 import { RunWorkflowTriggerDropdownList } from '../workflows/RunWorkflowTriggerDropdownList'
 
 import type { BuilderAction } from './builderReducer'
@@ -165,7 +166,7 @@ export function RunWorkflowSection({
   }
 
   const runButton = (
-    <Button
+    <SynButton
       variant="plain"
       isAriaDisabled={isRunDisabled}
       className={isRunDisabled ? styles.runActionDisabled : undefined}
@@ -178,7 +179,7 @@ export function RunWorkflowSection({
       iconPosition="start"
     >
       Run
-    </Button>
+    </SynButton>
   )
 
   return wrapRunControlWithDisabledTooltip(isRunDisabled, runTooltipContent, runButton)

@@ -25,7 +25,7 @@ type PermissionGateProps = {
  * @example
  * ```tsx
  * <PermissionGate action="create" resourceType="workflow">
- *   <Button onClick={handleCreate}>Create workflow</Button>
+ *   <SynButton onClick={handleCreate}>Create workflow</SynButton>
  * </PermissionGate>
  * ```
  */

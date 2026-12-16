@@ -3,7 +3,6 @@
  */
 
 import {
-  Button,
   FormHelperText,
   HelperText,
   HelperTextItem,
@@ -20,6 +19,7 @@ import { RhUiCloseIcon, RhUiErrorIcon, RhUiWarningIcon } from '@patternfly/react
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 
 import { SynLabel } from '../../../components/labels/SynLabel'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 
 import {
@@ -55,7 +55,7 @@ function renderSelectedChip(
           trigger={issue ? 'mouseenter focus' : 'manual'}
           isVisible={issue ? undefined : false}
         >
-          <Button
+          <SynButton
             type="button"
             variant="plain"
             hasNoPadding
@@ -248,7 +248,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
           </TextInputGroupMain>
           {selectedValues.length > 0 && (
             <TextInputGroupUtilities>
-              <Button
+              <SynButton
                 variant="plain"
                 onClick={(e) => {
                   e.stopPropagation()
@@ -257,7 +257,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
                 aria-label="Clear all"
               >
                 <RhUiCloseIcon />
-              </Button>
+              </SynButton>
             </TextInputGroupUtilities>
           )}
         </TextInputGroup>

@@ -1,7 +1,8 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 
 import { SynForm } from '../../../components/forms/SynForm'
+import { SynButton } from '../../../components/SynButton'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { accessClient } from '../../access/accessClient'
@@ -71,7 +72,7 @@ export function AddProjectRoleDialog({ projectId, onClose, onSuccess }: Readonly
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           form="add-project-role-form"
           type="submit"
@@ -80,10 +81,10 @@ export function AddProjectRoleDialog({ projectId, onClose, onSuccess }: Readonly
           icon={<RhUiAddIcon />}
         >
           Add role
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

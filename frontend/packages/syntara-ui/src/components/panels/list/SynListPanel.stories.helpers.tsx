@@ -3,7 +3,7 @@
  * Extracted to keep the stories file within the max-lines limit.
  * Not part of the public component API.
  */
-import { Badge, Button, Content, Tab, TabTitleText } from '@patternfly/react-core'
+import { Badge, Content, Tab, TabTitleText } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiExportIcon, RhUiImportIcon, RhUiRefreshIcon } from '@patternfly/react-icons'
 import { ActionsColumn, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useMemo, useState } from 'react'
@@ -17,6 +17,7 @@ import {
   FilterTypeEnum,
 } from '../../../types/filters'
 import { IconLabel } from '../../IconLabel'
+import { SynButton } from '../../SynButton'
 import { SynKebabMenu } from '../../SynKebabMenu'
 
 import {
@@ -268,7 +269,7 @@ export function KitchenSinkListStory() {
             onFilterChange={setFilters}
             clearAllFilters={clearFilters}
             toolbarItemsAfterFilters={
-              <Button
+              <SynButton
                 variant="plain"
                 aria-label="Simulate background fetch"
                 icon={<RhUiRefreshIcon />}
@@ -279,9 +280,9 @@ export function KitchenSinkListStory() {
             actions={
               <>
                 <ResourceActionsOverflowMenu />
-                <Button variant="primary" icon={<RhUiAddIcon />}>
+                <SynButton variant="primary" icon={<RhUiAddIcon />}>
                   Create resource
-                </Button>
+                </SynButton>
               </>
             }
           />

@@ -1,5 +1,6 @@
-import { Button, Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
+import { Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
 
+import { SynButton } from '../../../components/SynButton'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import type { WorkflowRunTrigger } from '../resolveWorkflowRunTrigger'
 
@@ -31,17 +32,17 @@ export function WorkflowFormTriggerSelectDialog({
         <Stack hasGutter>
           {triggers.map((trigger, index) => (
             <StackItem key={trigger.triggerNodeId}>
-              <Button variant="secondary" onClick={() => onSelect(trigger)} isBlock>
+              <SynButton variant="secondary" onClick={() => onSelect(trigger)} isBlock>
                 {trigger.triggerName || `Trigger ${index + 1}`}
-              </Button>
+              </SynButton>
             </StackItem>
           ))}
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button variant="link" onClick={onClose}>
+        <SynButton variant="link" onClick={onClose}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

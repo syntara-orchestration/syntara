@@ -5,6 +5,11 @@ import styles from './SynPanelStack.module.css'
 
 export type SynPanelStackProps = Omit<StackProps, 'children'> & {
   children: StackProps['children']
+  /**
+   * Vertical gap between stacked panes. Applies `stackWithItemGap` flex sizing so gaps do not
+   * overflow the column (PatternFly `Stack` has no `gap` prop).
+   */
+  itemGap?: 'sm'
 }
 
 export type SynPanelStackItemProps = StackItemProps
@@ -17,8 +22,16 @@ export type SynPanelStackItemProps = StackItemProps
  *
  * `overflow: visible` is applied after `style` so a caller `overflow: hidden` cannot clip shadows.
  */
-export function SynPanelStack({ className, style, ...props }: SynPanelStackProps) {
-  const mergedClass = [styles.stack, className].filter(Boolean).join(' ')
+export function SynPanelStack({ className, style, itemGap, ...props }: SynPanelStackProps) {
+  const hasItemGap = itemGap !== undefined
+  const mergedClass = [
+    styles.stack,
+    hasItemGap ? styles.stackWithItemGap : undefined,
+    itemGap === 'sm' ? styles.itemGapSm : undefined,
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ')
   const mergedStyle: CSSProperties = { ...style, overflow: 'visible' }
   return <Stack className={mergedClass} style={mergedStyle} {...props} />
 }

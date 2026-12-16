@@ -1,10 +1,11 @@
-import { Button, Dropdown, DropdownItem, DropdownList, MenuToggle } from '@patternfly/react-core'
+import { Dropdown, DropdownItem, DropdownList, MenuToggle } from '@patternfly/react-core'
 import type { MenuToggleElement } from '@patternfly/react-core'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
+import { SynButton } from '../../components/SynButton'
 import { permissionTooltip } from '../../hooks/permissionUtils'
 import { useCanI } from '../../hooks/useCanI'
 import { useDialogState } from '../../hooks/useDialogState'
@@ -99,13 +100,13 @@ export function RetryExecutionButton({
     </Dropdown>
   ) : (
     <DisabledWithTooltip isDisabled={permissionDenied} content={retryTooltip}>
-      <Button
+      <SynButton
         variant="secondary"
         onClick={isDisabled ? undefined : () => retryDialog.open(undefined)}
         isAriaDisabled={isDisabled}
       >
         Retry run
-      </Button>
+      </SynButton>
     </DisabledWithTooltip>
   )
 

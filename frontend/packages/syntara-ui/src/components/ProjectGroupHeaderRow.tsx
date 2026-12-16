@@ -1,8 +1,9 @@
-import { Button, Flex, FlexItem } from '@patternfly/react-core'
+import { Flex, FlexItem } from '@patternfly/react-core'
 import { RhUiCaretDownIcon, RhUiCaretRightIcon } from '@patternfly/react-icons'
 import { Td, Tr } from '@patternfly/react-table'
 
 import groupedTableStyles from './groupedTable.module.css'
+import { SynButton } from './SynButton'
 
 type ProjectGroupHeaderRowProps = {
   projectId: string
@@ -24,14 +25,14 @@ export function ProjectGroupHeaderRow({
   return (
     <Tr className={`${groupedTableStyles.groupHeader} ${groupedTableStyles.groupHeaderButtonToggle}`}>
       <Td colSpan={colSpan}>
-        <Button variant="plain" onClick={onToggle} aria-expanded={!isCollapsed} aria-label={projectLabel}>
+        <SynButton variant="plain" onClick={onToggle} aria-expanded={!isCollapsed} aria-label={projectLabel}>
           <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
             <FlexItem>{isCollapsed ? <RhUiCaretRightIcon /> : <RhUiCaretDownIcon />}</FlexItem>
             <FlexItem>
               <strong>{projectLabel}</strong>
             </FlexItem>
           </Flex>
-        </Button>
+        </SynButton>
       </Td>
     </Tr>
   )

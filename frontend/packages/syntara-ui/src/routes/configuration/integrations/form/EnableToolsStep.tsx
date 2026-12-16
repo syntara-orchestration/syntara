@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   DescriptionList,
@@ -24,6 +23,7 @@ import { useMemo, useState } from 'react'
 
 import { SynPanelContentStack } from '../../../../components/layout/SynPanelContentStack'
 import { SynEmptyStateNoData } from '../../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../../components/SynButton'
 import { SynScrollableTableContainer } from '../../../../components/table/SynScrollableTableContainer'
 
 import styles from './WizardSteps.module.css'
@@ -89,14 +89,14 @@ function EnableToolsStep({
         {onTestConnection && (
           <EmptyStateFooter>
             <EmptyStateActions>
-              <Button
+              <SynButton
                 variant="primary"
                 icon={<RhUiConnectedIcon />}
                 onClick={isTestDisabled ? undefined : onTestConnection}
                 isAriaDisabled={isTestDisabled}
               >
                 Test connection
-              </Button>
+              </SynButton>
             </EmptyStateActions>
           </EmptyStateFooter>
         )}
@@ -111,9 +111,9 @@ function EnableToolsStep({
         {onTestConnection && (
           <EmptyStateFooter>
             <EmptyStateActions>
-              <Button variant="primary" onClick={onTestConnection}>
+              <SynButton variant="primary" onClick={onTestConnection}>
                 Retry connection
-              </Button>
+              </SynButton>
             </EmptyStateActions>
           </EmptyStateFooter>
         )}

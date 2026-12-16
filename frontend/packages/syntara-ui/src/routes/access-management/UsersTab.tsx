@@ -1,4 +1,4 @@
-import { Button, Content, Flex, FlexItem, StackItem, Switch, Tooltip, Truncate } from '@patternfly/react-core'
+import { Content, Flex, FlexItem, StackItem, Switch, Tooltip, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiBanIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { User } from '@syntara/contracts'
@@ -12,6 +12,7 @@ import { IconLabel } from '../../components/IconLabel'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../components/SynButton'
 import { SynKebabMenu, type KebabAction } from '../../components/SynKebabMenu'
 import { SynLink } from '../../components/SynLink'
 import { DateCell } from '../../components/table/DateCell'
@@ -371,9 +372,9 @@ export function UsersTab() {
                       Create user
                     </SynLink>
                   ) : (
-                    <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                    <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
                       Create user
-                    </Button>
+                    </SynButton>
                   )}
                 </DisabledWithTooltip>
               }

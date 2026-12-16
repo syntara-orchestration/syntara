@@ -3,7 +3,6 @@ import {
   Alert,
   Brand,
   Bullseye,
-  Button,
   Content,
   Divider,
   Form,
@@ -24,6 +23,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { RETURN_TO_KEY, SESSION_EXPIRED_KEY } from '../components/session/sessionTimeoutConstants'
 import { SynLoadingState } from '../components/states/SynLoadingState'
+import { SynButton } from '../components/SynButton'
 import { useBrand } from '../providers/brand/useBrand'
 import { useColorScheme } from '../providers/theme/useColorScheme'
 import { AuthError, useAuthStore, selectIsAuthenticated, selectIsRefreshing } from '../stores/useAuthStore'
@@ -154,9 +154,9 @@ function LocalLoginForm({
         />
       </FormGroup>
       <ActionGroup>
-        <Button variant="primary" type="submit" onClick={onLogin} isBlock isDisabled={isLoggingIn}>
+        <SynButton variant="primary" type="submit" onClick={onLogin} isBlock isDisabled={isLoggingIn}>
           {loginButtonLabel}
-        </Button>
+        </SynButton>
       </ActionGroup>
     </Form>
   )
@@ -365,16 +365,16 @@ function AppLoginForm() {
             </HelperText>
             <LocalLoginForm {...localFormProps} />
             <Content style={{ marginTop: 'var(--pf-t--global--spacer--md)', textAlign: 'center' }}>
-              <Button variant="link" onClick={() => setShowLocalLogin(false)} style={toggleLinkStyle}>
+              <SynButton variant="link" onClick={() => setShowLocalLogin(false)} style={toggleLinkStyle}>
                 Hide local account login
-              </Button>
+              </SynButton>
             </Content>
           </>
         ) : (
           <Content style={{ marginTop: 'var(--pf-t--global--spacer--lg)', textAlign: 'center' }}>
-            <Button variant="link" onClick={() => setShowLocalLogin(true)} style={toggleLinkStyle}>
+            <SynButton variant="link" onClick={() => setShowLocalLogin(true)} style={toggleLinkStyle}>
               Sign in using local account
-            </Button>
+            </SynButton>
           </Content>
         )}
       </LoginMainBody>

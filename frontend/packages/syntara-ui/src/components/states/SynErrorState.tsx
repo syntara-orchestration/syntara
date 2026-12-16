@@ -1,7 +1,8 @@
-import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { RhUiErrorFillIcon } from '@patternfly/react-icons'
 
 import { getErrorMessage, getErrorTitle, isRetryableError, isServiceUnavailableError } from '../../utils/apiErrors'
+import { SynButton } from '../SynButton'
 
 import { SynEmptyStateServiceUnavailable } from './SynEmptyStateServiceUnavailable'
 
@@ -42,9 +43,9 @@ export function SynErrorState(props: SynErrorStateProps) {
       {retryable && onRetry && (
         <EmptyStateFooter>
           <EmptyStateActions>
-            <Button variant="primary" onClick={onRetry}>
+            <SynButton variant="primary" onClick={onRetry}>
               Retry
-            </Button>
+            </SynButton>
           </EmptyStateActions>
         </EmptyStateFooter>
       )}

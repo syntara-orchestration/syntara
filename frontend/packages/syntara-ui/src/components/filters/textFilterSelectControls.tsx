@@ -1,5 +1,4 @@
 import {
-  Button,
   InputGroup,
   InputGroupItem,
   MenuToggle,
@@ -14,6 +13,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { FilterConfig, FilterFieldDefinition } from '../../types/filters'
 import { detachPromise } from '../../utils/detachPromise'
+import { SynButton } from '../SynButton'
 import { SynSelect } from '../SynSelect'
 
 import toggleStyles from './filterToggle.module.css'
@@ -144,7 +144,7 @@ export function TextFilterInput({
           />
         </InputGroupItem>
         <InputGroupItem>
-          <Button variant="control" aria-label="Apply filter" onClick={onApply} icon={<RhUiArrowRightIcon />} />
+          <SynButton variant="control" aria-label="Apply filter" onClick={onApply} icon={<RhUiArrowRightIcon />} />
         </InputGroupItem>
       </InputGroup>
     </ToolbarItem>

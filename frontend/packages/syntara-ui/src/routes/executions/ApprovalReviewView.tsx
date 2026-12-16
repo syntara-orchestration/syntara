@@ -1,5 +1,4 @@
 import {
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -23,6 +22,7 @@ import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
 import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 import { useSynForm } from '../../hooks/useSynForm'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { isServiceUnavailableError } from '../../utils/apiErrors'
@@ -182,17 +182,17 @@ export function ApprovalReviewView({ approval, activityNameMap, onClose }: Appro
               <Title headingLevel="h2">{approvalDisplayName}</Title>
             </FlexItem>
             <Flex gap={{ default: 'gapSm' }}>
-              <Button variant="link" onClick={onClose}>
+              <SynButton variant="link" onClick={onClose}>
                 Cancel
-              </Button>
-              <Button
+              </SynButton>
+              <SynButton
                 variant="primary"
                 onClick={handleSubmit(onSubmit)}
                 isLoading={decisionMutation.isPending}
                 isDisabled={decisionMutation.isPending || isCheckingPermissions || !canDecide}
               >
                 Submit decision
-              </Button>
+              </SynButton>
             </Flex>
           </Flex>
         </StackItem>

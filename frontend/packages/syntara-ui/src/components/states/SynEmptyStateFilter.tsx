@@ -1,5 +1,7 @@
-import { Button, EmptyState, EmptyStateBody, EmptyStateActions, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateBody, EmptyStateActions, EmptyStateFooter } from '@patternfly/react-core'
 import { SearchIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../SynButton'
 
 import { SynEmptyStateImageIcon } from './SynEmptyStateImageIcon'
 
@@ -38,9 +40,9 @@ export function SynEmptyStateFilter(props: SynEmptyStateFilterProps) {
       {clearAllFilters && (
         <EmptyStateFooter>
           <EmptyStateActions>
-            <Button variant="link" onClick={clearAllFilters}>
+            <SynButton variant="link" onClick={clearAllFilters}>
               {buttonText ?? defaultButtonText}
-            </Button>
+            </SynButton>
           </EmptyStateActions>
         </EmptyStateFooter>
       )}

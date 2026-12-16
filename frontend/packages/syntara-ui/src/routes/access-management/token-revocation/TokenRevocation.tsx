@@ -1,5 +1,4 @@
 import {
-  Button,
   Card,
   CardBody,
   Content,
@@ -15,6 +14,7 @@ import { adminClient } from '../../../client'
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { DateCell } from '../../../components/table/DateCell'
 import { permissionTooltip } from '../../../hooks/permissionUtils'
 import { useCanI } from '../../../hooks/useCanI'
@@ -99,14 +99,14 @@ export function TokenRevocationTab() {
                 isDisabled={!canRevoke}
                 content={permissionTooltip('revoke all tokens', 'admin:revocation:execute')}
               >
-                <Button
+                <SynButton
                   variant="danger"
                   onClick={() => confirmDialog.open(undefined)}
                   isLoading={isPending}
                   isAriaDisabled={!canRevoke}
                 >
                   Revoke all tokens
-                </Button>
+                </SynButton>
               </DisabledWithTooltip>
             </StackItem>
           </Stack>

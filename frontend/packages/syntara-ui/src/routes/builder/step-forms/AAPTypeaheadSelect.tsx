@@ -1,5 +1,4 @@
 import {
-  Button,
   MenuToggle,
   SelectList,
   SelectOption,
@@ -11,6 +10,7 @@ import {
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import { type Ref, useEffect, useRef, useState } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 
 const DEBOUNCE_MS = 300
@@ -106,7 +106,7 @@ export function AAPTypeaheadSelect({
         <TextInputGroupUtilities>
           {isLoading && <Spinner size="sm" aria-label="Loading" />}
           {selected && !isLoading && (
-            <Button
+            <SynButton
               variant="plain"
               onClick={(e) => {
                 e.stopPropagation()
@@ -115,7 +115,7 @@ export function AAPTypeaheadSelect({
               aria-label="Clear selection"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           )}
         </TextInputGroupUtilities>
       </TextInputGroup>

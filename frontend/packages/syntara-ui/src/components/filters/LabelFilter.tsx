@@ -1,6 +1,8 @@
-import { Button, Flex, FlexItem, FormGroup, TextInput } from '@patternfly/react-core'
+import { Flex, FlexItem, FormGroup, TextInput } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { useCallback, useMemo } from 'react'
+
+import { SynButton } from '../SynButton'
 
 /**
  * Single label key-value pair
@@ -73,7 +75,7 @@ function LabelPairRow({ pair, index, onKeyChange, onValueChange, onRemove, isRem
         />
       </FlexItem>
       <FlexItem>
-        <Button
+        <SynButton
           variant="plain"
           aria-label={`Remove label ${index + 1}`}
           onClick={onRemove}
@@ -216,9 +218,9 @@ export function LabelFilter({ label, labels = {}, onChange }: LabelFilterProps) 
           </FlexItem>
         ))}
         <FlexItem>
-          <Button variant="link" icon={<RhUiAddIcon />} onClick={handleAdd}>
+          <SynButton variant="link" icon={<RhUiAddIcon />} onClick={handleAdd}>
             Add label
-          </Button>
+          </SynButton>
         </FlexItem>
       </Flex>
     </FormGroup>

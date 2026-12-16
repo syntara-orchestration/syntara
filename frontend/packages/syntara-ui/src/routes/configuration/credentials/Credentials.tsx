@@ -1,4 +1,4 @@
-import { Button, StackItem } from '@patternfly/react-core'
+import { StackItem } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo, useState } from 'react'
@@ -9,9 +9,11 @@ import { FilterBar } from '../../../components/filters/FilterBar'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
+import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from '../../../components/layout/SynPanelCompactListBody'
 import { SynPanelContentStack } from '../../../components/layout/SynPanelContentStack'
 import { SynEmptyStateFilter } from '../../../components/states/SynEmptyStateFilter'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { SynScrollableTableContainer } from '../../../components/table/SynScrollableTableContainer'
 import { builtinProjectTooltip } from '../../../hooks/permissionUtils'
@@ -37,7 +39,6 @@ import { useCredentialPermissions } from './useCredentialPermissions'
 import { useDeleteCredentialState } from './useDeleteCredentialState'
 import { useDisableCredentialState } from './useDisableCredentialState'
 import { useOptimisticCredentialEnabled } from './useOptimisticCredentialEnabled'
-
 const SORT_FIELDS: Record<number, string> = {
   0: 'name',
   3: 'created_at',
@@ -55,9 +56,9 @@ function CredentialPageToolbar({ permissions, isBuiltinProject, onCreateClick }:
   const tooltip = isBuiltinProject ? builtinProjectTooltip('create a credential') : permissions.tooltips.create
   return (
     <DisabledWithTooltip isDisabled={!canCreate} content={tooltip}>
-      <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled={!canCreate} onClick={onCreateClick}>
+      <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled={!canCreate} onClick={onCreateClick}>
         Create credential
-      </Button>
+      </SynButton>
     </DisabledWithTooltip>
   )
 }
@@ -292,7 +293,9 @@ export default function Credentials() {
         <SynPageTitle segments={['Credentials']} />
         <SynPageHeader title="Credentials" docLink={credentialsDocLink} projectSelector={ProjectSelector} />
         <SynPageBody>
-          <SynPanel isFullHeight>{queryState}</SynPanel>
+          <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
+            {queryState}
+          </SynPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -318,7 +321,7 @@ export default function Credentials() {
 
       {credentials.length === 0 && !hasActiveFilters ? (
         <SynPageBody>
-          <SynPanel isFullHeight>
+          <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
             <CredentialEmptyState
               onCreateCredential={
                 permissions.canCreate && !isBuiltinSelected ? () => setCreateModalOpen(true) : undefined
@@ -328,7 +331,7 @@ export default function Credentials() {
         </SynPageBody>
       ) : (
         <SynPageBody>
-          <SynPanel isFullHeight>
+          <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
             <SynPanelContentStack>
               <StackItem>
                 <FilterBar

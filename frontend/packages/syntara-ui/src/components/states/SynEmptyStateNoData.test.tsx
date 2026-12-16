@@ -1,8 +1,9 @@
-import { Button } from '@patternfly/react-core'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
+
+import { SynButton } from '../SynButton'
 
 import { SynEmptyStateNoData } from './SynEmptyStateNoData'
 
@@ -115,14 +116,16 @@ describe('SynEmptyStateNoData', () => {
 
   it('renders secondary actions when addData and secondaryActions are provided', () => {
     const addData = vi.fn()
-    render(<SynEmptyStateNoData addData={addData} secondaryActions={<Button variant="link">Learn more</Button>} />)
+    render(
+      <SynEmptyStateNoData addData={addData} secondaryActions={<SynButton variant="link">Learn more</SynButton>} />
+    )
 
     expect(screen.getByRole('button', { name: 'Add data' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Learn more' })).toBeInTheDocument()
   })
 
   it('renders secondary actions without a primary action when only secondaryActions is provided', () => {
-    render(<SynEmptyStateNoData secondaryActions={<Button variant="secondary">Import workflow</Button>} />)
+    render(<SynEmptyStateNoData secondaryActions={<SynButton variant="secondary">Import workflow</SynButton>} />)
 
     expect(screen.queryByRole('link', { name: 'Add data' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()

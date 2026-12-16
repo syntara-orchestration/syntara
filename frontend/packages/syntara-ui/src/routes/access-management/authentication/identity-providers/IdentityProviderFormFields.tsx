@@ -1,5 +1,4 @@
 import {
-  Button,
   ClipboardCopy,
   Form,
   FormGroup,
@@ -28,6 +27,7 @@ import { SynSwitchField } from '../../../../components/forms/SynSwitchField'
 import { SynTextField } from '../../../../components/forms/SynTextField'
 import { TagInput } from '../../../../components/forms/TagInput'
 import { ProviderIcon } from '../../../../components/ProviderIcon'
+import { SynButton } from '../../../../components/SynButton'
 import { SynSelect } from '../../../../components/SynSelect'
 import { detachPromise } from '../../../../utils/detachPromise'
 
@@ -334,14 +334,14 @@ export function IdentityProviderFormFields({
 
                   {onTestConnection && (
                     <FormGroup fieldId="test-connection">
-                      <Button
+                      <SynButton
                         variant="secondary"
                         onClick={() => detachPromise(onTestConnection())}
                         isLoading={isTesting}
                         isDisabled={isTesting}
                       >
                         Test connection
-                      </Button>
+                      </SynButton>
                     </FormGroup>
                   )}
                 </FormSection>

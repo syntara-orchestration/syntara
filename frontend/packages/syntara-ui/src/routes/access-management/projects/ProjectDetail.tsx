@@ -1,5 +1,4 @@
 import {
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -22,8 +21,10 @@ import { IconLabel } from '../../../components/IconLabel'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
-import { SynListPanel, SynListPanelTabs, SynListPanelView } from '../../../components/panels/list/SynListPanel'
+import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
+import { SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
@@ -110,14 +111,14 @@ function ProjectDetailToolbar({
   return (
     <>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
+        <SynButton
           variant="primary"
           icon={<RhUiEditIcon />}
           isAriaDisabled={!permissions.canUpdate}
           onClick={permissions.canUpdate ? onEdit : undefined}
         >
           Edit project
-        </Button>
+        </SynButton>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[
@@ -292,25 +293,28 @@ export function ProjectDetail() {
         }
       />
       <SynPageBody>
-        <SynListPanel>
-          <SynListPanelTabs
+        <SynDetailsPanel>
+          <SynDetailsPanelTabs
             basePath={basePath}
             defaultTab="details"
             validTabs={urlValidTabs}
             aria-label="Project details"
+            routePanelLayout="detail"
+            renderPanel={() => (
+              <ProjectDetailRouteContext.Provider value={projectDetailRouteContextValue}>
+                <Outlet />
+              </ProjectDetailRouteContext.Provider>
+            )}
           >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
-            {visibleTabs.includes('workflows') && (
+            {urlValidTabs.includes('workflows') && (
               <Tab eventKey="workflows" title={<TabTitleText>Workflows</TabTitleText>} />
             )}
-            {visibleTabs.includes('role-assignments') && (
+            {urlValidTabs.includes('role-assignments') && (
               <Tab eventKey="role-assignments" title={<TabTitleText>Assignments</TabTitleText>} />
             )}
-          </SynListPanelTabs>
-          <ProjectDetailRouteContext.Provider value={projectDetailRouteContextValue}>
-            <Outlet />
-          </ProjectDetailRouteContext.Provider>
-        </SynListPanel>
+          </SynDetailsPanelTabs>
+        </SynDetailsPanel>
       </SynPageBody>
 
       <ProjectFormModal

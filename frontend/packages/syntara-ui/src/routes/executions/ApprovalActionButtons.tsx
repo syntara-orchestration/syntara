@@ -1,4 +1,4 @@
-import { Button } from '@patternfly/react-core'
+import { SynButton } from '../../components/SynButton'
 
 type ApprovalActionButtonsProps = Readonly<{
   isLoading?: boolean
@@ -9,13 +9,13 @@ type ApprovalActionButtonsProps = Readonly<{
 export function ApprovalActionButtons({ isLoading, isDisabled, onReviewClick }: ApprovalActionButtonsProps) {
   const disabled = isLoading || isDisabled
   return (
-    <Button
+    <SynButton
       variant="primary"
       isLoading={isLoading}
       isAriaDisabled={disabled}
       onClick={disabled ? undefined : onReviewClick}
     >
       Review approval
-    </Button>
+    </SynButton>
   )
 }

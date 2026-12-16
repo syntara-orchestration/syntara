@@ -1,4 +1,4 @@
-import { ActionGroup, Button } from '@patternfly/react-core'
+import { ActionGroup } from '@patternfly/react-core'
 import type { MutableRefObject } from 'react'
 import { useLayoutEffect } from 'react'
 
@@ -7,6 +7,7 @@ import { SynFormCancelButton } from '../../../../components/forms/SynFormCancelB
 import { SynPage, SynPageBody } from '../../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../../components/layout/SynPanel'
+import { SynButton } from '../../../../components/SynButton'
 import { useDocLink } from '../../../../utils/docs/useDocLink'
 
 import { GroupMappingEditPanel } from './GroupMappingEditPanel'
@@ -51,14 +52,14 @@ function GroupMappingFormEditorContent({
             panelMainBodyProps={{ style: { padding: 'var(--pf-t--global--spacer--lg)' } }}
             footer={
               <ActionGroup>
-                <Button
+                <SynButton
                   variant="primary"
                   onClick={editForm.onSave}
                   isLoading={editForm.isSaving}
                   isDisabled={editForm.isSaving}
                 >
                   Save mapping
-                </Button>
+                </SynButton>
                 <SynFormCancelButton onClick={editForm.onCancel} />
               </ActionGroup>
             }

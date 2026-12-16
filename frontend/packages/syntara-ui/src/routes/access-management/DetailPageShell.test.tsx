@@ -6,26 +6,30 @@ import type { AppBreadcrumbItem } from '../../app/breadcrumbs/appBreadcrumbItem'
 
 import { DetailPageShell } from './DetailPageShell'
 
-vi.mock('../../components/layout/SynPageHeader', () => ({
-  SynPageHeader: ({ title, breadcrumbs }: { title: React.ReactNode; breadcrumbs?: readonly AppBreadcrumbItem[] }) => (
-    <div data-testid="syn-page-header">
-      <h1>{title}</h1>
-      {breadcrumbs && breadcrumbs.length >= 2 && (
-        <nav aria-label="Breadcrumb">
-          {breadcrumbs.map((b) =>
-            b.href ? (
-              <a key={b.label} href={b.href}>
-                {b.label}
-              </a>
-            ) : (
-              <span key={b.label}>{b.label}</span>
-            )
-          )}
-        </nav>
-      )}
-    </div>
-  ),
-}))
+vi.mock('../../components/layout/SynPageHeader', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../components/layout/SynPageHeader')>()
+  return {
+    ...actual,
+    SynPageHeader: ({ title, breadcrumbs }: { title: React.ReactNode; breadcrumbs?: readonly AppBreadcrumbItem[] }) => (
+      <div data-testid="syn-page-header">
+        <h1>{title}</h1>
+        {breadcrumbs && breadcrumbs.length >= 2 && (
+          <nav aria-label="Breadcrumb">
+            {breadcrumbs.map((b) =>
+              b.href ? (
+                <a key={b.label} href={b.href}>
+                  {b.label}
+                </a>
+              ) : (
+                <span key={b.label}>{b.label}</span>
+              )
+            )}
+          </nav>
+        )}
+      </div>
+    ),
+  }
+})
 
 const testBreadcrumbs: readonly AppBreadcrumbItem[] = [
   { label: 'Home', href: '/' },

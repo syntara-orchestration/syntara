@@ -1,4 +1,4 @@
-import { Button, Content, Flex, FlexItem, StackItem, Switch, Truncate } from '@patternfly/react-core'
+import { Content, Flex, FlexItem, StackItem, Switch, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
@@ -17,6 +17,7 @@ import {
   SynListPanelToolbar,
   SynListPanelView,
 } from '../../components/panels/list/SynListPanel'
+import { SynButton } from '../../components/SynButton'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
 import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
@@ -236,9 +237,9 @@ export default function ExecutionPlane() {
                           Configure execution target
                         </SynLink>
                       ) : (
-                        <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                        <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
                           Configure execution target
-                        </Button>
+                        </SynButton>
                       )}
                     </DisabledWithTooltip>
                   }

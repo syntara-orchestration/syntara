@@ -1,7 +1,8 @@
-import { Button, Content, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useCallback } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 
 import styles from './CreateCredentialModal.module.css'
@@ -46,7 +47,7 @@ function CreateCredentialForm({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           onClick={handleSubmit}
           isDisabled={isPending || !!error}
@@ -54,10 +55,10 @@ function CreateCredentialForm({
           icon={<RhUiAddIcon />}
         >
           Create credential
-        </Button>
-        <Button variant="link" onClick={onClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={onClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </>
   )

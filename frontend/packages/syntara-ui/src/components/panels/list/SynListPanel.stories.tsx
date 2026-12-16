@@ -1,4 +1,4 @@
-import { Button, Content } from '@patternfly/react-core'
+import { Content } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiImportIcon } from '@patternfly/react-icons'
 import { ActionsColumn, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { Decorator, Meta, StoryObj } from '@storybook/tanstack-react'
@@ -8,6 +8,7 @@ import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
 import { SynPage, SynPageBody } from '../../layout/SynPage'
 import { SynPageHeader } from '../../layout/SynPageHeader'
 import { SynEmptyStateNoData } from '../../states/SynEmptyStateNoData'
+import { SynButton } from '../../SynButton'
 
 import {
   SynListPanel,
@@ -336,9 +337,9 @@ export const WithActions: Story = {
             filterDefinitions={FILTER_DEFINITIONS}
             onFilterChange={() => {}}
             actions={
-              <Button variant="primary" icon={<RhUiAddIcon />}>
+              <SynButton variant="primary" icon={<RhUiAddIcon />}>
                 Create resource
-              </Button>
+              </SynButton>
             }
           />
         }
@@ -366,12 +367,12 @@ export const WithMultipleButtons: Story = {
             onFilterChange={() => {}}
             actions={
               <>
-                <Button variant="primary" icon={<RhUiAddIcon />}>
+                <SynButton variant="primary" icon={<RhUiAddIcon />}>
                   Create resource
-                </Button>
-                <Button variant="secondary" icon={<RhUiImportIcon />}>
+                </SynButton>
+                <SynButton variant="secondary" icon={<RhUiImportIcon />}>
                   Import resource
-                </Button>
+                </SynButton>
               </>
             }
           />
@@ -401,9 +402,9 @@ export const WithActionOverflowMenu: Story = {
             actions={
               <>
                 <ResourceActionsOverflowMenu />
-                <Button variant="primary" icon={<RhUiAddIcon />}>
+                <SynButton variant="primary" icon={<RhUiAddIcon />}>
                   Create resource
-                </Button>
+                </SynButton>
               </>
             }
           />

@@ -1,4 +1,4 @@
-import { ActionGroup, Alert, Button, Form, Stack, StackItem } from '@patternfly/react-core'
+import { ActionGroup, Alert, Form, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useNavigate } from '@tanstack/react-router'
 import type { BaseSyntheticEvent, ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
 import type { UseSynFormReturn } from '../../../hooks/useSynForm'
@@ -245,7 +246,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
           onFormSubmit={handleSubmit(onSubmit)}
           footer={
             <ActionGroup>
-              <Button
+              <SynButton
                 type="submit"
                 form="user-form"
                 isLoading={isSaving}
@@ -253,7 +254,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
                 icon={isEdit ? undefined : <RhUiAddIcon />}
               >
                 {submitLabel}
-              </Button>
+              </SynButton>
               <SynFormCancelButton to={AppRoute.AccessManagement.Users} />
             </ActionGroup>
           }

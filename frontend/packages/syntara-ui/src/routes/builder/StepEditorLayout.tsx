@@ -1,9 +1,10 @@
-import { Alert, Button, Flex, FlexItem, Stack, StackItem, Title } from '@patternfly/react-core'
+import { Alert, Flex, FlexItem, Stack, StackItem, Title } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { Node } from '@xyflow/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
 import { useStepExecutionData } from './panels/hooks/useStepExecutionData'
@@ -13,7 +14,7 @@ import type { WorkflowMetadata } from './types/workflowMetadata'
 
 function DocumentationButton({ href }: Readonly<{ href: string }>) {
   return (
-    <Button
+    <SynButton
       variant="link"
       icon={<RhUiExternalLinkIcon />}
       iconPosition="end"
@@ -24,7 +25,7 @@ function DocumentationButton({ href }: Readonly<{ href: string }>) {
       aria-label="Documentation (opens in a new tab)"
     >
       Documentation
-    </Button>
+    </SynButton>
   )
 }
 
@@ -92,7 +93,7 @@ function StepEditorToolbar({
       {showClose && (
         <>
           <FlexItem>
-            <Button
+            <SynButton
               variant={readOnly ? 'secondary' : 'link'}
               size={readOnly ? 'sm' : undefined}
               onClick={() => {
@@ -102,13 +103,13 @@ function StepEditorToolbar({
               type="button"
             >
               {readOnly ? 'Close' : 'Cancel'}
-            </Button>
+            </SynButton>
           </FlexItem>
           {!readOnly && (
             <FlexItem>
-              <Button variant="secondary" size="sm" onClick={handleUpdateClick} type="button">
+              <SynButton variant="secondary" size="sm" onClick={handleUpdateClick} type="button">
                 {mode === 'add' ? 'Create' : 'Update'}
-              </Button>
+              </SynButton>
             </FlexItem>
           )}
         </>

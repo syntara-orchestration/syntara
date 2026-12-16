@@ -1,5 +1,7 @@
-import { Button, Content, ContentVariants, Flex, FlexItem, Tooltip } from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Tooltip } from '@patternfly/react-core'
 import { RhUiDislikeIcon, RhUiLikeIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../components/SynButton'
 
 export type ApprovalsBulkActionsProps = {
   selectedCount: number
@@ -29,7 +31,7 @@ export function ApprovalsBulkActions({
   }
 
   const approveButton = (
-    <Button
+    <SynButton
       icon={<RhUiLikeIcon />}
       variant="secondary"
       isAriaDisabled={permDenied}
@@ -37,11 +39,11 @@ export function ApprovalsBulkActions({
       onClick={disabled ? undefined : onApprove}
     >
       Approve
-    </Button>
+    </SynButton>
   )
 
   const rejectButton = (
-    <Button
+    <SynButton
       icon={<RhUiDislikeIcon />}
       variant="secondary"
       isDanger
@@ -50,7 +52,7 @@ export function ApprovalsBulkActions({
       onClick={disabled ? undefined : onReject}
     >
       Reject
-    </Button>
+    </SynButton>
   )
 
   return (

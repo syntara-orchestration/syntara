@@ -1,5 +1,4 @@
 import {
-  Button,
   LabelGroup,
   MenuToggle,
   type MenuToggleElement,
@@ -10,6 +9,7 @@ import {
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 
 import { SynLabel } from '../../labels/SynLabel'
+import { SynButton } from '../../SynButton'
 
 import type { OptionScalarValue } from './synDynamicFormSelectHelpers'
 
@@ -74,7 +74,7 @@ export function SingleTypeaheadToggle({
         />
         {hasSelection && !isDisabled && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(event) => {
                 event.stopPropagation()
@@ -83,7 +83,7 @@ export function SingleTypeaheadToggle({
               aria-label="Clear selection"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>
@@ -167,7 +167,7 @@ export function MultiTypeaheadToggle({
         </TextInputGroupMain>
         {hasSelection && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(event) => {
                 event.stopPropagation()
@@ -176,7 +176,7 @@ export function MultiTypeaheadToggle({
               aria-label="Clear all"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>
