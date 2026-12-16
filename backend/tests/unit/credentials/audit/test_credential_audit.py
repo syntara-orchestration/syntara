@@ -8,12 +8,20 @@ from syntara.audit.handler import AuditEventHandler
 from syntara.audit.models.audit_event import EventCategory, EventSeverity, EventStatus
 from syntara.audit.models.structured_data import AuditContextData
 from syntara.credentials.audit.credential import (
+    CredentialClusterRequestedEvent,
+    CredentialClusterRequestedHandler,
+    CredentialClusterResolutionFailedEvent,
+    CredentialClusterResolutionFailedHandler,
     CredentialClusterResolvedEvent,
     CredentialClusterResolvedHandler,
     CredentialEncryptionFailureEvent,
     CredentialEncryptionFailureHandler,
     CredentialLifecycleEvent,
     CredentialLifecycleHandler,
+    CredentialWorkloadRequestedEvent,
+    CredentialWorkloadRequestedHandler,
+    CredentialWorkloadResolutionFailedEvent,
+    CredentialWorkloadResolutionFailedHandler,
     CredentialWorkloadResolvedEvent,
     CredentialWorkloadResolvedHandler,
 )
@@ -315,6 +323,65 @@ class TestCredentialClusterResolvedHandler:
         assert "credential" not in result.structured_data.model_dump()
 
 
+class TestCredentialClusterRequestedHandler:
+    """Tests for CredentialClusterRequestedHandler."""
+
+    def test_cluster_request_audit_mapping(self) -> None:
+        credential_id = uuid4()
+        integration_id = uuid4()
+        message_id = uuid4()
+        event = CredentialClusterRequestedEvent(
+            credential_id=credential_id,
+            integration_id=integration_id,
+            message_id=message_id,
+            service_identity="execution-plane",
+        )
+
+        result = CredentialClusterRequestedHandler().handle(event)
+
+        assert result.event_category == EventCategory.SECURITY_EVENT
+        assert result.event_status == EventStatus.SUCCESS
+        assert result.event_action == "credential_cluster_requested"
+        assert result.actor_username == "execution-plane"
+        assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
+        assert result.structured_data.data_type == "credential-cluster-request"
+        assert result.structured_data.credential_id == str(credential_id)
+        assert result.structured_data.integration_id == str(integration_id)
+        assert result.structured_data.message_id == str(message_id)
+        assert "credential" not in result.structured_data.model_dump()
+
+
+class TestCredentialClusterResolutionFailedHandler:
+    """Tests for CredentialClusterResolutionFailedHandler."""
+
+    def test_cluster_failure_audit_mapping(self) -> None:
+        credential_id = uuid4()
+        integration_id = uuid4()
+        message_id = uuid4()
+        event = CredentialClusterResolutionFailedEvent(
+            credential_id=credential_id,
+            integration_id=integration_id,
+            message_id=message_id,
+            service_identity="execution-plane",
+            reason="Cluster integration is not eligible for credential resolution",
+        )
+
+        result = CredentialClusterResolutionFailedHandler().handle(event)
+
+        assert result.event_category == EventCategory.SECURITY_EVENT
+        assert result.event_severity == EventSeverity.ERROR
+        assert result.event_status == EventStatus.ERROR
+        assert result.event_action == "credential_cluster_resolution_failed"
+        assert result.actor_username == "execution-plane"
+        assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
+        assert result.structured_data.data_type == "credential-cluster-resolution-failed"
+        assert result.structured_data.credential_id == str(credential_id)
+        assert result.structured_data.integration_id == str(integration_id)
+        assert result.structured_data.message_id == str(message_id)
+        assert result.structured_data.error_type == "CommandResourceFailure"
+        assert "credential" not in result.structured_data.model_dump()
+
+
 class TestCredentialWorkloadResolvedHandler:
     """Tests for CredentialWorkloadResolvedHandler."""
 
@@ -341,4 +408,63 @@ class TestCredentialWorkloadResolvedHandler:
         assert result.structured_data.work_item_id == str(work_item_id)
         assert result.structured_data.message_id == str(message_id)
         assert result.structured_data.service_identity == "execution-plane"
+        assert "credential" not in result.structured_data.model_dump()
+
+
+class TestCredentialWorkloadRequestedHandler:
+    """Tests for CredentialWorkloadRequestedHandler."""
+
+    def test_workload_request_audit_mapping(self) -> None:
+        credential_id = uuid4()
+        work_item_id = uuid4()
+        message_id = uuid4()
+        event = CredentialWorkloadRequestedEvent(
+            credential_id=credential_id,
+            work_item_id=work_item_id,
+            message_id=message_id,
+            service_identity="execution-plane",
+        )
+
+        result = CredentialWorkloadRequestedHandler().handle(event)
+
+        assert result.event_category == EventCategory.SECURITY_EVENT
+        assert result.event_status == EventStatus.SUCCESS
+        assert result.event_action == "credential_workload_requested"
+        assert result.actor_username == "execution-plane"
+        assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
+        assert result.structured_data.data_type == "credential-workload-request"
+        assert result.structured_data.credential_id == str(credential_id)
+        assert result.structured_data.work_item_id == str(work_item_id)
+        assert result.structured_data.message_id == str(message_id)
+        assert "credential" not in result.structured_data.model_dump()
+
+
+class TestCredentialWorkloadResolutionFailedHandler:
+    """Tests for CredentialWorkloadResolutionFailedHandler."""
+
+    def test_workload_failure_audit_mapping(self) -> None:
+        credential_id = uuid4()
+        work_item_id = uuid4()
+        message_id = uuid4()
+        event = CredentialWorkloadResolutionFailedEvent(
+            credential_id=credential_id,
+            work_item_id=work_item_id,
+            message_id=message_id,
+            service_identity="execution-plane",
+            reason="The addressed AO resource does not exist",
+        )
+
+        result = CredentialWorkloadResolutionFailedHandler().handle(event)
+
+        assert result.event_category == EventCategory.SECURITY_EVENT
+        assert result.event_severity == EventSeverity.ERROR
+        assert result.event_status == EventStatus.ERROR
+        assert result.event_action == "credential_workload_resolution_failed"
+        assert result.actor_username == "execution-plane"
+        assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
+        assert result.structured_data.data_type == "credential-workload-resolution-failed"
+        assert result.structured_data.credential_id == str(credential_id)
+        assert result.structured_data.work_item_id == str(work_item_id)
+        assert result.structured_data.message_id == str(message_id)
+        assert result.structured_data.error_type == "CommandResourceFailure"
         assert "credential" not in result.structured_data.model_dump()
