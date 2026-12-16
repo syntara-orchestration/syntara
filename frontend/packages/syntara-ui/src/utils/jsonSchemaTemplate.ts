@@ -10,7 +10,14 @@ function generateTemplateObject(schema: Record<string, unknown>): Record<string,
   if (schema.type !== 'object' || !properties) return null
   const template: Record<string, unknown> = {}
   for (const [key, prop] of Object.entries(properties)) {
-    template[key] = prop.default === undefined ? defaultValueForType(prop) : prop.default
+    if (prop.default !== undefined) {
+      template[key] = prop.default
+      continue
+    }
+    if (prop.type === undefined) {
+      continue
+    }
+    template[key] = defaultValueForType(prop)
   }
   return template
 }

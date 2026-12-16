@@ -112,7 +112,7 @@ function getInputMockSkeleton(
   const node = effectiveUpstream.find((n) => n.id === predecessorId)
   if (!node) return '{}'
   const schema = getEffectiveOutputSchema(node, triggers)
-  return buildMockJsonSkeleton(node.type, schema, getTriggerInputSchema(predecessorId, triggers))
+  return buildMockJsonSkeleton(node.type, schema)
 }
 
 type InputPanelMockEditorProps = {

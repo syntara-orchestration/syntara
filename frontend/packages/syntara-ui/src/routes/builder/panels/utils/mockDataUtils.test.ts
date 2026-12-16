@@ -11,12 +11,12 @@ vi.mock('@syntara/contracts', () => ({
 
 describe('buildMockJsonSkeleton', () => {
   it('returns empty object when no schema sources are available', () => {
-    expect(buildMockJsonSkeleton(null, null, null)).toBe('{}')
+    expect(buildMockJsonSkeleton(null, null)).toBe('{}')
   })
 
   it('returns empty object when nodeType has no schema and schemaFields is null', () => {
     mockGetNodeOutputSchema.mockReturnValue(null)
-    expect(buildMockJsonSkeleton('unknown-type', null, null)).toBe('{}')
+    expect(buildMockJsonSkeleton('unknown-type', null)).toBe('{}')
   })
 
   it('builds type-correct JSON from node type output schema', () => {
@@ -26,7 +26,7 @@ describe('buildMockJsonSkeleton', () => {
       { name: 'enabled', type: 'boolean', description: 'Enabled' },
     ])
 
-    const result = buildMockJsonSkeleton('script_python', null, null)
+    const result = buildMockJsonSkeleton('script_python', null)
     const parsed: unknown = JSON.parse(result)
 
     expect(parsed).toEqual({
@@ -36,38 +36,14 @@ describe('buildMockJsonSkeleton', () => {
     })
   })
 
-  it('prefers configured trigger input schema over node type static output schema', () => {
-    mockGetNodeOutputSchema.mockReturnValue([
-      { name: 'scheduled_at', type: 'string', description: 'Scheduled' },
-      { name: 'triggered_at', type: 'string', description: 'Triggered' },
-    ])
+  it('builds type-correct JSON from effective output field list (trigger input schema shape)', () => {
+    const schemaFields: OutputFieldDef[] = [
+      { name: 'event_type', type: 'string', description: 'Event' },
+      { name: 'severity', type: 'number', description: 'Severity' },
+      { name: 'ack', type: 'boolean', description: 'Ack' },
+    ]
 
-    const inputSchema = {
-      type: 'object',
-      properties: {
-        severity: { type: 'integer' },
-        active: { type: 'boolean' },
-      },
-    }
-
-    const result = buildMockJsonSkeleton('scheduled_trigger', null, inputSchema)
-    const parsed: unknown = JSON.parse(result)
-
-    expect(parsed).toEqual({ severity: 0, active: false })
-    expect(mockGetNodeOutputSchema).not.toHaveBeenCalled()
-  })
-
-  it('templates from full input schema including integer and boolean fields', () => {
-    const inputSchema = {
-      type: 'object',
-      properties: {
-        event_type: { type: 'string' },
-        severity: { type: 'integer' },
-        ack: { type: 'boolean' },
-      },
-    }
-
-    const result = buildMockJsonSkeleton('alert_trigger', null, inputSchema)
+    const result = buildMockJsonSkeleton('alert_trigger', schemaFields)
     const parsed: unknown = JSON.parse(result)
 
     expect(parsed).toEqual({
@@ -75,6 +51,7 @@ describe('buildMockJsonSkeleton', () => {
       severity: 0,
       ack: false,
     })
+    expect(mockGetNodeOutputSchema).not.toHaveBeenCalled()
   })
 
   it('falls back to provided schemaFields when input schema is absent', () => {
@@ -83,7 +60,7 @@ describe('buildMockJsonSkeleton', () => {
       { name: 'count', type: 'number', description: 'Count' },
     ]
 
-    const result = buildMockJsonSkeleton(null, schemaFields, null)
+    const result = buildMockJsonSkeleton(null, schemaFields)
     const parsed: unknown = JSON.parse(result)
 
     expect(parsed).toEqual({
@@ -97,7 +74,7 @@ describe('buildMockJsonSkeleton', () => {
 
     const schemaFields: OutputFieldDef[] = [{ name: 'fallback', type: 'string', description: 'Fallback' }]
 
-    const result = buildMockJsonSkeleton('script_python', schemaFields, null)
+    const result = buildMockJsonSkeleton('script_python', schemaFields)
     const parsed: unknown = JSON.parse(result)
 
     expect(parsed).toEqual({ fallback: '' })
@@ -106,19 +83,16 @@ describe('buildMockJsonSkeleton', () => {
 
   it('handles empty schema array from node type', () => {
     mockGetNodeOutputSchema.mockReturnValue([])
-    expect(buildMockJsonSkeleton('script_python', null, null)).toBe('{}')
+    expect(buildMockJsonSkeleton('script_python', null)).toBe('{}')
   })
 
   it('formats JSON with indentation', () => {
-    const inputSchema = {
-      type: 'object',
-      properties: {
-        a: { type: 'string' },
-        b: { type: 'string' },
-      },
-    }
+    const schemaFields: OutputFieldDef[] = [
+      { name: 'a', type: 'string', description: 'A' },
+      { name: 'b', type: 'string', description: 'B' },
+    ]
 
-    const result = buildMockJsonSkeleton(null, null, inputSchema)
+    const result = buildMockJsonSkeleton(null, schemaFields)
 
     expect(result).toContain('\n')
     expect(result).toContain('  "a"')

@@ -662,6 +662,49 @@ describe('OutputPanel', () => {
       expect(mockPinOutputMock).not.toHaveBeenCalled()
     })
 
+    it('rejects mock data when trigger input_schema omits type: object', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'alert_trigger',
+              name: 'Alert Trigger',
+              parameters: {
+                input_schema: {
+                  properties: {
+                    severity: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+      await user.clear(editor)
+      await user.paste('{"severity": "high"}')
+
+      await user.click(screen.getByRole('button', { name: /pin data/i }))
+
+      await waitFor(() => {
+        expect(screen.getByText(/field "severity" should be integer/i)).toBeInTheDocument()
+      })
+      expect(mockPinOutputMock).not.toHaveBeenCalled()
+    })
+
     it('pins freshly templated mock data with integer and boolean fields without editing', async () => {
       const user = userEvent.setup()
       const triggerId = 'alert-trigger-1'

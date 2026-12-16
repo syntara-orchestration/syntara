@@ -35,25 +35,12 @@ function buildSkeletonFields(fields: PreviewFieldDef[]): Record<string, unknown>
   return skeleton
 }
 
-function isObjectJsonSchema(schema: Record<string, unknown>): boolean {
-  return schema.type === 'object' && schema.properties != null
-}
-
 /**
  * Build a JSON skeleton string for mock data editors from the best available schema.
  *
- * For trigger nodes, `inputSchema` (configured input schema) takes precedence over static
- * `NODE_OUTPUT_SCHEMAS` entries so the template matches pin/save validation.
+ * Callers should pass `getEffectiveOutputSchema()` so preview, table, and mock editor agree.
  */
-export function buildMockJsonSkeleton(
-  nodeType: string | null,
-  schemaFields: OutputFieldDef[] | null,
-  inputSchema?: Record<string, unknown> | null
-): string {
-  if (inputSchema && isObjectJsonSchema(inputSchema)) {
-    return schemaToTemplateJson(inputSchema)
-  }
-
+export function buildMockJsonSkeleton(nodeType: string | null, schemaFields: OutputFieldDef[] | null): string {
   if (schemaFields && schemaFields.length > 0) {
     if (previewFieldsHaveChildren(schemaFields)) {
       return JSON.stringify(buildSkeletonFields(schemaFields), null, 2)

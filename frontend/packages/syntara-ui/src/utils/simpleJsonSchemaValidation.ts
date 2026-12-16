@@ -7,7 +7,7 @@
  *
  * @remarks
  * This is a simplified JSON Schema validator that checks:
- * - Required fields (must be present and non-null)
+ * - Required fields (must be present; explicit `null` counts as present)
  * - Type matching for defined properties
  *
  * Limitations (intentionally lightweight to avoid a heavy schema-validation bundle):
@@ -47,13 +47,21 @@ export function matchesJsonSchemaType(value: unknown, expectedType: string): boo
   }
 }
 
+function isObjectSchema(schema: Record<string, unknown>): boolean {
+  const schemaType = schema.type
+  if (schemaType === undefined) {
+    return typeof schema.properties === 'object' && schema.properties !== null && !Array.isArray(schema.properties)
+  }
+  return schemaType === 'object'
+}
+
 export function validateAgainstSchema(data: Record<string, unknown>, schema: Record<string, unknown>): string[] {
   const errors: string[] = []
-  if (schema.type !== 'object') return errors
+  if (!isObjectSchema(schema)) return errors
 
   const required = (schema.required as string[] | undefined) ?? []
   for (const field of required) {
-    if (!(field in data) || data[field] === undefined || data[field] === null) {
+    if (!(field in data) || data[field] === undefined) {
       errors.push(`Missing required field: "${field}"`)
     }
   }
@@ -61,7 +69,7 @@ export function validateAgainstSchema(data: Record<string, unknown>, schema: Rec
   const properties = schema.properties as Record<string, { type?: string }> | undefined
   if (properties) {
     for (const [key, prop] of Object.entries(properties)) {
-      if (!(key in data) || data[key] === null || data[key] === undefined) continue
+      if (!(key in data) || data[key] === undefined) continue
       if (prop.type && !matchesJsonSchemaType(data[key], prop.type)) {
         errors.push(`Field "${key}" should be ${prop.type}, got ${typeof data[key]}`)
       }

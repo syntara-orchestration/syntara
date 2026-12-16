@@ -25,9 +25,10 @@ import { JsonFindControl } from './JsonFindControl'
 import styles from './panels.module.css'
 import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
 import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
+import { getEffectiveOutputSchema } from './utils/effectiveOutputSchema'
 import { buildMockJsonSkeleton, parseJsonObject } from './utils/mockDataUtils'
 import { countPanelViewMatches } from './utils/panelViewSearch'
-import { findWorkflowTrigger, getTriggerInputSchema, getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
+import { findWorkflowTrigger, getTriggerInputSchema } from './utils/triggerSchemaUtils'
 import { OutputJsonView } from './views/OutputJsonView'
 import { OutputSchemaView } from './views/OutputSchemaView'
 import { OutputTableView } from './views/OutputTableView'
@@ -154,6 +155,18 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
     return workflowTrigger?.type ?? null
   }, [activities, nodeId, workflowTrigger])
 
+  const effectiveOutputSchema = useMemo(() => {
+    const activity = activities?.find((a) => a.id === nodeId)
+    if (activity) return getEffectiveOutputSchema(activity, triggers)
+    if (workflowTrigger) {
+      return getEffectiveOutputSchema(
+        { id: nodeId, type: workflowTrigger.type ?? '', parameters: workflowTrigger.parameters },
+        triggers
+      )
+    }
+    return null
+  }, [activities, nodeId, triggers, workflowTrigger])
+
   // Priority: mock data (pinned, authoritative) > real execution data > empty
   const displayData = outputMock ?? outputData
   const outputMatchCount = countPanelViewMatches(displayData, outputSearchTerm, activeView, 'output')
@@ -168,7 +181,7 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
 
     // Fallback: use the node type's output schema, or the trigger's input schema
     // (a trigger's "output" to the workflow IS the event payload defined by its input schema)
-    const skeleton = buildMockJsonSkeleton(nodeType, getTriggerInputSchemaFields(nodeId, triggers), triggerInputSchema)
+    const skeleton = buildMockJsonSkeleton(nodeType, effectiveOutputSchema)
     return skeleton !== '{}' ? skeleton : '{\n\n}'
   }
 
