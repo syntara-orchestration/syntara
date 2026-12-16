@@ -6,6 +6,7 @@ workflow execution details (which are tested in tests/integration/workflow/).
 """
 
 import asyncio
+from copy import deepcopy
 
 import pytest
 import pytest_asyncio
@@ -14,6 +15,7 @@ from temporalio.client import Client
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
+from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import execute_bash_script_activity
 from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
 from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
@@ -107,6 +109,77 @@ class TestTemporalExecutionServiceIntegration:
 
         # Verify completion (activity_outputs are empty when include_node_results=False)
         assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
+
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
+            {
+                "schema_version": "2.1.0",
+                "name": "template-environment-test",
+                "description": "Resolve a numeric trigger value into a script environment variable",
+                "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
+                "nodes": [
+                    {
+                        "id": "script",
+                        "type": "script_bash",
+                        "parameters": {
+                            "code": "echo $N",
+                            "environment": {"N": "${trigger.n}"},
+                        },
+                        "settings": {"timeout": 1},
+                    }
+                ],
+                "edges": [{"from": "trigger_manual", "to": "script"}],
+            }
+        ],
+        indirect=True,
+    )
+    async def test_numeric_template_environment_value_is_coerced_for_dispatch(
+        self,
+        execution_service: TemporalExecutionService,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Run the reported manual-trigger workflow without a deployed Execution Plane."""
+        dispatched_inputs: list[dict[str, object]] = []
+        original_dispatch = ep_dispatch_activity._dispatch_to_ep
+
+        async def record_dispatch(
+            input_config: dict[str, object],
+            *args: object,
+            **kwargs: object,
+        ) -> None:
+            dispatched_inputs.append(deepcopy(input_config))
+            await original_dispatch(input_config, *args, **kwargs)
+
+        monkeypatch.setattr(ep_dispatch_activity, "_dispatch_to_ep", record_dispatch)
+
+        result = await execution_service.start_workflow(
+            execution_id=str(test_execution.id),
+            workflow_def=test_workflow_definition,
+            workflow_name="template-environment-test",
+            trigger_node_id="trigger_manual",
+            input_data={"n": 5},
+            include_node_results=True,
+            workflow_metadata={
+                "workflow_context": {
+                    "workflow": {
+                        "project_id": str(test_execution.project_id),
+                        "id": str(test_execution.workflow_id),
+                    }
+                }
+            },
+        )
+
+        handle = execution_service.temporal_client.get_workflow_handle(
+            result.temporal_workflow_id, run_id=result.temporal_run_id
+        )
+        workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
+
+        assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
+        assert dispatched_inputs[0]["environment"] == {"N": "5"}
+        assert workflow_result["activity_outputs"]["script"]["stdout"] == "5\n"
 
     @pytest.mark.parametrize(
         "test_workflow_definition",
