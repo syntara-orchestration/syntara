@@ -20,6 +20,19 @@ from syntara.workflows.services.workflow_service import WorkflowService
 pytestmark = pytest.mark.integration
 
 
+@pytest.fixture(autouse=True)
+def _stub_step_type_write_check(monkeypatch) -> None:
+    """These tests drive service deletion without an authorization evaluator.
+
+    The delete paths fail closed when step-type write permission cannot be
+    verified, which would abort every test before the EP acknowledgment
+    logic under test runs. Step-type authz is covered by dedicated suites;
+    stub the check so the lifecycle ordering stays the test's focus.
+    """
+    monkeypatch.setattr("syntara.workflows.node_permissions.check_node_kind_write_permission", AsyncMock())
+    monkeypatch.setattr("syntara.workflows.services.workflow_service.check_node_kind_write_permission", AsyncMock())
+
+
 async def _seed_activities(session, execution) -> UUID:
     base_id = uuid5(execution.id, "script-node")
     for item_id, name, node_type, iteration in (

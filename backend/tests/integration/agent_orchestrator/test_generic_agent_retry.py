@@ -7,6 +7,7 @@ makes LLM calls through the retry decorator.
 # ruff: noqa: ANN401, TRY003, EM101
 
 import asyncio
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
@@ -36,6 +37,19 @@ def sample_agent_state() -> AgentState:
         "result": None,
         "llm_token_usage_log": [],
     }
+
+
+@pytest.fixture(autouse=True)
+def _runtime_settings_for_agent(override_runtime_settings) -> Generator[None, None, None]:
+    """Install a runtime settings cache for direct GenericAgent calls.
+
+    ``GenericAgent._execute_standard`` reads the task-agent system prompt
+    from the runtime settings cache. The retry fixtures only tune the
+    pydantic adapter settings, so without this the tests depend on another
+    test leaving a cache behind on the same worker process.
+    """
+    with override_runtime_settings():
+        yield
 
 
 class TestSuccessfulRetryAfterTransientError:

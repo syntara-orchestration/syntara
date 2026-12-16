@@ -32,6 +32,7 @@ import {
 } from '../workflows/canvas/nodes/hooks/useStepMenuActions'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
+import type { IconDescriptor } from '../workflows/canvas/nodes/stepIconResolver'
 
 import { StepRegistry } from './registry/StepRegistry'
 import { ApprovalStepDetails } from './step-details/ApprovalStepDetails'
@@ -322,6 +323,25 @@ function createAddStepHandler(
   return (handle?: string) => onAddStep(nodeId, handle)
 }
 
+/** Edit mode resolves the icon from the live node; add mode from the registry selection. */
+function resolvePanelIconDescriptor({
+  mode,
+  node,
+  stepTypeId,
+  stepSubtypeId,
+  currentWorkflow,
+}: {
+  mode: StepDetailsPanelProps['mode']
+  node: Node<NodeType['data']> | undefined
+  stepTypeId: string | null | undefined
+  stepSubtypeId: string | null | undefined
+  currentWorkflow: { triggers?: Array<{ type?: string }> } | null
+}): IconDescriptor {
+  return mode === 'edit' && node
+    ? resolveIconForStep(node, currentWorkflow)
+    : resolveIconForType({ stepTypeId, stepSubtypeId })
+}
+
 export function StepDetailsPanel(props: StepDetailsPanelProps) {
   const {
     mode,
@@ -362,10 +382,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
   const headerActions =
     readOnly || panelMenuActions.length === 0 ? null : <SynStepMenu menuActions={panelMenuActions} />
 
-  const iconDescriptor =
-    mode === 'edit' && node
-      ? resolveIconForStep(node, currentWorkflow)
-      : resolveIconForType({ stepTypeId, stepSubtypeId })
+  const iconDescriptor = resolvePanelIconDescriptor({ mode, node, stepTypeId, stepSubtypeId, currentWorkflow })
   const headerIcon = renderStepIcon(iconDescriptor.icon, iconDescriptor.id, 'header')
 
   const renderContent = () => {
