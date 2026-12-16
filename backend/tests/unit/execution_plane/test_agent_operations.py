@@ -169,6 +169,45 @@ async def test_handler_rejects_ineligible_requests(
 
 
 @pytest.mark.asyncio
+async def test_handler_rejects_work_item_that_does_not_match_invocation_context() -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    handler = operations.AgentOperationCommandHandler()
+
+    with pytest.raises(CommandResourceStateError):
+        await handler.handle(
+            cast("Any", None),
+            _operation(work_item_id=uuid4(), invocation_id=invocation.id),
+            cast("Any", SimpleNamespace(session=_session(invocation, []))),
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("execution_id", "activity_id"),
+    [(None, "agent-node"), (str(uuid4()), None)],
+)
+async def test_handler_rejects_invocation_context_without_execution_or_activity(
+    monkeypatch: pytest.MonkeyPatch,
+    execution_id: str | None,
+    activity_id: str | None,
+) -> None:
+    ctx = _context()
+    ctx.execution_id = execution_id
+    ctx.activity_id = activity_id
+    invocation = _invocation(ctx)
+    handler = operations.AgentOperationCommandHandler()
+    monkeypatch.setattr(handler, "_matches_active_invocation", lambda *_: True)
+
+    with pytest.raises(CommandResourceStateError):
+        await handler.handle(
+            cast("Any", None),
+            _operation(work_item_id=uuid4(), invocation_id=invocation.id),
+            cast("Any", SimpleNamespace(session=_session(invocation, []))),
+        )
+
+
+@pytest.mark.asyncio
 async def test_handler_correlates_agent_operation_to_loop_iteration(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _context()
     ctx.activity_id = "agent-node_iter_2"

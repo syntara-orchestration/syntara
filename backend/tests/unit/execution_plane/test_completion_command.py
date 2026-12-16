@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -12,6 +12,7 @@ import pytest
 from execution_plane_client.commands.control import Completion, CompletionStatus
 from execution_plane_client.protocol import MessageEnvelope
 from fastapi import FastAPI, Request, Response
+from temporalio.exceptions import ApplicationError
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent
@@ -1270,6 +1271,121 @@ async def test_aap_job_callback_failed_status_emits_audit_and_fails_activity(mon
     emit_failed.assert_called_once()
     temporal_service.fail_async_activity.assert_awaited_once()
     assert temporal_service.fail_async_activity.await_args.kwargs["error"].type == "AAPJobExecutionError"
+
+
+@pytest.mark.asyncio
+async def test_aap_job_callback_rejects_output_schema_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    temporal_service = AsyncMock()
+    handler = CompletionCommandHandler()
+    resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
+    output_error = ApplicationError("invalid output", type="ExecutionPlaneProtocolError", non_retryable=True)
+    monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
+    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=output_error))
+
+    await handler._deliver_aap_job_outcome(
+        context=AOCommandContext(AsyncMock(), temporal_service),
+        resolution=cast("Any", resolution),
+        plugin=cast("ExecutionPlanePlugin", SimpleNamespace()),
+        temporal_service=cast("Any", temporal_service),
+        temporal_workflow_id="workflow-1",
+        activity_id="aap-job",
+        status=CompletionStatus.COMPLETED,
+        result={"output": {}},
+        runtime_context=None,
+    )
+
+    temporal_service.fail_async_activity.assert_awaited_once_with(
+        temporal_workflow_id="workflow-1", activity_id="aap-job", error=output_error
+    )
+
+
+@pytest.mark.asyncio
+async def test_aap_job_callback_rejects_missing_output_object(monkeypatch: pytest.MonkeyPatch) -> None:
+    temporal_service = AsyncMock()
+    handler = CompletionCommandHandler()
+    resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
+    monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
+    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=None))
+
+    await handler._deliver_aap_job_outcome(
+        context=AOCommandContext(AsyncMock(), temporal_service),
+        resolution=cast("Any", resolution),
+        plugin=cast("ExecutionPlanePlugin", SimpleNamespace()),
+        temporal_service=cast("Any", temporal_service),
+        temporal_workflow_id="workflow-1",
+        activity_id="aap-job",
+        status=CompletionStatus.COMPLETED,
+        result={},
+        runtime_context=None,
+    )
+
+    error = temporal_service.fail_async_activity.await_args.kwargs["error"]
+    assert error.type == "ExecutionPlaneProtocolError"
+    assert "does not contain an output object" in error.message
+
+
+@pytest.mark.asyncio
+async def test_aap_job_callback_fails_when_projected_result_has_no_job_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    temporal_service = AsyncMock()
+    handler = CompletionCommandHandler()
+    resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
+    monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
+    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=None))
+
+    await handler._deliver_aap_job_outcome(
+        context=AOCommandContext(AsyncMock(), temporal_service),
+        resolution=cast("Any", resolution),
+        plugin=cast("ExecutionPlanePlugin", SimpleNamespace()),
+        temporal_service=cast("Any", temporal_service),
+        temporal_workflow_id="workflow-1",
+        activity_id="aap-job",
+        status=CompletionStatus.COMPLETED,
+        result={"output": {"job_status": "successful"}},
+        runtime_context=None,
+    )
+
+    error = temporal_service.fail_async_activity.await_args.kwargs["error"]
+    assert error.type == "ExecutionPlaneProtocolError"
+    assert "without a job ID" in error.message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "expected_audit_status"),
+    [(CompletionStatus.FAILED, "error"), (CompletionStatus.CANCELLED, "canceled")],
+)
+async def test_aap_job_terminal_callback_emits_failure_and_signals_temporal(
+    monkeypatch: pytest.MonkeyPatch,
+    status: CompletionStatus,
+    expected_audit_status: str,
+) -> None:
+    temporal_service = AsyncMock()
+    handler = CompletionCommandHandler()
+    resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
+    monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
+
+    with patch.object(aap_job_result_module, "emit_failed") as emit_failed:
+        await handler._deliver_aap_job_outcome(
+            context=AOCommandContext(AsyncMock(), temporal_service),
+            resolution=cast("Any", resolution),
+            plugin=cast("ExecutionPlanePlugin", SimpleNamespace()),
+            temporal_service=cast("Any", temporal_service),
+            temporal_workflow_id="workflow-1",
+            activity_id="aap-job",
+            status=status,
+            result={"error": "work item ended", "output": {"job_id": 17}},
+            runtime_context=None,
+        )
+
+    assert emit_failed.call_args.kwargs["job_status"] == expected_audit_status
+    if status is CompletionStatus.CANCELLED:
+        temporal_service.report_cancellation_async_activity.assert_awaited_once_with(
+            temporal_workflow_id="workflow-1", activity_id="aap-job"
+        )
+    else:
+        error = temporal_service.fail_async_activity.await_args.kwargs["error"]
+        assert error.message == "work item ended"
+        assert temporal_service.fail_async_activity.await_args.kwargs["temporal_workflow_id"] == "workflow-1"
 
 
 @pytest.mark.asyncio

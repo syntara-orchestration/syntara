@@ -354,6 +354,24 @@ async def test_submit_and_wait_cancels_work_on_task_cancellation(monkeypatch: py
 
 
 @pytest.mark.asyncio
+async def test_submit_and_wait_preserves_cancellation_when_cleanup_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation()
+    first = SimpleNamespace(submit_command=AsyncMock(side_effect=asyncio.CancelledError()))
+    cleanup = SimpleNamespace(cancel_work_items=AsyncMock(side_effect=RuntimeError("cleanup unavailable")))
+    clients = iter([_AsyncContext(first), _AsyncContext(cleanup)])
+    _mock_submit_dependencies(monkeypatch, None)
+    monkeypatch.setattr(runtime, "ExecutionPlaneHttpClient", lambda **_kwargs: next(clients))
+
+    with patch.object(runtime.logger, "warning") as warning:
+        with pytest.raises(asyncio.CancelledError):
+            await runtime._submit_and_wait(invocation, ctx, {})
+
+    cleanup.cancel_work_items.assert_awaited_once()
+    warning.assert_called_once()
+
+
+@pytest.mark.asyncio
 async def test_runtime_context_attaches_execution_project_and_workflow(monkeypatch: pytest.MonkeyPatch) -> None:
     execution_id, invocation_id, project_id, workflow_id = uuid4(), uuid4(), uuid4(), uuid4()
     result = SimpleNamespace(first=MagicMock(return_value=(project_id, workflow_id)))
