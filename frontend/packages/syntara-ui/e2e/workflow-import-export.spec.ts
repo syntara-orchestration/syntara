@@ -12,6 +12,7 @@ import {
   deleteWorkflow,
   openWorkflowInBuilder,
   clickAddConnectedStep,
+  clickStep,
   selectProjectIfRequired,
   selectFirstProject,
   closeStepEditorPanel,
@@ -309,7 +310,9 @@ test.describe('Workflow Import/Export', () => {
 
       await app.getByRole('link', { name: reimportedName, exact: true }).click()
       const reloadedCredentialsLoaded = app.waitForResponse(isCredentialsResponse)
-      await app.getByText('API Call').click()
+      // SynStep nodes expand inline details on a body click; the editor (which
+      // loads the credentials list) only opens via the node's Edit control.
+      await clickStep(app, 'API Call')
       await reloadedCredentialsLoaded
 
       const reloadedCredToggle = app.getByRole('button', { name: 'Authentication credential', exact: true })
