@@ -21,6 +21,8 @@ This module normalizes such results:
   checkpointing for debugging and traces.
 """
 
+import base64
+import binascii
 from typing import Any, overload
 
 import structlog
@@ -37,7 +39,13 @@ from mcp.types import (
 
 logger = structlog.stdlib.get_logger(__name__)
 
-_MAX_NOTE_BYTES = 200
+# Character budget for the bounded repr fallback on non-serializable objects.
+_MAX_NOTE_LENGTH = 200
+# Upper bound for embedded text surfaced into ToolMessage.content. A single MCP
+# resource (a whole file, say) would otherwise flow unbounded into the content,
+# the Redis stream and the model context. Matches the agent response byte cap.
+_MAX_EMBEDDED_TEXT_LENGTH = 1_048_576
+_EMBEDDED_TRUNCATION_MARKER = "\n\n[... truncated by orchestrator ...]"
 
 
 @overload
@@ -116,16 +124,16 @@ def _extract_llm_text(item: Any) -> list[str]:  # noqa: ANN401, PLR0911 - artifa
     if isinstance(item, EmbeddedResource):
         resource = item.resource
         if isinstance(resource, TextResourceContents):
-            return [resource.text or ""]
+            return [_truncate_embedded_text(resource.text or "")]
         if isinstance(resource, BlobResourceContents):
-            size = len(resource.blob) if resource.blob else 0
+            size = _decoded_size(resource.blob)
             mime = resource.mimeType or "unknown"
             # No URI here on purpose: it may carry userinfo or signed query
             # tokens, and this text is sent to the LLM provider.
             return [f"[binary resource returned ({mime}, {size} bytes)]"]
         return ["[embedded resource of unknown type returned]"]  # type: ignore[unreachable]  # future mcp resource types
     if isinstance(item, ImageContent):
-        size = len(item.data) if item.data else 0
+        size = _decoded_size(item.data)
         return [f"[image returned ({item.mimeType}, {size} bytes)]"]
     if isinstance(item, AudioContent):
         return [f"[audio returned ({item.mimeType})]"]
@@ -141,21 +149,56 @@ def _to_serializable(value: Any) -> Any:  # noqa: ANN401 - mirrors arbitrary art
     """Recursively convert a value into JSON/msgpack-serializable data."""
     if hasattr(value, "model_dump") and callable(value.model_dump):
         try:
-            return _to_serializable(value.model_dump())
+            # mode="json" renders AnyUrl, datetime, UUID, Decimal and bytes as
+            # their JSON forms (plain strings), matching the repo's JSON-safe
+            # convention; a plain model_dump() would leave typed objects that
+            # fall through to the repr() branch below and mangle the artifact.
+            return _to_serializable(value.model_dump(mode="json"))
         except Exception:  # noqa: BLE001 - defensive: never fail a tool result
             logger.warning("Failed to serialize tool artifact entry", entry_type=type(value).__name__)
-            return repr(value)
+            return _bounded_repr(value)
     if isinstance(value, dict):
         return {key: _to_serializable(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_to_serializable(item) for item in value]
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
-    # Unknown non-serializable object: keep a bounded textual representation
+    # Unknown non-pydantic object: keep a bounded textual representation, and
+    # surface it so the silent degradation is visible in logs.
+    logger.warning("Tool artifact entry is not JSON-serializable; storing repr", entry_type=type(value).__name__)
+    return _bounded_repr(value)
+
+
+def _bounded_repr(value: Any) -> str:  # noqa: ANN401 - fallback for arbitrary objects
+    """Return a repr of ``value`` bounded to ``_MAX_NOTE_LENGTH`` characters."""
     text = repr(value)
-    if len(text) > _MAX_NOTE_BYTES:
-        text = text[:_MAX_NOTE_BYTES] + "…"
+    if len(text) > _MAX_NOTE_LENGTH:
+        # Reserve one character for the ellipsis so the result honours the bound.
+        text = text[: _MAX_NOTE_LENGTH - 1] + "…"
     return text
+
+
+def _decoded_size(data: str | None) -> int:
+    """Return the decoded byte count of a base64 payload, tolerating bad input.
+
+    MCP blob/image payloads are base64-encoded strings, so ``len(data)`` would
+    report the encoded length rather than the real byte count.
+    """
+    if not data:
+        return 0
+    try:
+        return len(base64.b64decode(data, validate=False))
+    except (binascii.Error, ValueError):
+        # Malformed base64: fall back to the encoded length rather than fail.
+        return len(data)
+
+
+def _truncate_embedded_text(text: str) -> str:
+    """Bound embedded resource text before it enters the content/stream/context."""
+    if len(text) <= _MAX_EMBEDDED_TEXT_LENGTH:
+        return text
+    keep = _MAX_EMBEDDED_TEXT_LENGTH - len(_EMBEDDED_TRUNCATION_MARKER)
+    return text[:keep] + _EMBEDDED_TRUNCATION_MARKER
 
 
 def _merge_content(content: Any, extra_texts: list[str]) -> Any:  # noqa: ANN401 - LangChain content is Any

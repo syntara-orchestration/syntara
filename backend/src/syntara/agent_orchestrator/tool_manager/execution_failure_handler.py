@@ -227,6 +227,9 @@ def _emit_success_audit(
     result: ToolMessage | Command[Any],
 ) -> None:
     """Emit COMPLETED audit event for a successful tool invocation."""
+    # tool_output size is bounded downstream by enforce_payload_limit() in the
+    # audit emitter (DEFAULT_MAX_PAYLOAD_BYTES), so even large MCP resource text
+    # surfaced into the content is truncated before it is persisted.
     tool_output = str(result.content) if hasattr(result, "content") else str(result)
     _emit_tool_invocation_audit(
         tool_name=tool_name,

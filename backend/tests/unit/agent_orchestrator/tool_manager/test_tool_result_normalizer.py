@@ -67,6 +67,27 @@ class TestNormalizeToolMessage:
         # The LLM-readable content is not empty anymore
         assert result.content
 
+    def test_embedded_text_resource_is_truncated_when_oversized(self) -> None:
+        from syntara.agent_orchestrator.tool_manager.tool_result_normalizer import (
+            _EMBEDDED_TRUNCATION_MARKER,
+            _MAX_EMBEDDED_TEXT_LENGTH,
+        )
+
+        oversized = mcp_types.EmbeddedResource(
+            type="resource",
+            resource=mcp_types.TextResourceContents(
+                uri=AnyUrl("file:///repo/big.yaml"),
+                mimeType="text/yaml",
+                text="x" * (_MAX_EMBEDDED_TEXT_LENGTH + 1000),
+            ),
+        )
+
+        result = normalize_tool_result(_message([oversized]))
+
+        assert isinstance(result.content, str)
+        assert len(result.content) <= _MAX_EMBEDDED_TEXT_LENGTH
+        assert result.content.endswith(_EMBEDDED_TRUNCATION_MARKER)
+
     def test_embedded_text_resource_appended_to_existing_text(self) -> None:
         result = normalize_tool_result(_message([_embedded_text_resource()], content="partial output"))
 
@@ -77,10 +98,19 @@ class TestNormalizeToolMessage:
     def test_blob_resource_produces_note_and_serializable_artifact(self) -> None:
         result = normalize_tool_result(_message([_embedded_blob_resource()]))
 
-        assert "[binary resource returned (image/png, 8 bytes)]" in result.content
+        # "aGVsbG8=" decodes to 5 bytes; the note reports the decoded size.
+        assert "[binary resource returned (image/png, 5 bytes)]" in result.content
         artifact = result.artifact[0]
         assert isinstance(artifact, dict)
         assert artifact["resource"]["blob"] == "aGVsbG8="
+        # URIs survive as plain strings, not pydantic repr wrappers.
+        uri = artifact["resource"]["uri"]
+        assert isinstance(uri, str)
+        assert "AnyUrl(" not in uri
+        assert uri.startswith("file:///repo/logo.png")
+        # The normalized artifact round-trips through the checkpoint serializer.
+        serde = JsonPlusSerializer()
+        assert serde.loads_typed(serde.dumps_typed(result)).artifact == result.artifact
 
     def test_blob_note_omits_uri_with_signed_query(self) -> None:
         """A pre-signed URL's query string is the credential; it must not reach the LLM."""
@@ -107,7 +137,8 @@ class TestNormalizeToolMessage:
         image = mcp_types.ImageContent(type="image", data="aGVsbG8=", mimeType="image/png")
         result = normalize_tool_result(_message([image]))
 
-        assert "[image returned (image/png, 8 bytes)]" in result.content
+        # "aGVsbG8=" decodes to 5 bytes; the note reports the decoded size.
+        assert "[image returned (image/png, 5 bytes)]" in result.content
 
     def test_resource_link_produces_note(self) -> None:
         link = mcp_types.ResourceLink(type="resource_link", uri=AnyUrl("file:///repo/x.bin"), name="x.bin")
