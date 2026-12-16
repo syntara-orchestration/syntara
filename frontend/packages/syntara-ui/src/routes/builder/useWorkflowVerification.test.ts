@@ -37,7 +37,9 @@ vi.mock('../../utils/apiErrors', () => ({
 }))
 
 const mockValidateWorkflow =
-  vi.fn<(...args: unknown[]) => { errors: Array<{ message: string; nodeId?: string; severity?: string; rule?: string }> }>()
+  vi.fn<
+    (...args: unknown[]) => { errors: Array<{ message: string; nodeId?: string; severity?: string; rule?: string }> }
+  >()
 const mockValidateMinimum = vi.fn<() => Array<{ message: string; nodeId?: string; severity?: string }>>()
 
 vi.mock('./utils/validation/validateWorkflow', () => ({
@@ -673,41 +675,46 @@ describe('useWorkflowVerification', () => {
           "Parent references child output 'release.tag' which is not declared by the selected Subworkflow Trigger",
         fieldPath: 'outputs.release.tag',
       },
-    ])('blocks publish when a known Sub-workflow reference is invalid at $fieldPath', async ({ message, fieldPath }) => {
-      mockGetState.mockReturnValue({
-        ...workflowState,
-        currentWorkflow: {
-          ...workflowState.currentWorkflow,
-          workflow: {
-            ...workflowState.currentWorkflow.workflow,
-            activities: [{ id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} }],
+    ])(
+      'blocks publish when a known Sub-workflow reference is invalid at $fieldPath',
+      async ({ message, fieldPath }) => {
+        mockGetState.mockReturnValue({
+          ...workflowState,
+          currentWorkflow: {
+            ...workflowState.currentWorkflow,
+            workflow: {
+              ...workflowState.currentWorkflow.workflow,
+              activities: [
+                { id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} },
+              ],
+            },
           },
-        },
-      })
-      mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
-      mockPost.mockResolvedValue({
-        data: {
-          is_valid: false,
-          findings: [{ message, node_id: 'child-step', severity: 'error', field_path: fieldPath }],
-        },
-        error: undefined,
-        response: { ok: true },
-      })
-
-      const onValid = vi.fn()
-      const { result } = renderVerificationHook()
-
-      act(() => result.current.handleVerify(onValid))
-
-      await waitFor(() => {
-        expect(mockDispatch).toHaveBeenCalledWith({
-          type: 'SET_VALIDATION_ERRORS',
-          payload: [{ message, nodeId: 'child-step', nodeName: 'Invoke child', severity: 'error', fieldPath }],
         })
-        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
-        expect(onValid).not.toHaveBeenCalled()
-      })
-    })
+        mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+        mockPost.mockResolvedValue({
+          data: {
+            is_valid: false,
+            findings: [{ message, node_id: 'child-step', severity: 'error', field_path: fieldPath }],
+          },
+          error: undefined,
+          response: { ok: true },
+        })
+
+        const onValid = vi.fn()
+        const { result } = renderVerificationHook()
+
+        act(() => result.current.handleVerify(onValid))
+
+        await waitFor(() => {
+          expect(mockDispatch).toHaveBeenCalledWith({
+            type: 'SET_VALIDATION_ERRORS',
+            payload: [{ message, nodeId: 'child-step', nodeName: 'Invoke child', severity: 'error', fieldPath }],
+          })
+          expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+          expect(onValid).not.toHaveBeenCalled()
+        })
+      }
+    )
 
     it('blocks publish validation when a required Sub-workflow input is known to be missing', async () => {
       mockGetState.mockReturnValue({
@@ -716,7 +723,9 @@ describe('useWorkflowVerification', () => {
           ...workflowState.currentWorkflow,
           workflow: {
             ...workflowState.currentWorkflow.workflow,
-            activities: [{ id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} }],
+            activities: [
+              { id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} },
+            ],
           },
         },
       })

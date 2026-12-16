@@ -8,8 +8,16 @@ import { axe } from 'vitest-axe'
 import { executionsClient } from '../../client'
 import { useCanI } from '../../hooks/useCanI'
 
-import { ExecutionDetailHeaderToolbar, ExecutionDetailParentRunLink, ExecutionDetailTitleRowAddons } from './ExecutionDetailPageHeaderParts'
-import { executionDetailHasTitleRowExtras, executionDetailPageHeading, executionHasParentRun } from './executionDetailPageHeaderTitle'
+import {
+  ExecutionDetailHeaderToolbar,
+  ExecutionDetailParentRunLink,
+  ExecutionDetailTitleRowAddons,
+} from './ExecutionDetailPageHeaderParts'
+import {
+  executionDetailHasTitleRowExtras,
+  executionDetailPageHeading,
+  executionHasParentRun,
+} from './executionDetailPageHeaderTitle'
 
 vi.mock('../../hooks/useCanI', () => ({
   useCanI: vi.fn(() => ({ allowed: true, isChecking: false, isError: false })),
@@ -347,7 +355,7 @@ describe('ExecutionDetailPageHeaderParts', () => {
       data: { workflow_name: 'Parent Flow' },
       isPending: false,
       isError: false,
-    } as never)
+    })
     const execution = {
       status: 'completed' as const,
       execution_metadata: { parent_execution_id: 'exec-parent-001' },
