@@ -63,7 +63,9 @@ function computeEffectiveUpstream(params: {
   if (!sourceNodeId) return []
 
   const activity = activities?.find((a) => a.id === sourceNodeId)
-  if (activity) return [toSourceStepInfo(activity), ...sourceAncestors]
+  if (activity) {
+    return [toUpstreamStepInfo(activity), ...sourceAncestors]
+  }
 
   const trigger = triggers?.find((t) => t.id === sourceNodeId)
   if (trigger) return [toSourceStepInfo(trigger), ...sourceAncestors]
@@ -359,21 +361,21 @@ export function InputPanel({
                 Input
               </Title>
             </FlexItem>
+            {hasUpstream && (
+              <FlexItem flex={{ default: 'flex_1' }}>
+                <SearchInput
+                  placeholder="Search fields"
+                  value={searchTerm}
+                  onChange={(_event, value) => setSearchTerm(value)}
+                  onClear={() => setSearchTerm('')}
+                  aria-label="Search input fields"
+                />
+              </FlexItem>
+            )}
             {hasData && (
-              <>
-                <FlexItem flex={{ default: 'flex_1' }}>
-                  <SearchInput
-                    placeholder="Search fields"
-                    value={searchTerm}
-                    onChange={(_event, value) => setSearchTerm(value)}
-                    onClear={() => setSearchTerm('')}
-                    aria-label="Search input fields"
-                  />
-                </FlexItem>
-                <FlexItem>
-                  <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
-                </FlexItem>
-              </>
+              <FlexItem>
+                <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
+              </FlexItem>
             )}
           </Flex>
         </StackItem>

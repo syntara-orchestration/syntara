@@ -17,6 +17,8 @@ export type ValidationError = {
   nodeName?: string
   severity?: ValidationSeverity
   fieldPath?: string | null
+  /** Explicitly false only when the validation policy classifies this finding as advisory. */
+  blocksPublish?: boolean
   /** Canvas validation rule id when the finding came from frontend rules. */
   rule?: string | null
 }

@@ -68,6 +68,13 @@ async def session_app(
     # lifespan below constructs the worker inside this fixture's patch set.
     get_outbox_worker.cache_clear()
 
+    # A test that entered the app lifespan earlier with an incomplete patch
+    # set (e.g. test_app_lifecycle.py, which does not patch
+    # syntara.audit.outbox.worker.AsyncSessionLocal) may have cached an
+    # AuditOutboxWorker bound to the real database factories. Drop it so the
+    # lifespan below constructs the worker inside this fixture's patch set.
+    get_outbox_worker.cache_clear()
+
     with (
         patch("syntara.core.database.session.engine", test_db_engine),
         patch("syntara.core.database.session.AsyncSessionLocal", test_session_factory),

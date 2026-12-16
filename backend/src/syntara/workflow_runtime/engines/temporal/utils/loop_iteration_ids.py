@@ -89,6 +89,22 @@ def loop_iteration_path(activity_id: str) -> list[int]:
     return [int(index) for index in re.findall(r"(?:_iter_|#iter-)(\d+)", suffix)]
 
 
+_LOOP_ITER_INDEX_RE = re.compile(r"(?:_iter_|#iter-)(\d+)")
+
+
+def loop_iteration_indices(activity_id: str) -> list[int]:
+    """Return every trailing ``_iter_N`` / ``#iter-N`` index, outermost first; ``[]`` if none.
+
+    Only the anchored trailing chain is parsed (via ``_LOOP_ITER_CHAIN_RE``),
+    so an ``_iter_N`` embedded in a canvas node id is not mistaken for an
+    iteration suffix. ``a_iter_3`` -> ``[3]``; ``a_iter_1_iter_0`` -> ``[1, 0]``.
+    """
+    match = _LOOP_ITER_CHAIN_RE.search(activity_id)
+    if match is None:
+        return []
+    return [int(n) for n in _LOOP_ITER_INDEX_RE.findall(match.group(0))]
+
+
 def join_loop_iteration_id(node_id: str, indices: Sequence[int]) -> str:
     """Build ``{node_id}_iter_{i0}_iter_{i1}...`` (empty indices → canvas ID)."""
     if not indices:

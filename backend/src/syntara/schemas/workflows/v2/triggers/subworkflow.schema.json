@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://automation.example.com/schemas/workflows/v2/triggers/subworkflow",
+  "title": "Subworkflow Trigger Node",
+  "description": "Workflow entry point marking the workflow as eligible to be invoked as a sub-workflow (Reference mode)",
+  "parameterSchema": {
+    "type": "object",
+    "properties": {
+      "input_schema": {
+        "type": "object",
+        "description": "JSON Schema defining the structure and validation rules for inputs passed to the workflow when invoked as a sub-workflow",
+        "additionalProperties": true
+      },
+      "output_schema": {
+        "type": "object",
+        "description": "JSON Schema defining the outputs exposed to parent workflows. Provides encapsulation—parent sees only declared fields, not internal child step structure.",
+        "examples": [
+          {
+            "type": "object",
+            "properties": {
+              "release": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "URL of the published release"
+                  }
+                },
+                "required": ["url"]
+              }
+            },
+            "required": ["release"]
+          }
+        ],
+        "additionalProperties": true
+      },
+      "output_mapping": {
+        "type": "object",
+        "description": "Maps dotted paths declared in output_schema to template expressions that resolve to values from child steps.",
+        "examples": [
+          {
+            "release.url": "${publish.stdout_json.url}"
+          }
+        ],
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "resultSchema": {
+    "description": "Trigger result is the invocation input data passed through directly",
+    "oneOf": [
+      {
+        "title": "Completed Result",
+        "type": "object",
+        "description": "Pass-through of sub-workflow invocation input data",
+        "additionalProperties": true
+      },
+      {
+        "title": "Failed Result",
+        "type": "object",
+        "description": "Trigger failure output for reporting purposes",
+        "required": ["status", "error"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "failed"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "discriminator": {
+      "propertyName": "status"
+    }
+  }
+}

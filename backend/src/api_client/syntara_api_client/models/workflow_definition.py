@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from ..models.http_request_node import HTTPRequestNode
     from ..models.loop_node import LoopNode
     from ..models.python_script_node import PythonScriptNode
+    from ..models.sub_workflow_node import SubWorkflowNode
     from ..models.switch_node import SwitchNode
     from ..models.wait_node import WaitNode
     from ..models.workflow_definition_edges_item import WorkflowDefinitionEdgesItem
@@ -48,8 +49,8 @@ class WorkflowDefinition:
                 contain at least one trigger. Trigger nodes must be graph entry points (no incoming edges) — enforced by
                 application-level validation.
             nodes (list[AAPJobTemplateNode | AAPWorkflowJobTemplateNode | AgenticNode | ApprovalNode | BashScriptNode |
-                ConditionNode | ConvergeNode | FormPromptNode | HTTPRequestNode | LoopNode | PythonScriptNode | SwitchNode |
-                WaitNode]): Execution and control nodes in the workflow graph
+                ConditionNode | ConvergeNode | FormPromptNode | HTTPRequestNode | LoopNode | PythonScriptNode | SubWorkflowNode
+                | SwitchNode | WaitNode]): Execution and control nodes in the workflow graph
             edges (list[WorkflowDefinitionEdgesItem]): List of directed edges connecting triggers and nodes in the workflow
                 graph
             description (None | str | Unset): Human-readable description of the workflow's purpose
@@ -70,6 +71,7 @@ class WorkflowDefinition:
         | HTTPRequestNode
         | LoopNode
         | PythonScriptNode
+        | SubWorkflowNode
         | SwitchNode
         | WaitNode
     ]
@@ -88,6 +90,7 @@ class WorkflowDefinition:
         from ..models.http_request_node import HTTPRequestNode
         from ..models.loop_node import LoopNode
         from ..models.python_script_node import PythonScriptNode
+        from ..models.sub_workflow_node import SubWorkflowNode
         from ..models.switch_node import SwitchNode
 
         schema_version = self.schema_version.value
@@ -115,6 +118,8 @@ class WorkflowDefinition:
             elif isinstance(nodes_item_data, BashScriptNode):
                 nodes_item = nodes_item_data.to_dict()
             elif isinstance(nodes_item_data, ApprovalNode):
+                nodes_item = nodes_item_data.to_dict()
+            elif isinstance(nodes_item_data, SubWorkflowNode):
                 nodes_item = nodes_item_data.to_dict()
             elif isinstance(nodes_item_data, FormPromptNode):
                 nodes_item = nodes_item_data.to_dict()
@@ -171,6 +176,7 @@ class WorkflowDefinition:
         from ..models.http_request_node import HTTPRequestNode
         from ..models.loop_node import LoopNode
         from ..models.python_script_node import PythonScriptNode
+        from ..models.sub_workflow_node import SubWorkflowNode
         from ..models.switch_node import SwitchNode
         from ..models.wait_node import WaitNode
         from ..models.workflow_definition_edges_item import WorkflowDefinitionEdgesItem
@@ -206,6 +212,7 @@ class WorkflowDefinition:
                 | HTTPRequestNode
                 | LoopNode
                 | PythonScriptNode
+                | SubWorkflowNode
                 | SwitchNode
                 | WaitNode
             ):
@@ -268,7 +275,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_7 = FormPromptNode.from_dict(data)
+                    nodes_item_type_7 = SubWorkflowNode.from_dict(data)
 
                     return nodes_item_type_7
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -276,7 +283,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_8 = ConditionNode.from_dict(data)
+                    nodes_item_type_8 = FormPromptNode.from_dict(data)
 
                     return nodes_item_type_8
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -284,7 +291,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_9 = SwitchNode.from_dict(data)
+                    nodes_item_type_9 = ConditionNode.from_dict(data)
 
                     return nodes_item_type_9
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -292,7 +299,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_10 = LoopNode.from_dict(data)
+                    nodes_item_type_10 = SwitchNode.from_dict(data)
 
                     return nodes_item_type_10
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -300,16 +307,24 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_11 = ConvergeNode.from_dict(data)
+                    nodes_item_type_11 = LoopNode.from_dict(data)
 
                     return nodes_item_type_11
                 except (TypeError, ValueError, AttributeError, KeyError):
                     pass
+                try:
+                    if not isinstance(data, dict):
+                        raise TypeError()
+                    nodes_item_type_12 = ConvergeNode.from_dict(data)
+
+                    return nodes_item_type_12
+                except (TypeError, ValueError, AttributeError, KeyError):
+                    pass
                 if not isinstance(data, dict):
                     raise TypeError()
-                nodes_item_type_12 = WaitNode.from_dict(data)
+                nodes_item_type_13 = WaitNode.from_dict(data)
 
-                return nodes_item_type_12
+                return nodes_item_type_13
 
             nodes_item = _parse_nodes_item(nodes_item_data)
 

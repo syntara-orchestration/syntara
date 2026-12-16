@@ -4,6 +4,7 @@ from typing import Any, ClassVar
 
 import structlog
 from sqlalchemy.orm import Session
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.emitter import emit_audit_event
 from syntara.audit.handler import AuditEventHandler
@@ -46,15 +47,14 @@ class AuditEventDispatcher:
                 handler_list.append(handler)
 
     @staticmethod
-    def dispatch(event: object, session: Session | None = None) -> None:
+    def dispatch(event: object, session: Session | AsyncSession | None = None) -> None:
         """Route *event* to its handlers and emit any resulting AuditEvents.
 
         Args:
             event: The audit event to emit
-            session: Optional Session for transactional outbox write.
-                    If provided, the event is written to the outbox in the same
-                    transaction as the caller's business logic (guaranteeing
-                    at-least-once delivery).
+            session: Optional SQLAlchemy sync or async session for a transactional
+                outbox write. If provided, the event is added to that session;
+                the caller commits it with the business operation.
 
         Never raises. Two distinct failure modes are logged separately
         so ops can tell them apart:

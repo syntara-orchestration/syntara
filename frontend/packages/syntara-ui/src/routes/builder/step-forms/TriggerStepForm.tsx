@@ -41,6 +41,7 @@ import { ActivityNameField } from './shared/ActivityNameField'
 import { StepFormContainer } from './shared/StepFormContainer'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
+import { SubWorkflowTriggerFields } from './SubWorkflowTriggerFields'
 import {
   TriggerFormFieldBuilderCommitRefContext,
   type TriggerFormFieldBuilderCommitHandlers,
@@ -250,6 +251,7 @@ function TriggerFormFields({
     interval?: { message?: string }
     cron?: { message?: string }
     inputSchema?: { message?: string }
+    outputSchema?: { message?: string }
     webhookPath?: { message?: string }
     form_definition?: { message?: string }
     message?: { message?: string }
@@ -266,6 +268,8 @@ function TriggerFormFields({
   const errors = validationErrors ?? contextErrors
   const triggerType = useWatch({ control, name: 'triggerType' })
   const scheduleType = useWatch({ control, name: 'scheduleType' })
+  const triggerId = useWatch({ control, name: 'triggerId' })
+  const triggerIndex = useWatch({ control, name: 'triggerIndex' })
 
   const isEndDateError = Boolean(errors.interval?.message?.toLowerCase().includes('end date'))
 
@@ -400,6 +404,12 @@ function TriggerFormFields({
         </fieldset>
       )}
 
+      {triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER && (
+        <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
+          <SubWorkflowTriggerFields triggerId={triggerId ?? 'trigger-0'} triggerIndex={triggerIndex ?? 0} />
+        </fieldset>
+      )}
+
       {triggerType === TriggerTypeEnum.FORM_TRIGGER && (
         <StackItem className={stepFormStyles.formTriggerParameters}>
           <FormTriggerConfigurationFields
@@ -412,6 +422,17 @@ function TriggerFormFields({
   )
 
   return <StepFormTabsLayout parametersContent={parametersContent} hideSettingsTab />
+}
+
+function buildCleanedScheduleFields(data: TriggerFormData): Partial<TriggerFormData> {
+  const isScheduled = data.triggerType === TriggerTypeEnum.SCHEDULED
+  return {
+    scheduleType: isScheduled ? data.scheduleType : undefined,
+    interval: isScheduled && data.scheduleType === ScheduleTypeEnum.INTERVAL ? data.interval : undefined,
+    cron: isScheduled && data.scheduleType === ScheduleTypeEnum.CRON ? data.cron : undefined,
+    timezone: isScheduled ? data.timezone : undefined,
+    missedSchedulePolicy: isScheduled ? data.missedSchedulePolicy : undefined,
+  }
 }
 
 export function TriggerStepForm({
@@ -465,19 +486,18 @@ export function TriggerStepForm({
   const handleSubmit = useCallback(
     (data: TriggerFormData) => {
       const isManual = data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER
-      const isScheduled = data.triggerType === TriggerTypeEnum.SCHEDULED
       const isWebhookStyle = WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
       const isFormTrigger = data.triggerType === TriggerTypeEnum.FORM_TRIGGER
+      const isSubworkflow = data.triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER
 
       const cleanedData: TriggerFormData = {
         name: data.name,
         triggerType: data.triggerType,
-        inputSchema: isManual || isWebhookStyle ? data.inputSchema : undefined,
-        scheduleType: isScheduled ? data.scheduleType : undefined,
-        interval: isScheduled && data.scheduleType === ScheduleTypeEnum.INTERVAL ? data.interval : undefined,
-        cron: isScheduled && data.scheduleType === ScheduleTypeEnum.CRON ? data.cron : undefined,
-        timezone: isScheduled ? data.timezone : undefined,
-        missedSchedulePolicy: isScheduled ? data.missedSchedulePolicy : undefined,
+        inputSchema: isManual || isWebhookStyle || isSubworkflow ? data.inputSchema : undefined,
+        outputSchema: isSubworkflow ? data.outputSchema : undefined,
+        outputFields: isSubworkflow ? data.outputFields : undefined,
+        outputMapping: isSubworkflow ? data.outputMapping : undefined,
+        ...buildCleanedScheduleFields(data),
         webhookPath: isWebhookStyle ? normalizeWebhookPath(data.webhookPath ?? '') : undefined,
         authorizedServiceAccountIds: isWebhookStyle ? data.authorizedServiceAccountIds : undefined,
         form_definition: isFormTrigger ? data.form_definition : undefined,

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from sqlalchemy.orm import Session
+    from sqlmodel.ext.asyncio.session import AsyncSession
 
     from syntara.audit.models.audit_event import AuditEvent
     from syntara.core.models.principal import PrincipalType
@@ -48,12 +49,12 @@ execution_id_context_var: ContextVar[UUID | None] = ContextVar("execution_id", d
 request_id_context_var: ContextVar[UUID | None] = ContextVar("request_id", default=None)
 
 
-def emit_audit_event(event: AuditEvent, session: Session | None = None) -> None:
+def emit_audit_event(event: AuditEvent, session: Session | AsyncSession | None = None) -> None:
     """Emit structured audit log entry to stdout and outbox with automatic context injection.
 
     Args:
         event: The audit event to emit
-        session: Optional Session for transactional outbox write.
+        session: Optional SQLAlchemy sync or async session for transactional outbox write.
                 If provided, the event is written to the outbox in the same
                 transaction as the caller's business logic (guaranteeing
                 at-least-once delivery).
@@ -72,6 +73,7 @@ def emit_audit_event(event: AuditEvent, session: Session | None = None) -> None:
         _activity_id = activity_id_context_var.get()
         _execution_id = execution_id_context_var.get()
         _request_id = request_id_context_var.get()
+        cluster_id = get_settings().cluster_id
         if event.actor_id is None and _actor is not None and _actor.actor_id is not None:
             event.actor_id = _actor.actor_id
         if event.actor_username is None and _actor is not None and _actor.actor_username is not None:
@@ -84,6 +86,11 @@ def emit_audit_event(event: AuditEvent, session: Session | None = None) -> None:
             event.activity_id = _activity_id
         if event.execution_id is None and _execution_id is not None:
             event.execution_id = _execution_id
+
+        # Keep a deployment-provided, stable cluster key on audit records so
+        # active-active clusters can be distinguished in the shared log stream.
+        if cluster_id and not getattr(event.structured_data, "cluster_id", None):
+            event.structured_data.cluster_id = cluster_id
 
         # Inject request_id into structured_data if available and not already set
         if _request_id is not None and not hasattr(event.structured_data, "request_id"):
@@ -103,12 +110,12 @@ def emit_audit_event(event: AuditEvent, session: Session | None = None) -> None:
         )
 
 
-def _do_emit_audit_event(event: AuditEvent, session: Session | None = None) -> None:
+def _do_emit_audit_event(event: AuditEvent, session: Session | AsyncSession | None = None) -> None:
     """Emit audit event to structured logs and outbox.
 
     Args:
         event: The audit event to emit (already sanitized and size-enforced)
-        session: Optional Session for transactional outbox write.
+        session: Optional SQLAlchemy sync or async session for transactional outbox write.
                 If provided, writes the outbox record to the session (caller must commit).
                 This guarantees atomic write with business logic changes.
                 If None, creates a background task to write to outbox with a new session.

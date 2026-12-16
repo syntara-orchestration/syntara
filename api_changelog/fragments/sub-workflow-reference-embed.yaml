@@ -1,0 +1,36 @@
+---
+title: Sub-workflow Reference and Embed modes
+type:
+  - added
+  - changed
+breaking: true
+summary: >-
+  Workflows can now invoke another published workflow as a sub-workflow (Reference mode) and copy
+  a published workflow's steps into the current workflow at design time (Embed mode). New read
+  endpoints cover child executions, workflow used-by (and counts), a workflow's published
+  invocation input schema, and sub-workflow output-contract changes. Deleting a workflow
+  referenced by published parents, or publishing a version that removes a Subworkflow Trigger
+  those parents invoke, now returns 409 unless confirm=true. Execution and activity responses add
+  the SubWorkflowNode type and the sub_workflow and subworkflow_trigger node_type values, and
+  activity responses add an optional runtime_metadata field.
+migration: >-
+  Regenerate API clients from the 1.6.0 OpenAPI spec. Clients that strictly validate responses
+  (rejecting unknown properties or enum values) must accept the SubWorkflowNode type and the new
+  sub_workflow / subworkflow_trigger node_type values in execution and activity responses, and the
+  optional runtime_metadata property on activity responses; clients that ignore unknown fields and
+  enum values need no change. Pass confirm=true when intentionally deleting a referenced workflow
+  or publishing a version that removes a Subworkflow Trigger used by published parents.
+endpoint:
+  - "/executions"
+  - "/executions/{execution_id}"
+  - "/executions/{execution_id}/activities"
+  - "/executions/{execution_id}/children"
+  - "/executions/{execution_id}/retry"
+  - "/executions/{execution_id}/retry_from_failure"
+  - "/workflows/{workflow_id}/test"
+  - "/workflows/{workflow_id}/used_by"
+  - "/workflows/used_by_counts"
+  - "/workflows/{workflow_id}/invocation_schema"
+  - "/workflows/{workflow_id}/check_subworkflow_output_contract_changes"
+  - "/workflows/{workflow_id}"
+  - "/workflows/{workflow_id}/versions/{version}/publish"

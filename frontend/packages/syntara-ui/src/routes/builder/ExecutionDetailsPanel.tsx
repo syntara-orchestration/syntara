@@ -1,4 +1,5 @@
 import type { ExecutionsAPI } from '@syntara/contracts'
+import { TriggerTypeEnum } from '@syntara/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../client'
@@ -21,7 +22,7 @@ import { LoadingErrorState, type ViewMode } from './ExecutionDetailsPanelHeader'
 import { SinglePanelLayout, ThreePanelLayout } from './ExecutionDetailsPanelLayouts'
 import { useSelectedActivity } from './hooks/useSelectedActivity'
 import { useActivityFilters } from './useActivityFilters'
-import { useActivityNameMap, type WorkflowDefShape } from './useActivityNameMap'
+import { isTriggerActivityType, useActivityNameMap, type WorkflowDefShape } from './useActivityNameMap'
 import { buildFormFieldOrderMap } from './utils/formFieldOrder'
 
 export type { WorkflowDefShape } from './useActivityNameMap'
@@ -100,13 +101,24 @@ export function ExecutionDetailsPanel({
   const { nameMap, activityOrder } = useActivityNameMap(workflowDefinition, activityStates)
   const formFieldOrderMap = useMemo(() => buildFormFieldOrderMap(workflowDefinition), [workflowDefinition])
 
+  const executableActivityOrder = useMemo(
+    () =>
+      activityOrder.filter(
+        // Form triggers capture user-submitted inputs that stay inspectable per
+        // run (ordered-field view in execution details); other triggers are
+        // entry points, not steps, so they remain filtered out of the list.
+        (item) => !isTriggerActivityType(item.type) || item.type === TriggerTypeEnum.FORM_TRIGGER
+      ),
+    [activityOrder]
+  )
+
   const { filters, filteredActivityOrder, handleFilterChange, hasActiveFilters } = useActivityFilters(
-    activityOrder,
+    executableActivityOrder,
     activityStates
   )
 
-  const hasFilteredOutActivities = hasActiveFilters && activityOrder.length > 0
-  const showFilters = activityOrder.length > 0 || hasActiveFilters
+  const hasFilteredOutActivities = hasActiveFilters && executableActivityOrder.length > 0
+  const showFilters = executableActivityOrder.length > 0 || hasActiveFilters
 
   const { effectiveKey, displayStepName, selectedNodeState, selectedNodeType, handleRowClick } = useSelectedActivity({
     selectedNodeId,

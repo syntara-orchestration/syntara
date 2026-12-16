@@ -149,9 +149,10 @@ class TestAuditContextHandler:
         assert isinstance(result.structured_data, AuditContextData)
         # Only built-in fields should be present
         structured_dict = result.structured_data.model_dump()
-        expected_keys = {"data_type", "error_type", "error_message"}
+        expected_keys = {"data_type", "cluster_id", "error_type", "error_message"}
         assert set(structured_dict.keys()) == expected_keys
         assert result.structured_data.data_type == "context"
+        assert result.structured_data.cluster_id is None
 
     async def test_multiple_context_fields(self) -> None:
         """Multiple context data fields are preserved."""

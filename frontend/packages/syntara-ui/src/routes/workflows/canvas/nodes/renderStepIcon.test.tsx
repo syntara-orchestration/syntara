@@ -76,6 +76,14 @@ describe('renderStepIcon', () => {
     expect(iconWrapper).toHaveStyle({ transform: 'rotate(90deg)' })
   })
 
+  it('rotates the sub-workflow parent bar to the left of its child squares', () => {
+    const view = renderStepIcon(MockIcon, RegistryStepId.SUB_WORKFLOW)
+    render(<>{view}</>)
+
+    const iconWrapper = screen.getByTestId('step-icon-wrapper')
+    expect(iconWrapper).toHaveStyle({ transform: 'rotate(-90deg)' })
+  })
+
   it('does not rotate regular step icons', () => {
     const view = renderStepIcon(MockIcon, 'regular-node')
     render(<>{view}</>)

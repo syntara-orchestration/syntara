@@ -8,6 +8,7 @@ import {
   RhUiPlugFillIcon,
   RhUiConditionNodeIcon,
   RhUiLoopNodeIcon,
+  RhUiNetworkIcon,
   RhUiUserCheckIcon,
   RhUiTreeViewIcon,
   RhUiClockIcon,
@@ -19,6 +20,7 @@ import type { ComponentType } from 'react'
 
 import AnsibleIcon from '../../../../assets/ansible-automation-platform.svg?react'
 import EdaIcon from '../../../../assets/eda.svg?react'
+import { WorkflowBuilderIcon } from '../../../../components/WorkflowBuilderIcon'
 
 export type StepMetadata = {
   icon?: ComponentType<{ className?: string }>
@@ -51,6 +53,12 @@ export const stepMetadata: Record<string, StepMetadata> = {
   },
   edaTrigger: {
     icon: EdaIcon,
+    label: 'Trigger',
+    disableTarget: true,
+    expandable: false,
+  },
+  subWorkflowTrigger: {
+    icon: WorkflowBuilderIcon,
     label: 'Trigger',
     disableTarget: true,
     expandable: false,
@@ -118,6 +126,7 @@ export const executorMetadata: Record<string, ExecutorDisplayMetadata> = {
   script_bash: { icon: RhUiCodeIcon, label: 'Bash Script' },
   agentic: { icon: RhUiRobotIcon, label: 'Task Agent' },
   http_request: { icon: RhUiPlugFillIcon, label: 'REST API' },
+  sub_workflow: { icon: RhUiNetworkIcon, label: 'Sub-workflow' },
   aap_job_template: aapJobExecutorDisplay,
   aap_workflow_job_template: aapWorkflowExecutorDisplay,
   /** Internal key from detectTaskExecutorType (agentic + ansible connector prompt), not an API executor string */
