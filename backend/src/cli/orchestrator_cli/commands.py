@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
-import os
 import re
 import time
 from collections import defaultdict
@@ -25,7 +24,6 @@ from .benchmark import note, phase
 
 _MAX_RATE_LIMIT_RETRIES = 3
 _HTTP_429_TOO_MANY_REQUESTS = 429
-_TLS_TRUST_ENVIRONMENT_VARIABLES = ("SSL_CERT_FILE", "SSL_CERT_DIR")
 
 # ---------------------------------------------------------------------------
 # Helpers (ported from tools/generate_cli.py)
@@ -77,13 +75,6 @@ def _operationid_to_command(operation_id: str, tag_module: str) -> str:
         name = name[len(singular) + 1 :]
 
     return name.replace("_", "-")
-
-
-def _is_tls_trust_configuration_error(exc: BaseException) -> bool:
-    """Return whether an OSError came from configured default TLS trust material."""
-    return isinstance(exc, OSError) and any(
-        os.environ.get(name) is not None for name in _TLS_TRUST_ENVIRONMENT_VARIABLES
-    )
 
 
 def _certificate_verification_guidance(detail: str) -> str:
@@ -342,14 +333,6 @@ def _call_with_rate_limit_retry(ep_mod: Any, client: object, api_kwargs: dict[st
                     )
                 else:
                     typer.echo(f"Error: connection failed: {detail}", err=True)
-                raise typer.Exit(1) from None
-            except OSError as exc:
-                if not _is_tls_trust_configuration_error(exc):
-                    raise
-                typer.echo(
-                    "Error: TLS trust configuration is invalid. Check SSL_CERT_FILE and SSL_CERT_DIR.",
-                    err=True,
-                )
                 raise typer.Exit(1) from None
 
         if response.status_code.value != _HTTP_429_TOO_MANY_REQUESTS:

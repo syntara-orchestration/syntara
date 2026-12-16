@@ -153,6 +153,49 @@ def test_ca_bundle_allows_trusted_private_ca(
     }
 
 
+def test_ssl_cert_file_allows_trusted_private_ca(
+    tls_server: tuple[str, Path, list[dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SSL_CERT_FILE supplies default trust without an explicit CA bundle."""
+    base_url, ca_path, requests = tls_server
+    monkeypatch.setenv("SSL_CERT_FILE", str(ca_path))
+    client: Any = _create_client(base_url, None, needs_auth=False)
+
+    with client.get_httpx_client() as http_client:
+        response = http_client.post(
+            "/auth/login",
+            json={"username": "alice", "password": "not-real-password"},
+        )
+
+    assert response.status_code == 200
+    assert json.loads(requests[0]["body"]) == {
+        "username": "alice",
+        "password": "not-real-password",
+    }
+
+
+def test_ssl_cert_file_environment_reaches_dynamic_commands(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SSL_CERT_FILE is loaded before the dynamic API command runs."""
+    generate_ca(tmp_path)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "ca.pem"))
+
+    with (
+        patch("orchestrator_cli.commands._create_client", return_value=MagicMock()) as create_client,
+        patch("orchestrator_cli.commands._call_with_rate_limit_retry", return_value=_EmptyResponse()),
+    ):
+        result = CliRunner().invoke(
+            app,
+            ["--token", "not-real-token", "authentication", "get-current-user"],
+        )
+
+    assert result.exit_code == 0
+    assert isinstance(create_client.call_args.kwargs["verify_ssl"], ssl.SSLContext)
+
+
 def test_ca_bundle_replaces_environment_default_trust_root(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -269,14 +312,16 @@ def test_invalid_ca_bundle_fails_before_request(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("root_args", "expected_verify", "warning_expected"),
+    ("root_args", "environment", "expected_verify", "warning_expected"),
     [
-        ([], True, False),
-        (["--insecure-skip-tls-verify"], False, True),
+        ([], {}, True, False),
+        (["--insecure-skip-tls-verify"], {}, False, True),
+        ([], {"APP_CLI_INSECURE_SKIP_TLS_VERIFY": "true"}, False, True),
     ],
 )
 def test_root_tls_options_reach_dynamic_commands(
     root_args: list[str],
+    environment: dict[str, str],
     expected_verify: bool,  # noqa: FBT001 - parametrized input
     warning_expected: bool,  # noqa: FBT001 - parametrized input
 ) -> None:
@@ -294,6 +339,7 @@ def test_root_tls_options_reach_dynamic_commands(
                 "authentication",
                 "get-current-user",
             ],
+            env={"SSL_CERT_FILE": "", "SSL_CERT_DIR": "", **environment},
         )
 
     assert result.exit_code == 0
@@ -360,10 +406,7 @@ def test_invalid_ssl_cert_dir_trust_error_fails_cleanly(
     trust_dir = tmp_path / "missing-trust-dir"
     monkeypatch.setenv("SSL_CERT_DIR", str(trust_dir))
 
-    with patch(
-        "syntara_api_client.api.authentication.get_current_user.sync_detailed",
-        side_effect=OSError("simulated trust directory failure"),
-    ):
+    with patch("orchestrator_cli.httpx.create_ssl_context", side_effect=OSError("trust setup failed")):
         result = CliRunner().invoke(
             app,
             [
@@ -380,5 +423,43 @@ def test_invalid_ssl_cert_dir_trust_error_fails_cleanly(
     assert "TLS trust configuration is invalid" in result.stderr
     assert "Check SSL_CERT_FILE and SSL_CERT_DIR" in result.stderr
     assert str(trust_dir) not in result.output
-    assert "simulated trust directory failure" not in result.output
+    assert "trust setup failed" not in result.output
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        OSError("unrelated operating system failure"),
+        FileNotFoundError("unrelated file was not found"),
+        PermissionError("unrelated file permission failure"),
+        ssl.SSLError("unrelated TLS failure"),
+    ],
+)
+def test_unrelated_os_error_is_not_misreported_as_tls_trust_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    exception: OSError,
+) -> None:
+    """An exported trust variable does not relabel unrelated OS failures."""
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path))
+
+    with patch(
+        "syntara_api_client.api.authentication.get_current_user.sync_detailed",
+        side_effect=exception,
+    ):
+        result = CliRunner().invoke(
+            app,
+            [
+                "--base-url",
+                "https://localhost:9",
+                "--token",
+                "not-real-token",
+                "authentication",
+                "get-current-user",
+            ],
+        )
+
+    assert result.exit_code == 1
+    assert result.exception is exception
+    assert "TLS trust configuration is invalid" not in result.output
