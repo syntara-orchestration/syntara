@@ -102,7 +102,13 @@ test.describe('Execution Plane — enable/disable execution target', { tag: '@pr
       const toggle = app.getByRole('switch', { name: `Toggle ${name}` })
       await expect(toggle).toBeChecked()
 
-      await toggle.click({ force: true })
+      // React 19 optimistic transitions can silently swallow a toggle click that
+      // lands while the detail route is still rendering — no dialog, no PATCH.
+      // Retry the click until the confirmation dialog actually appears.
+      await expect(async () => {
+        await toggle.click({ force: true })
+        await expect(app.getByRole('dialog')).toBeVisible({ timeout: 3_000 })
+      }).toPass({ timeout: EXECUTION_TARGET_PATCH_TIMEOUT })
       await confirmDisableExecutionTarget(app)
 
       await expect(toggle).not.toBeChecked()
@@ -125,13 +131,18 @@ test.describe('Execution Plane — enable/disable execution target', { tag: '@pr
       const toggle = app.getByRole('switch', { name: `Toggle ${name}` })
       await expect(toggle).not.toBeChecked()
 
-      const patchDone = app.waitForResponse(isExecutionTargetPatchResponse, {
-        timeout: EXECUTION_TARGET_PATCH_TIMEOUT,
-      })
-      await toggle.click({ force: true })
+      // React 19 optimistic transitions can silently swallow a toggle click that
+      // lands while the detail route is still rendering — no PATCH is ever sent.
+      // Retry the click until the PATCH actually goes out.
+      await expect(async () => {
+        const patchDone = app.waitForResponse(isExecutionTargetPatchResponse, {
+          timeout: 3_000,
+        })
+        await toggle.click({ force: true })
 
-      const response = await patchDone
-      expect(response.ok(), `PATCH execution target returned ${String(response.status())}`).toBe(true)
+        const response = await patchDone
+        expect(response.ok(), `PATCH execution target returned ${String(response.status())}`).toBe(true)
+      }).toPass({ timeout: EXECUTION_TARGET_PATCH_TIMEOUT })
       await expect(app.getByRole('dialog')).toHaveCount(0)
       await expect(toggle).toBeChecked()
     } finally {
