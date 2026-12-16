@@ -6088,9 +6088,12 @@ class TestQueryActivityIoOutputMerge:
         mock_handle = AsyncMock()
         mock_handle.query.side_effect = [
             {},
-            {"job_id": None, "job_url": None, "status": "failed"},
+            {"workflow_job_id": None, "workflow_job_url": None, "status": "failed"},
         ]
-        initial_partial = {"job_id": 20, "job_url": "https://aap.example.com/jobs/20"}
+        initial_partial = {
+            "workflow_job_id": 20,
+            "workflow_job_url": "https://aap.example.com/jobs/workflow/20",
+        }
         activity_data: dict[str, Any] = {"status": ActivityStatus.FAILED}
 
         _, output_data = await self.service._query_activity_io(
@@ -6098,8 +6101,8 @@ class TestQueryActivityIoOutputMerge:
         )
 
         assert output_data == {
-            "job_id": 20,
-            "job_url": "https://aap.example.com/jobs/20",
+            "workflow_job_id": 20,
+            "workflow_job_url": "https://aap.example.com/jobs/workflow/20",
             "status": "failed",
         }
 

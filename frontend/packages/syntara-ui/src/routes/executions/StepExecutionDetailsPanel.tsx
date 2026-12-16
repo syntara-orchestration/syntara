@@ -75,6 +75,17 @@ const RETRY_EDIT_BADGE = (
   </SynLabel>
 )
 
+const TERMINAL_OUTPUT_STATUSES = new Set(['completed', 'failed', 'cancelled', 'skipped'])
+
+function selectStepOutputData(
+  status: string | undefined,
+  streamedOutput: Record<string, unknown> | null | undefined,
+  queriedOutput: Record<string, unknown> | null
+): Record<string, unknown> | null {
+  const isTerminal = status != null && TERMINAL_OUTPUT_STATUSES.has(status)
+  return isTerminal ? (queriedOutput ?? streamedOutput ?? null) : (streamedOutput ?? queriedOutput)
+}
+
 function ApprovalAuditSection({ audit }: Readonly<{ audit: ApprovalAudit }>) {
   const status = decisionStatusMap[audit.decision] ?? 'info'
   const IconComponent = decisionIconMap[audit.decision]
@@ -318,7 +329,7 @@ export function StepExecutionDetailsPanel({
     error,
     refetch,
   } = useStepExecutionDetails(stepId, executionId, stepState?.status, stepState?.iteration)
-  const outputData = stepState?.outputData ?? queriedOutputData
+  const outputData = selectStepOutputData(stepState?.status, stepState?.outputData, queriedOutputData)
 
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
   const usedTools = useMemo(() => extractUsedTools(outputData), [outputData])
