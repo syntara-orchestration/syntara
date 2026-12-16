@@ -25,12 +25,12 @@ Downgrade does nothing: the original values are not kept. Normalized names
 are lowercase, so releases that only lowercase on lookup still find them.
 """
 
-import logging
 import unicodedata
 from collections.abc import Sequence
 from uuid import UUID
 
 import sqlalchemy as sa
+import structlog
 from alembic import op
 
 revision: str = "fc4105c655ef"
@@ -38,7 +38,7 @@ down_revision: str | Sequence[str] | None = "51b91cffe64c"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-logger = logging.getLogger(__name__)
+logger = structlog.stdlib.get_logger(__name__)
 
 _NAME_MAX_LENGTH = 255
 
