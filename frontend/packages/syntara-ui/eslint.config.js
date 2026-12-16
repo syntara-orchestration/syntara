@@ -31,11 +31,6 @@ const reactVersion = require('react/package.json').version
 const importXResolver = importPlugin.createNodeResolver({
   extensions: ['.mjs', '.cjs', '.js', '.jsx', '.ts', '.tsx', '.json', '.node'],
 })
-const typeAwareRuleIds = Object.entries(tseslint.plugin.rules)
-  .filter(([, rule]) => rule.meta?.docs?.requiresTypeChecking)
-  .map(([ruleName]) => `@typescript-eslint/${ruleName}`)
-const typeAwareRuleOverrides = Object.fromEntries(typeAwareRuleIds.map((ruleId) => [ruleId, 'off']))
-
 /** Glob patterns for unit and integration test files. */
 const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}']
 /** Glob pattern for end-to-end test files. */
@@ -763,7 +758,6 @@ export default tseslint.config(
     languageOptions: {
       globals: globals.node,
     },
-    rules: typeAwareRuleOverrides,
   },
   {
     files: ['eslint-plugin-syntara/**/*.test.js'],

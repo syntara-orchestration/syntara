@@ -435,6 +435,9 @@ describe('flat ESLint config rule inheritance', () => {
     const [nodeGlobalsResult] = await eslint.lintText('export const cwd = process.cwd()', {
       filePath: 'eslint-plugin-syntara/__tests__/process.test.js',
     })
+    const [pluginSourceGlobalsResult] = await eslint.lintText('export const cwd = process.cwd()', {
+      filePath: 'eslint-plugin-syntara/index.js',
+    })
 
     expect(pluginConfig).not.toBeNull()
     expect([...typeAwareRuleIds].every((ruleId) => pluginConfig?.rules[ruleId]?.[0] === 0)).toBe(true)
@@ -442,6 +445,7 @@ describe('flat ESLint config rule inheritance', () => {
     expect(pluginTestConfig?.rules['vitest/expect-expect']?.[0]).toBe(2)
     expect(pluginTestConfig?.rules['vitest/no-identical-title']?.[0]).toBe(2)
     expect(nodeGlobalsResult.messages.some((message) => message.ruleId === 'no-undef')).toBe(false)
+    expect(pluginSourceGlobalsResult.messages.some((message) => message.ruleId === 'no-undef')).toBe(false)
   })
 
   it.each(directRuleProbes)(
