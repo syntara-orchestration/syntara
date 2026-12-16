@@ -75,6 +75,8 @@ test('designer maps a child input to a parent expression and saves it', async ({
 
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Invoke child with expression')
     await app.getByPlaceholder('Search for a published workflow...').click()
+    // Filter the picker by name so selection is independent of pagination / project size.
+    await app.getByPlaceholder('Search for a published workflow...').fill(childName)
     await app.getByRole('option', { name: new RegExp(childName) }).click()
     const hostInput = app.getByRole('textbox', { name: 'host', exact: true })
     await hostInput.fill(inputExpression)

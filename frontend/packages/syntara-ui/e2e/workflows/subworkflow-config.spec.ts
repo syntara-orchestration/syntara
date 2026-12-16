@@ -67,6 +67,8 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
 
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Invoke child workflow')
     await app.getByPlaceholder('Search for a published workflow...').click()
+    // Filter the picker by name so selection is independent of pagination / project size.
+    await app.getByPlaceholder('Search for a published workflow...').fill(childName)
     await app.getByRole('option', { name: new RegExp(childName) }).click()
     await app.getByRole('textbox', { name: 'host', exact: true }).fill('parent-host.example')
     await app.getByRole('button', { name: 'Create', exact: true }).click()
