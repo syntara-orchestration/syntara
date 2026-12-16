@@ -912,6 +912,7 @@ class TestFanInConverge:
     def test_fail_converge_node_preserves_valid_output_mapping(self) -> None:
         """Converge failure fallback keeps mapped aliases for recovery steps."""
         wf = _make_workflow()
+        graph = _build_fanin_graph()
         graph = _build_fanin_graph({"branches": "${result.branch_count}"})
 
         wf._fail_converge_node("converge_node", "timed out", graph, pending_tasks=None)

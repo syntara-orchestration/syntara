@@ -453,7 +453,7 @@ describe('StepExecutionDetailsPanel', () => {
     expect(searchInputs[0]).toHaveValue('')
   })
 
-  it('renders running status without a separate step elapsed time', () => {
+  it('renders running status with elapsed time updating', () => {
     const propsWithRunning = {
       ...defaultProps,
       stepState: {
@@ -466,7 +466,7 @@ describe('StepExecutionDetailsPanel', () => {
     render(<StepExecutionDetailsPanel {...propsWithRunning} />, { wrapper })
 
     expect(screen.getByText('Running')).toBeInTheDocument()
-    expect(screen.queryByText(/Elapsed time:/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Elapsed time:/)).toBeInTheDocument()
   })
 
   it('renders failed status with error styling on output', () => {

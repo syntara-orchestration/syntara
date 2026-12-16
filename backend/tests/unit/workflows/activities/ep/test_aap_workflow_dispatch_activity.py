@@ -8,6 +8,7 @@ from uuid import UUID
 
 import pytest
 from execution_plane_client.commands.results import TransportReceipt
+from execution_plane_client.commands.work import ResolvedExecution
 from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from temporalio.exceptions import ApplicationError
 
@@ -68,6 +69,7 @@ class _FakePluginSession:
 def _aap_plugin() -> SimpleNamespace:
     return SimpleNamespace(
         name="aap-workflow",
+        resolved_execution=None,
         image_reference="quay.io/example/aap-workflow:test",
         step_identity="syntara.aap-workflow.aap-workflow",
         manifest={
@@ -130,6 +132,117 @@ def _valid_input_config() -> dict[str, object]:
     }
 
 
+def _compiled_binding(*, step_identity: str = "syntara.aap-workflow.aap-workflow") -> dict[str, object]:
+    digest = "sha256:" + "a" * 64
+    return {
+        "bindings": [
+            {
+                "step_revision_id": digest,
+                "step_identity": step_identity,
+                "runtime_kind": "custom-runner",
+                "entry_point": "python -m syntara_aap_workflow",
+                "abi": "syntara.container/v1alpha2",
+                "schema_digests": {"input": digest, "output": digest},
+            }
+        ]
+    }
+
+
+def test_compiled_execution_requires_registered_binding_for_aap_plugin() -> None:
+    plugin = SimpleNamespace(step_identity="syntara.aap-job.aap-job", resolved_execution=None)
+
+    with pytest.raises(ApplicationError, match="has no compiled binding registered") as error:
+        dispatch_module._compiled_execution("aap-job", cast("Any", plugin))
+
+    assert error.value.type == "ConfigError"
+    assert error.value.non_retryable is True
+
+
+def test_compiled_execution_keeps_legacy_identity_without_binding() -> None:
+    plugin = SimpleNamespace(step_identity="syntara.script.python", resolved_execution=None)
+
+    assert dispatch_module._compiled_execution("script-python", cast("Any", plugin)) == (
+        "syntara.script.python",
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        {},
+        _compiled_binding(step_identity="syntara.other.step"),
+    ],
+)
+def test_compiled_execution_rejects_invalid_or_mismatched_binding(binding: dict[str, object]) -> None:
+    plugin = SimpleNamespace(
+        step_identity="syntara.aap-workflow.aap-workflow",
+        resolved_execution=binding,
+    )
+
+    with pytest.raises(ApplicationError) as error:
+        dispatch_module._compiled_execution("aap-workflow", cast("Any", plugin))
+
+    assert error.value.type == "ConfigError"
+    assert error.value.non_retryable is True
+
+
+def test_compiled_execution_accepts_matching_binding(monkeypatch: pytest.MonkeyPatch) -> None:
+    binding = _compiled_binding()
+    plugin = SimpleNamespace(
+        step_identity="syntara.aap-workflow.aap-workflow",
+        resolved_execution=binding,
+    )
+    monkeypatch.setattr(dispatch_module, "execution_plane_plugin_supports_revision", lambda *_: True)
+
+    revision, execution = dispatch_module._compiled_execution("aap-workflow", cast("Any", plugin))
+
+    assert revision == "sha256:" + "a" * 64
+    assert isinstance(execution, ResolvedExecution)
+
+
+def test_compiled_execution_rejects_revision_the_plugin_does_not_support(monkeypatch: pytest.MonkeyPatch) -> None:
+    plugin = SimpleNamespace(
+        step_identity="syntara.aap-workflow.aap-workflow",
+        resolved_execution=_compiled_binding(),
+    )
+    monkeypatch.setattr(dispatch_module, "execution_plane_plugin_supports_revision", lambda *_: False)
+
+    with pytest.raises(ApplicationError, match="has no matching compiled binding"):
+        dispatch_module._compiled_execution("aap-workflow", cast("Any", plugin))
+
+
+def test_reconciliation_required_work_returns_a_terminal_error() -> None:
+    with pytest.raises(dispatch_module.ExecutionPlaneWorkTerminalError) as error:
+        dispatch_module._result_for_work_state("reconciliation_required", {})
+
+    assert error.value.type == "ExecutionPlaneReconciliationRequired"
+    assert error.value.work_result == {}
+    assert error.value.message == "Execution Plane could not determine the work outcome"
+
+
+def test_failed_aap_workflow_result_rejects_a_non_string_error() -> None:
+    projection = aap_result_module.project_aap_workflow_result(
+        {
+            "status": "failed",
+            "error": {"message": "invalid"},
+            "workflow_job_id": 42,
+            "workflow_job_status": "failed",
+        },
+        execution_uuid=UUID(EXECUTION_ID),
+        template_id=7,
+        template_name="deploy",
+        actor_id=None,
+        base_url="https://aap.example.com",
+        output_config=None,
+        duration_ms=0,
+    )
+
+    assert projection.error is not None
+    assert projection.error.type == "ExecutionPlaneProtocolError"
+    assert "error must be a string" in projection.error.message
+
+
 @pytest.fixture(autouse=True)
 def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMock, None, None]:
     """Provide stable Temporal metadata without an activity worker."""
@@ -148,7 +261,7 @@ def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMoc
         patch.object(
             dispatch_module,
             "execution_plane_plugin_credential_recipe_ids",
-            AsyncMock(return_value=("syntara.aap.credential",)),
+            AsyncMock(return_value=("syntara.aap.auth",)),
         ),
         patch.object(
             dispatch_module,
@@ -333,7 +446,7 @@ class TestAAPWorkflowDispatch:
         bindings = invocation["credential_bindings"]
         assert bindings == [
             {
-                "credential_recipe_id": "syntara.aap.credential",
+                "credential_recipe_id": "syntara.aap.auth",
                 "credential_ref": "00000000-0000-0000-0000-000000000098",
             }
         ]
@@ -532,6 +645,35 @@ class TestAAPWorkflowDispatch:
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
         assert "workflow_job_status" in str(exc_info.value.message)
+
+    @pytest.mark.asyncio
+    async def test_failed_result_accepts_nullable_job_identity_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A launch failure may happen before AAP assigns a job ID or status."""
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "failed",
+                            "error": "workflow launch rejected",
+                            "workflow_job_id": None,
+                            "workflow_job_status": None,
+                        }
+                    },
+                }
+            ],
+        )
+        with patch.object(aap_result_module, "emit_failed") as emit_failed:
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID, "aap_node")
+
+        assert exc_info.value.type == "AAPWorkflowJobExecutionError"
+        emit_failed.assert_called_once()
+        assert emit_failed.call_args.kwargs["job_id"] is None
+        assert emit_failed.call_args.kwargs["job_status"] == "failed"
 
     @pytest.mark.asyncio
     async def test_terminal_work_item_failure_emits_audit_event(self, monkeypatch: pytest.MonkeyPatch) -> None:

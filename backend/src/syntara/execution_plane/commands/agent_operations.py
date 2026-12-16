@@ -29,6 +29,7 @@ from syntara.agent_orchestrator.utils.keyword_association import annotate_tools_
 from syntara.agent_orchestrator.utils.response_metadata import normalize_response_metadata
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
+from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_supports_revision,
     get_execution_plane_plugin,
@@ -37,7 +38,7 @@ from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.instrumentation import record_llm_call
 from syntara.workflow_core.models import NodeType
-from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
+from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES
 
 logger = structlog.stdlib.get_logger(__name__)
 _MAX_AGENT_TURNS = 32
@@ -65,16 +66,29 @@ class AgentOperationCommandHandler:
         if not isinstance(payload, AgentOperation):
             raise ProtocolConflict
         invocation = await context.session.get(Invocation, payload.agent_invocation_id)
-        activity = await context.session.get(ActivityExecution, payload.work_item_id)
-        if invocation is None or activity is None:
+        if invocation is None:
+            raise CommandResourceNotFoundError
+        if not self._matches_active_invocation(payload, invocation):
+            raise CommandResourceStateError
+        request_context = InvocationContextData.model_validate(invocation.context_data or {})
+        execution_id = extract_execution_id(request_context)
+        if execution_id is None or not request_context.activity_id:
+            raise CommandResourceStateError
+        activity = await correlate_loop_activity(
+            context.session,
+            payload.work_item_id,
+            {
+                "execution_id": str(execution_id),
+                "temporal_activity_id": request_context.activity_id,
+            },
+        )
+        if activity is None:
             raise CommandResourceNotFoundError
         if (
             invocation.status is not InvocationStatus.RUNNING
             or activity.status in TERMINAL_ACTIVITY_STATUSES
             or activity.node_type != NodeType.AGENTIC
         ):
-            raise CommandResourceStateError
-        if not self._matches_active_invocation(payload, invocation):
             raise CommandResourceStateError
         if not re.fullmatch(rf"{re.escape(str(payload.work_item_id))}-\d+", payload.attempt_id):
             raise CommandResourceStateError
@@ -87,7 +101,6 @@ class AgentOperationCommandHandler:
         ):
             raise CommandResourceStateError
 
-        request_context = InvocationContextData.model_validate(invocation.context_data or {})
         result = await self._resolve_operation(invocation, request_context, payload)
         logger.info(
             "Resolved AO Task Agent host operation",

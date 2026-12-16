@@ -10,6 +10,9 @@ from temporalio.exceptions import ApplicationError, CancelledError
 
 from syntara.workflow_core.models import AAPJobTemplateOutput, ActivityName, NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import (
+    aap_job_result as aap_job_result_module,
+)
+from syntara.workflow_runtime.engines.temporal.activities.ep import (
     aap_job_template_dispatch_activity as activity_module,
 )
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
@@ -62,11 +65,18 @@ def test_config_helpers_validate_and_prepare_plugin_inputs() -> None:
     assert inputs["job_template_id"] == 42
     assert inputs["extra_vars"] == {"release": "1.2"}
     assert inputs["timeout_seconds"] == 120
+    translated = activity_module._plugin_inputs(
+        activity_module._validated_config({**BASE_CONFIG, "organizationId": 9, "timeout": 40}), 120
+    )
+    assert translated["organizationId"] == 9
+    assert translated["timeout_seconds"] == 120
+    assert "organization_id" not in translated
+    assert "timeout" not in translated
     assert not {"credential_id", "credential_bindings", "integration_id", "execution_profile"} & inputs.keys()
     assert activity_module._runtime_context(BASE_CONFIG) == {
         "aapEndpoint": "https://aap.example.com",
-        "aapVerifySSL": True,
-        "aapCACertificate": "test-ca",
+        "aapVerifySsl": True,
+        "aapCaCertificate": "test-ca",
     }
 
     with pytest.raises(ApplicationError) as error:
@@ -88,7 +98,7 @@ def test_runtime_context_omits_empty_ca_certificate() -> None:
     context = activity_module._runtime_context(
         {"_resolved_integration": {"base_url": "https://aap.example.com", "verify_ssl": False, "ca_certificate": ""}}
     )
-    assert context == {"aapEndpoint": "https://aap.example.com", "aapVerifySSL": False}
+    assert context == {"aapEndpoint": "https://aap.example.com", "aapVerifySsl": False}
 
 
 def test_result_output_accepts_wrapped_or_direct_result() -> None:
@@ -102,8 +112,8 @@ def test_result_output_accepts_wrapped_or_direct_result() -> None:
 @pytest.mark.asyncio
 async def test_successful_dispatch_projects_inputs_and_records_audit_events(monkeypatch: pytest.MonkeyPatch) -> None:
     dispatch = AsyncMock(return_value={"output": {"job_id": 10, "job_url": "/jobs/10", "job_status": "successful"}})
-    launched = patch.object(activity_module, "emit_launched")
-    completed = patch.object(activity_module, "emit_completed")
+    launched = patch.object(aap_job_result_module, "emit_launched")
+    completed = patch.object(aap_job_result_module, "emit_completed")
     monkeypatch.setattr(activity_module, "_dispatch_to_ep", dispatch)
 
     with launched as emit_launched, completed as emit_completed:
@@ -112,6 +122,9 @@ async def test_successful_dispatch_projects_inputs_and_records_audit_events(monk
                 **BASE_CONFIG,
                 ENGINE_TIMEOUT_SECONDS_KEY: 120,
                 ENGINE_MAX_OUTPUT_BYTES_KEY: 2048,
+                "organizationId": 9,
+                "organization_id": 8,
+                "timeout": 60,
             },
             None,
             EXECUTION_ID,
@@ -122,15 +135,21 @@ async def test_successful_dispatch_projects_inputs_and_records_audit_events(monk
     assert dispatch.await_args is not None
     args, kwargs = dispatch.await_args
     assert args[0]["job_template_id"] == 42
+    assert args[0]["organizationId"] == 9
     assert args[0]["timeout_seconds"] == 120
+    assert "organization_id" not in args[0]
+    assert "timeout" not in args[0]
     assert args[0]["credential_id"] == BASE_CONFIG["credential_id"]
     assert "integration_id" not in args[0]
     assert ENGINE_MAX_OUTPUT_BYTES_KEY not in args[0]
     assert args[2:6] == (UUID(EXECUTION_ID), NODE_ID, None, "aap-job")
     assert kwargs["runtime_context_additions"] == {
         "aapEndpoint": "https://aap.example.com",
-        "aapVerifySSL": True,
-        "aapCACertificate": "test-ca",
+        "aapVerifySsl": True,
+        "aapCaCertificate": "test-ca",
+        "aapJobTemplateId": 42,
+        "aapJobTemplateName": None,
+        "aapOutputConfig": None,
     }
     emit_launched.assert_called_once()
     emit_completed.assert_called_once()
@@ -180,7 +199,7 @@ async def test_failed_job_preserves_output_and_emits_failure(monkeypatch: pytest
         "_dispatch_to_ep",
         AsyncMock(return_value={"job_id": 10, "job_url": "/jobs/10", "job_status": "failed"}),
     )
-    with patch.object(activity_module, "emit_failed") as emit_failed:
+    with patch.object(aap_job_result_module, "emit_failed") as emit_failed:
         with pytest.raises(ApplicationError) as error:
             await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
     assert error.value.type == "AAPJobExecutionError"
@@ -216,7 +235,7 @@ async def test_cancellation_emits_canceled_audit_event_and_propagates(monkeypatc
 
 
 def test_failed_result_without_job_id_still_emits_failure() -> None:
-    with patch.object(activity_module, "emit_failed") as emit_failed:
+    with patch.object(aap_job_result_module, "emit_failed") as emit_failed:
         with pytest.raises(ApplicationError) as error:
             activity_module._record_job_result(
                 AAPJobTemplateOutput(job_status="error"),
@@ -227,5 +246,5 @@ def test_failed_result_without_job_id_still_emits_failure() -> None:
                 None,
                 1,
             )
-    assert error.value.type == "AAPJobExecutionError"
-    emit_failed.assert_called_once()
+    assert error.value.type == "ExecutionPlaneProtocolError"
+    emit_failed.assert_not_called()

@@ -72,6 +72,16 @@ def _operation(
     )
 
 
+def _activity_row(*, status: str = "running", iteration: int = 0, node_type: str = NodeType.AGENTIC) -> SimpleNamespace:
+    return SimpleNamespace(status=status, iteration=iteration, node_type=node_type)
+
+
+def _session(invocation: object, rows: list[SimpleNamespace]) -> SimpleNamespace:
+    result = MagicMock()
+    result.all.return_value = rows
+    return SimpleNamespace(get=AsyncMock(return_value=invocation), exec=AsyncMock(return_value=result))
+
+
 def _tool(*, handle: str = "tool-1", name: str = "lookup", args_schema: object = None) -> SimpleNamespace:
     return SimpleNamespace(
         metadata={"tool_id": handle} if handle else {},
@@ -86,8 +96,8 @@ async def test_handler_dispatches_authorized_operation(monkeypatch: pytest.Monke
     ctx = _context()
     invocation = _invocation(ctx)
     work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
-    activity = SimpleNamespace(status="running", node_type=NodeType.AGENTIC)
-    session = SimpleNamespace(get=AsyncMock(side_effect=[invocation, activity]))
+    activity = _activity_row()
+    session = _session(invocation, [activity])
     plugin = SimpleNamespace(node_type=NodeType.AGENTIC)
     monkeypatch.setattr(operations, "get_execution_plane_plugin", AsyncMock(return_value=plugin))
     monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: True)
@@ -133,14 +143,7 @@ async def test_handler_rejects_ineligible_requests(
     inv = _invocation(ctx) if invocation in {"running", "completed"} else invocation
     if invocation == "completed" and inv != "completed":
         cast("Any", inv).status = InvocationStatus.COMPLETED
-    act = (
-        SimpleNamespace(
-            status=activity,
-            node_type=NodeType.AGENTIC,
-        )
-        if activity
-        else None
-    )
+    act = _activity_row(status=cast("str", activity)) if activity else None
     if activity == "running" and plugin == "other-node":
         cast("Any", act).node_type = NodeType.SCRIPT_PYTHON
     work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
@@ -152,7 +155,7 @@ async def test_handler_rejects_ineligible_requests(
         if payload == "valid"
         else payload
     )
-    session = SimpleNamespace(get=AsyncMock(side_effect=[inv, act]))
+    session = _session(inv, [act] if act is not None else [])
     plugin_value = SimpleNamespace(node_type=NodeType.AGENTIC) if plugin == "agentic" else plugin
     monkeypatch.setattr(operations, "get_execution_plane_plugin", AsyncMock(return_value=plugin_value))
     monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: bool(revision_ok))
@@ -163,6 +166,73 @@ async def test_handler_rejects_ineligible_requests(
             cast("Any", command),
             cast("Any", SimpleNamespace(session=session)),
         )
+
+
+@pytest.mark.asyncio
+async def test_handler_rejects_work_item_that_does_not_match_invocation_context() -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    handler = operations.AgentOperationCommandHandler()
+
+    with pytest.raises(CommandResourceStateError):
+        await handler.handle(
+            cast("Any", None),
+            _operation(work_item_id=uuid4(), invocation_id=invocation.id),
+            cast("Any", SimpleNamespace(session=_session(invocation, []))),
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("execution_id", "activity_id"),
+    [(None, "agent-node"), ("00000000-0000-0000-0000-000000000010", None)],
+)
+async def test_handler_rejects_invocation_context_without_execution_or_activity(
+    monkeypatch: pytest.MonkeyPatch,
+    execution_id: str | None,
+    activity_id: str | None,
+) -> None:
+    ctx = _context()
+    ctx.execution_id = execution_id
+    ctx.activity_id = activity_id
+    invocation = _invocation(ctx)
+    handler = operations.AgentOperationCommandHandler()
+    monkeypatch.setattr(handler, "_matches_active_invocation", lambda *_: True)
+
+    with pytest.raises(CommandResourceStateError):
+        await handler.handle(
+            cast("Any", None),
+            _operation(work_item_id=uuid4(), invocation_id=invocation.id),
+            cast("Any", SimpleNamespace(session=_session(invocation, []))),
+        )
+
+
+@pytest.mark.asyncio
+async def test_handler_correlates_agent_operation_to_loop_iteration(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    ctx.activity_id = "agent-node_iter_2"
+    invocation = _invocation(ctx)
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id)
+    activity = _activity_row(iteration=2)
+    session = _session(invocation, [activity])
+    monkeypatch.setattr(
+        operations,
+        "get_execution_plane_plugin",
+        AsyncMock(return_value=SimpleNamespace(node_type=NodeType.AGENTIC)),
+    )
+    monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: True)
+    handler = operations.AgentOperationCommandHandler()
+    resolve = AsyncMock(return_value={"content": "ok"})
+    monkeypatch.setattr(handler, "_resolve_operation", resolve)
+
+    await handler.handle(
+        cast("Any", None),
+        _operation(work_item_id=work_id, invocation_id=invocation.id),
+        cast("Any", SimpleNamespace(session=session)),
+    )
+
+    assert session.exec.await_count == 1
+    resolve.assert_awaited_once()
 
 
 def test_matches_active_invocation_checks_stable_work_identity() -> None:

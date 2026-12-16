@@ -469,6 +469,12 @@
     },
     {
       "kind": "page",
+      "parameters": ["workflowId", "stepId"],
+      "sources": ["appRoute", "router"],
+      "template": "/workflow-builder/$workflowId/steps/$stepId"
+    },
+    {
+      "kind": "page",
       "parameters": [],
       "sources": ["appRoute", "navigation", "router"],
       "template": "/workflow-builder/new"

@@ -5,7 +5,7 @@ the AAP gateway from the control-plane worker. AO still owns the user
 integration: the resolved AAP integration is projected into the work item's
 runtime context (endpoint and TLS material), and the node's credential
 reference is converted into a credential binding for the Action's
-``syntara.aap.credential`` recipe. Neither the integration endpoint nor the
+``syntara.aap.auth`` recipe. Neither the integration endpoint nor the
 credential is author input.
 """
 
@@ -21,6 +21,14 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.workflow_core.models import AAPWorkflowJobTemplateExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.common import HEARTBEAT_STOP_MONITOR
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_runtime_context import (
+    AAP_CA_CERTIFICATE_CONTEXT_KEY,
+    AAP_ENDPOINT_CONTEXT_KEY,
+    AAP_JOB_TEMPLATE_ID_CONTEXT_KEY,
+    AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY,
+    AAP_OUTPUT_CONFIG_CONTEXT_KEY,
+    AAP_VERIFY_SSL_CONTEXT_KEY,
+)
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
     emit_aap_terminal_work_item_failure,
     project_aap_workflow_result,
@@ -34,20 +42,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = structlog.stdlib.get_logger(__name__)
-
-# Runtime-context keys consumed by the AAP Workflow container step. The step
-# validates the endpoint and TLS settings before touching the credential and
-# targets this endpoint only, so the credential cannot be redirected.
-_AAP_ENDPOINT_CONTEXT_KEY = "aapEndpoint"
-_AAP_VERIFY_SSL_CONTEXT_KEY = "aapVerifySsl"
-_AAP_CA_CERTIFICATE_CONTEXT_KEY = "aapCaCertificate"
-# Context keys echoed back in the work item's Completion command and consumed
-# by the AO-owned callback normalization (see the completion command handler).
-# They carry no secrets: the template identifiers are node configuration and
-# the output config maps output field names to node output names.
-_AAP_TEMPLATE_ID_CONTEXT_KEY = "aapJobTemplateId"
-_AAP_TEMPLATE_NAME_CONTEXT_KEY = "aapJobTemplateName"
-_AAP_OUTPUT_CONFIG_CONTEXT_KEY = "aapOutputConfig"
 
 _RESOLVED_INTEGRATION_FIELD = "_resolved_integration"
 
@@ -73,8 +67,8 @@ def _aap_runtime_context(input_config: dict[str, Any]) -> dict[str, object]:
 
     verify_ssl = bool(resolved_integration.get("verify_ssl", True))
     context: dict[str, object] = {
-        _AAP_ENDPOINT_CONTEXT_KEY: base_url,
-        _AAP_VERIFY_SSL_CONTEXT_KEY: verify_ssl,
+        AAP_ENDPOINT_CONTEXT_KEY: base_url,
+        AAP_VERIFY_SSL_CONTEXT_KEY: verify_ssl,
     }
     # The container step rejects a CA certificate combined with disabled
     # verification, while the in-process TLS helper ignores the CA in that
@@ -82,7 +76,7 @@ def _aap_runtime_context(input_config: dict[str, Any]) -> dict[str, object]:
     # verification is enabled.
     ca_certificate = resolved_integration.get("ca_certificate")
     if verify_ssl and ca_certificate:
-        context[_AAP_CA_CERTIFICATE_CONTEXT_KEY] = ca_certificate
+        context[AAP_CA_CERTIFICATE_CONTEXT_KEY] = ca_certificate
     return context
 
 
@@ -135,14 +129,14 @@ async def execute_aap_workflow_ep_activity(
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
     runtime_context = _aap_runtime_context(input_config)
-    base_url = str(runtime_context[_AAP_ENDPOINT_CONTEXT_KEY])
+    base_url = str(runtime_context[AAP_ENDPOINT_CONTEXT_KEY])
     template_id = config.workflow_job_template_id
     # The callback path normalizes the Completion result with the same
     # projection as the fast path below; it re-derives the projection inputs
     # from these echoed context keys plus the persisted execution row.
-    runtime_context[_AAP_TEMPLATE_ID_CONTEXT_KEY] = config.workflow_job_template_id
-    runtime_context[_AAP_TEMPLATE_NAME_CONTEXT_KEY] = config.workflow_job_template_name
-    runtime_context[_AAP_OUTPUT_CONFIG_CONTEXT_KEY] = output_config
+    runtime_context[AAP_JOB_TEMPLATE_ID_CONTEXT_KEY] = config.workflow_job_template_id
+    runtime_context[AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY] = config.workflow_job_template_name
+    runtime_context[AAP_OUTPUT_CONFIG_CONTEXT_KEY] = output_config
 
     # ``integration_id`` is an AO-only identifier: the resolved integration is
     # projected into the runtime context above, and the plugin's input schema
