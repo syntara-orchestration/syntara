@@ -32,23 +32,23 @@ describe('accessManagementPaths', () => {
   describe('typed detail destinations', () => {
     it('builds route options with the correct params', () => {
       expect(getUserDetailDestination('u-123')).toEqual({
-        to: ACCESS_MANAGEMENT_DETAIL_ROUTES.user,
+        to: '/system-administration/access-management/users/$userId',
         params: { userId: 'u-123' },
       })
       expect(getGroupDetailDestination('g-456')).toEqual({
-        to: ACCESS_MANAGEMENT_DETAIL_ROUTES.group,
+        to: '/system-administration/access-management/groups/$groupId',
         params: { groupId: 'g-456' },
       })
       expect(getProjectDetailDestination('proj-456')).toEqual({
-        to: ACCESS_MANAGEMENT_DETAIL_ROUTES.project,
+        to: '/system-administration/access-management/projects/$projectId',
         params: { projectId: 'proj-456' },
       })
       expect(getServiceAccountDetailDestination('sa-789')).toEqual({
-        to: ACCESS_MANAGEMENT_DETAIL_ROUTES.serviceAccount,
+        to: '/system-administration/access-management/service-accounts/$serviceAccountId',
         params: { serviceAccountId: 'sa-789' },
       })
       expect(getPrincipalDetailDestination(RolePrincipalType.GROUP, 'g-456')).toEqual({
-        to: ACCESS_MANAGEMENT_DETAIL_ROUTES.group,
+        to: '/system-administration/access-management/groups/$groupId',
         params: { groupId: 'g-456' },
       })
     })
