@@ -1,10 +1,21 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
+
 import type { AdjacentSteps } from './panels/hooks/useAdjacentSteps'
 import { StepEditorLayout } from './StepEditorLayout'
+
+function renderWithProviders(ui: ReactElement) {
+  const view = render(<FeatureFlagsProvider>{ui}</FeatureFlagsProvider>)
+  return {
+    ...view,
+    rerender: (nextUi: ReactElement) => view.rerender(<FeatureFlagsProvider>{nextUi}</FeatureFlagsProvider>),
+  }
+}
 
 vi.mock('./panels/InputPanel', () => ({
   InputPanel: ({
@@ -76,7 +87,9 @@ describe('StepEditorLayout', () => {
   })
 
   it('renders InputPanel in left column when showInputPanel is true and nodeId is provided', () => {
-    render(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={true} nodeId="node-42" />)
+    renderWithProviders(
+      <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={true} nodeId="node-42" />
+    )
 
     const inputPanel = screen.getByTestId('input-panel')
     expect(inputPanel).toBeInTheDocument()
@@ -84,25 +97,29 @@ describe('StepEditorLayout', () => {
   })
 
   it('does not render InputPanel when showInputPanel is false', () => {
-    render(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} nodeId="node-42" />)
+    renderWithProviders(
+      <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} nodeId="node-42" />
+    )
 
     expect(screen.queryByTestId('input-panel')).not.toBeInTheDocument()
   })
 
   it('renders parameters content in center column', () => {
-    render(<StepEditorLayout parametersContent={<div>My Parameters Content</div>} showInputPanel={false} />)
+    renderWithProviders(
+      <StepEditorLayout parametersContent={<div>My Parameters Content</div>} showInputPanel={false} />
+    )
 
     expect(screen.getByText('My Parameters Content')).toBeInTheDocument()
   })
 
   it('renders OutputPanel in right column', () => {
-    render(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} />)
+    renderWithProviders(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} />)
 
     expect(screen.getByTestId('output-panel')).toBeInTheDocument()
   })
 
   it('passes executionId to useStepExecutionData hook', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={false}
@@ -115,7 +132,9 @@ describe('StepEditorLayout', () => {
   })
 
   it('passes empty string nodeId to hook when nodeId is not provided', () => {
-    render(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} executionId="exec-99" />)
+    renderWithProviders(
+      <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} executionId="exec-99" />
+    )
 
     expect(mockUseStepExecutionData).toHaveBeenCalledWith('', 'exec-99', undefined)
   })
@@ -127,7 +146,7 @@ describe('StepEditorLayout', () => {
       isLoading: false,
     })
 
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={true}
@@ -146,7 +165,7 @@ describe('StepEditorLayout', () => {
       isLoading: false,
     })
 
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={false}
@@ -159,7 +178,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('passes sourceNodeId to InputPanel when provided', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={true}
@@ -173,7 +192,9 @@ describe('StepEditorLayout', () => {
   })
 
   it('does not render sourceNodeId indicator when not provided', () => {
-    render(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={true} nodeId="node-1" />)
+    renderWithProviders(
+      <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={true} nodeId="node-1" />
+    )
 
     expect(screen.queryByTestId('input-source-node')).not.toBeInTheDocument()
   })
@@ -183,7 +204,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <>
           <form id="test-form" data-testid="test-form">
             <input type="text" />
@@ -212,7 +233,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <>
           <div id="test-form">Not a form</div>
           <StepEditorLayout
@@ -235,7 +256,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -251,7 +272,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('displays Update button in edit mode', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -265,7 +286,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('defaults to edit mode when mode prop is not provided', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -283,7 +304,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <>
           <form id="test-form" data-testid="test-form">
             <input type="text" />
@@ -312,7 +333,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <>
           <div id="test-form">Not a form</div>
           <StepEditorLayout
@@ -335,7 +356,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -351,7 +372,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('displays Create button in add mode', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -366,7 +387,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('does not render action buttons when showClose is false', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={true}
@@ -380,7 +401,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('renders header icon when provided', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={false}
@@ -392,7 +413,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('renders header content when provided', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={false}
@@ -404,7 +425,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('renders header actions when provided', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={false}
@@ -417,7 +438,7 @@ describe('StepEditorLayout', () => {
 
   describe('Cancel button', () => {
     it('renders Cancel button when showClose is true in edit mode', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -431,7 +452,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('renders Cancel button when showClose is true in add mode', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -448,7 +469,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <>
           <form id="test-form" data-testid="test-form">
             <input type="text" />
@@ -477,7 +498,7 @@ describe('StepEditorLayout', () => {
       const user = userEvent.setup()
       const onClose = vi.fn()
 
-      render(
+      renderWithProviders(
         <>
           <form id="test-form" data-testid="test-form">
             <input type="text" />
@@ -503,7 +524,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('does not render Cancel button when showClose is false', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={true}
@@ -517,7 +538,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('has no accessibility violations', async () => {
-    const { container } = render(
+    const { container } = renderWithProviders(
       <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={true} nodeId="node-1" />
     )
 
@@ -526,7 +547,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('moves focus into the step panel when a step opens', async () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} nodeId="node-1" mode="edit" />
     )
 
@@ -536,7 +557,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('does not expose the step panel as a dialog', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={false}
@@ -552,7 +573,7 @@ describe('StepEditorLayout', () => {
 
   describe('step panel heading', () => {
     it('renders a screen-reader heading when heading text is set without visible header content', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={false}
@@ -567,7 +588,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('renders a visible heading when heading text and header content are both present', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={false}
@@ -584,7 +605,7 @@ describe('StepEditorLayout', () => {
   })
 
   it('does not render navigation arrows when showNavigation is false', () => {
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={true}
@@ -606,7 +627,7 @@ describe('StepEditorLayout', () => {
       downstream: [{ id: 'next-node', name: 'Next', type: 'action' }],
     })
 
-    render(
+    renderWithProviders(
       <StepEditorLayout
         parametersContent={<div>Parameters</div>}
         showInputPanel={true}
@@ -625,7 +646,7 @@ describe('StepEditorLayout', () => {
 
   describe('DocumentationButton', () => {
     it('renders an enabled external link when docLink is provided', () => {
-      render(
+      renderWithProviders(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
           showInputPanel={false}
@@ -641,7 +662,7 @@ describe('StepEditorLayout', () => {
     })
 
     it('hides the Documentation control when docLink is not provided', () => {
-      render(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} />)
+      renderWithProviders(<StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} />)
 
       expect(screen.queryByRole('link', { name: /Documentation/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Documentation/i })).not.toBeInTheDocument()

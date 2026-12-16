@@ -68,6 +68,28 @@ async def test_post_workflow_invalid_definition(jwt_client: AsyncClient, test_pr
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("is_import", [False, True])
+async def test_post_workflow_reports_malformed_trigger_entry(
+    jwt_client: AsyncClient, test_project_id: str, *, is_import: bool
+) -> None:
+    definition = create_minimal_workflow_definition()
+    definition["triggers"].append("invalid trigger")
+    response = await jwt_client.post(
+        "/api/v1/workflows",
+        json={
+            "name": "malformed-trigger-entry",
+            "project_id": test_project_id,
+            "workflow_definition": definition,
+            "is_import": is_import,
+        },
+    )
+
+    assert response.status_code == 201
+    findings = response.json()["validation_result"]["findings"]
+    assert any(finding["category"] == "schema_violation" for finding in findings)
+
+
+@pytest.mark.asyncio
 async def test_post_workflow_missing_name(jwt_client: AsyncClient, test_project_id: str) -> None:
     """Test creating a workflow without a name.
 
