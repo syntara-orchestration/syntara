@@ -78,7 +78,13 @@ def _validate_kind_labels(labels: object, condition: str) -> str | None:
 
 
 def validate_node_kind_statements(statements: list[dict[str, Any]]) -> str | None:
-    """Reject invalid step labels, leaving conditions on other resources alone."""
+    """Reject invalid kind selectors and unusable condition keys on step-type statements.
+
+    Step-type evaluation supplies only the ``kind`` label — never resource
+    metadata or any other condition input — so a condition the engine cannot
+    satisfy (e.g. ``resource_metadata``) would silently never match and a deny
+    would fail open. Conditions on other resources are left alone.
+    """
     for statement in statements:
         if not any(action.partition(":")[0] == NODE_RESOURCE_TYPE for action in statement.get("actions", [])):
             continue
@@ -87,6 +93,13 @@ def validate_node_kind_statements(statements: list[dict[str, Any]]) -> str | Non
             continue
         if not isinstance(conditions, dict):
             return "Step type conditions must be an object"
+        unsupported = set(conditions) - {"resource_labels", "resource_labels_not"}
+        if unsupported:
+            return (
+                f"Step type statements do not support condition keys: {', '.join(sorted(unsupported))}. "
+                "Only kind selectors ('resource_labels'/'resource_labels_not' with a 'kind' label) "
+                "are supported; step-type evaluation supplies no other condition input."
+            )
         for condition in ("resource_labels", "resource_labels_not"):
             error = _validate_kind_labels(conditions.get(condition), condition)
             if error:

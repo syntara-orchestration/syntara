@@ -384,6 +384,10 @@ Step-type `kind` selectors in both allow and deny policies accept any
 non-empty string, including kinds that are not registered yet. This lets policies be prepared before a
 new step type ships; they match when a resource emits that exact kind. Only
 the `kind` label is supported. Omitting the selector covers every step kind.
+Step-type statements accept only these kind selectors as conditions: other
+condition keys, including `resource_metadata`, are rejected at validation,
+because step-type evaluation supplies no resource metadata — such a condition
+could never match and a deny would silently fail open.
 
 A globally assigned `any` deny applies in every project. Project role
 assignments narrow a statement to that project, even if its original scope
