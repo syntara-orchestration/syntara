@@ -98,6 +98,43 @@ def test_other_resource_conditions_unchanged() -> None:
     )
 
 
+_EFFECTS = ["allow", "deny"]
+
+
+@pytest.mark.parametrize("effect", _EFFECTS)
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        {"resource_metadata": {"owner": "ops"}},
+        # Even a falsy value is rejected: the key can never be satisfied.
+        {"resource_metadata": {}},
+        {"user_labels": {"team": "platform"}},
+        {"user_metadata": {"clearance": "high"}},
+        {"group_labels": {"department": "engineering"}},
+        {"principal_urn": "urn:example:principal"},
+        {"resource_labels": {"kind": "script_bash"}, "user_labels": {"team": "platform"}},
+    ],
+)
+def test_unsupported_step_type_condition_keys_rejected(effect: str, conditions: dict[str, Any]) -> None:
+    """Step-type evaluation supplies only the kind label, so other keys would never match."""
+    statements = [{"effect": effect, "actions": ["step_type:write"], "conditions": conditions}]
+    error = validate_node_kind_statements(statements)
+    assert error is not None
+    assert "do not support condition keys" in error
+    unsupported = set(conditions) - {"resource_labels", "resource_labels_not"}
+    assert all(key in error for key in unsupported)
+
+
+@pytest.mark.parametrize("effect", _EFFECTS)
+@pytest.mark.parametrize("condition", ["resource_labels", "resource_labels_not"])
+def test_kind_selectors_remain_valid_for_both_effects(effect: str, condition: str) -> None:
+    """The allowlist keeps the two kind selectors working for allow and deny."""
+    statements = [
+        {"effect": effect, "actions": ["step_type:write"], "conditions": {condition: {"kind": "script_bash"}}}
+    ]
+    assert validate_node_kind_statements(statements) is None
+
+
 @pytest.mark.parametrize("node", [{}, {"type": None}, {"type": ""}, {"type": []}])
 def test_node_labels_without_a_type(node: dict[str, Any]) -> None:
     """Incomplete steps have no policy labels."""

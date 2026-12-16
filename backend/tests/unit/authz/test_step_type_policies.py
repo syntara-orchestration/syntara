@@ -63,6 +63,8 @@ def test_resource_actions_endpoint_lists_only_write(policy_client: tuple[TestCli
         ({"resource_labels": {"kind": "script_bash", "language": "bash"}}, "Unsupported step type labels: language"),
         ({"resource_labels_not": {"model": "unapproved"}}, "Unsupported step type labels: model"),
         ({"resource_labels": ["script_bash"]}, "must be an object"),
+        ({"resource_metadata": {"owner": "ops"}}, "do not support condition keys"),
+        ({"user_labels": {"team": "platform"}}, "do not support condition keys"),
     ],
 )
 def test_invalid_step_type_returns_422(
