@@ -85,7 +85,11 @@ class UserCreate(SQLModel):
     @field_validator("username")
     @classmethod
     def check_username_normalized(cls, v: str) -> str:
-        """Trim and drop invisible characters so usernames cannot spoof each other."""
+        """Store usernames in their normalized form so they cannot spoof each other.
+
+        NFKC, invisible characters dropped, lowercased, NFKC again,
+        surrounding whitespace trimmed and inner whitespace collapsed.
+        """
         return normalize_username_or_raise(v)
 
 
@@ -126,7 +130,12 @@ class UserUpdate(SQLModel):
     @field_validator("username")
     @classmethod
     def check_username_normalized(cls, v: str | None) -> str | None:
-        """Trim and drop invisible characters so usernames cannot spoof each other."""
+        """Store usernames in their normalized form so they cannot spoof each other.
+
+        NFKC, invisible characters dropped, lowercased, NFKC again,
+        surrounding whitespace trimmed and inner whitespace collapsed.
+        None passes through for partial updates.
+        """
         if v is None:
             return None
         return normalize_username_or_raise(v)
