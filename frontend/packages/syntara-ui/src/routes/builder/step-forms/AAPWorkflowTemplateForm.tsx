@@ -50,15 +50,19 @@ function AAPFormFields({
   extraVarsEditorRef: React.RefObject<ExpandableCodeEditorHandle | null>
 }>) {
   const isVersionView = useIsVersionView()
-  const { control } = useFormContext<AAPWorkflowTemplateFormData>()
+  const { control, setValue, getValues } = useFormContext<AAPWorkflowTemplateFormData>()
 
-  const expressionMode = Boolean(useWatch({ name: 'use_input_variables' }))
+  const expressionMode = Boolean(useWatch({ control, name: 'use_input_variables' }))
+  const organizationName = useWatch({ control, name: 'organization_name' }) ?? ''
+  const workflowTemplateName = useWatch({ control, name: 'workflow_job_template_name' }) ?? ''
+  const workflowTemplateId = useWatch({ control, name: 'workflow_job_template_id' })
 
   const browser = useAAPBrowser(
     selectedCredentialId,
     {
-      organization: initialData?.organization_name,
-      templateId: initialData?.workflow_job_template_id,
+      organization: organizationName || initialData?.organization_name,
+      templateId: workflowTemplateId ?? initialData?.workflow_job_template_id,
+      templateName: expressionMode ? undefined : workflowTemplateName || initialData?.workflow_job_template_name,
     },
     'workflow',
     selectedIntegrationId
@@ -75,6 +79,23 @@ function AAPFormFields({
       onHeaderContentChange?.(null)
     }
   }, [nameField, onHeaderContentChange])
+
+  useEffect(() => {
+    if (expressionMode || browser.loadingTemplates) return
+    const savedName = getValues('workflow_job_template_name')
+    if (!savedName || getValues('workflow_job_template_id')) return
+    const match = browser.workflowTemplates.find((template) => template.name === savedName)
+    if (!match) return
+    browser.selectTemplate(match.id)
+    setValue('workflow_job_template_id', match.id)
+  }, [browser, expressionMode, getValues, setValue])
+
+  useEffect(() => {
+    if (expressionMode || browser.loadingTemplateDetail) return
+    const detail = browser.workflowTemplateDetail
+    if (!detail || getValues('workflow_job_template_id') === detail.id) return
+    setValue('workflow_job_template_id', detail.id)
+  }, [browser.workflowTemplateDetail, browser.loadingTemplateDetail, expressionMode, getValues, setValue])
 
   const parametersContent = (
     <Stack hasGutter>

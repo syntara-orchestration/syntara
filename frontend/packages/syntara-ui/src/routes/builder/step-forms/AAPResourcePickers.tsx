@@ -128,6 +128,16 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
             />
           )}
         </SynFormField>
+        {browser.templateResolutionStatus === 'notFound' && (
+          <FormHelperText>
+            <HelperText>
+              <HelperTextItem variant="warning">
+                No job template with this name was found in the selected organization. Check the name or pick a template
+                from the list.
+              </HelperTextItem>
+            </HelperText>
+          </FormHelperText>
+        )}
         {browser.templateDetail?.url && isValidAAPTemplateURL(browser.templateDetail.url) && (
           <FormHelperText>
             <HelperText>

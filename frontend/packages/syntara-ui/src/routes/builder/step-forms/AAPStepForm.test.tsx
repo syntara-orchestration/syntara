@@ -177,6 +177,7 @@ const baseMockAAPBrowserData = {
   loadingLabels: false,
   loadingTemplateDetail: false,
   templateDetail: undefined,
+  templateResolutionStatus: 'idle' as const,
   error: null,
   retryAll: mockRetryAll,
   searchOrganizations: vi.fn(),
@@ -286,6 +287,32 @@ describe('AAPStepForm', () => {
     // Typeahead shows selected value in the input when closed
     expect(screen.getByDisplayValue('Default')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Deploy App')).toBeInTheDocument()
+  })
+
+  it('loads prompt-on-launch fields when reopening with job template name but no id', () => {
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          integration_id: 'int-123',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          use_input_variables: false,
+        }}
+      />
+    )
+
+    expect(mockUseAAPBrowser).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        organization: 'Default',
+        jobTemplateName: 'Deploy App',
+      }),
+      undefined,
+      'int-123'
+    )
+    expect(screen.getByLabelText('Extra Variables')).toBeInTheDocument()
   })
 
   it('passes projectId to CredentialSelector', async () => {
@@ -671,6 +698,45 @@ describe('AAPStepForm', () => {
 
       expect(screen.getByRole('switch', { name: 'Use input variables' })).not.toBeChecked()
       expect(screen.queryByPlaceholderText('{"key": "value"} or drag expression')).not.toBeInTheDocument()
+    })
+
+    it('shows saved extra vars after reopening picker mode with template name only', async () => {
+      mockUseAAPBrowser.mockReturnValue(createMockAAPBrowser(defaultTemplateDetail))
+
+      const savedExtraVars = '{"key": "value"}'
+      const { unmount } = renderWithHeader(
+        <AAPStepForm
+          onSubmit={mockOnSubmit}
+          onCancel={vi.fn()}
+          initialData={{
+            name: 'Deploy with vars',
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            use_input_variables: true,
+            extra_vars: savedExtraVars,
+          }}
+        />
+      )
+
+      unmount()
+
+      renderWithHeader(
+        <AAPStepForm
+          onSubmit={mockOnSubmit}
+          onCancel={vi.fn()}
+          initialData={{
+            name: 'Deploy with vars',
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            use_input_variables: false,
+            extra_vars: savedExtraVars,
+          }}
+        />
+      )
+
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: 'Extra Variables' })).toHaveValue(savedExtraVars)
+      })
     })
   })
 })

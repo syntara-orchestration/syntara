@@ -114,6 +114,16 @@ export function AAPWorkflowTemplateResourcePickers({ browser }: AAPWorkflowTempl
             />
           )}
         </SynFormField>
+        {browser.templateResolutionStatus === 'notFound' && (
+          <FormHelperText>
+            <HelperText>
+              <HelperTextItem variant="warning">
+                No workflow template with this name was found in the selected organization. Check the name or pick a
+                template from the list.
+              </HelperTextItem>
+            </HelperText>
+          </FormHelperText>
+        )}
         {workflowTemplateDetail?.url && isValidAAPTemplateURL(workflowTemplateDetail.url) && (
           <FormHelperText>
             <HelperText>
