@@ -1203,3 +1203,45 @@ async def test_completion_schema_validation_error_omits_payload_values(invalid_v
     logger.debug.assert_called_once()
     logged_error = logger.debug.call_args.kwargs["validation_error"]
     assert "secret-value" in str(logged_error)
+
+
+@pytest.mark.parametrize("outcome", [CompletionStatus.COMPLETED, CompletionStatus.FAILED, CompletionStatus.CANCELLED])
+@pytest.mark.parametrize(
+    ("outputs", "expected"), [(None, None), ({}, {}), ({"code": "${result.status_code}"}, {"code": 200})]
+)
+async def test_http_completion_uses_packaged_contract_and_temporal_identity(
+    callback, monkeypatch, outcome, outputs, expected
+):
+    from syntara.execution_plane.commands import completion as completion_module
+    from syntara.execution_plane.registry.seeder import _load_manifest
+    from syntara.workflow_core.models import NodeType
+
+    app, temporal, _, execution = callback
+    execution.workflow_version.workflow_definition["nodes"] = [
+        {"id": "script", "type": "http_request", "parameters": {"method": "GET", "url": "https://example.com"}}
+    ]
+    execution.workflow_version.workflow_definition["nodes"][0]["outputs"] = outputs
+    plugin = SimpleNamespace(name="http-request", manifest=_load_manifest("http-request.yaml", "http-request"))
+    lookup = AsyncMock(return_value=plugin)
+    monkeypatch.setattr(completion_module, "get_execution_plane_plugin_by_node_type", lookup)
+    result = {"output": {"status_code": 200, "body": {"ok": True}, "headers": {}, "elapsed": 0.1}}
+    body = _completion_for_execution(execution).model_dump(mode="json")
+    body["command"]["payload"].update(status=outcome, result=result)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=body)
+    assert response.status_code == 200, response.text
+    if outcome is CompletionStatus.COMPLETED:
+        assert lookup.await_args.args[1] is NodeType.HTTP_REQUEST
+        temporal.complete_async_activity.assert_awaited_once_with(
+            temporal_workflow_id="workflow-id",
+            activity_id="script",
+            result=result if expected is None else {"output": expected},
+        )
+    elif outcome is CompletionStatus.CANCELLED:
+        temporal.report_cancellation_async_activity.assert_awaited_once_with(
+            temporal_workflow_id="workflow-id", activity_id="script"
+        )
+    else:
+        temporal.fail_async_activity.assert_awaited_once()
+        error = temporal.fail_async_activity.await_args.kwargs["error"]
+        assert error.details[0]["output"] == (result["output"] if expected is None else expected)

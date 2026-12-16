@@ -721,6 +721,41 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             self._has_unhandled_failure = True
         self._mark_downstream_as_skipped(node_id, graph)
 
+    def _mark_loop_namespace_failed(self, loop_id: str, error_msg: str) -> None:
+        """Record the failure on the loop's result namespace, when present."""
+        if not self.resolver.has_namespace(loop_id):
+            return
+        ns = self.resolver.get_namespace(loop_id)
+        if isinstance(ns, dict):
+            ns["status"] = "failed"
+            ns["error"] = error_msg
+
+    def _route_failed_loop(self, loop_id: str, failed_node_id: str, graph: WorkflowGraph) -> bool:
+        """Route a failed loop per its continue_on_failure setting.
+
+        Returns True when the loop absorbs the failure (continue_on_failure)
+        and False when the failure must propagate further upward.
+        """
+        loop_node = graph.get_node(loop_id)
+        cof = resolve_continue_on_failure(loop_node, self._runtime_settings)
+        error_msg = f"Loop body node '{failed_node_id}' failed"
+        self.failed_nodes[loop_id] = error_msg
+        self._mark_loop_namespace_failed(loop_id, error_msg)
+
+        if cof:
+            self._cof_failed_nodes.add(loop_id)
+            self.node_control_data[loop_id] = {"next_port": "complete"}
+            self._timed_out_converge_nodes.add(loop_id)
+            workflow.logger.info(
+                f"Loop {loop_id} marked as failed (continue_on_failure) due to body failure: {failed_node_id}"
+            )
+        else:
+            if loop_id not in self._converge_branch_nodes:
+                self._has_unhandled_failure = True
+            self._mark_downstream_as_skipped(loop_id, graph)
+            workflow.logger.info(f"Loop {loop_id} marked as failed due to body failure: {failed_node_id}")
+        return cof
+
     def _propagate_loop_body_failure(
         self,
         failed_node_id: str,
@@ -744,30 +779,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if parent_loop_id is None or parent_loop_id in self.failed_nodes:
             return
 
-        loop_node = graph.get_node(parent_loop_id)
-        cof = resolve_continue_on_failure(loop_node, self._runtime_settings)
-
-        error_msg = f"Loop body node '{failed_node_id}' failed"
-        self.failed_nodes[parent_loop_id] = error_msg
-
-        if self.resolver.has_namespace(parent_loop_id):
-            ns = self.resolver.get_namespace(parent_loop_id)
-            if isinstance(ns, dict):
-                ns["status"] = "failed"
-                ns["error"] = error_msg
-
-        if cof:
-            self._cof_failed_nodes.add(parent_loop_id)
-            self.node_control_data[parent_loop_id] = {"next_port": "complete"}
-            self._timed_out_converge_nodes.add(parent_loop_id)
-            workflow.logger.info(
-                f"Loop {parent_loop_id} marked as failed (continue_on_failure) due to body failure: {failed_node_id}"
-            )
-        else:
-            if parent_loop_id not in self._converge_branch_nodes:
-                self._has_unhandled_failure = True
-            self._mark_downstream_as_skipped(parent_loop_id, graph)
-            workflow.logger.info(f"Loop {parent_loop_id} marked as failed due to body failure: {failed_node_id}")
+        cof = self._route_failed_loop(parent_loop_id, failed_node_id, graph)
 
         self._check_converge_successors(parent_loop_id, graph, pending_tasks)
         if not cof:
@@ -946,15 +958,22 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not active_node_ids:
             return
 
+        activity_ids = sorted(
+            {
+                activity_id
+                for node_id in active_node_ids
+                for activity_id in getattr(self, "_active_ep_activity_ids", {}).get(node_id, {node_id})
+            }
+        )
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
-                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
+                f"cancel-execution-plane:{','.join(activity_ids)}",
             )
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, active_node_ids, reason],
+                    args=[self.execution_id, activity_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
@@ -1256,6 +1275,19 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         return False
 
+    def _failed_predecessor_blocks_all(self, pred_id: str, strategy: ConvergeStrategy) -> bool:
+        """Whether a failed predecessor blocks convergence under strategy 'all'."""
+        return (
+            strategy == ConvergeStrategy.ALL and pred_id in self.failed_nodes and pred_id not in self._cof_failed_nodes
+        )
+
+    def _meets_any_strategy(self, node_id: str, completed_count: int, n_required: int | None) -> bool:
+        """Whether enough predecessors completed for an 'any' converge node."""
+        if n_required is None:
+            workflow.logger.error(f"Converge node {node_id} has strategy='any' but no n_required")
+            return False
+        return completed_count >= int(n_required)
+
     def _are_predecessors_complete(self, node_id: str, graph: WorkflowGraph) -> bool:
         """Check if predecessors of a converge node satisfy its convergence strategy.
 
@@ -1281,11 +1313,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         completed_count = 0
 
         for pred_id in predecessor_ids:
-            if (
-                strategy == ConvergeStrategy.ALL
-                and pred_id in self.failed_nodes
-                and pred_id not in self._cof_failed_nodes
-            ):
+            if self._failed_predecessor_blocks_all(pred_id, strategy):
                 return False
 
             result = self._evaluate_predecessor(pred_id, graph)
@@ -1295,10 +1323,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 return False
 
         if strategy == ConvergeStrategy.ANY:
-            if n_required is None:
-                workflow.logger.error(f"Converge node {node_id} has strategy='any' but no n_required")
-                return False
-            return completed_count >= int(n_required)
+            return self._meets_any_strategy(node_id, completed_count, n_required)
 
         return True
 
@@ -1501,6 +1526,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # among its own body nodes while that task is pending.
         return loop_id in pending_tasks or any(node_id in pending_tasks for node_id in loop_body_nodes)
 
+    def _collect_node_iteration_results(self, node_id: str, loop_results: dict[str, list[Any]]) -> None:
+        """Append one executed node's fields to the loop's per-iteration aggregation."""
+        if not self.resolver.has_namespace(node_id):
+            return  # Skip nodes that didn't execute (e.g., skipped by condition)
+        node_result = self.resolver.get_namespace(node_id)
+        if isinstance(node_result, dict):
+            for field_name, field_value in node_result.items():
+                namespaced_key = f"{node_id}.{field_name}"
+                loop_results.setdefault(namespaced_key, []).append(field_value)
+
     def _clear_loop_body(self, loop_id: str) -> None:
         """Clear loop body nodes from tracking to allow re-execution.
 
@@ -1511,26 +1546,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             loop_id: Loop node ID
 
         """
-        # Initialize iteration_results for this loop if not exists
-        if loop_id not in self.loop_iteration_results:
-            self.loop_iteration_results[loop_id] = {}
-
-        # Find all loop body nodes
         loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
 
         # Collect iteration results for aggregation
-        loop_results = self.loop_iteration_results[loop_id]
-
+        loop_results = self.loop_iteration_results.setdefault(loop_id, {})
         for node_id in loop_body_nodes:
-            if not self.resolver.has_namespace(node_id):
-                continue  # Skip nodes that didn't execute (e.g., skipped by condition)
-            node_result = self.resolver.get_namespace(node_id)
-            if isinstance(node_result, dict):
-                for field_name, field_value in node_result.items():
-                    namespaced_key = f"{node_id}.{field_name}"
-                    if namespaced_key not in loop_results:
-                        loop_results[namespaced_key] = []
-                    loop_results[namespaced_key].append(field_value)
+            self._collect_node_iteration_results(node_id, loop_results)
 
         # Clear from loop_body_map to allow fresh tracking on next iteration.
         # Also reset loop_state / iteration_results for body nodes that are
@@ -1595,6 +1616,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             args.extend(extra_args)
 
         retry_policy = resolve_retry_policy(node, self._runtime_settings)
+        if node_type == NodeType.HTTP_REQUEST and (
+            workflow.patched("http-ep-dispatch-v2")
+            or (
+                resolved_parameters.get("execution_profile") is not None
+                and workflow.patched("http-ep-request-retries-v1")
+            )
+        ):
+            args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
+            return await self._execute_http_ep_attempts(
+                node, resolved_activity_name, args, timeout_seconds, retry_policy
+            )
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the
         # beats are dropped and cancelling the workflow leaves a long-running
@@ -1616,6 +1648,55 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 heartbeat_timeout=heartbeat_timeout,
                 retry_policy=retry_policy,
             ),
+        )
+
+    async def _execute_http_ep_attempts(
+        self,
+        node: ActivityNode,
+        activity_name: str,
+        args: list[Any],
+        timeout_seconds: int,
+        policy: RetryPolicy | None,
+    ) -> dict[str, Any]:
+        """Schedule classified HTTP retries with distinct callback and work-item identities."""
+        policy = policy or RetryPolicy()
+        base_id = loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data)
+        delay = policy.initial_interval.total_seconds()
+        maximum_delay = (policy.maximum_interval or policy.initial_interval * 100).total_seconds()
+        attempt = 1
+        while True:
+            activity_id = base_id if attempt == 1 else f"__internal__http_retry_{attempt}::{base_id}"
+            activity_ids = getattr(self, "_active_ep_activity_ids", {})
+            self._active_ep_activity_ids = activity_ids
+            activity_ids.setdefault(node.id, set()).add(activity_id)
+            try:
+                return cast(
+                    "dict[str, Any]",
+                    await workflow.execute_activity(
+                        activity_name,
+                        args=args,
+                        activity_id=activity_id,
+                        start_to_close_timeout=timedelta(seconds=timeout_seconds),
+                        heartbeat_timeout=None,
+                        retry_policy=RetryPolicy(maximum_attempts=1),
+                    ),
+                )
+            except ActivityError as error:
+                if self._http_retry_exhausted(error.cause, attempt, policy):
+                    raise
+            await workflow.sleep(delay)
+            delay = min(delay * policy.backoff_coefficient, maximum_delay)
+            attempt += 1
+
+    @staticmethod
+    def _http_retry_exhausted(cause: BaseException | None, attempt: int, policy: RetryPolicy) -> bool:
+        """Whether a failed HTTP attempt must propagate instead of retrying."""
+        return (
+            not isinstance(cause, ApplicationError)
+            or cause.type != "HttpRequestTransientError"
+            or cause.non_retryable
+            or (policy.maximum_attempts and attempt >= policy.maximum_attempts)
+            or cause.type in (policy.non_retryable_error_types or [])
         )
 
     async def _execute_wait_node(
@@ -2070,6 +2151,31 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self.resolver.set_context(loop_node_id=None)
 
+    def _revalidate_nested_loop_state(
+        self,
+        node_id: str,
+        loop_id: str,
+        loop_node: ActivityNode,
+        state: ForEachLoopState | DoWhileLoopState,
+    ) -> None:
+        """Rebuild one nested loop's live inputs from its restored state."""
+        resolved_parameters = self._resolve_node_parameters(loop_node)
+        self.node_inputs[loop_id] = copy.deepcopy(resolved_parameters)
+        if isinstance(state, ForEachLoopState):
+            items = _parse_items(resolved_parameters.get("items", []))
+            self._validate_foreach_items(loop_node, items)
+            active_index = self.node_control_data.get(loop_id, {}).get("current_index", 0)
+            if active_index >= len(items):
+                msg = (
+                    f"Cannot safely retry {node_id}: nested loop {loop_id} has no item "
+                    f"at source iteration {active_index}"
+                )
+                raise ApplicationError(msg, type="RetryLoopInputPathMismatch", non_retryable=True)
+            state.items = items
+        elif isinstance(state, DoWhileLoopState):
+            state.condition = loop_node.parameters.get("condition")
+            state.max_iterations = resolved_parameters.get("max_iterations")
+
     def _refresh_nested_loop_inputs_at_retry(self, node: ActivityNode, graph: WorkflowGraph) -> None:
         """Resolve nested loop inputs for the exact outer iteration being resumed.
 
@@ -2093,22 +2199,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             if loop_node is None or state is None:
                 continue
 
-            resolved_parameters = self._resolve_node_parameters(loop_node)
-            self.node_inputs[loop_id] = copy.deepcopy(resolved_parameters)
-            if isinstance(state, ForEachLoopState):
-                items = _parse_items(resolved_parameters.get("items", []))
-                self._validate_foreach_items(loop_node, items)
-                active_index = self.node_control_data.get(loop_id, {}).get("current_index", 0)
-                if active_index >= len(items):
-                    msg = (
-                        f"Cannot safely retry {node.id}: nested loop {loop_id} has no item "
-                        f"at source iteration {active_index}"
-                    )
-                    raise ApplicationError(msg, type="RetryLoopInputPathMismatch", non_retryable=True)
-                state.items = items
-            elif isinstance(state, DoWhileLoopState):
-                state.condition = loop_node.parameters.get("condition")
-                state.max_iterations = resolved_parameters.get("max_iterations")
+            self._revalidate_nested_loop_state(node.id, loop_id, loop_node, state)
 
             # Make this loop's current item available when the next nested loop
             # input is resolved, and when the selected body node resolves inputs.
@@ -2290,6 +2381,24 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # For all other nodes: resolve everything (Tier 1)
         return self.resolver.resolve_dict(node.parameters)
 
+    @staticmethod
+    def _http_ep_holds_credentials(node: ActivityNode, resolved_parameters: dict[str, Any]) -> bool:
+        """Whether HTTP dispatch already routes credentials through EP bindings."""
+        if node.type != NodeType.HTTP_REQUEST:
+            return False
+        if workflow.patched("http-ep-dispatch-v2"):
+            return True
+        return resolved_parameters.get("execution_profile") is not None and workflow.patched(
+            "http-ep-bearer-credentials-v1"
+        )
+
+    def _record_resolved_credential(self, resolved_parameters: dict[str, Any], cred_data: dict[str, Any]) -> None:
+        """Store resolved credential data and track its secret values globally."""
+        resolved_parameters["_resolved_credentials"] = cred_data
+        for val in cred_data.get("_secret_values", []):
+            if isinstance(val, str):
+                self._secret_values.add(val)
+
     async def _resolve_and_inject_credentials(
         self,
         node: ActivityNode,
@@ -2300,6 +2409,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         If the node's parameters has a credential_id, calls the credential resolution
         activity to decrypt and inject resolved credentials into the parameters.
         """
+        if self._http_ep_holds_credentials(node, resolved_parameters):
+            return
+
         credential_id = resolved_parameters.get("credential_id")
         if not credential_id:
             return
@@ -2313,11 +2425,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         )
 
         if node.id in resolved_creds:
-            cred_data = resolved_creds[node.id]
-            resolved_parameters["_resolved_credentials"] = cred_data
-            for val in cred_data.get("_secret_values", []):
-                if isinstance(val, str):
-                    self._secret_values.add(val)
+            self._record_resolved_credential(resolved_parameters, resolved_creds[node.id])
 
     _AAP_NODE_TYPES: ClassVar[frozenset[str]] = frozenset(
         {NodeType.AAP_JOB_TEMPLATE, NodeType.AAP_WORKFLOW_JOB_TEMPLATE}
@@ -2426,7 +2534,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
-    def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+    def _executor_extra_args(
+        self, node_type: str, node_id: str, resolved_parameters: dict[str, Any] | None = None
+    ) -> list[Any] | None:
         """Build activity arguments that depend on the executor node type."""
         if node_type == NodeType.AAP_JOB_TEMPLATE:
             # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
@@ -2437,6 +2547,26 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 # The AAP workflow activity also attributes audit events
                 # to the user who started the execution.
                 extra_args.append(self._created_by_user_id)
+            return extra_args
+        if node_type == NodeType.HTTP_REQUEST and (
+            workflow.patched("http-ep-dispatch-v2")
+            or (
+                (resolved_parameters or {}).get("execution_profile") is not None
+                and workflow.patched("http-ep-dispatch-v1")
+            )
+        ):
+            extra_args = [self.execution_id]
+            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-runtime-context-v1"):
+                extra_args.append(node_id)
+            self._active_ep_nodes.add(node_id)
+            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-cancellation-identity-v1"):
+                activity_ids = getattr(self, "_active_ep_activity_ids", {})
+                self._active_ep_activity_ids = activity_ids
+                activity_ids.setdefault(node_id, set()).add(
+                    loop_body_temporal_activity_id(
+                        node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
+                    )
+                )
             return extra_args
         if node_type in self._AAP_NODE_TYPES:
             return [self.execution_id, self._created_by_user_id]
@@ -2460,11 +2590,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         node_type = node.type
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
-            extra_args = self._executor_extra_args(node_type, node_id)
+            extra_args = self._executor_extra_args(node_type, node_id, resolved_parameters)
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
-            if _ep_supported_node_type(node_type):
+            if _ep_supported_node_type(node_type) or (node_type == NodeType.HTTP_REQUEST and extra_args is not None):
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )

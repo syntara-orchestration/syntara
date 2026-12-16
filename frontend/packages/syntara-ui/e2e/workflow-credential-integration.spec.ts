@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from 'node:crypto'
+
 import { type Page } from './fixtures'
 import { test, expect, toAppUrl } from './fixtures'
 import {
@@ -107,19 +109,24 @@ test.describe('Credential Selector', () => {
   })
 
   test('credential selector filters by compatible type', async ({ app }) => {
-    const incompatibleName = buildUniqueName('e2e-llm-incompat')
+    const incompatibleName = buildUniqueName('e2e-ssh-incompat')
+    const { privateKey } = generateKeyPairSync('ed25519', {
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    })
 
     try {
       await goToCredentialsList(app, { ensureCreateEnabled: true })
       await app.getByRole('button', { name: 'Create credential' }).click()
       const createModal = app.getByRole('dialog')
       await createModal.getByRole('textbox', { name: 'Credential name' }).fill(incompatibleName)
-      await selectCredentialType(createModal, 'LLM Provider')
-      await createModal.getByRole('textbox', { name: 'API Key' }).fill('test-llm-key')
+      await selectCredentialType(createModal, 'SSH Key')
+      await createModal.getByRole('textbox', { name: 'Username' }).fill('deploy')
+      await createModal.getByRole('textbox', { name: 'Private key' }).fill(privateKey)
       await createModal.getByRole('button', { name: 'Create credential' }).click()
       await expect(app.getByText('Credential created')).toBeVisible()
 
-      // Act - Navigate to API action form (only shows HTTP Bearer Token and HTTP Basic Auth)
+      // Act - Navigate to the API action form and open its compatible credentials.
       await navigateToApiActionForm(app)
       await app.getByRole('button', { name: 'Authentication credential', exact: true }).click()
 

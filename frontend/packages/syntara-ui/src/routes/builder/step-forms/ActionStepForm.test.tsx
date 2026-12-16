@@ -17,9 +17,8 @@ import { ActionStepForm, HttpUrlField } from './ActionStepForm'
 import { renderWithHeader } from './test-utils/renderWithHeader'
 import { useAllEnabledExecutionTargets } from './useAllEnabledExecutionTargets'
 
-// Mock credentialsClient used by CredentialSelector (now only for /credential_types
-// and the single-credential read-only lookup — the credentials list comes from useAllCredentials)
 vi.mock('../../../client', () => ({
+  integrationsClient: { useQuery: vi.fn() },
   credentialsClient: {
     useQuery: vi.fn(),
     useMutation: vi.fn(),
@@ -388,7 +387,7 @@ describe('ActionStepForm', () => {
       updated_at: '2026-01-01T00:00:00Z',
     }
     const mockSecretUrlCredential = {
-      id: 'cred-webhook',
+      id: '00000000-0000-4000-8000-000000000123',
       name: 'Webhook Endpoint — Prod',
       description: 'Production webhook URL',
       credential_type_id: 'type-secret-url',
@@ -539,7 +538,7 @@ describe('ActionStepForm', () => {
       renderWithHeader(
         <ActionStepForm
           onSubmit={mockOnSubmit}
-          initialData={{ executor: 'http_request', credential_id: 'cred-webhook' }}
+          initialData={{ executor: 'http_request', credential_id: '00000000-0000-4000-8000-000000000123' }}
         />
       )
 
@@ -548,7 +547,7 @@ describe('ActionStepForm', () => {
       expect(urlInput).toHaveAttribute('placeholder', 'URL managed by credential')
     })
 
-    it('submits credential_id in the form payload when Secret URL credential is selected', async () => {
+    it('submits a generic credential binding when Secret URL credential is selected', async () => {
       const user = userEvent.setup()
       setupSecretUrlMocks()
       renderWithHeader(<ActionStepForm onSubmit={mockOnSubmit} initialData={{ executor: 'http_request' }} />)
@@ -561,7 +560,12 @@ describe('ActionStepForm', () => {
         expect(mockOnSubmit).toHaveBeenCalledWith(
           expect.objectContaining({
             executor: 'http_request',
-            credential_id: 'cred-webhook',
+            credential_bindings: [
+              {
+                credential_recipe_id: 'syntara.http.credential',
+                credential_ref: '00000000-0000-4000-8000-000000000123',
+              },
+            ],
           })
         )
       })
@@ -640,7 +644,7 @@ describe('ActionStepForm', () => {
       renderWithHeader(
         <ActionStepForm
           onSubmit={mockOnSubmit}
-          initialData={{ executor: 'http_request', credential_id: 'cred-webhook' }}
+          initialData={{ executor: 'http_request', credential_id: '00000000-0000-4000-8000-000000000123' }}
         />
       )
       expect(screen.getByRole('textbox', { name: 'URL' })).toBeDisabled()
@@ -723,5 +727,81 @@ describe('ActionStepForm', () => {
         )
       })
     })
+  })
+
+  it('configures HTTP EP authentication with a bound bearer credential', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const credentialId = '550e8400-e29b-41d4-a716-446655440002'
+    vi.mocked(useAllCredentials).mockReturnValue({
+      credentials: [
+        {
+          id: credentialId,
+          name: 'Bearer Token',
+          description: null,
+          credential_type_id: 'type-bearer',
+          enabled: true,
+          inputs: {},
+          project_id: '550e8400-e29b-41d4-a716-446655440003',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          created_by: { id: '550e8400-e29b-41d4-a716-446655440004', name: 'user-1', type: 'user' },
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+    vi.mocked(credentialsClient.useQuery).mockImplementation(
+      (_method: string, path: string): ReturnType<(typeof credentialsClient)['useQuery']> =>
+        (path === '/credential_types'
+          ? {
+              data: {
+                resources: [
+                  {
+                    id: 'type-bearer',
+                    name: 'HTTP Bearer Token',
+                    description: 'Bearer token authentication',
+                    inputs: {},
+                    injectors: {},
+                    managed: true,
+                    created_at: '2026-01-01T00:00:00Z',
+                    updated_at: '2026-01-01T00:00:00Z',
+                  },
+                ],
+              },
+              isPending: false,
+              error: null,
+              refetch: vi.fn(),
+            }
+          : { data: { resources: [] }, isPending: false, error: null, refetch: vi.fn() }) as ReturnType<
+          (typeof credentialsClient)['useQuery']
+        >
+    )
+    renderWithHeader(
+      <ActionStepForm
+        onSubmit={onSubmit}
+        initialData={{
+          name: 'HTTP',
+          executor: ExecutorTypeEnum.HTTP_REQUEST,
+          method: 'GET',
+          url: 'https://api.example.com/status',
+          affinity: ScriptAffinityEnum.REQUIRED_TARGET,
+          execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+        }}
+      />
+    )
+    await user.click(screen.getByRole('tab', { name: 'Parameters' }))
+    await user.click(screen.getByRole('button', { name: 'Authentication credential' }))
+    await user.click(screen.getByRole('option', { name: 'Bearer Token' }))
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: credentialId }],
+          execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+        })
+      )
+    )
   })
 })

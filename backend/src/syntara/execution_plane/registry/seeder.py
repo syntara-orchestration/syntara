@@ -26,6 +26,10 @@ if TYPE_CHECKING:
 
 logger = structlog.stdlib.get_logger(__name__)
 
+_DEFAULT_HTTP_IMAGE = "quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel"
+
+_MANIFESTS_PACKAGE = "syntara.execution_plane.registry.manifests"
+
 _PLUGIN_SEEDS = (
     (
         "script-python",
@@ -83,7 +87,7 @@ _CREDENTIAL_RECIPE_SEEDS = (("syntara.aap.credential", "syntara.aap", "aap-crede
 
 def _load_manifest(filename: str, expected_name: str, expected_kind: str = "Action") -> dict[str, Any]:
     """Load a packaged manifest and check its registry identity."""
-    contents = files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text(encoding="utf-8")
+    contents = files(_MANIFESTS_PACKAGE).joinpath(filename).read_text(encoding="utf-8")
     manifest = yaml.safe_load(contents)
     if not isinstance(manifest, dict) or manifest.get("kind") != expected_kind:
         message = f"Packaged manifest {filename!r} is not a {expected_kind}"
@@ -99,7 +103,7 @@ def _load_resolved_execution(filename: str | None, expected_identity: str) -> di
     """Load compiled SDK binding metadata paired with a packaged Action manifest."""
     if filename is None:
         return None
-    contents = files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text(encoding="utf-8")
+    contents = files(_MANIFESTS_PACKAGE).joinpath(filename).read_text(encoding="utf-8")
     loaded: object = json.loads(contents)
     if not isinstance(loaded, dict):
         message = f"Packaged resolved execution data {filename!r} must be a JSON object"
@@ -123,6 +127,27 @@ def _resolve_image_reference(name: str, image_env_var: str | None, default: str)
     if image_env_var is None:
         return default
     return os.environ.get(image_env_var) or default
+
+
+def _configured_seeds() -> list[tuple[str, NodeType, str, str, str | None, str, str | None]]:
+    """Seed the HTTP Action and prefer the operator-configured workload image."""
+    seeds = list(_PLUGIN_SEEDS)
+    image_env_var = next(
+        (name for name in ("RELATED_IMAGE_AO_HTTP", "RELATED_IMAGE_HTTP_REQUEST") if os.environ.get(name)),
+        "RELATED_IMAGE_AO_HTTP",
+    )
+    seeds.append(
+        (
+            "http-request",
+            NodeType.HTTP_REQUEST,
+            "syntara.http-request.http-request",
+            "http-request.yaml",
+            image_env_var,
+            _DEFAULT_HTTP_IMAGE,
+            None,
+        )
+    )
+    return seeds
 
 
 async def seed_execution_plane_plugins(session: AsyncSession) -> None:
@@ -186,7 +211,15 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
             "updated_at": now,
             "labels": {},
         }
-        for name, node_type, step_identity, filename, image_env_var, image_reference, resolved_filename in _PLUGIN_SEEDS
+        for (
+            name,
+            node_type,
+            step_identity,
+            filename,
+            image_env_var,
+            image_reference,
+            resolved_filename,
+        ) in _configured_seeds()
     ]
     statement = insert(ExecutionPlanePlugin).values(rows)
     statement = statement.on_conflict_do_update(
@@ -201,5 +234,26 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
         },
     )
     await session.exec(statement)
+    await _seed_http_credentials(session)
     await session.commit()
     logger.info("execution_plane_plugins.seeded", count=len(rows))
+
+
+async def _seed_http_credentials(session: AsyncSession) -> None:
+    """Install the HTTP credential type and recipe in the Action seed transaction."""
+    for model, filename, identity_field in (
+        (ExecutionPlaneIntegrationType, "http-credential-type.yaml", "integration_type_id"),
+        (ExecutionPlaneCredentialRecipe, "http-bearer.yaml", "credential_recipe_id"),
+        (ExecutionPlaneCredentialRecipe, "http-credential.yaml", "credential_recipe_id"),
+    ):
+        manifest = yaml.safe_load(files(_MANIFESTS_PACKAGE).joinpath(filename).read_text())
+        values = {"id": uuid4(), identity_field: manifest["spec"]["id"], "manifest": manifest, "labels": {}}
+        if model is ExecutionPlaneCredentialRecipe:
+            values["integration_type_id"] = manifest["spec"]["integrationType"]
+        statement = insert(model).values(values)
+        await session.exec(
+            statement.on_conflict_do_update(
+                index_elements=[identity_field],
+                set_={"manifest": statement.excluded.manifest},
+            )
+        )

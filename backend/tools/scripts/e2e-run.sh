@@ -59,6 +59,25 @@ fi
 # quay.io/aap/ansible-automation-platform/ao-{python,bash}-rhel9:devel), and
 # nothing publishes those images yet — without this import every dispatched
 # node pod dies on ErrImagePull (401 from the registry).
+# Import the configured HTTP Action image into the kind cluster when supplied.
+# The API tests otherwise resolve the same reference through the plugin registry.
+load_http_image() {
+    local reference="${RELATED_IMAGE_AO_HTTP:-${RELATED_IMAGE_HTTP_REQUEST:-}}"
+    if [[ -z "${reference}" ]]; then
+        if [[ "${E2E_HTTP_REQUIRED:-0}" == "1" ]]; then
+            echo "RELATED_IMAGE_AO_HTTP is required for HTTP acceptance" >&2
+            return 1
+        fi
+        return 0
+    fi
+    if [[ ! "${reference}" =~ @sha256:[[:xdigit:]]{64}$ ]]; then
+        echo "RELATED_IMAGE_AO_HTTP must identify a workload image digest" >&2
+        return 1
+    fi
+    podman pull "${reference}"
+    podman save "${reference}" | podman exec -i "${EP_KIND_CLUSTER}-control-plane" \
+        ctr --namespace=k8s.io images import -
+}
 start_kind_log_collector() {
     if ! kubectl --context "kind-${EP_KIND_CLUSTER}" get ns >/dev/null 2>&1; then
         echo "⚠️  No 'kind-${EP_KIND_CLUSTER}' kubeconfig context; skipping kind log collection"
@@ -318,6 +337,7 @@ if [[ "${E2E_EP}" == "1" ]]; then
     EP_AO_JWT_ISSUER="${EP_JWT_ISSUER}" \
     AO_ADMIN_PASSWORD_FILE="$(pwd)/.secrets/admin-password" \
         tools/scripts/ep-e2e-setup.sh
+    load_http_image
 
     start_kind_log_collector
 fi
