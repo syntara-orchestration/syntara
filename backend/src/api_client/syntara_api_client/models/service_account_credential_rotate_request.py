@@ -18,25 +18,21 @@ class ServiceAccountCredentialRotateRequest:
     """Schema for rotating a credential's secret.
 
     Attributes:
-        expires_at (datetime.datetime | None | Unset): Optional new expiry timestamp (must include timezone). If
-            omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it
-            exceeds the configured limit.
+        expires_at (datetime.datetime | Unset): Optional new expiry timestamp (must include timezone). If omitted, the
+            existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the
+            configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.
         grace_period_seconds (int | None | Unset): Override grace period for this rotation (uses credential default if
             omitted)
     """
 
-    expires_at: datetime.datetime | None | Unset = UNSET
+    expires_at: datetime.datetime | Unset = UNSET
     grace_period_seconds: int | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        expires_at: None | str | Unset
-        if isinstance(self.expires_at, Unset):
-            expires_at = UNSET
-        elif isinstance(self.expires_at, datetime.datetime):
+        expires_at: str | Unset = UNSET
+        if not isinstance(self.expires_at, Unset):
             expires_at = self.expires_at.isoformat()
-        else:
-            expires_at = self.expires_at
 
         grace_period_seconds: int | None | Unset
         if isinstance(self.grace_period_seconds, Unset):
@@ -57,23 +53,12 @@ class ServiceAccountCredentialRotateRequest:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         d = dict(src_dict)
-
-        def _parse_expires_at(data: object) -> datetime.datetime | None | Unset:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            try:
-                if not isinstance(data, str):
-                    raise TypeError()
-                expires_at_type_0 = isoparse(data)
-
-                return expires_at_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            return cast(datetime.datetime | None | Unset, data)
-
-        expires_at = _parse_expires_at(d.pop("expires_at", UNSET))
+        _expires_at = d.pop("expires_at", UNSET)
+        expires_at: datetime.datetime | Unset
+        if isinstance(_expires_at, Unset):
+            expires_at = UNSET
+        else:
+            expires_at = isoparse(_expires_at)
 
         def _parse_grace_period_seconds(data: object) -> int | None | Unset:
             if data is None:

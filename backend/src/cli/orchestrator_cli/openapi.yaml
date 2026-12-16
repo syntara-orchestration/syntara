@@ -35024,12 +35024,10 @@ components:
     ServiceAccountCredentialRotateRequest:
       properties:
         expires_at:
-          anyOf:
-            - type: string
-              format: date-time
-            - type: 'null'
-          description: Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit.
+          description: 'Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.'
+          format: date-time
           title: Expires At
+          type: string
         grace_period_seconds:
           anyOf:
             - type: integer

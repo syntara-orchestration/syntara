@@ -183,6 +183,10 @@ class ServiceAccountCredentialService(UserReferenceResolverMixin, BaseService):
         """
         credential = await self.get_credential(credential_id, service_account_id=service_account_id)
 
+        if expires_at is None and credential.expires_at is not None and credential.expires_at <= datetime.now(tz=UTC):
+            msg = f"Credential {credential_id} has already expired; pass expires_at to set a new expiry when rotating"
+            raise CredentialExpirationInPastError(msg)
+
         grace = grace_period_seconds if grace_period_seconds is not None else credential.grace_period_seconds
 
         credential.old_hashed_secret = credential.hashed_secret

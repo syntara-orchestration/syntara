@@ -78,12 +78,12 @@ class ServiceAccountCredentialRotateRequest(SQLModel):
         le=86400,
         description="Override grace period for this rotation (uses credential default if omitted)",
     )
-    expires_at: AwareDatetime | None = Field(
+    expires_at: AwareDatetime = Field(
         default=None,
         description=(
             "Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is "
             "preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds "
-            "the configured limit."
+            "the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry."
         ),
     )
 
