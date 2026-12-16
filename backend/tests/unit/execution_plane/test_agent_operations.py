@@ -185,7 +185,7 @@ async def test_handler_rejects_work_item_that_does_not_match_invocation_context(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("execution_id", "activity_id"),
-    [(None, "agent-node"), (str(uuid4()), None)],
+    [(None, "agent-node"), ("00000000-0000-0000-0000-000000000010", None)],
 )
 async def test_handler_rejects_invocation_context_without_execution_or_activity(
     monkeypatch: pytest.MonkeyPatch,
