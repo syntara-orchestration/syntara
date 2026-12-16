@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ updateActivity: vi.fn(), showError: vi.fn() })
 vi.mock('../../../stores/useWorkflowStore', () => ({
   useWorkflowStoreActions: () => ({ updateActivity: mocks.updateActivity }),
 }))
-vi.mock('../../../providers/alerts', () => ({ useAlerts: () => ({ showError: mocks.showError }) }))
+vi.mock('../../../providers/alerts/AlertContext', () => ({ useAlerts: () => ({ showError: mocks.showError }) }))
 vi.mock('../step-forms/SubWorkflowNodeForm', () => ({
   SubWorkflowNodeForm: ({
     initialData,
@@ -92,5 +92,42 @@ describe('SubWorkflowNodeDetails', () => {
     )
     expect(onClose).toHaveBeenCalledOnce()
     expect(mocks.showError).not.toHaveBeenCalled()
+  })
+
+  it('surfaces an error alert when saving the edited activity fails', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    mocks.updateActivity.mockImplementationOnce(() => {
+      throw new Error('store write failed')
+    })
+    const taskData: Activity = {
+      id: 'parent-node-1',
+      type: 'sub_workflow',
+      name: 'Existing child step',
+      parameters: {
+        workflow_id: 'workflow-1',
+        trigger_node_id: 'sub-trigger-1',
+        input_mapping: { host: '${lookup.hostname}', port: 22 },
+      },
+      settings: { timeout: 60 },
+    }
+
+    render(
+      <SubWorkflowNodeDetails
+        taskData={taskData}
+        nodeId="parent-node-1"
+        onClose={onClose}
+        onHeaderContentChange={vi.fn()}
+        projectId="project-1"
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Save test form' }))
+
+    expect(mocks.showError).toHaveBeenCalledWith({
+      title: 'Update failed',
+      description: 'store write failed',
+    })
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
