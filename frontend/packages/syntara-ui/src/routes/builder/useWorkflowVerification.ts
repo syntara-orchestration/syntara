@@ -233,6 +233,139 @@ type UseWorkflowVerificationOptions = Readonly<{
   beforeVerify?: BeforeVerifyFn
 }>
 
+type VerificationRequestCounter = { current: number }
+type WorkflowIdRef = { current: string | undefined }
+
+type VerificationPlan = {
+  definition: ReturnType<typeof buildWorkflowDefinition>
+  frontendUtilsErrors: UtilsValidationError[]
+}
+
+type RunWorkflowVerificationOptions = {
+  requestId: number
+  latestVerificationRequest: VerificationRequestCounter
+  currentWorkflowIdRef: WorkflowIdRef
+  currentWorkflowId?: string
+  beforeVerify?: BeforeVerifyFn
+  dispatch: (action: BuilderAction) => void
+  onValid?: () => void
+  silent: boolean
+  showError: (opts: { title: string; description: string }) => void
+  showSuccess: (opts: { title: string }) => void
+  systemContinueOnFailure: boolean
+  setIsVerifying: (value: boolean) => void
+}
+
+function prepareWorkflowVerification(
+  options: Pick<
+    RunWorkflowVerificationOptions,
+    'currentWorkflowId' | 'systemContinueOnFailure' | 'dispatch' | 'showError' | 'silent'
+  >
+): VerificationPlan | null {
+  const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
+  if (!currentWorkflow) {
+    options.dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+    return null
+  }
+
+  options.dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+  const activities = currentWorkflow.workflow.activities
+  const triggers = currentWorkflow.triggers ?? []
+  let definition: ReturnType<typeof buildWorkflowDefinition>
+  try {
+    definition = buildWorkflowDefinition({
+      workflowName: currentWorkflow.name ?? 'workflow',
+      workflowDescription: currentWorkflow.description ?? '',
+      activities,
+      triggers,
+      edges,
+      nodePositions,
+    })
+  } catch (error: unknown) {
+    if (!options.silent) {
+      options.showError({ title: 'Verification failed', description: getErrorMessage(error) })
+    }
+    return null
+  }
+
+  const frontendResult = validateWorkflow(activities, edges, {
+    triggers,
+    currentWorkflowId: options.currentWorkflowId,
+    systemContinueOnFailure: options.systemContinueOnFailure,
+  })
+  const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
+  return { definition, frontendUtilsErrors: [...frontendResult.errors, ...minimumErrors] }
+}
+
+function isCurrentVerificationRequest(options: RunWorkflowVerificationOptions, requestSnapshot: string): boolean {
+  if (options.requestId !== options.latestVerificationRequest.current) return false
+  if (options.currentWorkflowIdRef.current !== options.currentWorkflowId) return false
+  return getCurrentWorkflowDefinitionSnapshot(options.currentWorkflowId) === requestSnapshot
+}
+
+async function flushBeforeVerify(options: RunWorkflowVerificationOptions): Promise<boolean> {
+  if (!options.beforeVerify) return options.requestId === options.latestVerificationRequest.current
+  const ready = await options.beforeVerify()
+  if (options.requestId !== options.latestVerificationRequest.current) return false
+  if (ready) return true
+  options.dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+  options.setIsVerifying(false)
+  return false
+}
+
+async function requestAndApplyWorkflowValidation(
+  options: RunWorkflowVerificationOptions,
+  plan: VerificationPlan,
+  requestSnapshot: string
+): Promise<void> {
+  const workflowDefinition = plan.definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition']
+  const request = options.currentWorkflowId
+    ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
+        params: { path: { workflow_id: options.currentWorkflowId } },
+        body: { workflow_definition: workflowDefinition },
+      })
+    : workflowFetchClient.POST('/workflows/validate', {
+        body: { workflow_definition: workflowDefinition },
+      })
+
+  try {
+    const response = await request
+    if (!isCurrentVerificationRequest(options, requestSnapshot)) return
+    processValidateResponse(response, options.dispatch, {
+      frontendUtilsErrors: plan.frontendUtilsErrors,
+      onValid: options.onValid,
+      silent: options.silent,
+      showSuccess: options.showSuccess,
+      showError: options.showError,
+    })
+  } catch (error: unknown) {
+    if (!isCurrentVerificationRequest(options, requestSnapshot)) return
+    if (!options.silent) {
+      options.showError({ title: 'Verification failed', description: getErrorMessage(error) })
+    }
+  } finally {
+    if (options.requestId === options.latestVerificationRequest.current) options.setIsVerifying(false)
+  }
+}
+
+async function runWorkflowVerification(options: RunWorkflowVerificationOptions): Promise<void> {
+  if (!(await flushBeforeVerify(options))) return
+  const plan = prepareWorkflowVerification(options)
+  if (!plan) {
+    options.setIsVerifying(false)
+    return
+  }
+
+  const requestSnapshot = getCurrentWorkflowDefinitionSnapshot(options.currentWorkflowId)
+  if (requestSnapshot === null) {
+    options.setIsVerifying(false)
+    return
+  }
+
+  options.setIsVerifying(true)
+  await requestAndApplyWorkflowValidation(options, plan, requestSnapshot)
+}
+
 export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVerify }: UseWorkflowVerificationOptions) {
   const { showError, showSuccess } = useAlerts()
   const { defaults } = useWorkflowEngineDefaults()
@@ -248,102 +381,22 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
   const handleVerify = useCallback(
     (onValid?: () => void, options?: { silent?: boolean }) => {
       const requestId = ++latestVerificationRequest.current
-      const silent = options?.silent ?? false
-      const run = async () => {
-        if (beforeVerify) {
-          const ready = await beforeVerify()
-          if (!ready) {
-            dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
-            if (requestId === latestVerificationRequest.current) setIsVerifying(false)
-            return
-          }
-        }
-        if (requestId !== latestVerificationRequest.current) return
-
-        const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
-        if (!currentWorkflow) {
-          dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
-          if (requestId === latestVerificationRequest.current) setIsVerifying(false)
-          return
-        }
-
-        dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
-
-        const { activities } = currentWorkflow.workflow
-        const triggers = currentWorkflow.triggers ?? []
-        const name = currentWorkflow.name ?? 'workflow'
-        const description = currentWorkflow.description ?? ''
-
-        let definition: ReturnType<typeof buildWorkflowDefinition>
-        try {
-          definition = buildWorkflowDefinition({
-            workflowName: name,
-            workflowDescription: description,
-            activities: activities,
-            triggers: triggers,
-            edges,
-            nodePositions,
-          })
-        } catch (err: unknown) {
-          if (!silent) {
-            showError({ title: 'Verification failed', description: getErrorMessage(err) })
-          }
-          if (requestId === latestVerificationRequest.current) setIsVerifying(false)
-          return
-        }
-
-        const frontendResult = validateWorkflow(activities, edges, {
-          triggers,
+      detachPromise(
+        runWorkflowVerification({
+          requestId,
+          latestVerificationRequest,
+          currentWorkflowIdRef,
           currentWorkflowId,
+          beforeVerify,
+          dispatch,
+          onValid,
+          silent: options?.silent ?? false,
+          showError,
+          showSuccess,
           systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+          setIsVerifying,
         })
-        const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
-        const frontendUtilsErrors: UtilsValidationError[] = [...frontendResult.errors, ...minimumErrors]
-
-        setIsVerifying(true)
-        const workflowDefinition = definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition']
-        const requestSnapshot = getCurrentWorkflowDefinitionSnapshot(currentWorkflowId)
-        const validationRequest = currentWorkflowId
-          ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
-              params: { path: { workflow_id: currentWorkflowId } },
-              body: { workflow_definition: workflowDefinition },
-            })
-          : workflowFetchClient.POST('/workflows/validate', {
-              body: { workflow_definition: workflowDefinition },
-            })
-        try {
-          const resp = await validationRequest
-          if (
-            requestId !== latestVerificationRequest.current ||
-            currentWorkflowIdRef.current !== currentWorkflowId ||
-            getCurrentWorkflowDefinitionSnapshot(currentWorkflowId) !== requestSnapshot
-          ) {
-            return
-          }
-          processValidateResponse(resp, dispatch, {
-            frontendUtilsErrors,
-            onValid,
-            silent,
-            showSuccess,
-            showError,
-          })
-        } catch (err: unknown) {
-          if (
-            requestId !== latestVerificationRequest.current ||
-            currentWorkflowIdRef.current !== currentWorkflowId ||
-            getCurrentWorkflowDefinitionSnapshot(currentWorkflowId) !== requestSnapshot
-          ) {
-            return
-          }
-          if (!silent) {
-            showError({ title: 'Verification failed', description: getErrorMessage(err) })
-          }
-        } finally {
-          if (requestId === latestVerificationRequest.current) setIsVerifying(false)
-        }
-      }
-
-      detachPromise(run())
+      )
     },
     [beforeVerify, dispatch, showError, showSuccess, defaults?.continueOnFailure, currentWorkflowId]
   )

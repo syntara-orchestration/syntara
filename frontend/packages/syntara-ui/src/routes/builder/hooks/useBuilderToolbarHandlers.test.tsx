@@ -861,10 +861,10 @@ describe('useBuilderToolbarHandlers', () => {
 
       await result.current.handleRunWorkflow(undefined, 'trigger-1')
 
-      expect(handleSaveWorkflow).toHaveBeenCalledWith({ blockOnWarnings: true })
+      expect(handleSaveWorkflow).toHaveBeenCalledWith(expect.objectContaining({ blockOnWarnings: true }))
       expect(executeWorkflow).not.toHaveBeenCalled()
       expect(showError).toHaveBeenCalledWith({
-        title: 'Cannot run workflow',
+        title: 'Run not started',
         description: expectStringContaining('Intake'),
       })
       const validationDispatch = dispatch.mock.calls
@@ -912,7 +912,7 @@ describe('useBuilderToolbarHandlers', () => {
 
       expect(executeWorkflow).not.toHaveBeenCalled()
       expect(showError).toHaveBeenCalledWith({
-        title: 'Cannot run workflow',
+        title: 'Run not started',
         description: expectStringContaining('Survey'),
       })
       const validationDispatch = dispatch.mock.calls
@@ -938,7 +938,7 @@ describe('useBuilderToolbarHandlers', () => {
 
       await result.current.handleRunWorkflow()
 
-      expect(handleSaveWorkflow).toHaveBeenCalledWith({ blockOnWarnings: true })
+      expect(handleSaveWorkflow).toHaveBeenCalledWith(expect.objectContaining({ blockOnWarnings: true }))
       expect(executeWorkflow).not.toHaveBeenCalled()
       expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
     })

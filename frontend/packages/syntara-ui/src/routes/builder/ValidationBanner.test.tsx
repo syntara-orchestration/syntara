@@ -380,7 +380,7 @@ describe('ValidationBanner', () => {
   })
 
   it('links stale child-output findings to both the Sub-workflow call and consuming step', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message:
@@ -397,15 +397,15 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     const user = await expandAlert()
 
     await user.click(screen.getByRole('button', { name: 'Deploy' }))
     await user.click(screen.getByRole('button', { name: 'Invoke child' }))
 
-    expect(onNavigateToNode).toHaveBeenNthCalledWith(1, 'deploy')
-    expect(onNavigateToNode).toHaveBeenNthCalledWith(2, 'call_child')
+    expect(onNavigateToStep).toHaveBeenNthCalledWith(1, 'deploy')
+    expect(onNavigateToStep).toHaveBeenNthCalledWith(2, 'call_child')
   })
 
   it('groups plain errors under Workflow without a link', async () => {
