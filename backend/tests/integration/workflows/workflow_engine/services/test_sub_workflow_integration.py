@@ -212,8 +212,6 @@ def _count_activity_scheduled_events(history: list[Any], activity_id: str) -> in
     )
 
 
-
-
 @activity.defn(name=ActivityName.WAIT)
 async def _worker_replay_wait_activity(
     _input_config: dict[str, Any],
@@ -318,6 +316,8 @@ async def _noop_cancel_agentic_activity(
     _reason: str = "Workflow cancelled",
 ) -> dict[str, Any]:
     return {}
+
+
 def _reset_nested_cancellation_script_gate() -> tuple[asyncio.Event, asyncio.Event]:
     """Reset the leaf-script gate for one cancellation test."""
     _NestedCancellationScriptGate.started = asyncio.Event()
@@ -1031,7 +1031,7 @@ def _build_activities(
         session_factory=factory,  # type: ignore[arg-type]
         task_queue=_TASK_QUEUE,
     )
-    script_activities = (
+    script_activities: list[Callable[..., Any]] = (
         [execute_python_script_activity, execute_bash_script_activity]
         if script_activity is None
         else _script_activity_wrappers(script_activity)
@@ -1123,7 +1123,7 @@ def _build_activities_for_children(
         task_queue=_TASK_QUEUE,
         evaluator=evaluator,
     )
-    script_activities = (
+    script_activities: list[Callable[..., Any]] = (
         [execute_python_script_activity, execute_bash_script_activity]
         if script_activity is None
         else _script_activity_wrappers(script_activity)
@@ -1283,7 +1283,8 @@ def _child_workflow_def_after_removing_release_url() -> dict[str, Any]:
 def _child_workflow_def_with_mapped_inputs_and_optional_outputs() -> dict[str, Any]:
     """Child contract covering mapped input values and null/omitted/nested outputs."""
     return {
-        "schema_version": "2.0.0",
+        "name": "mapped-output-child",
+        "schema_version": "2.1.0",
         "triggers": [
             {
                 "id": "child_trigger",
@@ -1358,7 +1359,8 @@ def _child_workflow_def_with_script(code: str, *, timeout: int | None = None) ->
     if timeout is not None:
         node["settings"] = {"timeout": timeout}
     return {
-        "schema_version": "2.0.0",
+        "name": "script-child",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
         "nodes": [node],
         "edges": [{"from": "child_trigger", "to": "child_script"}],
@@ -1368,7 +1370,8 @@ def _child_workflow_def_with_script(code: str, *, timeout: int | None = None) ->
 def _child_workflow_def_with_versioned_output(code: str) -> dict[str, Any]:
     """Published child definition whose public output identifies the resolved version."""
     return {
-        "schema_version": "2.0.0",
+        "name": "versioned-output-child",
+        "schema_version": "2.1.0",
         "triggers": [
             {
                 "id": "child_trigger",
@@ -1414,7 +1417,9 @@ async def _controlled_script_activity(
     return {"output": output}
 
 
-def _script_activity_wrappers(handler: Callable[..., Any]) -> list[Callable[..., Any]]:
+def _script_activity_wrappers(
+    handler: Callable[[dict[str, Any], dict[str, str] | None], Awaitable[dict[str, Any]]],
+) -> list[Callable[..., Any]]:
     """Adapt focused test handlers to the current Python and Bash activity contracts."""
 
     @activity.defn(name=ActivityName.SCRIPT_PYTHON)
@@ -1436,22 +1441,6 @@ def _script_activity_wrappers(handler: Callable[..., Any]) -> list[Callable[...,
         return await handler(input_config, output_config)
 
     return [_python_script_activity, _bash_script_activity]
-
-
-@activity.defn(name=ActivityName.CANCEL_APPROVAL)
-async def _noop_cancel_approval_activity(_execution_id: str) -> dict[str, Any]:
-    """Keep cancellation tests focused on Temporal child propagation."""
-    return {}
-
-
-@activity.defn(name=ActivityName.CANCEL_AGENTIC)
-async def _noop_cancel_agentic_activity(
-    _execution_id: str,
-    _node_id: str | None = None,
-    _reason: str = "Workflow cancelled",
-) -> dict[str, Any]:
-    """Keep cancellation tests focused on Temporal child propagation."""
-    return {}
 
 
 @activity.defn(name=ActivityName.HTTP_REQUEST)
@@ -1598,7 +1587,8 @@ def _parent_workflow_with_child_and_downstream(*, continue_on_failure: bool) -> 
     """Build a parent graph with a child invocation followed by a downstream script."""
     settings: dict[str, Any] = {"continue_on_failure": continue_on_failure}
     return {
-        "schema_version": "2.0.0",
+        "name": "parent-with-child-and-downstream",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
@@ -3286,16 +3276,17 @@ class TestSubWorkflowTimeouts:
         # Keep this regression test fast while exercising the same default-timeout boundary.
         test_default_activity_timeout = 2
         monkeypatch.setattr(
-            "syntara.workflows.workflow_engine.node_settings_resolver.DEFAULT_ACTIVITY_TIMEOUT_SECONDS",
+            "syntara.workflow_runtime.engines.temporal.node_settings_resolver.DEFAULT_ACTIVITY_TIMEOUT_SECONDS",
             test_default_activity_timeout,
         )
         monkeypatch.setattr(
-            "syntara.workflows.workflow_engine.dynamic_workflow.DEFAULT_ACTIVITY_TIMEOUT_SECONDS",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.DEFAULT_ACTIVITY_TIMEOUT_SECONDS",
             test_default_activity_timeout,
         )
         parent_execution_id = str(uuid4())
         wait_seconds = test_default_activity_timeout + 1
         child_workflow_def = {
+            "name": "long-running-child",
             "schema_version": "2.0.0",
             "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
             "nodes": [
@@ -3397,7 +3388,7 @@ class TestSubWorkflowTimeouts:
         assert result["status"] == "failed"
         error = result["failed_activities"]["sub_wf_node"]
         assert "child step 'child_script' failed" in error
-        assert "timed out after 1 seconds" in error
+        assert "Script execution timed out" in error
         assert result["activity_outputs"]["sub_wf_node"]["child_status"] == "failed"
         assert "downstream_script" not in result["completed_activities"]
 
@@ -3421,6 +3412,7 @@ async def test_child_activity_retry_does_not_retry_subworkflow_invocation(tempor
     _HTTP_REQUEST_ATTEMPTS.clear()
     _CAPTURED_ADDS.clear()
     child_def = {
+        "name": "retryable-http-child",
         "schema_version": "2.0.0",
         "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
         "nodes": [

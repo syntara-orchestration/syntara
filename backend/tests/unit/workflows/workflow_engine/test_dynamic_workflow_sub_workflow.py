@@ -604,7 +604,7 @@ class TestSubWorkflowDispatch:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+        with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
 
