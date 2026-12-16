@@ -1,6 +1,6 @@
 """End-to-end tests for the AI Agent (agentic) workflow node.
 
-Tests make REAL LLM calls through integrations (OpenRouter).
+These tests make real OpenAI calls using the credential supplied in OPENAI_API_KEY.
 Excluded in CI via ``--exclude-test-phase=agentic``; run locally with:
 
     APP_BASE_URL=http://localhost:8000 make test-e2e
@@ -46,7 +46,7 @@ pytestmark = [
 
 AGENTIC_POLL_TIMEOUT = 180
 INVALID_CREDENTIAL_TIMEOUT_SECONDS = 15
-# Parallel agentic paths need more headroom under OpenRouter rate limits.
+# Parallel agentic paths need more headroom under provider rate limits.
 PARALLEL_AGENTIC_POLL_TIMEOUT = AGENTIC_POLL_TIMEOUT * 3
 # Soft retries for LLM-dependent tool-invocation proofs (models may skip tools).
 MAX_TOOL_CALL_ATTEMPTS = 3
@@ -145,7 +145,7 @@ def _assert_schema_output(result: ExecutionRead, activity_id: str = "agent") -> 
 
 def _assert_no_credentials_in_execution(result: ExecutionRead) -> None:
     """Assert no plaintext credential values appear in the execution response."""
-    api_key = os.environ.get("APP_OPENROUTER_API_KEY", "")
+    api_key = os.environ.get("OPENAI_API_KEY", "")
     if not api_key:
         return
     serialized = json.dumps(result.to_dict(), default=str)
@@ -631,8 +631,8 @@ def test_agentic_invalid_credential_fails(
                 description="LLM provider with invalid credential for E2E test",
                 integration_type=IntegrationType.LLM_PROVIDER,
                 configuration=LLMProviderConfiguration(
-                    provider_hint=LLMProviderHint.CUSTOM,
-                    base_url="https://openrouter.ai/api/v1",
+                    provider_hint=LLMProviderHint.OPENAI,
+                    base_url="https://api.openai.com/v1",
                 ),
                 management_credential_id=UUID(bad_cred_id),
                 discovered_models=[
@@ -1145,9 +1145,9 @@ def test_model_disabled_after_workflow_saved_fails_execution(
             break
     assert llm_type_id is not None, "LLM Provider credential type not found"
 
-    api_key = os.environ.get("APP_OPENROUTER_API_KEY")
+    api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        pytest.skip("APP_OPENROUTER_API_KEY not set — LLM credential required")
+        pytest.skip("OPENAI_API_KEY not set — LLM credential required")
 
     cred_id: str | None = None
     integration_id: UUID | None = None
@@ -1169,8 +1169,8 @@ def test_model_disabled_after_workflow_saved_fails_execution(
                 description="LLM provider for model disable test",
                 integration_type=IntegrationType.LLM_PROVIDER,
                 configuration=LLMProviderConfiguration(
-                    provider_hint=LLMProviderHint.CUSTOM,
-                    base_url="https://openrouter.ai/api/v1",
+                    provider_hint=LLMProviderHint.OPENAI,
+                    base_url="https://api.openai.com/v1",
                 ),
                 management_credential_id=UUID(cred_id),
                 discovered_models=[
