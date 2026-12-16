@@ -179,21 +179,21 @@ _SUBWORKFLOW_CONTRACT_CHANGE_REQUEST_EXAMPLES = {
                         "parameters": {
                             "output_schema": {
                                 "type": "object",
-                                "properties": {"status": {"type": "string"}},
-                                "required": ["status"],
+                                "properties": {"status_code": {"type": "integer"}},
+                                "required": ["status_code"],
                             },
-                            "output_mapping": {"status": "${collect_status.stdout}"},
+                            "output_mapping": {"status_code": "${check_status.status_code}"},
                         },
                     }
                 ],
                 "nodes": [
                     {
-                        "id": "collect_status",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "echo ready"},
+                        "id": "check_status",
+                        "type": "http_request",
+                        "parameters": {"method": "GET", "url": "https://example.com"},
                     }
                 ],
-                "edges": [{"from": "incident_intake", "to": "collect_status"}],
+                "edges": [{"from": "incident_intake", "to": "check_status"}],
             }
         },
     }

@@ -921,21 +921,21 @@ paths:
                           output_schema:
                             type: object
                             properties:
-                              status:
-                                type: string
+                              status_code:
+                                type: integer
                             required:
-                              - status
+                              - status_code
                           output_mapping:
-                            status: '${collect_status.stdout}'
+                            status_code: '${check_status.status_code}'
                     nodes:
-                      - id: collect_status
-                        type: script
+                      - id: check_status
+                        type: http_request
                         parameters:
-                          language: bash
-                          code: echo ready
+                          method: GET
+                          url: https://example.com
                     edges:
                       - from: incident_intake
-                        to: collect_status
+                        to: check_status
       responses:
         '200':
           description: All detected output contract changes and the breaking subset
