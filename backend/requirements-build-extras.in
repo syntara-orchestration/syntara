@@ -16,3 +16,7 @@ patchelf>=0.11.0
 # dep of google-genai). pybuild-deps misses it when run on macOS because
 # keyring only requires secretstorage on sys_platform == "linux".
 secretstorage>=3.2
+# rfc3986-validator and rfc3339-validator are sdists whose setup.py declares
+# setup_requires=['pytest-runner']. pybuild-deps does not discover setup_requires,
+# so the hermetic uv lock fails with "No solution found ... pytest-runner".
+pytest-runner==6.0.1
