@@ -54,6 +54,21 @@ vi.mock('./WorkflowDescriptionControl', () => ({
   WorkflowDescriptionControl: () => null,
 }))
 
+vi.mock('../../app/useDockState', () => ({
+  useDockState: () => ({
+    isDockExpanded: false,
+    isDockOverlay: false,
+    isMobile: false,
+    dockedToggleRef: { current: null },
+    mobileToggleRef: { current: null },
+    isNavGroupExpanded: () => false,
+    onToggleDock: vi.fn(),
+    onMobileToggle: vi.fn(),
+    onExpandNavGroup: vi.fn(),
+    onNavSelect: vi.fn(),
+  }),
+}))
+
 const publishDialogControls: BuilderPublishDialogControls = {
   openPublishDialog: vi.fn(),
   publishWorkflowDialog: <span aria-hidden />,
@@ -157,7 +172,7 @@ describe('BuilderQolFloatingToolbar', () => {
     expect(toolbar).not.toHaveClass(styles.toolbarRowStacked)
   })
 
-  it('stacks toolbar pills when both natural pill widths exceed available width', () => {
+  it('stacks toolbar pills when details chrome plus actions cannot fit on one row', () => {
     const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
     const offsetWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
@@ -170,8 +185,9 @@ describe('BuilderQolFloatingToolbar', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
       configurable: true,
       get(this: HTMLElement): number {
-        if (this.classList.contains(styles.toolbarGroupLeft)) return 280
+        // leftMin (name collapsed) + actions exceed a 320px toolbar → stack.
         if (this.classList.contains(styles.toolbarGroupRight)) return 220
+        if (this.classList.contains(styles.toolbarGroupLeft)) return 280
         return Number(offsetWidthDescriptor?.get?.call(this) ?? 0)
       },
     })
@@ -181,6 +197,48 @@ describe('BuilderQolFloatingToolbar', () => {
       expect(toolbar).toHaveClass(styles.toolbarRowStacked)
       expect(within(toolbar).getByRole('group', { name: 'Workflow details' })).toHaveClass(styles.toolbarGroupLeft)
       expect(within(toolbar).getByRole('group', { name: 'Workflow actions' })).toHaveClass(styles.toolbarGroupRight)
+    } finally {
+      if (clientWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor)
+      }
+      if (offsetWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidthDescriptor)
+      }
+    }
+  })
+
+  it('keeps one row and caps details when leftover fits chrome', () => {
+    const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    const offsetWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement): number {
+        if (this.getAttribute('data-testid') === 'builder-qol-floating-toolbar') return 640
+        return Number(clientWidthDescriptor?.get?.call(this) ?? 0)
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement): number {
+        if (this.classList.contains(styles.toolbarGroupRight)) return 220
+        // Details chrome alone (name collapsed) fits beside actions on 640px.
+        if (this.classList.contains(styles.toolbarGroupLeft)) return 180
+        // Name stub during preferred measure (8ch); preferred adds glyph delta on top.
+        if (this.getAttribute('data-testid') === 'builder-workflow-name') return 64
+        return Number(offsetWidthDescriptor?.get?.call(this) ?? 0)
+      },
+    })
+    try {
+      renderToolbar()
+      const toolbar = getToolbar()
+      expect(toolbar).not.toHaveClass(styles.toolbarRowStacked)
+      const details = within(toolbar).getByRole('group', { name: 'Workflow details' })
+      // Max = leftover beside actions; width is clamped between min chrome and that max.
+      expect(details.style.maxWidth).toBe('420px')
+      expect(details.style.minWidth).toBe('180px')
+      const width = Number.parseInt(details.style.width, 10)
+      expect(width).toBeGreaterThanOrEqual(180)
+      expect(width).toBeLessThanOrEqual(420)
     } finally {
       if (clientWidthDescriptor) {
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor)

@@ -4,16 +4,16 @@
   inset-inline: var(--pf-t--global--spacer--sm);
   z-index: 2;
   display: flex;
-  /* Prefer one row; `.toolbarRowStacked` when both natural pill widths no longer fit. */
+  /* Prefer one row; stack before either pill would overflow the canvas. */
   flex-wrap: nowrap;
-  /* Match pill heights on one row; width stays fit-content (no horizontal shrink). */
   align-items: stretch;
   align-content: flex-start;
-  justify-content: space-between;
+  /* flex-start + actions margin-inline-start:auto — avoids space-between overlap when tight. */
+  justify-content: flex-start;
   gap: var(--pf-t--global--spacer--md);
   box-sizing: border-box;
   min-width: 0;
-  /* width comes from inset-inline start + end; avoid width: 100% or the bar extends past the canvas. */
+  /* width comes from inset-inline start + end; avoid width/max-width 100% or the bar extends past the canvas. */
   pointer-events: none;
 }
 
@@ -27,36 +27,50 @@
   pointer-events: auto;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
 }
 
 /*
- * Details pill hugs content; shrink under pressure (min-width: 0) so long names
- * ellipsize instead of stretching an empty bar across spare canvas width.
+ * Details pill: JS allots a definite leftover width beside actions. Workflow name
+ * always shows; project truncates inside that allotment.
  */
 .toolbarGroupLeft {
   flex: 0 1 auto;
-  width: max-content;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
-/* Actions pill keeps its natural width; never grow past the canvas. */
+/*
+ * Actions hug content and stay on one row (never wrap the kebab). End-align on one
+ * row via margin; JS stacks whole pills before Publish can paint past the host.
+ */
 .toolbarGroupRight {
   flex: 0 0 auto;
   width: max-content;
-  min-width: 0;
-  max-width: 100%;
-  overflow: visible;
-}
-
-.toolbarRowStacked .toolbarGroupLeft,
-.toolbarRowStacked .toolbarGroupRight {
-  max-width: 100%;
-}
-
-.toolbarRowStacked .toolbarGroupRight {
+  min-width: max-content;
+  max-width: none;
   margin-inline-start: auto;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.toolbarRowStacked .toolbarGroupLeft {
+  max-width: 100%;
+}
+
+/* Stacked: keep the same readable workflow name min; project continues to truncate. */
+.toolbarRowStacked .toolbarGroupLeft :global([data-testid='builder-workflow-name']) {
+  min-width: 8ch;
+}
+
+.toolbarRowStacked .toolbarGroupRight {
+  /* Own row, natural width, start-aligned — do not stretch/clip Publish to 100%. */
+  max-width: none;
+  min-width: max-content;
+  width: max-content;
+  margin-inline-start: 0;
 }
 
 /* Fill stretched pill height so left and right SynPanels match visually. */
@@ -89,12 +103,13 @@
 
 .toolbarGroupBodyLeft {
   /*
-   * Same inline inset on both sides so the gap before the workflow name matches
-   * the gap after the project chevron. Hug content; max-width lets long names shrink.
+   * Fill the capped pill. border-box keeps md end inset inside the width so
+   * shrinking the name cannot eat trailing padding or clip the project.
    */
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   overflow: hidden;
   padding-inline-start: var(--pf-t--global--spacer--md);
   padding-inline-end: var(--pf-t--global--spacer--md);
@@ -125,11 +140,13 @@
 .toolbarGroupBodyRight {
   /*
    * Same inline inset as `.toolbarGroupBody` on both sides so the gap before
-   * "Add step" matches the gap after the kebab. Keep actions on one row.
+   * "Add step" matches the gap after the kebab. Keep every action on one row —
+   * stacking the pills (not wrapping buttons) is how we avoid Publish clipping.
    */
   width: max-content;
   max-width: none;
   min-width: max-content;
+  box-sizing: border-box;
   flex-wrap: nowrap;
   gap: 0;
   column-gap: var(--pf-t--global--spacer--sm);

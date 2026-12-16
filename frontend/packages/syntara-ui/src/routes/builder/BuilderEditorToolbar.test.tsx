@@ -304,14 +304,15 @@ describe('BuilderEditorToolbar', () => {
     expect(await screen.findByText(/Last saved/)).toBeInTheDocument()
   })
 
-  it('shows "Save" tooltip when workflow has never been saved', async () => {
+  it('shows "Save workflow" tooltip when workflow has never been saved', async () => {
     const user = userEvent.setup()
     render(<BuilderEditorToolbar {...defaultProps} isDirty={true} lastSavedAt={undefined} />)
 
     const saveButton = screen.getByRole('button', { name: 'Save' })
     await user.hover(saveButton)
 
-    expect(await screen.findByRole('tooltip', { name: 'Save' })).toBeInTheDocument()
+    // Classic toolbar (no controlSize) keeps the longer tooltip; QoL sm uses "Save".
+    expect(await screen.findByRole('tooltip', { name: 'Save workflow' })).toBeInTheDocument()
   })
 
   it('renders Publish button for existing workflows', () => {
@@ -963,7 +964,8 @@ describe('BuilderEditorToolbar', () => {
 
       await user.hover(screen.getByRole('button', { name: 'Save' }))
 
-      expect(await screen.findByRole('tooltip', { name: 'Save' })).toBeInTheDocument()
+      // Classic toolbar (no controlSize) keeps the longer tooltip; QoL sm uses "Save".
+      expect(await screen.findByRole('tooltip', { name: 'Save workflow' })).toBeInTheDocument()
     })
 
     it('shows all kebab items for published existing workflow', () => {

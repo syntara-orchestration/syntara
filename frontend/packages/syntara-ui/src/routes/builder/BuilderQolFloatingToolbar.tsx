@@ -1,15 +1,28 @@
 import { Flex, FlexItem, Title, TitleSizes } from '@patternfly/react-core'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
+import { useDockState } from '../../app/useDockState'
 import { DocLinkButton } from '../../components/layout/SynPageHeader'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { useDocLink } from '../../utils/docs/useDocLink'
 
 import { BuilderEditorTitleSlot } from './BuilderEditorTitleSlot'
 import styles from './BuilderQolFloatingToolbar.module.css'
+import {
+  applyDetailsPillLayout,
+  isActionsClipped,
+  measureDetailsMinWidth,
+  measureDetailsPreferredWidth,
+  measureMaxContentWidth,
+  readFlexGapPx,
+  withPreservedWorkflowNameCaret,
+} from './builderQolToolbarLayout'
 import { BuilderToolbarContent, type BuilderWorkflowPageHeaderProps } from './BuilderWorkflowPageHeader'
 import { BuilderVersionViewTitleRowAddons } from './BuilderWorkflowPageHeaderParts'
 import { builderVersionViewHasTitleRowExtras } from './builderWorkflowPageHeaderTitle'
+
+/** Dock width settles after paint when session restores an expanded nav — remasure past that. */
+const DOCK_LAYOUT_REMEASURE_MS = [0, 100, 200, 350] as const
 
 type BuilderQolFloatingToolbarProps = BuilderWorkflowPageHeaderProps &
   Readonly<{
@@ -18,31 +31,127 @@ type BuilderQolFloatingToolbarProps = BuilderWorkflowPageHeaderProps &
     isCoveredByStepEditor?: boolean
   }>
 
-function readFlexGapPx(node: HTMLElement): number {
-  const styles = getComputedStyle(node)
-  const gap = styles.columnGap !== 'normal' ? styles.columnGap : styles.gap
-  const parsed = Number.parseFloat(gap)
-  return Number.isFinite(parsed) ? parsed : 0
-}
+type QolToolbarLayoutParams = Readonly<{
+  toolbarRef: RefObject<HTMLDivElement | null>
+  leftPillRef: RefObject<HTMLDivElement | null>
+  rightPillRef: RefObject<HTMLDivElement | null>
+  layoutKey: string
+  /** Remasure when the name changes without tearing down ResizeObserver (avoids caret flash). */
+  nameLayoutKey: string
+}>
 
-/** Temporary max-content measure so shrinkable pills still stack on true content width. */
-function measureMaxContentWidth(el: HTMLElement): number {
-  const previous = {
-    width: el.style.width,
-    minWidth: el.style.minWidth,
-    maxWidth: el.style.maxWidth,
-    flex: el.style.flex,
-  }
-  el.style.width = 'max-content'
-  el.style.minWidth = 'max-content'
-  el.style.maxWidth = 'none'
-  el.style.flex = '0 0 auto'
-  const measured = el.offsetWidth
-  el.style.width = previous.width
-  el.style.minWidth = previous.minWidth
-  el.style.maxWidth = previous.maxWidth
-  el.style.flex = previous.flex
-  return measured
+function useQolToolbarStackLayout({
+  toolbarRef,
+  leftPillRef,
+  rightPillRef,
+  layoutKey,
+  nameLayoutKey,
+}: QolToolbarLayoutParams): boolean {
+  const isStackedRef = useRef(false)
+  const isMeasuringRef = useRef(false)
+  const pendingRemeasureRef = useRef(false)
+  const updateStackRef = useRef<() => void>(() => {})
+  const [isStacked, setIsStacked] = useState(false)
+
+  useLayoutEffect(() => {
+    const node = toolbarRef.current
+    const left = leftPillRef.current
+    const right = rightPillRef.current
+    if (!node || !left || !right) return
+
+    const updateStack = () => {
+      if (isMeasuringRef.current) {
+        pendingRemeasureRef.current = true
+        return
+      }
+
+      const available = node.clientWidth
+      if (available <= 0) {
+        left.style.maxWidth = ''
+        left.style.minWidth = ''
+        left.style.width = ''
+        right.style.maxWidth = ''
+        right.style.width = ''
+        node.classList.remove(styles.toolbarRowStacked)
+        isStackedRef.current = false
+        setIsStacked(false)
+        return
+      }
+
+      isMeasuringRef.current = true
+      try {
+        withPreservedWorkflowNameCaret(left, () => {
+          const gap = readFlexGapPx(node)
+          const rightNeeded = measureMaxContentWidth(right)
+          const leftMin = measureDetailsMinWidth(left)
+          const leftPreferred = measureDetailsPreferredWidth(left)
+          const shouldStack = leftMin + rightNeeded + gap > available || isActionsClipped(node, right)
+          applyDetailsPillLayout({
+            node,
+            left,
+            right,
+            stackedClassName: styles.toolbarRowStacked,
+            args: {
+              shouldStack,
+              available,
+              rightNeeded,
+              gap,
+              leftMin,
+              leftPreferred,
+            },
+          })
+          if (shouldStack !== isStackedRef.current) {
+            isStackedRef.current = shouldStack
+            setIsStacked(shouldStack)
+          }
+        })
+      } finally {
+        isMeasuringRef.current = false
+        if (pendingRemeasureRef.current) {
+          pendingRemeasureRef.current = false
+          updateStack()
+        }
+      }
+    }
+
+    updateStackRef.current = updateStack
+    updateStack()
+    const rafId = requestAnimationFrame(() => {
+      updateStack()
+      requestAnimationFrame(updateStack)
+    })
+    // Persisted expanded dock applies width after first paint; catch that settle.
+    const timeoutIds = DOCK_LAYOUT_REMEASURE_MS.map((ms) => window.setTimeout(updateStack, ms))
+
+    const observer = new ResizeObserver(updateStack)
+    observer.observe(node)
+    observer.observe(left)
+    observer.observe(right)
+    const host = node.parentElement
+    if (host) observer.observe(host)
+    // Dock column resize when session restores expanded nav before this page mounts.
+    const dock = document.getElementById('docked-masthead')
+    if (dock) observer.observe(dock)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      for (const id of timeoutIds) window.clearTimeout(id)
+      observer.disconnect()
+      left.style.maxWidth = ''
+      left.style.minWidth = ''
+      left.style.width = ''
+      right.style.maxWidth = ''
+      right.style.width = ''
+      node.classList.remove(styles.toolbarRowStacked)
+    }
+  }, [toolbarRef, leftPillRef, rightPillRef, layoutKey])
+
+  // Name length changes preferred width; remasure without resetting dock observers/timeouts.
+  useLayoutEffect(() => {
+    updateStackRef.current()
+  }, [nameLayoutKey])
+
+  return isStacked
 }
 
 export function BuilderQolFloatingToolbar({
@@ -51,6 +160,7 @@ export function BuilderQolFloatingToolbar({
   ...headerProps
 }: BuilderQolFloatingToolbarProps) {
   const builderDocLink = useDocLink('builder')
+  const { isDockExpanded } = useDockState()
   const {
     workflowName,
     workflowDescription,
@@ -73,45 +183,24 @@ export function BuilderQolFloatingToolbar({
   const toolbarRef = useRef<HTMLDivElement>(null)
   const leftPillRef = useRef<HTMLDivElement>(null)
   const rightPillRef = useRef<HTMLDivElement>(null)
-  const isStackedRef = useRef(false)
-  const [isStacked, setIsStacked] = useState(false)
-
-  useLayoutEffect(() => {
-    const node = toolbarRef.current
-    const left = leftPillRef.current
-    const right = rightPillRef.current
-    if (!node || !left || !right) return
-
-    const updateStack = () => {
-      const available = node.clientWidth
-      // jsdom reports 0; keep one-row default until layout has a real measured width.
-      if (available <= 0) {
-        isStackedRef.current = false
-        setIsStacked(false)
-        return
-      }
-
-      const gap = readFlexGapPx(node)
-      // Left can shrink in CSS; measure natural widths so long titles still trigger stack.
-      const needed = measureMaxContentWidth(left) + measureMaxContentWidth(right) + gap
-      const toolbarRect = node.getBoundingClientRect()
-      const rightRect = right.getBoundingClientRect()
-      // Catch clipping by the canvas host even if width math rounds oddly.
-      const clippedPastEdge = rightRect.right > toolbarRect.right + 1
-      const shouldStack = needed > available || clippedPastEdge
-
-      if (shouldStack === isStackedRef.current) return
-      isStackedRef.current = shouldStack
-      setIsStacked(shouldStack)
-    }
-
-    updateStack()
-    const observer = new ResizeObserver(updateStack)
-    observer.observe(node)
-    observer.observe(left)
-    observer.observe(right)
-    return () => observer.disconnect()
-  }, [])
+  // Omit workflowName here — remasuring it remounts observers and flashes the name field.
+  const layoutKey = [
+    projectDisplayName,
+    publishedVersionId,
+    isNew,
+    isViewingVersion,
+    isDockExpanded,
+    headerProps.isDirty,
+    headerProps.hasNoWorkflowSteps,
+    headerProps.isAddStepPanelOpen,
+  ].join('|')
+  const isStacked = useQolToolbarStackLayout({
+    toolbarRef,
+    leftPillRef,
+    rightPillRef,
+    layoutKey,
+    nameLayoutKey: workflowName,
+  })
 
   const leftPanel = isViewingVersion ? (
     <Flex gap={{ default: 'gapMd' }} alignItems={{ default: 'alignItemsCenter' }} flexWrap={{ default: 'nowrap' }}>

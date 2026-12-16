@@ -1,5 +1,5 @@
 import { Content, ContentVariants, Divider, Flex, FlexItem, TextInput, Tooltip } from '@patternfly/react-core'
-import { useRef, useState, type Dispatch, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch, type ReactNode } from 'react'
 
 import { WorkflowPublishStatusBadge } from '../../components/WorkflowPublishStatusBadge'
 import { projectSelectorUx } from '../../hooks/projectSelectorUtils'
@@ -28,6 +28,119 @@ export type BuilderEditorTitleSlotProps = Readonly<{
   pendingDescriptionResetKey?: number
 }>
 
+/** True when text is clipped (inputs: glyph width vs padded client box — scrollWidth false-positives). */
+function isTextTruncated(el: HTMLElement, text: string): boolean {
+  if (!text) return false
+  if (el instanceof HTMLInputElement) {
+    const style = getComputedStyle(el)
+    const padStart = Number.parseFloat(style.paddingInlineStart) || 0
+    const padEnd = Number.parseFloat(style.paddingInlineEnd) || 0
+    const available = el.clientWidth - padStart - padEnd
+    if (available <= 0) return false
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return el.scrollWidth > el.clientWidth + 1
+    ctx.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].filter(Boolean).join(' ')
+    return ctx.measureText(text).width > available + 1
+  }
+  return el.scrollWidth > el.clientWidth + 1
+}
+
+function useTruncationTooltip(fullText: string): {
+  content: string
+  isVisible: boolean
+  showIfTruncated: (el: HTMLElement | null) => void
+  hide: () => void
+} {
+  const [isVisible, setIsVisible] = useState(false)
+
+  return {
+    content: fullText,
+    isVisible,
+    showIfTruncated: (el: HTMLElement | null) => {
+      setIsVisible(Boolean(el && fullText && isTextTruncated(el, fullText)))
+    },
+    hide: () => setIsVisible(false),
+  }
+}
+
+function BuilderTitleSlotSavedProject({ projectName }: Readonly<{ projectName: string }>) {
+  const valueRef = useRef<HTMLSpanElement>(null)
+  const truncation = useTruncationTooltip(projectName)
+
+  return (
+    <FlexItem className={styles.titleSlotProjectItem} data-testid="builder-title-project">
+      {/*
+        Single Content node (no nested small/p): nested PF Content shifts the toolbar
+        baseline and can look like a second inner pill around the value.
+      */}
+      <Tooltip content={truncation.content} position="bottom" trigger="manual" isVisible={truncation.isVisible}>
+        <Content
+          component={ContentVariants.p}
+          className={styles.projectSavedPlainText}
+          onMouseEnter={() => truncation.showIfTruncated(valueRef.current)}
+          onMouseLeave={truncation.hide}
+          onFocus={() => truncation.showIfTruncated(valueRef.current)}
+          onBlur={truncation.hide}
+        >
+          <span className={styles.projectExternalLabel}>{projectSelectorUx.togglePrefixLabel}</span>{' '}
+          <span ref={valueRef} className={styles.projectSavedPlainValue} data-testid="builder-title-project-value">
+            {projectName}
+          </span>
+        </Content>
+      </Tooltip>
+    </FlexItem>
+  )
+}
+
+function BuilderTitleSlotProjectTypeahead({
+  ProjectSelector,
+  projectDisplayName,
+}: Readonly<{
+  ProjectSelector: ReactNode
+  projectDisplayName?: string | null
+}>) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const projectName = projectDisplayName?.trim() || ''
+  const truncation = useTruncationTooltip(projectName)
+
+  const showIfInputTruncated = () => {
+    const input = containerRef.current?.querySelector('input')
+    truncation.showIfTruncated(input ?? null)
+  }
+
+  return (
+    <FlexItem
+      className={styles.titleSlotProjectItem}
+      data-testid="builder-title-project"
+      onMouseEnter={showIfInputTruncated}
+      onMouseLeave={truncation.hide}
+      onFocus={showIfInputTruncated}
+      onBlur={truncation.hide}
+    >
+      <Tooltip content={truncation.content} position="bottom" trigger="manual" isVisible={truncation.isVisible}>
+        <div ref={containerRef}>
+          <Flex
+            alignItems={{ default: 'alignItemsCenter' }}
+            gap={{ default: 'gapNone' }}
+            flexWrap={{ default: 'nowrap' }}
+            className={styles.projectSelectorWithExternalLabel}
+          >
+            <FlexItem flex={{ default: 'flexNone' }}>
+              <Content component={ContentVariants.p} className={styles.projectExternalLabel}>
+                {projectSelectorUx.togglePrefixLabel}
+              </Content>
+            </FlexItem>
+            <FlexItem className={styles.projectSelectorHideInternalPrefix} flex={{ default: 'flexNone' }}>
+              {ProjectSelector}
+            </FlexItem>
+          </Flex>
+        </div>
+      </Tooltip>
+    </FlexItem>
+  )
+}
+
 function BuilderTitleSlotProjectControl({
   keepControlsOnOneRow,
   isNew,
@@ -41,44 +154,13 @@ function BuilderTitleSlotProjectControl({
 }>) {
   // QoL: after the first save the project is fixed — show plain text for screen readers.
   if (keepControlsOnOneRow && !isNew) {
-    const projectName = projectDisplayName?.trim() || '—'
-    return (
-      <FlexItem className={styles.titleSlotProjectItem} flex={{ default: 'flexNone' }}>
-        {/*
-          Single Content node (no nested small/p): nested PF Content shifts the toolbar
-          baseline and can look like a second inner pill around the value.
-          Ellipsis + native title (not PF Truncate) so short names do not leave a trailing gap.
-        */}
-        <Content component={ContentVariants.p} className={styles.projectSavedPlainText}>
-          <span className={styles.projectExternalLabel}>{projectSelectorUx.togglePrefixLabel}</span>{' '}
-          <span className={styles.projectSavedPlainValue} title={projectName}>
-            {projectName}
-          </span>
-        </Content>
-      </FlexItem>
-    )
+    return <BuilderTitleSlotSavedProject projectName={projectDisplayName?.trim() || '—'} />
   }
 
   // QoL: "Project:" outside the typeahead; in-toggle prefix omitted via hideTogglePrefixLabel.
   if (keepControlsOnOneRow) {
     return (
-      <FlexItem className={styles.titleSlotProjectItem} flex={{ default: undefined }}>
-        <Flex
-          alignItems={{ default: 'alignItemsCenter' }}
-          gap={{ default: 'gapXs' }}
-          flexWrap={{ default: 'nowrap' }}
-          className={styles.projectSelectorWithExternalLabel}
-        >
-          <FlexItem flex={{ default: 'flexNone' }}>
-            <Content component={ContentVariants.p} className={styles.projectExternalLabel}>
-              {projectSelectorUx.togglePrefixLabel}
-            </Content>
-          </FlexItem>
-          <FlexItem className={styles.projectSelectorHideInternalPrefix} flex={{ default: 'flexNone' }}>
-            {ProjectSelector}
-          </FlexItem>
-        </Flex>
-      </FlexItem>
+      <BuilderTitleSlotProjectTypeahead ProjectSelector={ProjectSelector} projectDisplayName={projectDisplayName} />
     )
   }
 
@@ -159,30 +241,78 @@ function BuilderWorkflowNameInput({
   onNameChange: (value: string) => void
 }>) {
   const nameInputRef = useRef<HTMLInputElement>(null)
-  const [isNameTruncated, setIsNameTruncated] = useState(false)
+  const [isNameTipVisible, setIsNameTipVisible] = useState(false)
 
-  const checkNameTruncation = () => {
-    if (!keepControlsOnOneRow || !canEdit) {
-      setIsNameTruncated(false)
+  const resetNameScrollToStart = () => {
+    const input = nameInputRef.current
+    if (!input || document.activeElement === input) return
+    input.scrollLeft = 0
+  }
+
+  /** Keep the caret (and typed characters) inside the visible input while editing. */
+  const ensureCaretInView = () => {
+    const input = nameInputRef.current
+    if (!input || document.activeElement !== input) return
+    const caret = input.selectionEnd ?? input.value.length
+    if (caret >= input.value.length) {
+      input.scrollLeft = input.scrollWidth
+      return
+    }
+    // Mid-string: approximate caret x via value prefix width, then scroll into the viewport.
+    const style = getComputedStyle(input)
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].filter(Boolean).join(' ')
+    const caretX = ctx.measureText(input.value.slice(0, caret)).width
+    const padStart = Number.parseFloat(style.paddingInlineStart) || 0
+    const viewStart = input.scrollLeft
+    const viewEnd = viewStart + input.clientWidth
+    const caretPos = caretX + padStart
+    if (caretPos < viewStart) input.scrollLeft = Math.max(0, caretPos)
+    else if (caretPos > viewEnd - 2) input.scrollLeft = caretPos - input.clientWidth + 2
+  }
+
+  const showNameTipIfNeeded = () => {
+    if (!canEdit) {
+      setIsNameTipVisible(Boolean(editTooltip))
+      return
+    }
+    if (!keepControlsOnOneRow) {
+      setIsNameTipVisible(false)
+      return
+    }
+    // Don't cover the field with a truncation tip while the user is editing.
+    if (document.activeElement === nameInputRef.current) {
+      setIsNameTipVisible(false)
       return
     }
     const input = nameInputRef.current
-    if (!input) return
-    setIsNameTruncated(input.scrollWidth > input.clientWidth + 1)
+    setIsNameTipVisible(Boolean(input && isTextTruncated(input, workflowName)))
   }
 
-  let nameTooltipContent = ''
-  let nameTooltipTrigger: 'mouseenter focus' | 'manual' = 'manual'
-  if (!canEdit) {
-    nameTooltipContent = editTooltip
-    nameTooltipTrigger = 'mouseenter focus'
-  } else if (keepControlsOnOneRow && isNameTruncated) {
-    nameTooltipContent = workflowName
-    nameTooltipTrigger = 'mouseenter focus'
-  }
+  const hideNameTip = () => setIsNameTipVisible(false)
+
+  // Idle: pin scroll to start for end-ellipsis. Focused: keep caret visible after each keystroke
+  // (and again after toolbar remasure, which can run in the same frame).
+  useLayoutEffect(() => {
+    if (!keepControlsOnOneRow) return
+    const input = nameInputRef.current
+    if (input && document.activeElement === input) {
+      ensureCaretInView()
+      const raf1 = requestAnimationFrame(() => {
+        ensureCaretInView()
+        requestAnimationFrame(ensureCaretInView)
+      })
+      return () => cancelAnimationFrame(raf1)
+    }
+    resetNameScrollToStart()
+  }, [workflowName, keepControlsOnOneRow])
+
+  const nameTooltipContent = !canEdit ? editTooltip : workflowName
 
   return (
-    <Tooltip content={nameTooltipContent} trigger={nameTooltipTrigger}>
+    <Tooltip content={nameTooltipContent} position="bottom" trigger="manual" isVisible={isNameTipVisible}>
       <TextInput
         id="workflow-name-input"
         ref={nameInputRef}
@@ -194,8 +324,18 @@ function BuilderWorkflowNameInput({
         onChange={(_event, value) => {
           onNameChange(value)
         }}
-        onMouseEnter={checkNameTruncation}
-        onFocus={checkNameTruncation}
+        onSelect={ensureCaretInView}
+        onKeyUp={ensureCaretInView}
+        onMouseEnter={showNameTipIfNeeded}
+        onMouseLeave={hideNameTip}
+        onFocus={() => {
+          hideNameTip()
+          requestAnimationFrame(ensureCaretInView)
+        }}
+        onBlur={() => {
+          resetNameScrollToStart()
+          hideNameTip()
+        }}
         placeholder="Workflow name"
       />
     </Tooltip>
@@ -246,11 +386,15 @@ export function BuilderEditorTitleSlot({
     <Flex
       className={titleSlotClassName}
       data-testid="builder-title-slot"
-      gap={{ default: keepControlsOnOneRow ? 'gapSm' : 'gapMd' }}
+      gap={{ default: keepControlsOnOneRow ? 'gapXs' : 'gapMd' }}
       alignItems={{ default: 'alignItemsCenter' }}
       flexWrap={{ default: keepControlsOnOneRow ? 'nowrap' : 'wrap' }}
     >
-      <FlexItem className={styles.workflowName} data-testid="builder-workflow-name">
+      <FlexItem
+        className={styles.workflowName}
+        data-testid="builder-workflow-name"
+        flex={keepControlsOnOneRow ? { default: 'flex_1' } : undefined}
+      >
         <BuilderWorkflowNameInput
           workflowName={workflowName}
           canEdit={builderPermissions.canEdit}
