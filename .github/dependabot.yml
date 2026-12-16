@@ -26,3 +26,7 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Reusable workflows from ansible/actions follow the api-contract-stable tag
+      # (ANSTRAT-2346); don't let Dependabot rewrite the ref.
+      - dependency-name: "ansible/actions/.github/workflows/*"
