@@ -150,16 +150,8 @@ function createStep(params: {
 }
 
 export function renderAddStepContent(params: RenderAddStepContentParams): ReactNode {
-  const {
-    stepTypeId,
-    stepSubtypeId,
-    sourceNodeId,
-    replacementNodeId,
-    projectId,
-    projectName,
-    onClose,
-    onStepAdded,
-  } = params
+  const { stepTypeId, stepSubtypeId, sourceNodeId, replacementNodeId, projectId, projectName, onClose, onStepAdded } =
+    params
   const selectedStepType = stepTypeId ? StepRegistry.get(stepTypeId) : undefined
   const selectedStepSubtype = selectedStepType?.subtypes?.find((subtype) => subtype.id === stepSubtypeId)
 

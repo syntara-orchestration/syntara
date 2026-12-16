@@ -7,8 +7,8 @@
  */
 import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
-import { selectCategoryAndType } from '../helpers/v2-nodes'
-import { buildUniqueName, clickNode, closeNodeEditorPanel, saveWorkflow } from '../helpers/workflows'
+import { selectCategoryAndStepType } from '../helpers/v2-steps'
+import { buildUniqueName, clickNode, closeStepEditorPanel, saveWorkflow } from '../helpers/workflows'
 import { createWorkflowViaApi, deleteWorkflowViaApi, ensureProject, publishWorkflowViaApi } from '../utils/api'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,7 +89,7 @@ test('shows the execution-permission preview when the editor can read but cannot
     await projectsLoaded
     await expect(app.getByText('Prepare data')).toBeVisible()
     await clickAddConnectedStep(app)
-    await selectCategoryAndType(app, 'Action', 'Sub-workflow')
+    await selectCategoryAndStepType(app, 'Action', 'Sub-workflow')
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Call child')
     await app.getByPlaceholder('Search for a published workflow...').click()
     await app.getByRole('option', { name: new RegExp(childName) }).click()
@@ -104,7 +104,7 @@ test('shows the execution-permission preview when the editor can read but cannot
     await expect(app.getByText(/You can still configure this step and save the parent workflow/)).toBeVisible()
 
     await app.getByRole('button', { name: 'Create', exact: true }).click()
-    await closeNodeEditorPanel(app)
+    await closeStepEditorPanel(app)
     await saveWorkflow(app, parentName)
   } finally {
     if (parentWorkflowId) await deleteWorkflowViaApi(app, parentWorkflowId)
@@ -144,9 +144,7 @@ test('denied child read shows a config warning and hides nested outputs but keep
           },
         },
       ],
-      nodes: [
-        { id: 'produce', type: 'script_bash', name: 'Produce version', parameters: { code: 'echo 1' } },
-      ],
+      nodes: [{ id: 'produce', type: 'script_bash', name: 'Produce version', parameters: { code: 'echo 1' } }],
       edges: [{ from: 'child_entry', to: 'produce' }],
     })
     childWorkflowId = child.id
@@ -194,7 +192,7 @@ test('denied child read shows a config warning and hides nested outputs but keep
     ).toBeVisible()
     await expect.poll(() => childSchemaDenied).toBe(true)
 
-    await closeNodeEditorPanel(app)
+    await closeStepEditorPanel(app)
     await clickNode(app, 'Consume child outputs')
     await expect(app.getByRole('heading', { name: 'Input', exact: true })).toBeVisible()
     await expect(app.getByText('Declared child outputs are unavailable')).toBeVisible()
