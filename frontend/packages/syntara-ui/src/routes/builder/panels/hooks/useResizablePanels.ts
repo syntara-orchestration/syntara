@@ -1,12 +1,39 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-const DEFAULTS_3 = [33.3, 33.3, 33.4]
-const DEFAULTS_2 = [33.3, 100 - 33.3]
-const MIN_WIDTH = 15
+const RESIZABLE_PANEL_DEFAULTS_3 = [33.3, 33.3, 33.4] as const
+const RESIZABLE_PANEL_DEFAULTS_2 = [33.3, 66.7] as const
+const STEP_EDITOR_PANEL_MIN_WIDTH_PERCENT = 15
+const MIN_WIDTH = STEP_EDITOR_PANEL_MIN_WIDTH_PERCENT
+
+/** Min/max for the left panel in a pair when the right panel must stay at least `minWidth`. */
+export function getResizablePanelPairBounds(
+  leftWidth: number,
+  rightWidth: number,
+  minWidth: number = STEP_EDITOR_PANEL_MIN_WIDTH_PERCENT
+): { min: number; max: number } {
+  const pairTotal = leftWidth + rightWidth
+  return {
+    min: Math.round(minWidth),
+    max: Math.round(pairTotal - minWidth),
+  }
+}
 const STORAGE_PREFIX = 'syntara-panel-sizes-'
 
-function getStorageKey(workflowId: string, nodeId: string): string {
+export function getStepEditorPanelSizesStorageKey(workflowId: string, nodeId: string): string {
   return `${STORAGE_PREFIX}${workflowId}-${nodeId}`
+}
+
+function getStorageKey(workflowId: string, nodeId: string): string {
+  return getStepEditorPanelSizesStorageKey(workflowId, nodeId)
+}
+
+function clearStepEditorPanelSizesStorage(workflowId: string | undefined, nodeId: string | undefined): void {
+  if (!workflowId || !nodeId) return
+  try {
+    localStorage.removeItem(getStorageKey(workflowId, nodeId))
+  } catch {
+    // localStorage unavailable — silently ignore
+  }
 }
 
 function readSavedWidths(
@@ -37,7 +64,7 @@ function saveWidths(workflowId: string | undefined, nodeId: string | undefined, 
 }
 
 function getDefaults(panelCount: 2 | 3): number[] {
-  return panelCount === 3 ? [...DEFAULTS_3] : [...DEFAULTS_2]
+  return panelCount === 3 ? [...RESIZABLE_PANEL_DEFAULTS_3] : [...RESIZABLE_PANEL_DEFAULTS_2]
 }
 
 export function useResizablePanels({
@@ -53,16 +80,20 @@ export function useResizablePanels({
   const containerWidthRef = useRef<number>(0)
 
   const identityKey = `${panelCount}-${workflowId ?? ''}-${nodeId ?? ''}`
-  const [prevIdentityKey, setPrevIdentityKey] = useState(identityKey)
 
   const [widths, setWidths] = useState<number[]>(() => {
     return readSavedWidths(workflowId, nodeId, panelCount) ?? getDefaults(panelCount)
   })
+  const [widthsIdentityKey, setWidthsIdentityKey] = useState(identityKey)
 
-  if (identityKey !== prevIdentityKey) {
-    setPrevIdentityKey(identityKey)
+  if (identityKey !== widthsIdentityKey) {
+    setWidthsIdentityKey(identityKey)
     setWidths(readSavedWidths(workflowId, nodeId, panelCount) ?? getDefaults(panelCount))
   }
+
+  useEffect(() => {
+    containerWidthRef.current = 0
+  }, [identityKey])
 
   const handleResize = useCallback((dividerIndex: number, deltaX: number) => {
     if (!containerRef.current) return
@@ -105,5 +136,10 @@ export function useResizablePanels({
     })
   }, [workflowId, nodeId])
 
-  return { widths, handleResize, handleResizeEnd, containerRef }
+  const resetToDefaults = useCallback(() => {
+    setWidths(getDefaults(panelCount))
+    clearStepEditorPanelSizesStorage(workflowId, nodeId)
+  }, [panelCount, workflowId, nodeId])
+
+  return { widths, handleResize, handleResizeEnd, resetToDefaults, containerRef }
 }

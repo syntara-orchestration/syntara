@@ -7,8 +7,9 @@ Connection resolution:
 - ``integration_id`` selects the AAP Gateway (URL/TLS). If omitted, the unique
   visible enabled AAP integration is used. If more than one is visible, the
   caller must pass ``integration_id``.
-- ``credential_id`` selects an Orchestrator AAP credential (owner check). If omitted,
-  the selected integration's management credential is used.
+- ``credential_id`` selects an Orchestrator AAP credential. If omitted, the
+  selected integration's management credential is used. In both cases,
+  ``credential:use`` RBAC is enforced against the caller.
 """
 
 from __future__ import annotations
@@ -22,10 +23,7 @@ from pydantic import BaseModel
 from sqlmodel import col, select
 
 from syntara.aap.auth import AAPConnection
-from syntara.aap.credential_resolver import (
-    resolve_aap_connection_from_credential,
-    resolve_aap_connection_from_management_credential,
-)
+from syntara.aap.credential_resolver import resolve_aap_connection_from_credential
 from syntara.aap.exceptions import AAPAuthenticationError, AAPConnectionError, AAPNotConfiguredError, AAPUpstreamError
 from syntara.aap.models.responses import (
     AAPCredential,
@@ -339,9 +337,9 @@ class AAPProxyService:
         proxy uses the unique visible enabled AAP integration and its
         management credential. ``validation_status`` is not considered.
 
-        When the caller supplies ``credential_id``, ``credential:use`` RBAC is
-        enforced against ``self._user``. Omitted ``credential_id`` uses the
-        integration's management credential after visibility has been enforced.
+        ``credential:use`` RBAC is always enforced against ``self._user``,
+        whether the credential was explicitly selected or defaulted from the
+        integration's management credential.
 
         Args:
             credential_id: Syntara credential ID for AAP authentication.
@@ -352,7 +350,8 @@ class AAPProxyService:
 
         Raises:
             AAPNotConfiguredError: Integration/credential not found, disabled, or IDs missing.
-            AAPAuthenticationError: Credential decryption failed or user not authorized.
+            AAPAuthenticationError: Credential decryption failed or authentication fields are invalid.
+            AAPCredentialNotAuthorizedError: The caller lacks ``credential:use`` permission.
 
         """
         integration = await self._resolve_aap_integration(integration_id)
@@ -476,32 +475,32 @@ class AAPProxyService:
         base_url = config.base_url.rstrip("/")
         verify_ssl = not config.insecure_skip_tls_verify
 
+        effective_credential_id: UUID | str
         if credential_id:
-            logger.debug(
-                "Resolving AAP auth from credential with integration URL",
-                integration_id=str(integration.id),
-                credential_id=str(credential_id),
-            )
-            cred_connection = await resolve_aap_connection_from_credential(
-                session=self._session,
-                credential_id=credential_id,
-                user_id=self._user.id,
-                evaluator=self._evaluator,
-                user_labels=self._user.labels,
-                user_metadata=self._user.authz_metadata,
-            )
+            effective_credential_id = credential_id
+        elif integration.management_credential_id is not None:
+            effective_credential_id = integration.management_credential_id
         else:
-            logger.info(
-                "AAP proxy using integration management credential",
-                integration_id=str(integration.id),
-                credential_id=str(integration.management_credential_id)
-                if integration.management_credential_id
-                else None,
+            msg = (
+                f"Integration '{integration.name}' has no management credential; "
+                "pass credential_id or configure a management credential on the integration"
             )
-            cred_connection = await resolve_aap_connection_from_management_credential(
-                session=self._session,
-                integration=integration,
-            )
+            raise AAPNotConfiguredError(msg)
+
+        logger.debug(
+            "Resolving AAP auth from credential with integration URL",
+            integration_id=str(integration.id),
+            credential_id=str(effective_credential_id),
+            source="explicit" if credential_id else "management",
+        )
+        cred_connection = await resolve_aap_connection_from_credential(
+            session=self._session,
+            credential_id=effective_credential_id,
+            user_id=self._user.id,
+            evaluator=self._evaluator,
+            user_labels=self._user.labels,
+            user_metadata=self._user.authz_metadata,
+        )
         return AAPConnection(
             base_url=base_url,
             headers=cred_connection.headers,

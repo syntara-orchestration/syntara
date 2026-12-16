@@ -57,10 +57,12 @@ vi.mock('../../hooks/useProjectsForGrouping', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { mockCreateLink } = await import('../../test/setup')
   return {
     ...actual,
     Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) =>
       React.createElement('a', { href: String(to), ...rest }, children),
+    createLink: mockCreateLink,
     useSearch: vi.fn(() => ({})),
   }
 })
