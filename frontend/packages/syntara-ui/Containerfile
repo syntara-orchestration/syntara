@@ -55,7 +55,7 @@ RUN --mount=from=override,source=/,target=/tmp/override \
 RUN npm run build
 
 # Production stage
-FROM registry.access.redhat.com/ubi9/nginx-124:latest@sha256:6be479e7fc3ee2c7a768927224704e0345a093bd73e79b891724362d67e23e0c
+FROM registry.access.redhat.com/ubi9/nginx-124:latest@sha256:b17e7fb5b3decc1907a3126af42f581420a681df8625429ed2994641316d74c7
 
 USER 0
 
