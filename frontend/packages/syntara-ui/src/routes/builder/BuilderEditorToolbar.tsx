@@ -102,6 +102,7 @@ function WorkflowKebabMenu({
             canEdit={builderPermissions.canEdit}
             canCreate={builderPermissions.canCreate}
             canDelete={builderPermissions.canDelete}
+            canUnpublish={builderPermissions.canUnpublish}
             tooltips={builderPermissions.tooltips}
             handleVerify={handleVerify}
             handleDuplicate={handleDuplicate}

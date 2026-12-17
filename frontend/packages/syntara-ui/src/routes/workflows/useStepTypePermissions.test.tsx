@@ -76,6 +76,19 @@ describe('useStepTypePermissions', () => {
     expect(retryContext).toHaveBeenCalledOnce()
   })
 
+  it('reports checking, not an error, while the step types are still loading', () => {
+    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
+    const { result } = renderHook(
+      () => useStepTypePermissions(['script_bash'], 'project-1', { contextLoading: true }),
+      { wrapper: createWrapper() }
+    )
+
+    expect(result.current.isChecking).toBe(true)
+    expect(result.current.isError).toBe(false)
+    expect(result.current.canAuthor).toBe(false)
+    expect(getStepTypePermissionMessage(result.current)).toBe('Checking step-type permissions.')
+  })
+
   it('can retry a failed permission query', async () => {
     vi.mocked(accessFetchClient.POST)
       .mockRejectedValueOnce(new Error('temporary failure'))

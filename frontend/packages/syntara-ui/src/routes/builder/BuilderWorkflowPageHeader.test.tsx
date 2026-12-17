@@ -97,6 +97,7 @@ describe('BuilderWorkflowPageHeader', () => {
       canCreate: true,
       canRun: true,
       canDelete: true,
+      canUnpublish: true,
       isLoading: false,
       tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
     },

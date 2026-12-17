@@ -203,8 +203,8 @@ With a workflow project selected, the picker lists readable accounts owned by th
 
 With no project selected, **Create new service account** requires system-scoped `service_account:create` and creates a global account. Access Management also supports global creation.
 
-The builder also checks `step_type:write` for every type in the latest saved and published definitions,
-using `resource_project` and `resource_labels.kind`. A denied type or a failed check locks all authoring
+The builder also checks `step_type:write` for every type in the latest saved definition (the surface it
+edits), using `resource_project` and `resource_labels.kind`. A denied type or a failed check locks all authoring
 actions. For explicit denials and missing allow grants, the read-only banner says "This workflow
 contains step types that your assigned policies don't allow you to edit. Check your permissions."
 The **permissions** link opens **My Profile → Permissions**, where users can review their assigned
@@ -215,7 +215,11 @@ Failed checks show a retryable permission-check error; historical versions keep
 their previous-version explanation. The canvas and step forms remain available for inspection,
 Run continues to use execution permission, and read-only Run
 does not save local edits first. Workflow-list row checks are deferred until a row menu opens and share
-TanStack Query cache keys by project and kind.
+TanStack Query cache keys by project and kind. Duplicate is gated on the step types of the latest
+draft it copies: when the summary reports a denied type, the row fetches the workflow detail and
+re-checks the draft, so a denied type that exists only in the published version does not disable
+Duplicate. The other row actions keep the workflow-wide summary, which is what the API enforces
+for unpublish and delete.
 
 When project deletion is blocked by step-type permissions, all project deletion views show an error
 titled `Cannot delete project "<project name>"`, with the blocked step types in the message:

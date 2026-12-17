@@ -63,6 +63,7 @@ describe('BuilderEditorToolbar', () => {
       canCreate: true,
       canRun: true,
       canDelete: true,
+      canUnpublish: true,
       isLoading: false,
       tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
     },
@@ -536,13 +537,13 @@ describe('BuilderEditorToolbar', () => {
       expect(screen.getByRole('menuitem', { name: /Import workflow/i })).toHaveAttribute('aria-disabled', 'true')
     })
 
-    it('disables Unpublish workflow when canEdit is false', () => {
+    it('disables Unpublish workflow when canUnpublish is false', () => {
       render(
         <BuilderEditorToolbar
           {...defaultProps}
           isKebabOpen
           publishedVersionId="ver-2"
-          builderPermissions={{ ...defaultProps.builderPermissions, canEdit: false }}
+          builderPermissions={{ ...defaultProps.builderPermissions, canUnpublish: false }}
         />
       )
 
@@ -567,7 +568,7 @@ describe('BuilderEditorToolbar', () => {
       expect(markDirty).not.toHaveBeenCalled()
     })
 
-    it('does not fire Unpublish handler when canEdit is false', async () => {
+    it('does not fire Unpublish handler when canUnpublish is false', async () => {
       const user = userEvent.setup()
       const onUnpublish = vi.fn()
 
@@ -577,7 +578,7 @@ describe('BuilderEditorToolbar', () => {
           isKebabOpen
           publishedVersionId="ver-2"
           onUnpublish={onUnpublish}
-          builderPermissions={{ ...defaultProps.builderPermissions, canEdit: false }}
+          builderPermissions={{ ...defaultProps.builderPermissions, canUnpublish: false }}
         />
       )
 
@@ -988,13 +989,13 @@ describe('BuilderEditorToolbar', () => {
       expect(screen.getByRole('menuitem', { name: /Import workflow/i })).toBeInTheDocument()
     })
 
-    it('disables kebab items when canEdit and canDelete are both false', () => {
+    it('disables kebab items when canEdit, canUnpublish and canDelete are false', () => {
       render(
         <BuilderEditorToolbar
           {...defaultProps}
           isKebabOpen
           publishedVersionId="ver-2"
-          builderPermissions={{ ...defaultProps.builderPermissions, canEdit: false, canDelete: false }}
+          builderPermissions={{ ...defaultProps.builderPermissions, canEdit: false, canUnpublish: false, canDelete: false }}
         />
       )
 

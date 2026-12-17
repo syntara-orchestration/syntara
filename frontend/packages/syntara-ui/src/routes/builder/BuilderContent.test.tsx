@@ -15,6 +15,7 @@ import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { routerTestState } from '../../test/setup'
 import { toFeatureFlagKey } from '../../utils/feature-flags'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
+import { useStepTypePermissions } from '../workflows/useStepTypePermissions'
 
 type WorkflowWithVersion = WorkflowAPI.components['schemas']['WorkflowReadWithVersion']
 
@@ -118,7 +119,7 @@ vi.mock('./useBuilderPermissions', () => ({
 
 vi.mock('../workflows/useStepTypePermissions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workflows/useStepTypePermissions')>()),
-  useStepTypePermissions: () => mockStepTypePermissions,
+  useStepTypePermissions: vi.fn(() => mockStepTypePermissions),
 }))
 
 vi.mock('../../hooks/useCanI', () => ({
@@ -3570,6 +3571,48 @@ describe('BuilderContent', () => {
       await renderBuilder({ workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' })
 
       expect(screen.queryByText('You are viewing this workflow in read-only mode.')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Step-type gating follows the saved draft', () => {
+    it('checks step-type permissions against the draft definition, not the published version summary', async () => {
+      // The published version has a script_python step, so the workflow summary step_types
+      // include it; the saved draft (the surface the builder edits) does not.
+      const workflow = {
+        ...createWorkflowWithNodes(),
+        published_version_id: 'version-1',
+        published_version_number: 1,
+        current_version: 2,
+        step_types: ['manual_trigger', 'script_python', 'wait'],
+        version: {
+          ...createWorkflowWithNodes().version,
+          workflow_definition: {
+            schema_version: '2.1.0',
+            name: 'Test Workflow',
+            description: 'Test Description',
+            triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
+            nodes: [{ id: 'w1', name: 'w1', type: 'wait', parameters: { duration: 1 } }],
+            edges: [{ from: 'manual_trigger', to: 'w1' }],
+            $defs: {},
+          },
+        },
+      } as unknown as WorkflowWithVersion
+
+      await renderBuilder({ workflow, isNew: false, workflowId: 'workflow-1' })
+
+      // The draft's own step types drive the authoring gate...
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['manual_trigger', 'wait'],
+        expect.anything(),
+        expect.anything()
+      )
+      // ...while the summary (which also counts the published version) is still checked for
+      // the actions the API enforces against it: unpublish and delete.
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['manual_trigger', 'script_python', 'wait'],
+        expect.anything(),
+        expect.anything()
+      )
     })
   })
 

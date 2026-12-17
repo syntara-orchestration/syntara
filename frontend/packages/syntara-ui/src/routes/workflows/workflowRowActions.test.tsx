@@ -210,6 +210,126 @@ describe('buildWorkflowRowActions', () => {
       retryAction?.onClick?.()
       expect(retry).toHaveBeenCalledOnce()
     })
+
+    describe('duplicate follows the latest draft', () => {
+      const deniedStepTypes: StepTypePermissions = {
+        canAuthor: false,
+        blockedStepTypes: [{ kind: 'script_bash', label: 'Script' }],
+        isChecking: false,
+        isError: false,
+        retry: vi.fn().mockResolvedValue(undefined),
+      }
+
+      it('enables duplicate when the draft has no denied step type, keeping the other authoring actions gated', () => {
+        const actions = buildActions({
+          workflow: { ...baseWorkflow, published_version_id: 'v1' },
+          stepTypePermissions: deniedStepTypes,
+          duplicateStepTypePermissions: {
+            canAuthor: true,
+            blockedStepTypes: [],
+            isChecking: false,
+            isError: false,
+            retry: vi.fn().mockResolvedValue(undefined),
+          },
+        })
+
+        const duplicate = actions.find((action) => action.key === 'duplicate')
+        expect(duplicate?.isAriaDisabled).toBe(false)
+        expect(duplicate?.tooltipProps).toBeUndefined()
+        for (const key of ['edit', 'publish', 'unpublish', 'delete']) {
+          expect(actions.find((action) => action.key === key)?.isAriaDisabled).toBe(true)
+        }
+      })
+
+      it('keeps duplicate disabled with the denial message when the draft itself contains the denied step type', () => {
+        const actions = buildActions({
+          workflow: { ...baseWorkflow, published_version_id: 'v1' },
+          stepTypePermissions: deniedStepTypes,
+          duplicateStepTypePermissions: {
+            canAuthor: false,
+            blockedStepTypes: [{ kind: 'script_bash', label: 'Script' }],
+            isChecking: false,
+            isError: false,
+            retry: vi.fn().mockResolvedValue(undefined),
+          },
+        })
+
+        const duplicate = actions.find((action) => action.key === 'duplicate')
+        expect(duplicate?.isAriaDisabled).toBe(true)
+        expect(duplicate?.tooltipProps?.content).toBe(
+          "This workflow contains step types that your assigned policies don't allow you to edit."
+        )
+      })
+
+      it('keeps duplicate disabled with a checking message while the draft step types are still loading', () => {
+        const actions = buildActions({
+          workflow: { ...baseWorkflow, published_version_id: 'v1' },
+          stepTypePermissions: deniedStepTypes,
+          duplicateStepTypePermissions: {
+            canAuthor: false,
+            blockedStepTypes: [],
+            isChecking: true,
+            isError: false,
+            retry: vi.fn().mockResolvedValue(undefined),
+          },
+        })
+
+        const duplicate = actions.find((action) => action.key === 'duplicate')
+        expect(duplicate?.isAriaDisabled).toBe(true)
+        expect(duplicate?.tooltipProps?.content).toBe('Checking step-type permissions.')
+      })
+
+      it('keeps duplicate disabled with a failure message when the draft step-type check fails', () => {
+        const actions = buildActions({
+          workflow: { ...baseWorkflow, published_version_id: 'v1' },
+          stepTypePermissions: deniedStepTypes,
+          duplicateStepTypePermissions: {
+            canAuthor: false,
+            blockedStepTypes: [],
+            isChecking: false,
+            isError: true,
+            retry: vi.fn().mockResolvedValue(undefined),
+          },
+        })
+
+        const duplicate = actions.find((action) => action.key === 'duplicate')
+        expect(duplicate?.isAriaDisabled).toBe(true)
+        expect(duplicate?.tooltipProps?.content).toBe('Unable to check step-type permissions. Retry the check.')
+      })
+
+      it('keeps duplicate disabled with the summary tooltip when no draft permissions are provided', () => {
+        const actions = buildActions({
+          workflow: { ...baseWorkflow, published_version_id: 'v1' },
+          stepTypePermissions: deniedStepTypes,
+        })
+
+        const duplicate = actions.find((action) => action.key === 'duplicate')
+        expect(duplicate?.isAriaDisabled).toBe(true)
+        expect(duplicate?.tooltipProps?.content).toBe(
+          "This workflow contains step types that your assigned policies don't allow you to edit."
+        )
+      })
+
+      it('offers a retry action when the draft step-type check fails', () => {
+        const retry = vi.fn().mockResolvedValue(undefined)
+        const actions = buildActions({
+          workflow: { ...baseWorkflow, published_version_id: 'v1' },
+          stepTypePermissions: deniedStepTypes,
+          duplicateStepTypePermissions: {
+            canAuthor: false,
+            blockedStepTypes: [],
+            isChecking: false,
+            isError: true,
+            retry,
+          },
+        })
+
+        const retryAction = actions.find((action) => action.key === 'retry-step-type-permissions')
+        expect(retryAction).toBeDefined()
+        retryAction?.onClick?.()
+        expect(retry).toHaveBeenCalledOnce()
+      })
+    })
   })
 
   describe('unpublish action', () => {
