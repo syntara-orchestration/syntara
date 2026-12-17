@@ -9,7 +9,7 @@ function invalidateExecutionQueries(queryClient: ReturnType<typeof useQueryClien
   detachPromise(
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ['get', '/executions/{execution_id}'] }),
-      queryClient.invalidateQueries({ queryKey: ['get', '/executions/{execution_id}/activities'] }),
+      queryClient.invalidateQueries({ queryKey: ['get', '/executions/{execution_id}/kafka_compatible_activities'] }),
       queryClient.invalidateQueries({ queryKey: ['get', '/executions'] }),
     ])
   )

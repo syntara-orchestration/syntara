@@ -341,6 +341,7 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   handleToggleDetails: () => void
   handleSaveWorkflow: () => Promise<boolean>
   onPublish: (publishName?: string, description?: string, onSettled?: () => void) => void
+  onCancelPublish?: () => void
   onUnpublish: () => void
   onDuplicate: () => void
   isViewingVersion?: boolean
@@ -393,6 +394,7 @@ export function BuilderWorkflowPageHeader({
   handleToggleDetails,
   handleSaveWorkflow,
   onPublish,
+  onCancelPublish,
   onUnpublish,
   onDuplicate,
   isViewingVersion,
@@ -505,7 +507,10 @@ export function BuilderWorkflowPageHeader({
       <PublishWorkflowDialog
         isOpen={publishDialog.isOpen}
         isPublishing={isPublishing}
-        onClose={publishDialog.close}
+        onClose={() => {
+          onCancelPublish?.()
+          publishDialog.close()
+        }}
         canPublish={builderPermissions.canEdit}
         editTooltip={builderPermissions.tooltips.publish}
         permissionCheckError={builderPermissions.stepTypePermissionError}

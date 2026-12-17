@@ -20,13 +20,14 @@ from langchain_core.messages import HumanMessage
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.audit.emitter import AuditActorContext
+from tests.fixtures.settings import FakeSettingsCache
 
 
 @pytest.fixture(autouse=True)
 def _mock_runtime_settings(
-    override_runtime_settings: Callable[..., AbstractContextManager[object]],
+    override_runtime_settings: Callable[..., AbstractContextManager[FakeSettingsCache]],
 ) -> Generator[None, None, None]:
-    """Supply the runtime settings read when constructing the system prompt."""
+    """Auto-mock get_runtime_settings so retry tests do not depend on test order."""
     with override_runtime_settings():
         yield
 

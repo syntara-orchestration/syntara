@@ -15,6 +15,8 @@ export const integrationHelp = {
   apiUrl: createFieldHelp('API URL', T.API_URL_HELP),
   /** Same form label for AAP integrations; body is gateway-specific. */
   aapUrl: createFieldHelp('API URL', T.AAP_URL_HELP),
+  kafkaBootstrapServers: createFieldHelp('Bootstrap servers', T.KAFKA_BOOTSTRAP_SERVERS_HELP),
+  kafkaSaslMechanism: createFieldHelp('SASL mechanism', T.KAFKA_SASL_MECHANISM_HELP),
   /** Form label is API endpoint for execution plane infrastructure. */
   executionPlaneApiEndpoint: createFieldHelp('API endpoint', T.EXECUTION_PLANE_API_ENDPOINT_HELP),
   scope: createFieldHelp('Scope', T.SCOPE_HELP),

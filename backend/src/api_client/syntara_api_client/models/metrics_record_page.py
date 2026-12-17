@@ -16,7 +16,7 @@ T = TypeVar("T", bound="MetricsRecordPage")
 
 @_attrs_define
 class MetricsRecordPage:
-    """Paginated list of raw metric records.
+    """Paginated list of raw metric records, including Kafka metrics.
 
     Attributes:
         total (int): Total matching records (before pagination)

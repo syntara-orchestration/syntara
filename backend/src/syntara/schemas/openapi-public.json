@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.9.0",
+    "version": "1.10.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -51,6 +51,10 @@
     {
       "name": "Files",
       "description": "File upload and management operations for agent context"
+    },
+    {
+      "name": "Filtering",
+      "description": "Shared CEL expression testing"
     },
     {
       "name": "Identity Providers",
@@ -10590,7 +10594,7 @@
       },
       "post": {
         "summary": "Create credential",
-        "description": "Create a new Credential with encrypted inputs.",
+        "description": "Create a new Credential with encrypted inputs.\n\nThe mTLS Client Identity type requires `client_certificate` and `client_private_key` in PEM format.\nAn optional `client_key_passphrase` must contain at least four characters.\nA 422 response can identify the invalid field using `MTLS_INVALID_CLIENT_CERTIFICATE`,\n`MTLS_INVALID_PRIVATE_KEY`, `MTLS_WRONG_PASSPHRASE`, or `MTLS_CERTIFICATE_KEY_MISMATCH`.",
         "operationId": "create_credential",
         "tags": [
           "Credentials"
@@ -10948,7 +10952,7 @@
       },
       "patch": {
         "summary": "Update credential",
-        "description": "Update a Credential. Fields set to $encrypted$ retain existing values.",
+        "description": "Update a Credential. Fields set to $encrypted$ retain existing values.\n\nAn mTLS Client Identity is validated after the update is merged with the stored inputs.\nThe same mTLS validation codes apply as on create. Set `client_key_passphrase` to null\nto clear it when replacing a protected key with an unprotected key.",
         "operationId": "update_credential",
         "tags": [
           "Credentials"
@@ -12931,6 +12935,177 @@
         ]
       }
     },
+    "/filtering/test": {
+      "post": {
+        "tags": [
+          "Filtering"
+        ],
+        "summary": "Test a CEL filter expression",
+        "description": "Evaluate caller-supplied JSON with the shared CEL evaluator.\n\nRequires authentication and workflow:create permission globally or in at least one project.\nEvaluates only supplied JSON; no Kafka decoding or payload-schema validation.\nInvalid CEL returns 422. Evaluation returns match, no_match or evaluation_error.",
+        "operationId": "test_cel_filter",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request or CEL expression",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterValidationProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "workflow",
+          "action": "create"
+        }
+      }
+    },
     "/identity_providers": {
       "get": {
         "summary": "List identity providers",
@@ -14242,6 +14417,466 @@
         ]
       }
     },
+    "/integrations/catalog": {
+      "get": {
+        "summary": "List integration catalog",
+        "description": "List integrations of every supported type with filtering and pagination.",
+        "operationId": "list_integration_catalog",
+        "tags": [
+          "Integrations"
+        ],
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "default": 20,
+              "description": "Maximum number of results per page",
+              "title": "Limit"
+            },
+            "description": "Maximum number of results per page"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pagination cursor from previous response",
+              "title": "Cursor"
+            },
+            "description": "Pagination cursor from previous response"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?[a-z][a-z0-9_]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort parameter (e.g., 'name', '-created_at')",
+              "title": "Sort"
+            },
+            "description": "Sort parameter (e.g., 'name', '-created_at')"
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include total count in response (expensive)",
+              "title": "Include Total"
+            },
+            "description": "Include total count in response (expensive)"
+          },
+          {
+            "name": "validation_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IntegrationStatus"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Filter by validation status"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "eq": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/IntegrationStatus"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Filter by validation status"
+                    }
+                  }
+                }
+              ],
+              "title": "Validation Status"
+            },
+            "description": "Filter by validation status"
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Filter by enabled status"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "eq": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Filter by enabled status"
+                    }
+                  }
+                }
+              ],
+              "title": "Enabled"
+            },
+            "description": "Filter by enabled status"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IntegrationScope"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Filter by visibility scope"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "eq": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/IntegrationScope"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Filter by visibility scope"
+                    }
+                  }
+                }
+              ],
+              "title": "Scope"
+            },
+            "description": "Filter by visibility scope"
+          },
+          {
+            "name": "management_credential_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Filter by management credential ID"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "eq": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Filter by management credential ID"
+                    }
+                  }
+                }
+              ],
+              "title": "Management Credential Id"
+            },
+            "description": "Filter by management credential ID (credential used for admin operations like validation and tool/model discovery)"
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations.",
+              "x-query-param": true,
+              "title": "Project Id"
+            },
+            "description": "Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations."
+          },
+          {
+            "name": "integration_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "mcp_server",
+                        "llm_provider",
+                        "ansible_automation_platform",
+                        "kafka",
+                        "openshift"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Filter by integration type"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "eq": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "mcp_server",
+                            "llm_provider",
+                            "ansible_automation_platform",
+                            "kafka",
+                            "openshift"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Filter by integration type"
+                    }
+                  }
+                }
+              ],
+              "title": "Integration Type"
+            },
+            "description": "Filter by integration type"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationCatalogListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/integrations": {
       "get": {
         "summary": "List integrations",
@@ -15382,7 +16017,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiscoverResult"
+                  "$ref": "#/components/schemas/LegacyDiscoverResult"
                 }
               }
             }
@@ -15563,7 +16198,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidateResult"
+                  "$ref": "#/components/schemas/LegacyValidateResult"
                 }
               }
             }
@@ -18159,6 +18794,1239 @@
         ],
         "tags": [
           "Integrations"
+        ]
+      }
+    },
+    "/kafka_integrations": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "List Kafka Integrations",
+        "description": "List Kafka connections with filtering, pagination, and project visibility.",
+        "operationId": "list_kafka_integrations",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "exclusiveMinimum": 0,
+              "description": "Maximum number of results per page",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum number of results per page"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pagination cursor from previous response",
+              "title": "Cursor"
+            },
+            "description": "Pagination cursor from previous response"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?[a-z][a-z0-9_]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort parameter (e.g., 'name', '-created_at')",
+              "title": "Sort"
+            },
+            "description": "Sort parameter (e.g., 'name', '-created_at')"
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include total count in response (expensive)",
+              "default": false,
+              "title": "Include Total"
+            },
+            "description": "Include total count in response (expensive)"
+          },
+          {
+            "name": "validation_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IntegrationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by validation status",
+              "title": "Validation Status"
+            },
+            "description": "Filter by validation status"
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by enabled status",
+              "title": "Enabled"
+            },
+            "description": "Filter by enabled status"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IntegrationScope"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by visibility scope",
+              "title": "Scope"
+            },
+            "description": "Filter by visibility scope"
+          },
+          {
+            "name": "management_credential_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by management credential ID",
+              "title": "Management Credential Id"
+            },
+            "description": "Filter by management credential ID"
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations.",
+              "title": "Project Id"
+            },
+            "description": "Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KafkaIntegrationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "read"
+        }
+      },
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Create Kafka Integration",
+        "description": "Create a Kafka connection using the shared integration service.",
+        "operationId": "create_kafka_integration",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KafkaIntegrationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KafkaIntegrationRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "create"
+        }
+      }
+    },
+    "/kafka_integrations/discover": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Discover Kafka Integration Connection",
+        "description": "Test a Kafka connection without saving it.",
+        "operationId": "discover_kafka_integration_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KafkaIntegrationTestConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "discover"
+        }
+      }
+    },
+    "/kafka_integrations/{integration_id}": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Get Kafka Integration",
+        "description": "Get a Kafka connection visible to the caller.",
+        "operationId": "get_kafka_integration",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "integration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Integration Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KafkaIntegrationRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "read"
+        }
+      },
+      "patch": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Update Kafka Integration",
+        "description": "Update a Kafka connection, preserving omitted settings.",
+        "operationId": "update_kafka_integration",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "integration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Integration Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KafkaIntegrationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KafkaIntegrationRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "update"
+        }
+      }
+    },
+    "/kafka_integrations/{integration_id}/validate": {
+      "post": {
+        "summary": "Validate Kafka Integration",
+        "description": "Validate a Kafka connection and report Kafka-specific TLS failures.",
+        "operationId": "validate_kafka_integration",
+        "tags": [
+          "Integrations"
+        ],
+        "x-app-permission": {
+          "resource": "integration",
+          "action": "validate"
+        },
+        "parameters": [
+          {
+            "name": "integration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Integration Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },
@@ -35825,7 +37693,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActivityExecutionListResponse"
+                  "$ref": "#/components/schemas/LegacyActivityExecutionListResponse"
                 }
               }
             }
@@ -36026,6 +37894,250 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/executions/{execution_id}/kafka_compatible_activities": {
+      "get": {
+        "summary": "List activities including Kafka node types",
+        "description": "Retrieve activity executions, including Kafka nodes, for a workflow execution.",
+        "operationId": "list_kafka_compatible_activities",
+        "tags": [
+          "Executions"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "execution",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Execution Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "default": 20,
+              "description": "Maximum number of results per page",
+              "title": "Limit"
+            },
+            "description": "Maximum number of results per page"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pagination cursor from previous response",
+              "title": "Cursor"
+            },
+            "description": "Pagination cursor from previous response"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?[a-z][a-z0-9_]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort parameter (e.g., 'name', '-created_at')",
+              "title": "Sort"
+            },
+            "description": "Sort parameter (e.g., 'name', '-created_at')"
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include total count in response (expensive)",
+              "title": "Include Total"
+            },
+            "description": "Include total count in response (expensive)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityExecutionListResponse"
                 }
               }
             }
@@ -39195,6 +41307,197 @@
               }
             }
           }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/event_subscriptions/test": {
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Test unsaved event subscription",
+        "description": "Check runtime credentials and non-creating metadata; READ/group ACLs remain unverified.",
+        "operationId": "test_event_subscription",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KafkaSubscribeParameters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSubscriptionTestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        },
+        "x-app-permission": {
+          "resource": "workflow",
+          "action": "update"
         }
       }
     },
@@ -43739,6 +46042,201 @@
         "title": "FileStatus",
         "description": "Status enum for file conversion lifecycle.\n\nStates:\n    PENDING_CONVERSION: File uploaded, waiting for conversion\n    CONVERTING: Conversion in progress\n    CONVERTED: Successfully converted to text/markdown\n    CONVERSION_FAILED: Conversion failed with error"
       },
+      "FilterErrorCode": {
+        "type": "string",
+        "enum": [
+          "filter_invalid_input",
+          "filter_non_boolean",
+          "filter_wrong_type",
+          "filter_evaluation_failed"
+        ],
+        "title": "FilterErrorCode",
+        "description": "Safe categories that never contain expression or input contents."
+      },
+      "FilterOutcome": {
+        "type": "string",
+        "enum": [
+          "match",
+          "no_match",
+          "evaluation_error"
+        ],
+        "title": "FilterOutcome",
+        "description": "Content decisions without persistence or acknowledgement authority."
+      },
+      "FilterResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/FilterOutcome"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "FilterResult",
+        "description": "One evaluation result; callers own any delivery or audit effects."
+      },
+      "FilterTestRequest": {
+        "properties": {
+          "expression": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16384
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression",
+            "description": "Complete CEL expression (maximum 16,384 characters)."
+          },
+          "input": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input"
+        ],
+        "title": "FilterTestRequest",
+        "description": "An optional CEL expression and required JSON bound directly as input.\n\nOmitted, empty and whitespace-only expressions mean no filter. No Kafka\ndecoding, input restructuring or payload-schema validation is performed."
+      },
+      "FilterValidationProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Type",
+            "description": "URI reference identifying the problem type",
+            "examples": [
+              "https://api.example.com/errors/llm-error"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "description": "Short, human-readable summary of the problem",
+            "examples": [
+              "LLM Service Unavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Detail",
+            "description": "Human-readable explanation specific to this occurrence",
+            "examples": [
+              "OpenRouter API returned error: rate limit exceeded. Please try again in a few moments."
+            ]
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "description": "Machine-readable error code for programmatic handling",
+            "examples": [
+              "RATE_LIMIT_EXCEEDED"
+            ]
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "description": "Whether this error can be retried by creating a new invocation",
+            "examples": [
+              true
+            ]
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance",
+            "description": "Optional URI reference identifying the specific occurrence",
+            "examples": [
+              "/invocations/550e8400-e29b-41d4-a716-446655440000"
+            ]
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line",
+            "description": "One-based compiler source line, when available"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column",
+            "description": "One-based compiler source column, when available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "code",
+          "retryable"
+        ],
+        "title": "FilterValidationProblem",
+        "description": "Invalid CEL with a safe category and optional one-based compiler location.",
+        "examples": [
+          {
+            "code": "RATE_LIMIT_EXCEEDED",
+            "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "LLM Rate Limit Exceeded",
+            "type": "https://api.example.com/errors/llm-error"
+          },
+          {
+            "code": "STREAM_TIMEOUT",
+            "detail": "LLM streaming timed out after 30 seconds",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "Streaming Timeout",
+            "type": "https://api.example.com/errors/timeout-error"
+          }
+        ]
+      },
+      "JsonValue": {},
       "OIDCClaimMapping": {
         "type": "object",
         "title": "OIDCClaimMapping",
@@ -45015,6 +47513,79 @@
         "title": "IntegrationProjectAssignmentListResponse",
         "description": "Paginated response for listing project assignments."
       },
+      "IntegrationCatalogListResponse": {
+        "title": "IntegrationCatalogListResponse",
+        "description": "Paginated integrations of every supported type.",
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next",
+            "description": "Cursor for next page of results"
+          },
+          "prev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev",
+            "description": "Cursor for previous page of results"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Total count of resources (only when include_total=true)"
+          },
+          "resources": {
+            "type": "array",
+            "title": "Resources",
+            "description": "Array of resources in current page",
+            "maxItems": 100,
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IntegrationRead"
+                },
+                {
+                  "$ref": "#/components/schemas/KafkaIntegrationRead"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "resources"
+        ],
+        "type": "object",
+        "examples": [
+          {
+            "next": "eyJpZCI6InV1aWQifQ",
+            "total": 150
+          },
+          {
+            "next": "eyJpZCI6Im5leHQifQ",
+            "prev": "eyJpZCI6InByZXYifQ"
+          }
+        ]
+      },
       "IntegrationListResponse": {
         "title": "IntegrationListResponse",
         "description": "Paginated list response for integrations.",
@@ -45906,6 +48477,83 @@
         "title": "AAPConfiguration",
         "type": "object"
       },
+      "KafkaSaslMechanism": {
+        "type": "string",
+        "title": "KafkaSaslMechanism",
+        "description": "SASL mechanism used with the Kafka credential username and password.\n\nCloud brokers such as Aiven use SCRAM-SHA-256. PLAIN remains available\nfor clusters that authenticate that way.",
+        "enum": [
+          "PLAIN",
+          "SCRAM-SHA-256",
+          "SCRAM-SHA-512"
+        ]
+      },
+      "KafkaConfiguration": {
+        "properties": {
+          "allow_http": {
+            "type": "boolean",
+            "title": "Allow Http",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
+            "default": false
+          },
+          "insecure_skip_tls_verify": {
+            "type": "boolean",
+            "title": "Insecure Skip Tls Verify",
+            "description": "Disable TLS certificate verification for connections to this integration.",
+            "default": false
+          },
+          "ca_certificate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca Certificate",
+            "description": "PEM-encoded CA certificate to trust for this integration's TLS connections."
+          },
+          "integration_type": {
+            "type": "string",
+            "const": "kafka",
+            "title": "Integration Type",
+            "default": "kafka"
+          },
+          "bootstrap_servers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Bootstrap Servers",
+            "description": "Kafka bootstrap servers as host:port (or [ipv6]:port) values."
+          },
+          "security_protocol": {
+            "$ref": "#/components/schemas/KafkaSecurityProtocol",
+            "description": "Kafka transport: SASL_SSL, SSL, or explicitly opted-in PLAINTEXT.",
+            "default": "SASL_SSL"
+          },
+          "allow_plaintext": {
+            "type": "boolean",
+            "title": "Allow Plaintext",
+            "description": "Explicitly allow unauthenticated, unencrypted PLAINTEXT connections.",
+            "default": false
+          },
+          "sasl_mechanism": {
+            "$ref": "#/components/schemas/KafkaSaslMechanism",
+            "description": "SASL mechanism for the username and password on the linked credential.",
+            "default": "SCRAM-SHA-256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bootstrap_servers"
+        ],
+        "title": "KafkaConfiguration",
+        "description": "Configuration for a Kafka cluster integration.\n\nBroker addresses live here. SASL_SSL uses the username and password on\nthe linked Kafka credential. SSL can use an mTLS Client Identity when\nbroker certificate verification is enabled. SSL without a client identity\nand explicitly opted-in PLAINTEXT allow an omitted credential."
+      },
       "OpenShiftConfiguration": {
         "description": "Non-secret connection settings for an OpenShift cluster.",
         "additionalProperties": false,
@@ -46053,7 +48701,14 @@
           "connection_error",
           "rate_limit",
           "ssl_error",
-          "timeout"
+          "timeout",
+          "mtls_untrusted_ca",
+          "mtls_invalid_client_certificate",
+          "mtls_invalid_private_key",
+          "mtls_wrong_passphrase",
+          "mtls_certificate_key_mismatch",
+          "mtls_hostname_mismatch",
+          "mtls_handshake_failed"
         ],
         "title": "HealthCheckErrorType"
       },
@@ -47091,6 +49746,628 @@
           "skipped_count",
           "updated_at"
         ]
+      },
+      "KafkaSecurityProtocol": {
+        "type": "string",
+        "enum": [
+          "PLAINTEXT",
+          "SSL",
+          "SASL_SSL"
+        ],
+        "title": "KafkaSecurityProtocol",
+        "description": "Transport modes that decide whether a Kafka credential is required."
+      },
+      "KafkaIntegrationCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "integration_type": {
+            "type": "string",
+            "const": "kafka",
+            "title": "Integration Type",
+            "default": "kafka"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/KafkaConfiguration"
+          },
+          "management_credential_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Credential Id"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "scope": {
+            "$ref": "#/components/schemas/IntegrationScope",
+            "default": "global"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "configuration"
+        ],
+        "title": "KafkaIntegrationCreate",
+        "description": "Create a Kafka connection without extending the original integration union."
+      },
+      "KafkaIntegrationListResponse": {
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next",
+            "description": "Cursor for next page of results"
+          },
+          "prev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev",
+            "description": "Cursor for previous page of results"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Total count of resources (only when include_total=true)"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/KafkaIntegrationRead"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Resources",
+            "description": "Array of resources in current page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resources"
+        ],
+        "title": "KafkaIntegrationListResponse",
+        "description": "Paginated Kafka-only results.",
+        "examples": [
+          {
+            "next": "eyJpZCI6InV1aWQifQ",
+            "total": 150
+          },
+          {
+            "next": "eyJpZCI6Im5leHQifQ",
+            "prev": "eyJpZCI6InByZXYifQ"
+          }
+        ]
+      },
+      "KafkaIntegrationRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Resource ID",
+            "description": "Unique identifier for the resource",
+            "readOnly": true,
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Timestamp when resource was created",
+            "readOnly": true,
+            "example": "2025-10-09T12:00:00Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "Timestamp when resource was last updated",
+            "readOnly": true,
+            "example": "2025-10-09T12:30:00Z"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels",
+            "description": "Key-value pairs for resource labeling and filtering",
+            "default": {},
+            "example": {
+              "environment": "production",
+              "region": "us-east-1",
+              "team": "platform"
+            }
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By",
+            "description": "User who created the integration",
+            "readOnly": true
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By",
+            "description": "User who last modified the integration",
+            "readOnly": true
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Human-readable name for the resource",
+            "example": "Authentication Service"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Detailed description of the resource",
+            "example": "Handles user authentication and authorization workflows"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "validation_status": {
+            "$ref": "#/components/schemas/IntegrationStatus",
+            "default": "unknown"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/IntegrationScope",
+            "default": "global"
+          },
+          "management_credential_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Credential Id"
+          },
+          "last_validated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Validated At"
+          },
+          "validation_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Error"
+          },
+          "refresh_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationRefreshStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_refreshed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Refreshed At"
+          },
+          "last_successful_refresh_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Successful Refresh At"
+          },
+          "refresh_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Error"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Project Ids",
+            "description": "IDs of projects this integration is assigned to (empty for global scope)"
+          },
+          "total_tool_count": {
+            "type": "integer",
+            "title": "Total Tool Count",
+            "description": "Total number of tools linked to this integration",
+            "default": 0
+          },
+          "enabled_tool_count": {
+            "type": "integer",
+            "title": "Enabled Tool Count",
+            "description": "Number of enabled tools linked to this integration",
+            "default": 0
+          },
+          "total_model_count": {
+            "type": "integer",
+            "title": "Total Model Count",
+            "description": "Total number of models linked to this integration",
+            "default": 0
+          },
+          "enabled_model_count": {
+            "type": "integer",
+            "title": "Enabled Model Count",
+            "description": "Number of enabled models linked to this integration",
+            "default": 0
+          },
+          "integration_type": {
+            "type": "string",
+            "const": "kafka",
+            "title": "Integration Type"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/KafkaConfiguration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "integration_type",
+          "configuration"
+        ],
+        "title": "KafkaIntegrationRead",
+        "description": "Kafka connection with its broker settings in configuration."
+      },
+      "KafkaIntegrationTestConnection": {
+        "properties": {
+          "integration_type": {
+            "type": "string",
+            "const": "kafka",
+            "title": "Integration Type",
+            "default": "kafka"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/KafkaConfiguration"
+          },
+          "credential_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configuration"
+        ],
+        "title": "KafkaIntegrationTestConnection",
+        "description": "Test a Kafka connection without persisting it."
+      },
+      "KafkaIntegrationUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "configuration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KafkaConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "management_credential_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Credential Id"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "KafkaIntegrationUpdate",
+        "description": "Patch Kafka settings, preserving omitted fields."
+      },
+      "LegacyDiscoverResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "error_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auth_failure",
+                  "connection_error",
+                  "rate_limit",
+                  "ssl_error",
+                  "timeout"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discovered_tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscoveredTool"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discovered Tools"
+          },
+          "discovered_models": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscoveredLLMModel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discovered Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "checked_at"
+        ],
+        "title": "LegacyDiscoverResult",
+        "description": "Discovery result using the original integration error values."
+      },
+      "LegacyValidateResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "error_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auth_failure",
+                  "connection_error",
+                  "rate_limit",
+                  "ssl_error",
+                  "timeout"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "checked_at"
+        ],
+        "title": "LegacyValidateResult",
+        "description": "Connection result using the original integration error values."
       },
       "BlockedStepType": {
         "properties": {
@@ -50506,13 +53783,15 @@
           "workflow_definition": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/WorkflowDefinition"
+                "additionalProperties": true,
+                "type": "object"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Workflow definition from the executed version. Only included when requested via ?include=workflow_definition query parameter."
+            "description": "Workflow definition from the executed version. Only included when requested via ?include=workflow_definition query parameter.",
+            "title": "Workflow Definition"
           },
           "activities": {
             "anyOf": [
@@ -50788,6 +54067,7 @@
           "scheduled_trigger",
           "webhook_trigger",
           "eda_trigger",
+          "event_subscribe_trigger",
           "condition",
           "converge",
           "loop",
@@ -50798,6 +54078,7 @@
           "agentic",
           "approval",
           "http_request",
+          "kafka_publish",
           "internal_activity",
           "script_python",
           "script_bash"
@@ -51226,6 +54507,247 @@
           }
         }
       },
+      "LegacyActivityExecution": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Resource ID",
+            "description": "Unique identifier for the resource",
+            "readOnly": true,
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Timestamp when resource was created",
+            "readOnly": true,
+            "example": "2025-10-09T12:00:00Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "Timestamp when resource was last updated",
+            "readOnly": true,
+            "example": "2025-10-09T12:30:00Z"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels",
+            "description": "Key-value pairs for resource labeling and filtering",
+            "default": {},
+            "example": {
+              "environment": "production",
+              "region": "us-east-1",
+              "team": "platform"
+            }
+          },
+          "execution_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Execution Id",
+            "description": "Parent execution ID"
+          },
+          "activity_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Activity Name",
+            "description": "Activity ID from workflow definition"
+          },
+          "node_type": {
+            "type": "string",
+            "enum": [
+              "manual_trigger",
+              "scheduled_trigger",
+              "webhook_trigger",
+              "eda_trigger",
+              "condition",
+              "converge",
+              "loop",
+              "switch",
+              "wait",
+              "aap_job_template",
+              "aap_workflow_job_template",
+              "agentic",
+              "approval",
+              "http_request",
+              "internal_activity",
+              "script_python",
+              "script_bash"
+            ],
+            "description": "Node type from workflow definition"
+          },
+          "temporal_activity_id": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Temporal Activity Id",
+            "description": "Temporal activity execution ID"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ActivityStatus",
+            "description": "Current activity status"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When activity started execution"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At",
+            "description": "When activity completed/failed"
+          },
+          "input_data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Input Data",
+            "description": "Runtime input parameters"
+          },
+          "output_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Data",
+            "description": "Activity results (if completed)"
+          },
+          "error_details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Details",
+            "description": "Error information if failed"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count",
+            "description": "Number of retry attempts",
+            "default": 0
+          },
+          "iteration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration",
+            "description": "Iteration number if activity is within a loop (0-indexed)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "execution_id",
+          "activity_name",
+          "node_type",
+          "temporal_activity_id",
+          "status"
+        ],
+        "title": "LegacyActivityExecution",
+        "description": "An activity whose node type is part of the original response contract."
+      },
+      "LegacyActivityExecutionListResponse": {
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next",
+            "description": "Cursor for next page of results"
+          },
+          "prev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev",
+            "description": "Cursor for previous page of results"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Total count of resources (only when include_total=true)"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/LegacyActivityExecution"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Resources",
+            "description": "Array of resources in current page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resources"
+        ],
+        "title": "LegacyActivityExecutionListResponse",
+        "description": "Paginated list response for legacy activity executions.",
+        "examples": [
+          {
+            "next": "eyJpZCI6InV1aWQifQ",
+            "total": 150
+          },
+          {
+            "next": "eyJpZCI6Im5leHQifQ",
+            "prev": "eyJpZCI6InByZXYifQ"
+          }
+        ]
+      },
       "WorkflowCreateForbiddenProblemDetail": {
         "properties": {
           "type": {
@@ -51340,6 +54862,204 @@
             "type": "https://api.example.com/errors/timeout-error"
           }
         ]
+      },
+      "FilterConfiguration": {
+        "type": "object",
+        "additionalProperties": false,
+        "title": "FilterConfiguration",
+        "description": "One original CEL expression, with no implicit conditions or field grouping.\n\nEmpty or whitespace-only expressions mean no filter. Publication validates\nsyntax, names and statically known boolean types; dynamic types are checked\nduring evaluation. The original non-empty expression is preserved unchanged.",
+        "required": [
+          "expression"
+        ],
+        "properties": {
+          "expression": {
+            "type": "string",
+            "maxLength": 16384,
+            "description": "Complete CEL expression (maximum 16,384 characters).",
+            "title": "Expression"
+          }
+        }
+      },
+      "KafkaStartPosition": {
+        "type": "string",
+        "enum": [
+          "latest",
+          "earliest"
+        ],
+        "title": "KafkaStartPosition",
+        "description": "Positions available when a partition has no saved starting boundary."
+      },
+      "KafkaOffsetGapPolicy": {
+        "type": "string",
+        "enum": [
+          "fail",
+          "earliest",
+          "latest"
+        ],
+        "title": "KafkaOffsetGapPolicy",
+        "description": "Permitted responses to a missing or invalid established checkpoint."
+      },
+      "KafkaStartConfiguration": {
+        "properties": {
+          "position": {
+            "$ref": "#/components/schemas/KafkaStartPosition",
+            "default": "latest"
+          },
+          "added_partition_position": {
+            "$ref": "#/components/schemas/KafkaStartPosition",
+            "default": "earliest"
+          },
+          "offset_gap_policy": {
+            "$ref": "#/components/schemas/KafkaOffsetGapPolicy",
+            "default": "earliest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "KafkaStartConfiguration",
+        "description": "Reading defaults applied only when a new position decision is needed."
+      },
+      "KafkaSubscribeParameters": {
+        "properties": {
+          "payload_mode": {
+            "type": "string",
+            "enum": [
+              "data",
+              "message"
+            ],
+            "default": "data",
+            "title": "Payload Mode"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integration_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Integration Id"
+          },
+          "credential_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Credential Id"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 249,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9._-]+$",
+            "title": "Topic"
+          },
+          "start": {
+            "$ref": "#/components/schemas/KafkaStartConfiguration"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "pattern": "^[a-zA-Z0-9._-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "input_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Schema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "integration_id",
+          "credential_id",
+          "topic"
+        ],
+        "title": "KafkaSubscribeParameters",
+        "description": "One exact topic and approved reading controls; no connection overrides."
+      },
+      "EventSubscriptionTestResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "connection": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "failed",
+              "unverified"
+            ],
+            "title": "Connection",
+            "default": "unverified"
+          },
+          "topic_metadata": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "failed",
+              "unverified"
+            ],
+            "title": "Topic Metadata",
+            "default": "unverified"
+          },
+          "topic_read": {
+            "type": "string",
+            "const": "unverified",
+            "title": "Topic Read",
+            "default": "unverified"
+          },
+          "group_access": {
+            "type": "string",
+            "const": "unverified",
+            "title": "Group Access",
+            "default": "unverified"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code",
+            "description": "Sanitized failure code; no broker error text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "checked_at"
+        ],
+        "title": "EventSubscriptionTestResponse",
+        "description": "Success proves connectivity and topic metadata only, never runtime ACLs."
       },
       "WorkflowRead": {
         "type": "object",
@@ -51497,6 +55217,58 @@
             "description": "Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator."
           }
         }
+      },
+      "KafkaSubscriptionSourceRead": {
+        "description": "Effective Kafka group for the current, non-retired subscription source.",
+        "properties": {
+          "trigger_node_id": {
+            "title": "Trigger Node Id",
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "configuration_revision": {
+            "title": "Configuration Revision",
+            "type": "integer"
+          },
+          "integration_id": {
+            "format": "uuid",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "string"
+          },
+          "group_id_is_generated": {
+            "description": "Whether the effective group is the automatic ID for this source identity.",
+            "title": "Group Id Is Generated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trigger_node_id",
+          "source_id",
+          "generation",
+          "configuration_revision",
+          "integration_id",
+          "topic",
+          "group_id",
+          "group_id_is_generated"
+        ],
+        "title": "KafkaSubscriptionSourceRead",
+        "type": "object"
       },
       "WorkflowReadWithVersion": {
         "type": "object",
@@ -51657,6 +55429,14 @@
           "version": {
             "$ref": "#/components/schemas/WorkflowVersionRead",
             "description": "Current active version details"
+          },
+          "kafka_subscription_sources": {
+            "description": "Current projected Kafka sources, including while unpublished; excludes retired subscriptions.",
+            "items": {
+              "$ref": "#/components/schemas/KafkaSubscriptionSourceRead"
+            },
+            "title": "Kafka Subscription Sources",
+            "type": "array"
           }
         }
       },
@@ -51819,6 +55599,14 @@
           "version": {
             "$ref": "#/components/schemas/WorkflowVersionRead",
             "description": "Current active version details"
+          },
+          "kafka_subscription_sources": {
+            "description": "Current projected Kafka sources, including while unpublished; excludes retired subscriptions.",
+            "items": {
+              "$ref": "#/components/schemas/KafkaSubscriptionSourceRead"
+            },
+            "title": "Kafka Subscription Sources",
+            "type": "array"
           },
           "warning": {
             "type": "string",
@@ -52354,6 +56142,9 @@
                   "$ref": "#/components/schemas/HTTPRequestNode"
                 },
                 {
+                  "$ref": "#/components/schemas/KafkaPublishNode"
+                },
+                {
                   "$ref": "#/components/schemas/AgenticNode"
                 },
                 {
@@ -52395,7 +56186,8 @@
                   "script_python": "#/components/schemas/PythonScriptNode",
                   "script_bash": "#/components/schemas/BashScriptNode",
                   "switch": "#/components/schemas/SwitchNode",
-                  "wait": "#/components/schemas/WaitNode"
+                  "wait": "#/components/schemas/WaitNode",
+                  "kafka_publish": "#/components/schemas/KafkaPublishNode"
                 }
               }
             },
@@ -54698,6 +58490,19 @@
       },
       "NodeSettingsCof": {
         "properties": {
+          "expected_duration": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Duration",
+            "description": "Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted."
+          },
           "continue_on_failure": {
             "anyOf": [
               {
@@ -54713,10 +58518,23 @@
         "additionalProperties": false,
         "type": "object",
         "title": "NodeSettingsCof",
-        "description": "Settings with continue_on_failure only (converge, loop)."
+        "description": "Settings with failure behavior and an advisory expected duration."
       },
       "NodeSettingsCofDisabled": {
         "properties": {
+          "expected_duration": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Duration",
+            "description": "Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted."
+          },
           "continue_on_failure": {
             "anyOf": [
               {
@@ -54747,6 +58565,19 @@
       },
       "NodeSettingsNoRetry": {
         "properties": {
+          "expected_duration": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Duration",
+            "description": "Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted."
+          },
           "continue_on_failure": {
             "anyOf": [
               {
@@ -54789,6 +58620,19 @@
       },
       "NodeSettingsFull": {
         "properties": {
+          "expected_duration": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Duration",
+            "description": "Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted."
+          },
           "continue_on_failure": {
             "anyOf": [
               {
@@ -55121,6 +58965,243 @@
             "$ref": "#/components/schemas/ValidationResult"
           }
         }
+      },
+      "KafkaEncodedValue": {
+        "properties": {
+          "encoding": {
+            "type": "string",
+            "enum": [
+              "utf-8",
+              "base64"
+            ],
+            "title": "Encoding"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "encoding",
+          "value"
+        ],
+        "title": "KafkaEncodedValue",
+        "description": "Explicit text or binary representation; empty bytes remain distinct from null."
+      },
+      "KafkaPublishHeader": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KafkaEncodedValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "KafkaPublishHeader",
+        "description": "One ordered header; duplicate names and null values are intentional."
+      },
+      "KafkaPublishParameters": {
+        "properties": {
+          "integration_id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$",
+            "title": "Integration Id"
+          },
+          "credential_id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$",
+            "title": "Credential Id",
+            "description": "Required runtime Kafka credential reference"
+          },
+          "topic": {
+            "not": {
+              "enum": [
+                ".",
+                ".."
+              ]
+            },
+            "type": "string",
+            "maxLength": 249,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9._-]+$",
+            "title": "Topic"
+          },
+          "payload": {
+            "title": "Payload",
+            "description": "Required JSON value; explicit null publishes JSON null, not a tombstone"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KafkaEncodedValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "headers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/KafkaPublishHeader"
+                },
+                "type": "array"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Headers"
+          },
+          "cloudevents_mode": {
+            "type": "boolean",
+            "title": "Cloudevents Mode",
+            "description": "Automatically add binary-mode CloudEvents headers",
+            "default": false
+          },
+          "ce_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ce Type",
+            "description": "Required event type when CloudEvents mode is enabled"
+          },
+          "ce_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ce Source",
+            "description": "Required event source URI-reference in CloudEvents mode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "integration_id",
+          "credential_id",
+          "topic",
+          "payload"
+        ],
+        "title": "KafkaPublishParameters",
+        "description": "Fixed destination and a templated JSON message, with no producer overrides."
+      },
+      "KafkaPublishNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "title": "Id",
+            "description": "Unique identifier for the node within the workflow"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Human-readable name for the node"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Human-readable description of the node purpose"
+          },
+          "outputs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputs",
+            "description": "Output extraction mapping"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodePosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional UI position hint"
+          },
+          "type": {
+            "type": "string",
+            "const": "kafka_publish",
+            "title": "Type"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/KafkaPublishParameters"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeSettingsFull"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "parameters"
+        ],
+        "title": "KafkaPublishNode",
+        "description": "Publish one JSON record using a step-selected Kafka connection."
       },
       "StepTypeBlockedBy": {
         "type": "object",

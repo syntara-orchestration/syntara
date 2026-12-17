@@ -1,6 +1,6 @@
 # Integrations
 
-Integrations connect the application to external services — MCP servers, LLM providers, Ansible Automation Platform instances, and OpenShift clusters. The OpenShift integration in this change records connection details and validates credentials; it does not yet run workloads.
+Integrations connect the application to external services — MCP servers, LLM providers, Ansible Automation Platform instances, Kafka clusters, and OpenShift clusters — providing the tools, models, automation endpoints, and event topics that workflows consume at execution time. The OpenShift integration records connection details and validates credentials; it does not yet run workloads.
 
 > For field-level details, see `Integration` in `models/integration.py` and per-type configuration classes in `models/integration_configuration.py`. This doc covers the architectural patterns and design decisions.
 
@@ -14,10 +14,12 @@ graph TD
     C --> E[LLMProviderAdapter]
     C --> F[AAPAdapter]
     C --> P[OpenShiftAdapter]
+    C --> R[KafkaAdapter]
     D --> G[MCP Server<br>tool discovery via MCP SDK]
     E --> H[LLM Provider API<br>model listing via HTTP]
     F --> I[Ansible Automation Platform<br>connectivity ping]
     P --> Q[OpenShift API<br>bearer identity check]
+    R --> S[Kafka brokers<br>connectivity check]
     B --> J[(PostgreSQL<br>Integration, Tool, LLMModel)]
     B --> K[SecretService + InjectorResolver<br>credential decryption]
     L[Health Check Worker] --> B
@@ -28,7 +30,7 @@ graph TD
 
 Key properties:
 
-- **Four integration types** — MCP servers provide tools, LLM providers provide models, AAP instances provide automation endpoints, and OpenShift clusters provide a registered connection for future execution support
+- **Five integration types** — MCP servers provide tools, LLM providers provide models, AAP instances provide automation endpoints, Kafka clusters provide event topics, and OpenShift clusters provide a registered connection for future execution support
 - **Adapter protocol** — each type implements a common two-method protocol (`validate` + `discover`) via a registry-based factory
 - **Two credential roles** — management credentials for admin-controlled health checks and discovery; execution credentials for workflow-time operations
 - **Project scoping** — integrations are either globally visible or restricted to assigned projects
@@ -41,13 +43,14 @@ Key properties:
 | `mcp_server` | Tools (name, description, parameters) |
 | `llm_provider` | Models (id, name, capability profile) |
 | `ansible_automation_platform` | None (connectivity check only) |
+| `kafka` | None (connectivity check only) |
 | `openshift` | None (authenticated identity check only) |
 
 ## Configuration Schema
 
-Each integration type has a single configuration class — `MCPServerConfigurationInput`, `LLMProviderConfiguration`, `AAPConfiguration`, and `OpenShiftConfiguration`. The same class is used for create/patch input, the database model, and read responses. Discovered resources (tools, models) are stored as separate `Tool` and `LLMModel` records rather than embedded in the configuration, so there is no need for separate input and full variants.
+Each integration type has a single configuration class — `MCPServerConfigurationInput`, `LLMProviderConfiguration`, `AAPConfiguration`, `KafkaConfiguration`, and `OpenShiftConfiguration`. The same class is used for create/patch input, the database model, and read responses. Discovered resources (tools, models) are stored as separate `Tool` and `LLMModel` records rather than embedded in the configuration, so there is no need for separate input and full variants.
 
-The four configuration types are unified as a discriminated union on the `integration_type` literal field. All configuration types inherit `IntegrationSecurityMixin`, which provides shared TLS fields (`allow_http`, `insecure_skip_tls_verify`, `ca_certificate`). The defaults encourage secure configurations — HTTPS and verified certificates — while accommodating self-signed certificates via a custom CA field. A model validator nullifies `ca_certificate` when `insecure_skip_tls_verify` is `True`, since a custom CA is meaningless when verification is disabled. OpenShift additionally requires HTTPS and TLS verification, even if the shared override flags are supplied.
+The five configuration types are unified as a discriminated union on the `integration_type` literal field. All configuration types inherit `IntegrationSecurityMixin`, which provides shared TLS fields (`allow_http`, `insecure_skip_tls_verify`, `ca_certificate`). The defaults encourage secure configurations — HTTPS and verified certificates — while accommodating self-signed certificates via a custom CA field. A model validator nullifies `ca_certificate` when `insecure_skip_tls_verify` is `True`, since a custom CA is meaningless when verification is disabled. OpenShift additionally requires HTTPS and TLS verification, even if the shared override flags are supplied.
 
 See `IntegrationSecurityMixin` in `models/integration_configuration.py` for field definitions and validators.
 
@@ -215,6 +218,25 @@ The AAP integration stores the API URL and TLS configuration. It does not discov
 - **Single endpoint.** Uses `/api/gateway/v1/me/` (not `/ping/`) because `/ping/` doesn't require authentication and cannot validate the management credential.
 - **No refresh.** `discover()` delegates to `validate()` — calling refresh on an AAP integration returns `IntegrationRefreshNotSupportedError` (422).
 
+### Kafka
+
+The Kafka integration stores one cluster address and its transport security. It does not discover tools, models, or other sub-resources; `discover()` delegates to `validate()` because a cluster has no local resource inventory to sync.
+
+| Field | Rules |
+| --- | --- |
+| `bootstrap_servers` | 1–20 `host:port` or `[ipv6]:port` values. |
+| `security_protocol` | `SASL_SSL` (default), `SSL`, or `PLAINTEXT` with `allow_plaintext: true`. `SASL_PLAINTEXT` is rejected. |
+| `sasl_mechanism` | `PLAIN`, `SCRAM-SHA-256` (default), or `SCRAM-SHA-512`. |
+| `allow_plaintext` | Must be `true` for `PLAINTEXT`. |
+| `ca_certificate` | Optional PEM CA bundle. |
+| `insecure_skip_tls_verify` | Off by default. When on, `ca_certificate` is cleared. |
+
+The management credential is used for connector validation only. `SASL_SSL` requires a `Kafka` credential. `SSL` and opted-in `PLAINTEXT` accept an empty `Kafka` credential, and `SSL` can instead use an `mTLS Client Identity` credential. Runtime Subscribe and Publish always use a step-selected credential; they never fall back to the management credential.
+
+`validate()` bootstraps a short-lived client against the brokers without creating topics or starting a consumer. It does not prove that the runtime identity can read a topic or join a consumer group. Topic creation remains an administrator task.
+
+See [Kafka adapter](kafka.md) for Subscribe, Publish, reading positions, CloudEvents, and worker operations.
+
 ### OpenShift
 
 An OpenShift integration stores the Kubernetes API URL and the namespace intended for future execution workloads. Its management credential must be an existing Syntara **HTTP Bearer Token** credential. The token is resolved only when validating the connection; it is not stored in the integration configuration or returned by the integration API. A custom CA certificate is supported for clusters using a private CA.
@@ -333,6 +355,7 @@ src/syntara/tool_manager/          # Tool records discovered from MCP integratio
 - [authorization.md](authorization.md) — OPA/Rego RBAC+ABAC, `PermissionChecker`, `VisibilityFilter`
 - [error-handling-strategy.md](error-handling-strategy.md) — RFC 9457 pattern, exception hierarchy
 - [runtime-settings.md](runtime-settings.md) — database-backed runtime settings (health check interval, max completion tokens)
+- [kafka.md](kafka.md) — Kafka integration, Subscribe, Publish, and worker operations
 - [workflow-engine/agentic-node.md](workflow-engine/agentic-node.md) — AI agent node, LLM provider interaction at execution time
 - [workflow-engine/aap-nodes.md](workflow-engine/aap-nodes.md) — AAP job template and workflow job template execution
 - [standards/access-control.md](standards/access-control.md) — project-scoped access control

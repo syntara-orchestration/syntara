@@ -1,7 +1,6 @@
 import { Switch, Tooltip } from '@patternfly/react-core'
-import type { IntegrationsAPI } from '@syntara/contracts'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
+import type { IntegrationRead } from './integrationTypes'
 
 type IntegrationEnabledSwitchProps = Readonly<{
   integration: IntegrationRead

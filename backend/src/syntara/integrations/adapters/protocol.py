@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Sequence  # noqa: TC003 — runtime import for classify_http_error
 from datetime import datetime  # noqa: TC003 — runtime import required by SQLModel field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Annotated, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from typing import Any
 
 from httpx import HTTPStatusError, codes
+from pydantic import WithJsonSchema
 from sqlmodel import SQLModel
 
 
@@ -22,6 +23,13 @@ class HealthCheckErrorType(StrEnum):
     RATE_LIMIT = "rate_limit"
     SSL_ERROR = "ssl_error"
     TIMEOUT = "timeout"
+    MTLS_UNTRUSTED_CA = "mtls_untrusted_ca"
+    MTLS_INVALID_CLIENT_CERTIFICATE = "mtls_invalid_client_certificate"
+    MTLS_INVALID_PRIVATE_KEY = "mtls_invalid_private_key"
+    MTLS_WRONG_PASSPHRASE = "mtls_wrong_passphrase"  # noqa: S105 - error code, not a secret
+    MTLS_CERTIFICATE_KEY_MISMATCH = "mtls_certificate_key_mismatch"
+    MTLS_HOSTNAME_MISMATCH = "mtls_hostname_mismatch"
+    MTLS_HANDSHAKE_FAILED = "mtls_handshake_failed"
 
 
 class DiscoveredLLMModel(SQLModel):
@@ -78,6 +86,41 @@ class DiscoverResult(SQLModel):
     error_type: HealthCheckErrorType | None = None
     discovered_tools: list[DiscoveredTool] | None = None
     discovered_models: list[DiscoveredLLMModel] | None = None
+
+
+_LEGACY_HEALTH_ERRORS = frozenset(error for error in HealthCheckErrorType if not error.value.startswith("mtls_"))
+LegacyHealthCheckError = Annotated[
+    HealthCheckErrorType,
+    WithJsonSchema({"type": "string", "enum": sorted(error.value for error in _LEGACY_HEALTH_ERRORS)}),
+]
+
+
+class LegacyValidateResult(ValidateResult):
+    """Connection result using the original integration error values."""
+
+    error_type: LegacyHealthCheckError | None = None
+
+    @classmethod
+    def from_result(cls, result: ValidateResult) -> LegacyValidateResult:
+        """Keep TLS failures within the original wire contract."""
+        return cls.model_validate(result.model_dump() | {"error_type": _legacy_error_type(result.error_type)})
+
+
+class LegacyDiscoverResult(DiscoverResult):
+    """Discovery result using the original integration error values."""
+
+    error_type: LegacyHealthCheckError | None = None
+
+    @classmethod
+    def from_result(cls, result: DiscoverResult) -> LegacyDiscoverResult:
+        """Keep TLS failures within the original wire contract."""
+        return cls.model_validate(result.model_dump() | {"error_type": _legacy_error_type(result.error_type)})
+
+
+def _legacy_error_type(error_type: HealthCheckErrorType | None) -> HealthCheckErrorType | None:
+    if error_type is None or error_type in _LEGACY_HEALTH_ERRORS:
+        return error_type
+    return HealthCheckErrorType.SSL_ERROR
 
 
 def classify_http_error(

@@ -220,13 +220,24 @@ export function AddStepPanel(props: AddStepPanelProps) {
   // because triggers cannot be connection targets
   const registeredStepTypes = useMemo(() => {
     const allSteps = StepRegistry.getAll()
+    const groupedSteps = allSteps
+      .filter((step) => !step.parentId)
+      .map((step) => ({
+        ...step,
+        subtypes: [
+          ...(step.subtypes ?? []),
+          ...allSteps
+            .filter((child) => child.parentId === step.id)
+            .map(({ id, label, icon, description, order }) => ({ id, label, icon, description, order })),
+        ],
+      }))
     if (props.hasNoWorkflowSteps) {
-      return allSteps.filter((step) => step.category === 'trigger')
+      return groupedSteps.filter((step) => step.category === 'trigger')
     }
     if (props.sourceNodeId || props.replacementNodeId) {
-      return allSteps.filter((step) => step.category !== 'trigger')
+      return groupedSteps.filter((step) => step.category !== 'trigger')
     }
-    return allSteps
+    return groupedSteps
   }, [props.replacementNodeId, props.hasNoWorkflowSteps, props.sourceNodeId])
 
   // Step-type denies are evaluated per project. Without one the verdicts are
@@ -245,7 +256,7 @@ export function AddStepPanel(props: AddStepPanelProps) {
   )
 
   const handleStepClick = (stepTypeId: string) => {
-    const stepDefinition = StepRegistry.get(stepTypeId)
+    const stepDefinition = stepTypes.find((step) => step.id === stepTypeId)
     if (stepDefinition?.subtypes?.length) {
       setSelectedStepType(stepTypeId)
       return
@@ -256,7 +267,7 @@ export function AddStepPanel(props: AddStepPanelProps) {
 
   // Selected step type definition (may show subtype list)
   const enforcedSelectedStepType = props.hasNoWorkflowSteps ? 'trigger' : selectedStepType
-  const selectedStep = enforcedSelectedStepType ? StepRegistry.get(enforcedSelectedStepType) : null
+  const selectedStep = stepTypes.find((step) => step.id === enforcedSelectedStepType)
   const isShowingSubtypeList = !!selectedStep?.subtypes?.length
   const gatedSubtypes = gatePaletteEntries(
     sortSubtypes(selectedStep?.subtypes ?? []),
@@ -276,7 +287,12 @@ export function AddStepPanel(props: AddStepPanelProps) {
 
   const handleSubtypeClick = (subtypeId: string) => {
     if (!selectedStep) return
-    props.onSelectStep(selectedStep.id, subtypeId)
+    const registeredChild = StepRegistry.get(subtypeId)
+    if (registeredChild?.parentId === selectedStep.id) {
+      props.onSelectStep(registeredChild.id, null)
+    } else {
+      props.onSelectStep(selectedStep.id, subtypeId)
+    }
     setSelectedStepType(null)
   }
 

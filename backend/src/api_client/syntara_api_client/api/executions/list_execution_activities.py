@@ -6,8 +6,8 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.activity_execution_list_response import ActivityExecutionListResponse
 from ...models.error_data import ErrorData
+from ...models.legacy_activity_execution_list_response import LegacyActivityExecutionListResponse
 from ...types import UNSET, Response, Unset
 
 
@@ -55,9 +55,9 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> ActivityExecutionListResponse | ErrorData | None:
+) -> ErrorData | LegacyActivityExecutionListResponse | None:
     if response.status_code == 200:
-        response_200 = ActivityExecutionListResponse.from_dict(response.json())
+        response_200 = LegacyActivityExecutionListResponse.from_dict(response.json())
 
         return response_200
 
@@ -109,7 +109,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[ActivityExecutionListResponse | ErrorData]:
+) -> Response[ErrorData | LegacyActivityExecutionListResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -129,7 +129,7 @@ def sync_detailed(
     sort: None | str | Unset = UNSET,
     include_total: bool | Unset = False,
     additional_params: dict[str, Any] | None = None,
-) -> Response[ActivityExecutionListResponse | ErrorData]:
+) -> Response[ErrorData | LegacyActivityExecutionListResponse]:
     """List activity executions
 
      Retrieve activity executions for a workflow execution.
@@ -146,7 +146,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ActivityExecutionListResponse | ErrorData]
+        Response[ErrorData | LegacyActivityExecutionListResponse]
     """
 
     kwargs = _get_kwargs(
@@ -173,7 +173,7 @@ def sync(
     cursor: None | str | Unset = UNSET,
     sort: None | str | Unset = UNSET,
     include_total: bool | Unset = False,
-) -> ActivityExecutionListResponse | ErrorData | None:
+) -> ErrorData | LegacyActivityExecutionListResponse | None:
     """List activity executions
 
      Retrieve activity executions for a workflow execution.
@@ -190,7 +190,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ActivityExecutionListResponse | ErrorData
+        ErrorData | LegacyActivityExecutionListResponse
     """
 
     return sync_detailed(
@@ -211,7 +211,7 @@ async def asyncio_detailed(
     cursor: None | str | Unset = UNSET,
     sort: None | str | Unset = UNSET,
     include_total: bool | Unset = False,
-) -> Response[ActivityExecutionListResponse | ErrorData]:
+) -> Response[ErrorData | LegacyActivityExecutionListResponse]:
     """List activity executions
 
      Retrieve activity executions for a workflow execution.
@@ -228,7 +228,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ActivityExecutionListResponse | ErrorData]
+        Response[ErrorData | LegacyActivityExecutionListResponse]
     """
 
     kwargs = _get_kwargs(
@@ -252,7 +252,7 @@ async def asyncio(
     cursor: None | str | Unset = UNSET,
     sort: None | str | Unset = UNSET,
     include_total: bool | Unset = False,
-) -> ActivityExecutionListResponse | ErrorData | None:
+) -> ErrorData | LegacyActivityExecutionListResponse | None:
     """List activity executions
 
      Retrieve activity executions for a workflow execution.
@@ -269,7 +269,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ActivityExecutionListResponse | ErrorData
+        ErrorData | LegacyActivityExecutionListResponse
     """
 
     return (

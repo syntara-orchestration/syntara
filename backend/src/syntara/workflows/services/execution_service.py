@@ -27,6 +27,8 @@ from syntara.core.models import User
 from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin, EnrichQueryMixin
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
+from syntara.eventstreams.core.envelope import WorkflowEventEnvelope
+from syntara.eventstreams.core.serialization import validate_payload
 from syntara.execution_plane.cancellation import cancel_execution_plane_work_for_execution
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.emission import emit_completion_metrics
@@ -50,6 +52,7 @@ from syntara.workflows.exceptions import (
     WorkflowNotPublishedError,
 )
 from syntara.workflows.models.activity_execution import (
+    KAFKA_ACTIVITY_NODE_TYPES,
     ActivityExecution,
     ActivityExecutionListResponse,
 )
@@ -67,7 +70,6 @@ from syntara.workflows.models.execution import (
     RetryKind,
 )
 from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.retry_validation import RetryValidation, validate_retry_from_failure
 
@@ -166,9 +168,7 @@ class ExecutionsConvertResourceMixin(ConvertResourceMixin):
 
         if self.include and len(self.include) > 0:
             if ExecutionInclude.WORKFLOW_DEFINITION in self.include:
-                result.workflow_definition = WorkflowDefinition.model_construct(
-                    **resource.workflow_version.workflow_definition
-                )
+                result.workflow_definition = resource.workflow_version.workflow_definition
 
             # Only include activities if explicitly requested
             if ExecutionInclude.ACTIVITIES in self.include:
@@ -243,14 +243,14 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         trigger_node: dict[str, Any],
         input_data: dict[str, Any],
     ) -> None:
-        """Apply input_schema defaults and validate trigger input data.
+        """Validate trigger inputs, applying defaults except for event envelopes.
 
-        Extracts the trigger's ``input_schema``, fills in missing default
-        values, then validates the result against *input_data* directly.
+        Event Subscribe validates only the envelope payload without mutation.
+        Other triggers fill missing defaults and validate input_data directly.
 
         Args:
             trigger_node: Trigger node dict from the workflow definition.
-            input_data: Mutable input dict — modified in place.
+            input_data: Trigger input dict; event envelopes remain unchanged.
 
         Raises:
             TriggerValidationError: If input_data fails schema validation.
@@ -262,10 +262,27 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
 
         trigger_type = trigger_node.get("type", "")
         trigger_node_id = trigger_node.get("id")
-        target = input_data
+
+        if trigger_type == NodeType.EVENT_SUBSCRIBE_TRIGGER:
+            if "payload" not in input_data:
+                msg = "Event Subscribe input must contain a payload"
+                raise TriggerValidationError(msg)
+            # model_construct skips full envelope validation — only .payload is read
+            # below, and the event decoder already validated the envelope upstream.
+            envelope = WorkflowEventEnvelope.model_construct(payload=input_data["payload"])
+            failure = validate_payload(envelope, input_schema)
+            if failure is not None:
+                logger.warning(
+                    "Trigger input validation failed",
+                    trigger_node_id=trigger_node_id,
+                    trigger_type=trigger_type,
+                    failure_code=failure.code,
+                )
+                raise TriggerValidationError(failure.message)
+            return
 
         try:
-            apply_schema_defaults(target, input_schema)
+            apply_schema_defaults(input_data, input_schema)
         except jsonschema.ValidationError as e:
             logger.warning(
                 "Trigger input validation failed",
@@ -360,7 +377,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             schema_version=workflow_version.schema_version,
         )
 
-        # Step 2: Resolve trigger node and apply input_schema defaults
+        # Step 2: Resolve the trigger and validate its inputs
         workflow_def = workflow_version.workflow_definition
         trigger_node_id, trigger_node = resolve_trigger_node(workflow_def, trigger_node_id)
         self._apply_trigger_schema_defaults(trigger_node, input_data)
@@ -968,6 +985,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         query_params_items: Iterable[tuple[str, str]] | None = None,
         *,
         include_total: bool = False,
+        include_kafka: bool = True,
     ) -> ActivityExecutionListResponse:
         """List activities for an execution with cursor-based pagination.
 
@@ -982,6 +1000,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             sort: Sort parameter (e.g., "created_at", "-created_at")
             query_params_items: Raw query parameter items from request (for filtering)
             include_total: Whether to include total count in response
+            include_kafka: Whether to include Kafka node types in the results
 
         Returns:
             ActivityExecutionListResponse with activities and pagination metadata
@@ -996,9 +1015,12 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             raise ExecutionNotFoundError(execution_id)
 
         # Inject execution_id as a filter param alongside any caller-supplied params
-        execution_filter = [("execution_id", str(execution_id))]
-        if query_params_items:
-            execution_filter.extend(query_params_items)
+        execution_filter = dict(query_params_items or ())
+        execution_filter["execution_id"] = str(execution_id)
+        if not include_kafka:
+            excluded = ",".join(sorted(kind.value for kind in KAFKA_ACTIVITY_NODE_TYPES))
+            existing = execution_filter.get("node_type[not_in]")
+            execution_filter["node_type[not_in]"] = f"{existing},{excluded}" if existing else excluded
 
         # The internal control_data field is excluded from the public model schema
         # and serialization.
@@ -1009,7 +1031,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             limit=limit,
             cursor=cursor,
             sort=sort or "-created_at",
-            query_params_items=execution_filter,
+            query_params_items=execution_filter.items(),
             include_total=include_total,
         )
 

@@ -41,6 +41,7 @@ from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activit
     execute_bash_script_activity,
     execute_python_script_activity,
 )
+from syntara.workflow_runtime.engines.temporal.activities.event_subscribe_trigger import event_subscribe_trigger
 from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 from syntara.workflow_runtime.engines.temporal.activities.integration_resolution_activity import (
     resolve_workflow_integration,
@@ -48,6 +49,8 @@ from syntara.workflow_runtime.engines.temporal.activities.integration_resolution
 from syntara.workflow_runtime.engines.temporal.activities.integration_scope_activity import validate_node_references
 from syntara.workflow_runtime.engines.temporal.activities.internal import register_activity_monitoring
 from syntara.workflow_runtime.engines.temporal.activities.internal_activity import execute_internal_activity
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_activity import execute_kafka_publish_activity
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import prepare_kafka_publish
 from syntara.workflow_runtime.engines.temporal.activities.loop import loop
 from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
 from syntara.workflow_runtime.engines.temporal.activities.retry_node_replay_activity import (
@@ -93,8 +96,11 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     condition,
     converge,
     eda_trigger,
+    event_subscribe_trigger,
     switch,
     execute_http_request_activity,
+    prepare_kafka_publish,
+    execute_kafka_publish_activity,
     execute_internal_activity,
     loop,
     manual_trigger,

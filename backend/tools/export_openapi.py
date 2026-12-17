@@ -26,6 +26,7 @@ from syntara.core.logging.logging import configure_app_logging
 from syntara.core.router_discovery import discover_and_register_routers
 from syntara.metrics.internal_api import (
     metrics_store_component_kpis,
+    metrics_store_kafka_records,
     metrics_store_kpis,
     metrics_store_records,
     metrics_store_reset,
@@ -203,6 +204,13 @@ _INTERNAL_ROUTES: list[tuple[str, str, str, str, object]] = [
         "get_internal_metrics_records",
         "Metrics store records",
         metrics_store_records,
+    ),
+    (
+        "get",
+        "/_internal/metrics/kafka_records",
+        "get_internal_metrics_kafka_records",
+        "Metrics store records including Kafka",
+        metrics_store_kafka_records,
     ),
     ("get", "/_internal/metrics/kpis", "get_internal_metrics_kpis", "Metrics store KPIs", metrics_store_kpis),
     (

@@ -418,7 +418,7 @@ describe('useBuilderLiveRunPanel', () => {
       expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['get', '/executions/{execution_id}'] })
       expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['get', '/executions'] })
       expect(mockInvalidateQueries).toHaveBeenCalledWith({
-        queryKey: ['get', '/executions/{execution_id}/activities'],
+        queryKey: ['get', '/executions/{execution_id}/kafka_compatible_activities'],
       })
       expect(mockInvalidateQueries).toHaveBeenCalledTimes(3)
     })

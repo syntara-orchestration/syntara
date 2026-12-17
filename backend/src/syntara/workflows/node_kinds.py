@@ -22,6 +22,7 @@ NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "scheduled_trigger": "Schedule trigger",
     "webhook_trigger": "Webhook trigger",
     "eda_trigger": "Event-Driven Ansible trigger",
+    "event_subscribe_trigger": "Kafka Subscribe trigger",
     "condition": "Conditional",
     "converge": "Converge",
     "loop": "Loop",
@@ -34,6 +35,7 @@ NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "http_request": "REST API",
     "script_python": "Python Script",
     "script_bash": "Bash Script",
+    "kafka_publish": "Kafka Publish",
 }
 
 

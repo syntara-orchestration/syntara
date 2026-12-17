@@ -1,4 +1,4 @@
-import type { IntegrationsAPI, Tool } from '@syntara/contracts'
+import type { Tool } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { render, screen, within, act, waitFor } from '@testing-library/react'
@@ -12,6 +12,7 @@ import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { formatDateTime } from '../../../utils/dateUtils'
 
 import { IntegrationDetail } from './IntegrationDetail'
+import type { IntegrationRead } from './integrationTypes'
 
 vi.mock('../../../client', () => ({
   integrationsClient: {
@@ -122,8 +123,6 @@ vi.mock('./useIntegrationPermissions', () => ({
   useIntegrationPermissions: () => mockPermissions,
 }))
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
-
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 })
@@ -173,6 +172,7 @@ describe('IntegrationDetail', () => {
     isError?: boolean
     credentialName?: string
     credentialEnabled?: boolean
+    credentialType?: string
   }) {
     const integration = overrides?.integration ? { ...mockIntegration, ...overrides.integration } : mockIntegration
 
@@ -184,18 +184,21 @@ describe('IntegrationDetail', () => {
       refetch: mockRefetch,
     })
 
-    vi.mocked(credentialsClient.useQuery).mockReturnValue({
-      data: integration.management_credential_id
-        ? {
-            name: overrides?.credentialName ?? 'Test Credential',
-            id: integration.management_credential_id,
-            enabled: overrides?.credentialEnabled ?? true,
-          }
-        : undefined,
+    const credential = integration.management_credential_id
+      ? {
+          name: overrides?.credentialName ?? 'Test Credential',
+          id: integration.management_credential_id,
+          enabled: overrides?.credentialEnabled ?? true,
+          credential_type_id: 'type-1',
+        }
+      : undefined
+    const credentialTypes = overrides?.credentialType ? [{ id: 'type-1', name: overrides.credentialType }] : []
+    vi.mocked(credentialsClient.useQuery).mockImplementation((_method, path) => ({
+      data: path === '/credential_types' ? { resources: credentialTypes } : credential,
       isPending: false,
       isError: false,
       error: null,
-    })
+    }))
 
     const baseMutationResult = {
       isPending: false,
@@ -923,6 +926,71 @@ describe('IntegrationDetail', () => {
         expect(screen.getByText('Save failed')).toBeInTheDocument()
       })
     })
+  })
+
+  describe('Kafka', () => {
+    const mockKafkaIntegration: IntegrationRead = {
+      ...mockIntegration,
+      id: 'int-kafka',
+      name: 'Production Kafka',
+      description: 'Kafka cluster used for event listeners',
+      integration_type: 'kafka',
+      configuration: {
+        integration_type: 'kafka',
+        bootstrap_servers: ['broker.example.com:9093', 'other.example.com:9092'],
+        allow_http: false,
+        insecure_skip_tls_verify: false,
+        ca_certificate: null,
+      },
+      enabled_tool_count: 0,
+      total_tool_count: 0,
+    }
+
+    it('shows bootstrap servers from configuration', () => {
+      setupDefaultMocks({ integration: mockKafkaIntegration })
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByText('Bootstrap servers')).toBeInTheDocument()
+      expect(screen.getByText('broker.example.com:9093, other.example.com:9092')).toBeInTheDocument()
+    })
+
+    it('shows Security section from configuration', () => {
+      setupDefaultMocks({ integration: mockKafkaIntegration })
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByText('Security')).toBeInTheDocument()
+      expect(screen.getByText('SASL_SSL')).toBeInTheDocument()
+      expect(screen.queryByText('TLS mode')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      { credentialId: 'cred-1', credentialType: 'mTLS Client Identity', mode: 'Mutual TLS' },
+      { credentialId: 'cred-1', credentialType: 'Kafka', mode: 'Server-only TLS' },
+      { credentialId: null, credentialType: undefined, mode: 'Server-only TLS' },
+      { credentialId: 'cred-1', credentialType: undefined, mode: undefined },
+    ])(
+      'shows TLS mode $mode for credential $credentialType ($credentialId)',
+      async ({ credentialId, credentialType, mode }) => {
+        setupDefaultMocks({
+          integration: {
+            ...mockKafkaIntegration,
+            management_credential_id: credentialId,
+            configuration: { ...mockKafkaIntegration.configuration, security_protocol: 'SSL' },
+          },
+          credentialType,
+        })
+        const { container } = render(<IntegrationDetail />, { wrapper })
+
+        expect(screen.getByText('Health check credential')).toBeVisible()
+        if (mode) {
+          expect(screen.getByText('TLS mode')).toBeVisible()
+          expect(screen.getByText(mode)).toBeVisible()
+        } else {
+          expect(screen.queryByText('TLS mode')).not.toBeInTheDocument()
+        }
+        expect(await axe(container)).toHaveNoViolations()
+      }
+    )
   })
 
   describe('Ansible Automation Platform', () => {

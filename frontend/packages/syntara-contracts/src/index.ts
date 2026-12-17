@@ -7,6 +7,7 @@ import * as CredentialsAPI from './credentials-api.js'
 import * as ExecutionPlaneAPI from './execution-plane-api.js'
 import * as ExecutionsAPI from './executions-api.js'
 import * as FilesAPI from './files-api.js'
+import * as FilteringAPI from './filtering-api.js'
 import * as IdentityProvidersAPI from './identity-providers-api.js'
 import * as IntegrationsAPI from './integrations-api.js'
 import * as StepTypesAPI from './step-types-api.js'
@@ -30,6 +31,7 @@ export {
   ExecutionPlaneAPI,
   ExecutionsAPI,
   FilesAPI,
+  FilteringAPI,
   IdentityProvidersAPI,
   IntegrationsAPI,
   StepTypesAPI,
