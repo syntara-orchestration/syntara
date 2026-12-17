@@ -139,6 +139,24 @@ class TestValidateWorkflowDefinitionJson:
         result = validate_workflow_definition_json(defn)
         assert result is defn
 
+    def test_rejects_too_many_triggers(self) -> None:
+        defn = _minimal_workflow_definition()
+        defn["triggers"] = [
+            {"id": f"t{i}", "type": "manual_trigger", "parameters": {}}
+            for i in range(JsonbLimits.MAX_WORKFLOW_TRIGGERS + 1)
+        ]
+        with pytest.raises(SafeValueError, match="too many triggers"):
+            validate_workflow_definition_json(defn)
+
+    def test_accepts_trigger_count_at_limit(self) -> None:
+        defn = _minimal_workflow_definition()
+        defn["triggers"] = [
+            {"id": f"t{i}", "type": "manual_trigger", "parameters": {}}
+            for i in range(JsonbLimits.MAX_WORKFLOW_TRIGGERS)
+        ]
+        result = validate_workflow_definition_json(defn)
+        assert result is defn
+
 
 def test_workflow_update_rejects_oversized_labels() -> None:
     """WorkflowUpdate.labels must enforce LabelsField validation at the model layer."""
@@ -174,6 +192,22 @@ def test_workflow_create_rejects_too_many_edges() -> None:
         "triggers": [],
         "nodes": [],
         "edges": [{"from": "a", "to": "b"}] * (JsonbLimits.MAX_WORKFLOW_EDGES + 1),
+    }
+    with pytest.raises(ValidationError):
+        WorkflowCreate(name="test", workflow_definition=defn)
+
+
+def test_workflow_create_rejects_too_many_triggers() -> None:
+    """WorkflowCreate.workflow_definition enforces trigger count cap at the model layer."""
+    defn = {
+        "schema_version": "2.1.0",
+        "name": "test",
+        "triggers": [
+            {"id": f"t{i}", "type": "manual_trigger", "parameters": {}}
+            for i in range(JsonbLimits.MAX_WORKFLOW_TRIGGERS + 1)
+        ],
+        "nodes": [],
+        "edges": [],
     }
     with pytest.raises(ValidationError):
         WorkflowCreate(name="test", workflow_definition=defn)

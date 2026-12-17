@@ -15,7 +15,7 @@ from syntara.core.models import User
 from syntara.workflows.error_handlers import node_kind_write_denied_handler
 from syntara.workflows.exceptions import NodeKindWriteDeniedError
 from syntara.workflows.models.node_permission import BlockedStepType, WorkflowWriteForbiddenProblemDetail
-from syntara.workflows.node_kinds import NODE_KINDS
+from syntara.workflows.node_kinds import REGISTERED_NODE_KINDS
 from syntara.workflows.node_permissions import check_node_kind_write_permission, node_kind_denial
 
 
@@ -90,7 +90,9 @@ async def test_write_denial_qualifies_only_when_every_denied_type_is_project_sco
         result.denying_statements = (identifier,)
         results.append(result)
     with (
-        patch("syntara.workflows.node_permissions.authorize", AsyncMock(side_effect=results)),
+        patch("syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock(side_effect=results)),
         patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch"),
         pytest.raises(NodeKindWriteDeniedError) as raised,
     ):
@@ -109,7 +111,7 @@ async def test_write_denial_qualifies_only_when_every_denied_type_is_project_sco
     assert ("in this project" in body["detail"]) is is_project_scoped
 
 
-@pytest.mark.parametrize("kind", sorted(NODE_KINDS))
+@pytest.mark.parametrize("kind", sorted(REGISTERED_NODE_KINDS))
 async def test_every_kind_is_checked_once_and_audited_without_public_policy_details(kind):
     db = AsyncMock()
     db.scalar.return_value = "payments"
@@ -123,7 +125,9 @@ async def test_every_kind_is_checked_once_and_audited_without_public_policy_deta
         ],
     )
     with (
-        patch("syntara.workflows.node_permissions.authorize", AsyncMock(return_value=result)) as authorize,
+        patch("syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock(return_value=result)) as authorize,
         patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
         pytest.raises(NodeKindWriteDeniedError) as raised,
     ):
@@ -131,7 +135,7 @@ async def test_every_kind_is_checked_once_and_audited_without_public_policy_deta
             db, MagicMock(), user, [definition, definition], project_id=uuid4(), operation="save workflow"
         )
     authorize.assert_awaited_once()
-    assert authorize.call_args.args[2].resource_labels == {"kind": kind}
+    assert authorize.call_args.args[1].resource_labels == {"kind": kind}
     event = dispatch.call_args.args[0]
     audit = AuthorizationDeniedHandler().handle(event)
     assert audit.structured_data.denied_by == "secret-policy"
@@ -156,7 +160,9 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
     db.scalar.return_value = "payments"
     user = User(id=uuid4(), username="author")
     with (
-        patch("syntara.workflows.node_permissions.authorize", AsyncMock(side_effect=RuntimeError("offline"))),
+        patch("syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock(side_effect=RuntimeError("offline"))),
         patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
         pytest.raises(AuthorizationDeniedError, match="unavailable"),
     ):
@@ -164,3 +170,69 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
             db, evaluator, user, [{"nodes": [{"type": "script_bash"}]}], project_id=uuid4(), operation="save workflow"
         )
     assert dispatch.call_args.args[0].context["reason"] == "evaluation_unavailable"
+
+
+async def test_policy_resolution_failure_fails_closed():
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    with (
+        patch(
+            "syntara.workflows.node_permissions.resolve_effective_policies",
+            AsyncMock(side_effect=RuntimeError("database offline")),
+        ),
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
+        pytest.raises(AuthorizationDeniedError, match="unavailable"),
+    ):
+        await check_node_kind_write_permission(
+            db, MagicMock(), user, [{"nodes": [{"type": "script_bash"}]}], project_id=uuid4(), operation="save workflow"
+        )
+    assert dispatch.call_args.args[0].context["reason"] == "evaluation_unavailable"
+
+
+async def test_step_types_are_evaluated_against_one_policy_resolution():
+    """The check resolves policies and groups once, then evaluates only registered kinds."""
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    definitions = [
+        {"triggers": [{"type": "zz_1"}], "nodes": [{"type": "wait"}, {"type": "yy_1"}]},
+        {"triggers": [{"type": "manual_trigger"}, {"type": "zz_2"}], "nodes": [{"type": "script_bash"}]},
+    ]
+    with (
+        patch(
+            "syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])
+        ) as resolve_policies,
+        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])) as resolve_groups,
+        patch(
+            "syntara.workflows.node_permissions.authorize_resolved", AsyncMock(return_value=_result(allowed=True))
+        ) as authorize,
+    ):
+        await check_node_kind_write_permission(
+            db, MagicMock(), user, definitions, project_id=uuid4(), operation="save workflow"
+        )
+    resolve_policies.assert_awaited_once()
+    assert resolve_policies.call_args.kwargs["action_filter"] == "step_type:write"
+    resolve_groups.assert_awaited_once()
+    assert authorize.await_count == 3
+    evaluated_kinds = [call.args[1].resource_labels["kind"] for call in authorize.await_args_list]
+    assert sorted(evaluated_kinds) == ["manual_trigger", "script_bash", "wait"]
+
+
+async def test_unknown_types_are_validation_findings_not_authorization_questions():
+    """Unregistered type strings never reach the evaluator and raise no denial."""
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    definition = {"triggers": [{"type": "zz_1"}, {"type": "zz_2"}], "nodes": [{"type": "yy_1"}]}
+    with (
+        patch("syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])),
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock()) as authorize,
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
+    ):
+        await check_node_kind_write_permission(
+            db, MagicMock(), user, [definition], project_id=uuid4(), operation="save workflow"
+        )
+    authorize.assert_not_awaited()
+    dispatch.assert_not_called()

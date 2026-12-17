@@ -231,6 +231,7 @@ class WorkflowDefinition(SQLModel):
     triggers: list[dict[str, Any]] = Field(
         ...,
         min_length=1,
+        max_length=JsonbLimits.MAX_WORKFLOW_TRIGGERS,
         description="Trigger nodes that define how the workflow is initiated. "
         "Must contain at least one trigger. "
         "Trigger nodes must be graph entry points (no incoming edges) — "

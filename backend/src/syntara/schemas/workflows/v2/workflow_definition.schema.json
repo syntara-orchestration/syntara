@@ -35,6 +35,7 @@
       "type": "array",
       "description": "Trigger nodes that define how the workflow is initiated. Must contain at least one trigger. Trigger nodes must be graph entry points (no incoming edges) \u2014 enforced by application-level validation.",
       "minItems": 1,
+      "maxItems": 200,
       "items": {
         "$ref": "#/$defs/trigger_node"
       }

@@ -123,6 +123,19 @@ def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[Valida
                 ),
             )
         )
+    triggers = workflow_definition.get("triggers", [])
+    trigger_count = len(triggers) if isinstance(triggers, list) else 0
+    if trigger_count > JsonbLimits.MAX_WORKFLOW_TRIGGERS:
+        findings.append(
+            ValidationFinding(
+                severity=ValidationSeverity.error,
+                category=ValidationCategory.definition_limits,
+                message=(
+                    f"Workflow has too many triggers: {trigger_count} exceeds maximum of "
+                    f"{JsonbLimits.MAX_WORKFLOW_TRIGGERS}"
+                ),
+            )
+        )
     return findings
 
 
