@@ -6985,7 +6985,7 @@ export const handlers = [
       denied_by: '',
       denied: policyDeny,
       denied_scope: '',
-      denied_project: body?.resource_project ?? '',
+      denied_project: '',
       ...(checkStepTypeScope && !allowed ? { is_project_scoped: blockedStepType?.is_project_scoped === true } : {}),
     })
   }),

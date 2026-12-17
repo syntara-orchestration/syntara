@@ -331,7 +331,7 @@ components:
         denied_project:
           type: string
           title: Denied Project
-          description: Project of the denying statement or missing grant
+          description: Project of the denying statement, when the caller can read that project
           default: ""
         is_project_scoped:
           anyOf:
