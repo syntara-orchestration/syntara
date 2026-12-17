@@ -31,6 +31,25 @@ describe('StepEditorInlineTitleField', () => {
     expect(screen.getByRole('heading', { name: 'Renamed step', level: 2 })).toBeVisible()
   })
 
+  it('shows placeholder text when name is empty', () => {
+    render(<TestHarness defaultName="" />)
+
+    expect(screen.getByRole('heading', { name: 'Enter activity name', level: 2 })).toBeVisible()
+  })
+
+  it('confirms inline edits on blur', async () => {
+    const user = userEvent.setup()
+    render(<TestHarness />)
+
+    await user.click(screen.getByRole('button', { name: 'Name, edit' }))
+    const input = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(input)
+    await user.type(input, 'Blurred name')
+    await user.tab()
+
+    expect(screen.getByRole('heading', { name: 'Blurred name', level: 2 })).toBeVisible()
+  })
+
   it('discards inline edits on Escape', async () => {
     const user = userEvent.setup()
     render(<TestHarness />)
