@@ -130,7 +130,7 @@ def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[Valida
 
 
 def _check_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
-    """Reject node IDs that history sync could mistake for loop-qualified IDs."""
+    """Find node or trigger IDs that history sync could mistake for loop-qualified IDs."""
     findings: list[ValidationFinding] = []
     nodes = workflow_definition.get("nodes", [])
     if not isinstance(nodes, list):
@@ -156,6 +156,13 @@ def _check_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> list[V
             )
         )
     return findings
+
+
+def validate_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> None:
+    """Raise when an ID would be ambiguous with a generated loop activity ID."""
+    findings = _check_temporal_loop_suffixes(workflow_definition)
+    if findings:
+        raise SafeValueError(findings[0].message)
 
 
 def _check_edge_references_findings(workflow_definition: dict[str, Any], node_ids: set[str]) -> list[ValidationFinding]:
@@ -1006,9 +1013,7 @@ class WorkflowValidator:
         self._validate_required_fields(workflow_definition)
         self._validate_definition_limits(workflow_definition)
         self._validate_against_schema(workflow_definition)
-        suffix_findings = _check_temporal_loop_suffixes(workflow_definition)
-        if suffix_findings:
-            raise SafeValueError(suffix_findings[0].message)
+        validate_temporal_loop_suffixes(workflow_definition)
         node_ids = _extract_node_ids(workflow_definition)
         self._validate_graph_structure(workflow_definition, node_ids)
         self._validate_template_expressions(workflow_definition, node_ids)

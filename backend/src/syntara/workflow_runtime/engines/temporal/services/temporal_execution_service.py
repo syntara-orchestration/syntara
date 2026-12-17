@@ -23,6 +23,7 @@ from syntara.workflow_runtime.engines.models.responses import (
 )
 from syntara.workflow_runtime.engines.temporal.client_interceptor import WorkflowAuthClientInterceptor
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflows.validators.workflow_definition import validate_temporal_loop_suffixes
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -130,6 +131,10 @@ class TemporalExecutionService:
                     "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
                 )
                 raise SafeValueError(msg)  # noqa: TRY301
+
+            # Draft and test executions can run without publication, so enforce
+            # this identity constraint again at the execution boundary.
+            validate_temporal_loop_suffixes(workflow_def)
 
             for node in workflow_def.get("nodes", []):
                 node_type = node.get("type")
