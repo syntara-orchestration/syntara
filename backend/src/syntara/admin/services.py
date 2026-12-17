@@ -55,8 +55,8 @@ async def set_global_revocation_timestamp(
     """
     insert_stmt = pg_insert(GlobalRevocationTimestamp).values(
         id=1,
-        revoked_before=func.now(),
-        updated_at=func.now(),
+        revoked_before=func.statement_timestamp(),
+        updated_at=func.statement_timestamp(),
         updated_by=actor_username,
     )
     stmt = insert_stmt.on_conflict_do_update(
@@ -66,7 +66,7 @@ async def set_global_revocation_timestamp(
                 GlobalRevocationTimestamp.revoked_before,
                 insert_stmt.excluded.revoked_before,
             ),
-            "updated_at": func.now(),
+            "updated_at": func.statement_timestamp(),
             "updated_by": insert_stmt.excluded.updated_by,
         },
     ).returning(literal_column("revoked_before", type_=DateTime(timezone=True)))

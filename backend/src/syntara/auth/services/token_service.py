@@ -34,7 +34,7 @@ import jwt
 import structlog
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from sqlalchemy import func
+from sqlalchemy import DateTime, cast, func
 from sqlmodel import select
 
 if TYPE_CHECKING:
@@ -52,8 +52,8 @@ JWT_ALGORITHM = "ES256"
 
 
 async def get_database_time(db: AsyncSession) -> datetime:
-    """Return the PostgreSQL transaction timestamp used to issue auth tokens."""
-    result = await db.exec(select(func.now()))
+    """Return the PostgreSQL statement timestamp used to issue auth tokens."""
+    result = await db.exec(select(cast(func.statement_timestamp(), DateTime(timezone=True))))
     return result.one()
 
 

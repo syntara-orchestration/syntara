@@ -7,7 +7,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+import jwt
 import pytest
+from sqlalchemy import func
+from sqlmodel import select
 
 from syntara.admin.services import (
     find_idp_by_name,
@@ -96,6 +99,24 @@ class TestSetGlobalRevocationTimestamp:
 
         assert result.tzinfo is UTC
 
+    async def test_database_timestamps_advance_within_a_transaction(
+        self,
+        test_db_session: AsyncSession,
+    ) -> None:
+        transaction_started = (await test_db_session.exec(select(func.transaction_timestamp()))).one()
+        await test_db_session.exec(select(func.pg_sleep(0.1)))
+
+        statement_time = await get_database_time(test_db_session)
+        with patch("syntara.admin.services.AuditEventDispatcher"):
+            revocation_time = await set_global_revocation_timestamp(
+                test_db_session,
+                actor_username="admin",
+                actor_source="api",
+            )
+
+        assert statement_time > transaction_started
+        assert revocation_time > transaction_started
+
     @pytest.mark.parametrize("clock_skew_minutes", [-10, 10])
     async def test_tokens_use_database_clock_and_are_revoked_with_skewed_app_clock(
         self,
@@ -121,10 +142,12 @@ class TestSetGlobalRevocationTimestamp:
             )
             refresh_token, _, _ = token_service.create_refresh_token(uuid4(), issued_at=issued_at)
 
-        access_payload = token_service.decode_token(access_token)
-        refresh_payload = token_service.decode_token(refresh_token, token_type="refresh")  # noqa: S106
-        assert abs((access_payload.iat - database_now).total_seconds()) < 1
-        assert abs((refresh_payload.iat - database_now).total_seconds()) < 1
+        access_claims = jwt.decode(access_token, options={"verify_signature": False})
+        refresh_claims = jwt.decode(refresh_token, options={"verify_signature": False})
+        access_issued_at = datetime.fromtimestamp(access_claims["iat"], tz=UTC)
+        refresh_issued_at = datetime.fromtimestamp(refresh_claims["iat"], tz=UTC)
+        assert abs((access_issued_at - database_now).total_seconds()) < 1
+        assert abs((refresh_issued_at - database_now).total_seconds()) < 1
 
         with patch("syntara.admin.services.AuditEventDispatcher"):
             cutoff = await set_global_revocation_timestamp(
@@ -134,8 +157,8 @@ class TestSetGlobalRevocationTimestamp:
             )
 
         clear_global_revocation_cache()
-        assert await is_token_globally_revoked(access_payload.iat, test_db_session) == cutoff
-        assert await is_token_globally_revoked(refresh_payload.iat, test_db_session) == cutoff
+        assert await is_token_globally_revoked(access_issued_at, test_db_session) == cutoff
+        assert await is_token_globally_revoked(refresh_issued_at, test_db_session) == cutoff
 
     async def test_does_not_move_revocation_cutoff_backwards(
         self,
