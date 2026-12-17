@@ -8,6 +8,7 @@ Trigger types converge on the same execution path once they enter the workflow e
 - [Form Trigger](form-trigger.md) — user-initiated with a structured form
 - [Webhook Triggers](webhook-triggers.md) — HTTP webhooks and EDA events
 - [Scheduled Trigger](scheduled-trigger.md) — cron and interval schedules
+- [Subworkflow Trigger](subworkflow-trigger.md) — invoked by a parent Sub-workflow node in Reference Mode
 
 ## How a Trigger Becomes an Execution
 
@@ -129,4 +130,5 @@ The shared infrastructure you get for free: output mapping, namespace registrati
 - [Form Trigger](form-trigger.md) — user-initiated with a validated form submission
 - [Webhook Triggers](webhook-triggers.md) — HTTP webhooks and EDA events
 - [Scheduled Trigger](scheduled-trigger.md) — cron and interval schedules
+- [Subworkflow Trigger](subworkflow-trigger.md) — invoked by a parent Sub-workflow node in Reference Mode
 - [Workflow Definition Guide](../workflow-definition-guide.md) — complete guide to defining V2 workflows
