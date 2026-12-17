@@ -174,15 +174,13 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         workflow: Workflow,
         operation: str,
         definition: dict[str, Any] | None = None,
-        *,
-        include_published: bool = False,
     ) -> None:
-        """Check latest and submitted/selected definitions; include published for unpublish and delete."""
+        """Check the latest, published and submitted/selected definitions for every write."""
         current = await self._get_version_or_none(workflow.id, workflow.current_version)
         if current is None:
             raise WorkflowVersionNotFoundError(workflow.id, workflow.current_version)
         definitions = [current.workflow_definition]
-        if include_published and workflow.published_version_id is not None:
+        if workflow.published_version_id is not None:
             published = await self.session.get(WorkflowVersion, workflow.published_version_id)
             if published is None or published.workflow_id != workflow.id:
                 msg = "Cannot verify step-type write permission without the published workflow version"
@@ -1695,7 +1693,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if workflow.published_version_id is None:
             raise WorkflowNotPublishedError(workflow_id)
 
-        await self._check_node_kind_write_permission(workflow, "unpublish workflow", include_published=True)
+        await self._check_node_kind_write_permission(workflow, "unpublish workflow")
 
         published_version = await self.session.get(WorkflowVersion, workflow.published_version_id)
         if not published_version:
@@ -1882,7 +1880,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if workflow.is_builtin:
             raise BuiltinWorkflowDeleteError(workflow.name)
 
-        await self._check_node_kind_write_permission(workflow, "delete workflow", include_published=True)
+        await self._check_node_kind_write_permission(workflow, "delete workflow")
         non_terminal_count = await self.session.scalar(
             select(func.count())
             .select_from(Execution)

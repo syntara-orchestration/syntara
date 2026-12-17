@@ -191,10 +191,19 @@ async def _setup_published_script_with_wait_draft(client: AsyncClient, project: 
     return workflow_id
 
 
-async def _write(client: AsyncClient, operation: str, workflow_id: str, project: Project) -> Response:  # noqa: PLR0911
+async def _write(  # noqa: PLR0911
+    client: AsyncClient,
+    operation: str,
+    workflow_id: str,
+    project: Project,
+    *,
+    clean: bool = False,
+) -> Response:
+    """Drive one write operation; *clean* submits wait-only payloads that carry no denied type."""
     path = f"{WORKFLOWS_URL}/{workflow_id}"
     if operation == "save":
-        return await client.patch(path, json={"workflow_definition": _script_definition("echo 'v3'")})
+        payload = _wait_definition(2) if clean else _script_definition("echo 'v3'")
+        return await client.patch(path, json={"workflow_definition": payload})
     if operation == "import":
         return await client.post(
             WORKFLOWS_URL,
@@ -206,7 +215,7 @@ async def _write(client: AsyncClient, operation: str, workflow_id: str, project:
             },
         )
     if operation == "restore":
-        return await client.post(f"{path}/versions/1/restore")
+        return await client.post(f"{path}/versions/{2 if clean else 1}/restore")
     if operation == "publish":
         return await client.post(f"{path}/versions/2/publish", json={})
     if operation == "unpublish":
@@ -214,7 +223,10 @@ async def _write(client: AsyncClient, operation: str, workflow_id: str, project:
     if operation == "rename":
         return await client.patch(path, json={"name": "renamed", "description": "changed"})
     if operation == "version_metadata":
-        return await client.patch(f"{path}/versions/1", json={"name": "release", "change_description": "changed"})
+        version = 2 if clean else 1
+        return await client.patch(
+            f"{path}/versions/{version}", json={"name": "release", "change_description": "changed"}
+        )
     if operation == "delete":
         return await client.delete(path)
     return await client.delete(f"{PROJECTS_URL}/{project.id}")
@@ -308,9 +320,12 @@ async def test_write_path_succeeds_without_an_applicable_deny(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["unpublish", "delete", "project_delete"])
+@pytest.mark.parametrize(
+    "operation",
+    ["save", "rename", "version_metadata", "restore", "publish", "unpublish", "delete", "project_delete"],
+)
 @pytest.mark.parametrize("mode", ["global", "project"])
-async def test_published_only_script_still_blocks_unpublish_and_delete(
+async def test_published_only_script_blocks_every_write(
     base_client: AsyncClient,
     test_db_session: AsyncSession,
     author: User,
@@ -318,7 +333,7 @@ async def test_published_only_script_still_blocks_unpublish_and_delete(
     operation: str,
     mode: str,
 ) -> None:
-    """The draft only waits, so the script step that blocks the write is in the published version."""
+    """The draft only waits, so the script step that blocks every write is in the published version."""
     db = test_db_session
     project = await _project(db, "payments")
     await make_project_admin(db, author, project)
@@ -327,16 +342,11 @@ async def test_published_only_script_still_blocks_unpublish_and_delete(
     before = await _snapshot(base_client, workflow_id)
 
     await _add_deny(db, author, scope=mode, project=project)
-    response = await _write(base_client, operation, workflow_id, project)
+    response = await _write(base_client, operation, workflow_id, project, clean=True)
 
     _assert_denied(response, project, operation, is_project_scoped=mode == "project")
     assert await _snapshot(base_client, workflow_id) == before
     assert await db.get(Project, project.id) is not None
-    # Control: the deny does not trip on the draft, so a wait-only save still goes through.
-    saved = await base_client.patch(f"{WORKFLOWS_URL}/{workflow_id}", json={"workflow_definition": _wait_definition(2)})
-    assert saved.status_code == 200, saved.text
-    workflow = (await _snapshot(base_client, workflow_id))["workflow"]
-    assert workflow["published_version_id"] == before["workflow"]["published_version_id"]
 
 
 @pytest.mark.asyncio

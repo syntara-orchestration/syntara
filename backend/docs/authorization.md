@@ -409,19 +409,17 @@ nothing.
 `who_can` excludes users blocked for the requested kind/project and retains
 its existing query authorization gate.
 
-Workflow creation (including import and duplication), saves, metadata edits,
-version metadata edits, restores, and deletion require `step_type:write` on
-every type in the latest saved draft and the submitted or selected definition.
-Removing a blocked type or submitting an unchanged definition still requires
-that permission. Triggers and control-flow types follow the same rule. Project
-deletion checks the latest and published definitions of its workflows before
-any cleanup.
-
-Publishing an existing version checks the selected version and latest draft.
-Save-and-publish checks the submitted definition and latest draft, without checking
-the selected version being replaced. Unpublishing checks the latest draft and
-currently published version. A published version containing a blocked type does
-not prevent saving or publishing an otherwise permitted draft.
+Workflow creation (including import and duplication) requires `step_type:write` on
+every type in the submitted definition. Every other workflow write — saves,
+metadata edits, version metadata edits, restores, publishing, save-and-publish,
+unpublishing and deletion — requires that permission on every type in the
+latest saved draft, the currently published version, and the submitted or
+selected definition. Removing a blocked type or submitting an unchanged
+definition still requires that permission. Triggers and control-flow types
+follow the same rule. A published version containing a blocked type makes the
+whole workflow read-only for a denied user. Save-and-publish does not check the
+selected version being replaced. Project deletion checks the latest and
+published definitions of its workflows before any cleanup.
 
 Denied writes return HTTP 403 `NODE_KIND_WRITE_DENIED` with `blocked_step_types`
 containing `kind`, `label`, `reason`, and `project`. The detail names the attempted
