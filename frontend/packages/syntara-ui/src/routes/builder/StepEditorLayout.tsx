@@ -4,10 +4,13 @@ import type { Node } from '@xyflow/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
+import { useFeatureFlag } from '../../providers/use-feature-flag'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
 import { useStepExecutionData } from './panels/hooks/useStepExecutionData'
+import { StepEditorQolHeader } from './StepEditorQolHeader'
 import { StepEditorPanelBody } from './panels/StepEditorPanelBody'
+import { StepEditorHeaderLayoutProvider } from './step-forms/shared/stepEditorHeaderLayoutContext'
 import { StepFormTabBarProvider } from './step-forms/shared/StepFormTabBarContext'
 import type { WorkflowMetadata } from './types/workflowMetadata'
 
@@ -50,6 +53,7 @@ type StepEditorToolbarProps = Readonly<{
   docLink?: string
   formId?: string
   headerActions?: ReactNode
+  isStepEditorQolEnabled: boolean
   mode: 'add' | 'edit'
   onClose?: () => void
   readOnly?: boolean
@@ -61,11 +65,13 @@ function StepEditorToolbar({
   docLink,
   formId,
   headerActions,
+  isStepEditorQolEnabled,
   mode,
   onClose,
   readOnly,
   showClose,
 }: StepEditorToolbarProps) {
+  const showHeaderActions = Boolean(headerActions) && (!readOnly || isStepEditorQolEnabled)
   const handleUpdateClick = () => {
     if (formId) {
       const element = document.getElementById(formId)
@@ -88,7 +94,7 @@ function StepEditorToolbar({
           <DocumentationButton href={docLink} />
         </FlexItem>
       ) : null}
-      {headerActions && !readOnly && <FlexItem data-testid="step-editor-header-actions">{headerActions}</FlexItem>}
+      {showHeaderActions ? <FlexItem data-testid="step-editor-header-actions">{headerActions}</FlexItem> : null}
       {showClose && (
         <>
           <FlexItem>
@@ -141,6 +147,7 @@ type StepEditorLayoutProps = {
   readOnlyReason?: 'version' | 'permission'
   mode?: 'add' | 'edit'
   panelHeadingText?: string
+  workflowDisplayName?: string
   onRegisterResetView?: (resetView: (() => void) | null) => void
 }
 
@@ -168,13 +175,20 @@ export function StepEditorLayout({
   readOnlyReason,
   mode = 'edit',
   panelHeadingText,
+  workflowDisplayName,
   onRegisterResetView,
 }: StepEditorLayoutProps) {
+  const isStepEditorQolEnabled = useFeatureFlag('workflow_builder_qol')
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
   const headingId = useId()
   const closeAriaLabel = resolveCloseAriaLabel(mode, readOnly)
   const panelLabel = resolvePanelLabel(panelHeadingText, mode)
-  const hasVisibleHeading = Boolean(panelHeadingText && headerContent)
+  const useQolHeader = isStepEditorQolEnabled
+  const hasVisibleHeading = useQolHeader
+    ? Boolean(panelHeadingText || headerContent)
+    : Boolean(panelHeadingText && headerContent)
+  const resolvedWorkflowName = workflowDisplayName?.trim() || 'Workflow'
+  const resolvedStepTitleText = panelHeadingText?.trim() || 'Untitled step'
   const panelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -189,100 +203,119 @@ export function StepEditorLayout({
   }, [mode, nodeId])
 
   return (
-    <SynPanel
-      ref={panelRef}
-      data-testid="step-editor-panel"
-      hasNoPadding
-      isFullHeight
-      isGlass={false}
-      opaqueFloatingFill
-      tabIndex={-1}
-      style={{
-        height: '100%',
-        maxHeight: '100%',
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <Stack style={{ flex: 1, minHeight: 0, height: '100%', overflow: 'hidden' }}>
-        <StackItem style={{ padding: 'var(--pf-t--global--spacer--sm)' }}>
-          <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
-            <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0 }}>
-              <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
-                {headerIcon && (
-                  <FlexItem
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      paddingLeft: 'var(--pf-t--global--spacer--xs)',
-                      paddingRight: 'var(--pf-t--global--spacer--xs)',
-                    }}
-                  >
-                    {headerIcon}
-                  </FlexItem>
-                )}
-                {panelHeadingText && !headerContent ? (
-                  <FlexItem>
-                    <Title headingLevel="h2" id={headingId} className="pf-v6-u-screen-reader">
-                      {panelLabel}
-                    </Title>
-                  </FlexItem>
-                ) : null}
-                {headerContent ? (
-                  <FlexItem id={hasVisibleHeading ? headingId : undefined}>{headerContent}</FlexItem>
-                ) : null}
-              </Flex>
-            </FlexItem>
-            <FlexItem>
-              <StepEditorToolbar
-                closeAriaLabel={closeAriaLabel}
-                docLink={docLink}
-                formId={formId}
-                headerActions={headerActions}
-                mode={mode}
-                onClose={onClose}
-                readOnly={readOnly}
-                showClose={showClose}
+    <StepEditorHeaderLayoutProvider layout={useQolHeader ? 'qol' : 'legacy'}>
+      <SynPanel
+        ref={panelRef}
+        data-testid="step-editor-panel"
+        hasNoPadding
+        isFullHeight
+        isGlass={false}
+        opaqueFloatingFill
+        tabIndex={-1}
+        style={{
+          height: '100%',
+          maxHeight: '100%',
+          width: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <Stack style={{ flex: 1, minHeight: 0, height: '100%', overflow: 'hidden' }}>
+          <StackItem style={{ padding: 'var(--pf-t--global--spacer--sm)' }}>
+            <Flex
+              justifyContent={{ default: 'justifyContentSpaceBetween' }}
+              alignItems={{ default: 'alignItemsCenter' }}
+            >
+              <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0 }}>
+                <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
+                  {headerIcon && (
+                    <FlexItem
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexShrink: 0,
+                        paddingLeft: 'var(--pf-t--global--spacer--xs)',
+                        paddingRight: 'var(--pf-t--global--spacer--xs)',
+                      }}
+                    >
+                      {headerIcon}
+                    </FlexItem>
+                  )}
+                  {useQolHeader ? (
+                    <StepEditorQolHeader
+                      workflowName={resolvedWorkflowName}
+                      stepTitleSlot={headerContent ?? undefined}
+                      stepTitleText={resolvedStepTitleText}
+                      readOnly={readOnly}
+                      headingId={hasVisibleHeading ? headingId : undefined}
+                    />
+                  ) : (
+                    <>
+                      {panelHeadingText && !headerContent ? (
+                        <FlexItem>
+                          <Title headingLevel="h2" id={headingId} className="pf-v6-u-screen-reader">
+                            {panelLabel}
+                          </Title>
+                        </FlexItem>
+                      ) : null}
+                      {headerContent ? (
+                        <FlexItem id={hasVisibleHeading ? headingId : undefined}>{headerContent}</FlexItem>
+                      ) : null}
+                    </>
+                  )}
+                </Flex>
+              </FlexItem>
+              <FlexItem flex={{ default: 'flexShrink0' }}>
+                <StepEditorToolbar
+                  closeAriaLabel={closeAriaLabel}
+                  docLink={docLink}
+                  formId={formId}
+                  headerActions={headerActions}
+                  isStepEditorQolEnabled={isStepEditorQolEnabled}
+                  mode={mode}
+                  onClose={onClose}
+                  readOnly={readOnly}
+                  showClose={showClose}
+                />
+              </FlexItem>
+            </Flex>
+          </StackItem>
+          {readOnly && readOnlyReason === 'version' && (
+            <StackItem style={{ padding: '0 var(--pf-t--global--spacer--sm)' }}>
+              <Alert
+                variant="info"
+                isInline
+                title="You are viewing a previous version. Return to the editor to make changes."
               />
-            </FlexItem>
-          </Flex>
-        </StackItem>
-        {readOnly && readOnlyReason === 'version' && (
-          <StackItem style={{ padding: '0 var(--pf-t--global--spacer--sm)' }}>
-            <Alert
-              variant="info"
-              isInline
-              title="You are viewing a previous version. Return to the editor to make changes."
+            </StackItem>
+          )}
+          <StackItem
+            isFilled
+            style={{
+              minHeight: 0,
+              overflow: 'visible',
+              padding: 'var(--pf-t--global--spacer--sm) 0',
+            }}
+          >
+            <StepEditorPanelBody
+              showInputPanel={showInputPanel}
+              showNavigation={showNavigation}
+              nodeId={nodeId}
+              node={node}
+              sourceNodeId={sourceNodeId}
+              inputData={inputData}
+              outputData={outputData}
+              parametersContent={
+                <StepFormTabBarProvider tabBarAction={tabBarAction}>{parametersContent}</StepFormTabBarProvider>
+              }
+              onNavigateToStep={onNavigateToStep}
+              onAddStep={onAddStep}
+              workflowMetadata={workflowMetadata}
+              onRegisterResetView={onRegisterResetView}
             />
           </StackItem>
-        )}
-        <StackItem
-          isFilled
-          style={{
-            minHeight: 0,
-            overflow: 'visible',
-            padding: 'var(--pf-t--global--spacer--sm) 0',
-          }}
-        >
-          <StepEditorPanelBody
-            showInputPanel={showInputPanel}
-            showNavigation={showNavigation}
-            nodeId={nodeId}
-            node={node}
-            sourceNodeId={sourceNodeId}
-            inputData={inputData}
-            outputData={outputData}
-            parametersContent={
-              <StepFormTabBarProvider tabBarAction={tabBarAction}>{parametersContent}</StepFormTabBarProvider>
-            }
-            onNavigateToStep={onNavigateToStep}
-            onAddStep={onAddStep}
-            workflowMetadata={workflowMetadata}
-            onRegisterResetView={onRegisterResetView}
-          />
-        </StackItem>
-      </Stack>
-    </SynPanel>
+        </Stack>
+      </SynPanel>
+    </StepEditorHeaderLayoutProvider>
   )
 }

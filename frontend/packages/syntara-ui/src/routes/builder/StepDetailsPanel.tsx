@@ -329,6 +329,7 @@ type StepDetailsPanelProps = {
   onStepAdded?: () => void
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
+  workflowDisplayName?: string
 }
 
 type StepDetailsPanelDisplayParams = Pick<
@@ -444,6 +445,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     onStepAdded,
     validationErrors,
     onFormDefinitionCommitted,
+    workflowDisplayName,
   } = props
   const { showError } = useAlerts()
   // Use typed selector for optimized subscription
@@ -522,6 +524,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
       readOnlyReason={readOnlyReason}
       mode={mode}
       panelHeadingText={panelHeadingText}
+      workflowDisplayName={workflowDisplayName}
       onRegisterResetView={handleRegisterResetView}
     />
   )

@@ -5,9 +5,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
+import { toFeatureFlagKey } from '../../utils/feature-flags'
 
 import type { AdjacentSteps } from './panels/hooks/useAdjacentSteps'
 import { StepEditorLayout } from './StepEditorLayout'
+
+const workflowBuilderQolStorageKey = toFeatureFlagKey('workflow_builder_qol')
 
 function renderWithProviders(ui: ReactElement) {
   const view = render(<FeatureFlagsProvider>{ui}</FeatureFlagsProvider>)
@@ -77,6 +80,7 @@ vi.mock('../../providers/alerts/AlertContext', () => ({
 
 describe('StepEditorLayout', () => {
   beforeEach(() => {
+    globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
     vi.clearAllMocks()
     mockUseStepExecutionData.mockReturnValue({
       inputData: null,
@@ -569,6 +573,29 @@ describe('StepEditorLayout', () => {
     )
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  describe('workflow_builder_qol header', () => {
+    beforeEach(() => {
+      globalThis.localStorage.setItem(workflowBuilderQolStorageKey, 'true')
+    })
+
+    it('shows workflow name and step title region when flag is enabled', () => {
+      renderWithProviders(
+        <StepEditorLayout
+          parametersContent={<div>Parameters</div>}
+          showInputPanel={false}
+          nodeId="node-1"
+          mode="edit"
+          panelHeadingText="Run script"
+          workflowDisplayName="Deploy to Production"
+          headerContent={<h2>Run script</h2>}
+        />
+      )
+
+      expect(screen.getByTestId('step-editor-qol-header')).toBeInTheDocument()
+      expect(screen.getByTestId('step-editor-workflow-name')).toHaveTextContent('Deploy to Production')
+    })
   })
 
   describe('step panel heading', () => {

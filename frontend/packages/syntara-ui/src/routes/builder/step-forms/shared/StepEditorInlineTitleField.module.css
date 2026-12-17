@@ -1,0 +1,27 @@
+.titleButton {
+  --pf-v6-c-button--PaddingBlock: 0;
+  --pf-v6-c-button--PaddingInline: 0;
+  --pf-v6-c-button--m-plain--Color: var(--pf-t--global--text--color--regular);
+
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.titleText {
+  margin: 0;
+}
+
+.titleClamp {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editInput {
+  min-width: 12ch;
+  max-width: 100%;
+}

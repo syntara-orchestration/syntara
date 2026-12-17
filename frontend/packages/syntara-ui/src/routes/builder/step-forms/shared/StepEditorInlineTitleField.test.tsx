@@ -1,0 +1,46 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { FormProvider, useForm } from 'react-hook-form'
+import { describe, expect, it } from 'vitest'
+
+import { StepEditorInlineTitleField } from './StepEditorInlineTitleField'
+
+type FormValues = { name: string }
+
+function TestHarness({ defaultName = 'Run script' }: Readonly<{ defaultName?: string }>) {
+  const methods = useForm<FormValues>({ defaultValues: { name: defaultName } })
+  return (
+    <FormProvider {...methods}>
+      <StepEditorInlineTitleField control={methods.control} fieldId="step-name" ariaLabel="Name" />
+    </FormProvider>
+  )
+}
+
+describe('StepEditorInlineTitleField', () => {
+  it('activates inline edit on click and confirms with Enter', async () => {
+    const user = userEvent.setup()
+    render(<TestHarness />)
+
+    await user.click(screen.getByRole('button', { name: 'Name, edit' }))
+    const input = screen.getByRole('textbox', { name: 'Name' })
+
+    await user.clear(input)
+    await user.type(input, 'Renamed step{Enter}')
+
+    expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Renamed step', level: 2 })).toBeVisible()
+  })
+
+  it('discards inline edits on Escape', async () => {
+    const user = userEvent.setup()
+    render(<TestHarness />)
+
+    await user.click(screen.getByRole('button', { name: 'Name, edit' }))
+    const input = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(input)
+    await user.type(input, 'Temporary{Escape}')
+
+    expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
+  })
+})
