@@ -281,10 +281,7 @@ async def validate_workflow_definition(
     return result
 
 
-router.include_router(_validate_router)
-
-
-@router.post(
+@_validate_router.post(
     "/{workflow_id}/validate",
     summary="Validate an existing workflow definition in project context",
     response_model=ValidationResult,
@@ -303,6 +300,9 @@ async def validate_workflow_definition_in_context(
     if not result.is_valid:
         raise WorkflowDefinitionInvalidError(result)
     return result
+
+
+router.include_router(_validate_router)
 
 
 @router.post(

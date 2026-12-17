@@ -951,3 +951,57 @@ async def test_validate_webhook_empty_service_accounts_rejected(jwt_client: Asyn
     ]
     assert len(sa_errors) == 1
     assert sa_errors[0]["node_id"] == "snow_trigger"
+
+
+@pytest.mark.asyncio
+async def test_contextual_verify_malformed_body_returns_problem_json(
+    jwt_client: AsyncClient,
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: str,
+) -> None:
+    """must: a malformed body on /{workflow_id}/validate returns RFC 9457 problem+json.
+
+    This only holds because the contextual route is registered on _validate_router
+    (route_class=_ValidationRoute); otherwise a RequestValidationError would fall through to
+    FastAPI's default {detail: [...]} while OpenAPI documents the 422 as problem+json.
+    """
+    parent = Workflow(
+        name=f"malformed-body-parent-{uuid4().hex[:8]}",
+        created_by=test_user.id,
+        project_id=UUID(test_project_id),
+        current_version=1,
+        is_enabled=False,
+    )
+    test_db_session.add(parent)
+    await test_db_session.flush()
+    version = WorkflowVersion(
+        workflow_id=parent.id,
+        version=1,
+        schema_version="2.0.0",
+        workflow_definition={
+            "schema_version": "2.0.0",
+            "name": "Valid stored workflow",
+            "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [],
+            "edges": [],
+        },
+        created_by=test_user.id,
+    )
+    test_db_session.add(version)
+    await test_db_session.flush()
+    parent.published_version_id = version.id
+    parent.is_enabled = True
+    await test_db_session.commit()
+
+    response = await jwt_client.post(
+        f"/api/v1/workflows/{parent.id}/validate",
+        json={"workflow_definition": "not-an-object"},
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+    data = response.json()
+    assert data["type"] == "https://api.example.com/errors/validation-error"
+    assert data["code"] == "WORKFLOW_DEFINITION_INVALID"
+    assert data["validation_result"]["is_valid"] is False

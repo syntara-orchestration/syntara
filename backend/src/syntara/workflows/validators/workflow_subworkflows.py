@@ -106,6 +106,12 @@ async def _load_target_workflows(
         readable_ids.clear()
         for target_id, loaded_workflow in workflows.items():
             if loaded_workflow.project_id != project_id:
+                # Verify path: a cross-Project child must be indistinguishable from a missing or
+                # permission-denied one. Otherwise a caller with only parent workflow:read could
+                # probe whether a UUID exists in another Project. Treat it as unreadable so it is
+                # omitted from targets and reported as "no longer available". The distinct
+                # same-Project message is kept only on the save/publish path (callback is None).
+                unreadable_ids.add(target_id)
                 continue
             if await can_read_target_workflow(target_id, project_id, loaded_workflow.labels or {}):
                 readable_ids.add(target_id)
@@ -449,14 +455,18 @@ def validate_self_referencing_subworkflows(definition: Mapping[str, Any], workfl
     invoke itself -- a direct loop. The offending step is named so the author can fix it. Only the
     direct self-reference is covered here; indirect/transitive cycles are out of scope.
     """
-    own_id = str(workflow_id)
     findings: list[ValidationFinding] = []
     for node in definition.get("nodes", []):
         if not isinstance(node, dict) or node.get("type") != NodeType.SUB_WORKFLOW:
             continue
         parameters = node.get("parameters")
-        referenced = str(parameters.get("workflow_id") or "") if isinstance(parameters, dict) else ""
-        if referenced and referenced == own_id:
+        raw_reference = parameters.get("workflow_id") if isinstance(parameters, dict) else None
+        try:
+            # Compare as UUIDs so a differently-cased self id cannot slip past a string match.
+            referenced = UUID(str(raw_reference)) if raw_reference else None
+        except (ValueError, TypeError):
+            referenced = None
+        if referenced is not None and referenced == workflow_id:
             node_id = node.get("id")
             step_name = node.get("name") or node_id or "a sub-workflow step"
             findings.append(
@@ -550,6 +560,7 @@ async def validate_subworkflow_project_references(
             project_id,
             workflow_id,
             excluded_workflow_ids=unreadable_ids,
+            can_read_target_workflow=can_read_target_workflow,
         )
     )
     return findings

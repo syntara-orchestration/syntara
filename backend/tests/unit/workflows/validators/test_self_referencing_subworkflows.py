@@ -60,3 +60,21 @@ def test_falls_back_to_node_id_when_step_has_no_name() -> None:
     findings = validate_self_referencing_subworkflows(definition, wf_id)
     assert len(findings) == 1
     assert "node_42" in findings[0].message
+
+
+def test_self_reference_with_differently_cased_uuid_is_rejected() -> None:
+    # A self id stored with different casing must still be caught: compare as UUIDs, not strings.
+    wf_id = uuid4()
+    definition = {
+        "nodes": [
+            {
+                "id": "call_self",
+                "name": "Call myself",
+                "type": "sub_workflow",
+                "parameters": {"workflow_id": str(wf_id).upper(), "trigger_node_id": "t"},
+            }
+        ]
+    }
+    findings = validate_self_referencing_subworkflows(definition, wf_id)
+    assert len(findings) == 1
+    assert findings[0].node_id == "call_self"

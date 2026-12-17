@@ -1,5 +1,6 @@
 """Integration tests for project-scoped, published Sub-workflow references."""
 
+from collections.abc import Mapping
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
@@ -1608,3 +1609,85 @@ async def test_direct_self_reference_is_saved_as_draft_but_blocks_publish(
         finding.category == ValidationCategory.cycle_detected and finding.node_id == "call_child"
         for finding in findings
     )
+
+
+@pytest.mark.asyncio
+async def test_cross_project_reference_is_indistinguishable_from_missing_on_verify(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    # Verify path (read callback set): a cross-Project child must look exactly like a missing or
+    # permission-denied one, so a caller with only parent workflow:read cannot probe whether a UUID
+    # exists in another Project. The distinct same-Project message is kept only on save/publish.
+    other_project = Project(name=f"other-project-{uuid4().hex[:8]}")
+    test_db_session.add(other_project)
+    await test_db_session.flush()
+    child = await _create_child_workflow(test_db_session, test_user, other_project.id)
+
+    async def allow_all(_target_id: UUID, _project_id: UUID, _labels: Mapping[str, str]) -> bool:
+        return True
+
+    findings = await validate_subworkflow_project_references(
+        test_db_session,
+        _definition_with_subworkflow(child.id),
+        test_project_id,
+        can_read_target_workflow=allow_all,
+    )
+
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.node_id == "call_child"
+    assert finding.message == "The selected child workflow is no longer available."
+    assert "same Project" not in finding.message
+
+
+@pytest.mark.asyncio
+async def test_cycle_through_unreadable_transitive_child_is_not_disclosed_on_verify(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    # parent(P) -> readable A -> unreadable B -> A (a cycle through B). On the Verify path B must
+    # never be loaded, traversed, or named: no finding may disclose B's id or its trigger id. When B
+    # is readable, the same cycle IS reported (proving the walk still works with access).
+    workflow_a = await _create_child_workflow(test_db_session, test_user, test_project_id, trigger_node_id="entry_a")
+    workflow_b = await _create_child_workflow(test_db_session, test_user, test_project_id, trigger_node_id="entry_b")
+    await _replace_published_definition(
+        test_db_session,
+        workflow_a,
+        _definition_with_dependencies("entry_a", [("call_b", workflow_b.id, "entry_b")]),
+    )
+    await _replace_published_definition(
+        test_db_session,
+        workflow_b,
+        _definition_with_dependencies("entry_b", [("call_a", workflow_a.id, "entry_a")]),
+    )
+    parent_id = uuid4()
+    parent_definition = _definition_with_dependencies("entry_p", [("call_a", workflow_a.id, "entry_a")])
+
+    async def deny_b(target_id: UUID, _project_id: UUID, _labels: Mapping[str, str]) -> bool:
+        return target_id != workflow_b.id
+
+    denied_findings = await validate_subworkflow_project_references(
+        test_db_session,
+        parent_definition,
+        test_project_id,
+        workflow_id=parent_id,
+        can_read_target_workflow=deny_b,
+    )
+    denied_blob = " ".join(f"{f.message} {f.node_id} {f.field_path}" for f in denied_findings)
+    assert str(workflow_b.id) not in denied_blob
+    assert "entry_b" not in denied_blob
+
+    async def allow_all(_target_id: UUID, _project_id: UUID, _labels: Mapping[str, str]) -> bool:
+        return True
+
+    allowed_findings = await validate_subworkflow_project_references(
+        test_db_session,
+        parent_definition,
+        test_project_id,
+        workflow_id=parent_id,
+        can_read_target_workflow=allow_all,
+    )
+    assert any("dependency cycle" in f.message.lower() and "entry_b" in f.message for f in allowed_findings)

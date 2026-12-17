@@ -1,7 +1,7 @@
 """Cycle detection for published Sub-workflow dependencies."""
 
 from collections import defaultdict, deque
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -98,6 +98,7 @@ async def _load_published_workflows(
     session: AsyncSession,
     workflow_ids: set[UUID],
     project_id: UUID,
+    can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
 ) -> dict[UUID, tuple[UUID | None, Mapping[str, Any]]]:
     if not workflow_ids:
         return {}
@@ -106,6 +107,16 @@ async def _load_published_workflows(
         select(Workflow).where(col(Workflow.id).in_(workflow_ids), Workflow.project_id == project_id)
     )
     workflows = {workflow.id: workflow for workflow in workflow_result.all()}
+    if can_read_target_workflow is not None:
+        # Read-check transitive children too: never load or traverse a workflow the caller cannot
+        # read, so cycle findings can never disclose an unreadable workflow's definition, triggers,
+        # or step ids. A cycle visible only through an unreadable child is deferred to publish,
+        # which runs with full access.
+        workflows = {
+            loaded_id: loaded_workflow
+            for loaded_id, loaded_workflow in workflows.items()
+            if await can_read_target_workflow(loaded_id, project_id, loaded_workflow.labels or {})
+        }
     version_ids = {workflow.published_version_id for workflow in workflows.values()}
     version_ids.discard(None)
     if not version_ids:
@@ -144,7 +155,9 @@ async def _build_dependency_graph(
     workflow_definition: Mapping[str, Any],
     project_id: UUID,
     workflow_id: UUID | None,
+    *,
     excluded_workflow_ids: set[UUID] | None = None,
+    can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
 ) -> tuple[dict[WorkflowContext, list[_DependencyEdge]], list[WorkflowContext]]:
     root_contexts = [(workflow_id, trigger_id) for trigger_id in _trigger_ids(workflow_definition)]
     definitions: dict[UUID, tuple[UUID | None, Mapping[str, Any]]] = {}
@@ -171,7 +184,9 @@ async def _build_dependency_graph(
             for reference in references
             if reference.workflow_id != workflow_id and reference.workflow_id not in (excluded_workflow_ids or set())
         }
-        newly_loaded = await _load_published_workflows(session, target_ids - definitions.keys(), project_id)
+        newly_loaded = await _load_published_workflows(
+            session, target_ids - definitions.keys(), project_id, can_read_target_workflow=can_read_target_workflow
+        )
         definitions.update(newly_loaded)
 
         for context, _ in contexts:
@@ -253,6 +268,7 @@ async def validate_subworkflow_dependency_cycles(
     workflow_id: UUID | None,
     *,
     excluded_workflow_ids: set[UUID] | None = None,
+    can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
 ) -> list[ValidationFinding]:
     """Report cycles reachable from workflow triggers through selected child triggers."""
     graph, roots = await _build_dependency_graph(
@@ -261,5 +277,6 @@ async def validate_subworkflow_dependency_cycles(
         project_id,
         workflow_id,
         excluded_workflow_ids=excluded_workflow_ids,
+        can_read_target_workflow=can_read_target_workflow,
     )
     return _cycle_findings(graph, roots)
