@@ -52,7 +52,11 @@ def _extract_ids_from_nodes(
     ids: set[str] = set()
     for node in [
         *workflow_definition.get("nodes", []),
-        *(t for t in workflow_definition.get("triggers", []) if t.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER),
+        *(
+            t
+            for t in workflow_definition.get("triggers", [])
+            if isinstance(t, dict) and t.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER
+        ),
     ]:
         params = node.get("parameters", {})
         for val in extractor(params):
@@ -474,7 +478,7 @@ async def validate_workflow_references(
         session, workflow_definition, project_id, model_integration_ids | tool_integration_ids
     )
     for trigger in workflow_definition.get("triggers", []):
-        if trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
+        if not isinstance(trigger, dict) or trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
             continue
         validate_parameters = (
             validate_event_subscribe_draft_parameters

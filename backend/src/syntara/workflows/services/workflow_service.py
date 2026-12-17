@@ -457,7 +457,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         """Return the set of credential UUIDs referenced by event-subscribe trigger parameters."""
         cred_ids: set[str] = set()
         for trigger in workflow_definition.get("triggers", []):
-            if trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
+            if not isinstance(trigger, dict) or trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
                 continue
             if cred_id := trigger.get("parameters", {}).get("credential_id"):
                 cred_ids.add(cred_id)
@@ -663,7 +663,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         subscribe_triggers = [
             trigger
             for trigger in workflow_definition.get("triggers", [])
-            if trigger.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER
+            if isinstance(trigger, dict) and trigger.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER
         ]
         configs = [validate_parameters(trigger["parameters"]) for trigger in subscribe_triggers]
         if not configs:
