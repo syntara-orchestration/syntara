@@ -324,6 +324,7 @@ export function SynStep(props: {
               triggerInputReused={props.executionState?.triggerInputReused ?? false}
               retainedFailure={props.executionState?.retainedFailure ?? false}
               retryOrigin={props.nodeProps.data.__retryPreviewOrigin === true}
+              startedAt={props.executionState?.started_at}
             />
           )}
           {hasValidationError && <ValidationErrorBadge />}

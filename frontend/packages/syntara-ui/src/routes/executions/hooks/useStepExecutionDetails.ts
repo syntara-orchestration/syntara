@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 
 import { executionsClient } from '../../../client'
 import { detachPromise } from '../../../utils/detachPromise'
+import { orderFormActivityData } from '../../builder/utils/formFieldOrder'
 import type { ActivityStatus } from '../../workflows/execution/types'
 import { parseCompositeKey } from '../../workflows/execution/utils/activityState'
 
@@ -13,6 +14,13 @@ type StepExecutionDetails = {
   isLoading: boolean
   error: unknown
   refetch: () => Promise<unknown>
+}
+
+type StepExecutionDetailsOptions = {
+  activityStatus?: ActivityStatus
+  iteration?: number | null
+  stepType?: string
+  formFieldOrder?: readonly string[]
 }
 
 /**
@@ -27,13 +35,13 @@ type StepExecutionDetails = {
 export function useStepExecutionDetails(
   stepId: string,
   executionId: string | null | undefined,
-  activityStatus?: ActivityStatus,
-  iteration?: number | null
+  { activityStatus, iteration, stepType, formFieldOrder }: StepExecutionDetailsOptions = {}
 ): StepExecutionDetails {
   const { baseId, iteration: keyIteration } = parseCompositeKey(stepId)
   const effectiveIteration = iteration ?? keyIteration
   const activityName =
     effectiveIteration != null && effectiveIteration > 0 ? `${baseId}#iter-${effectiveIteration}` : baseId
+
   const queryResult = executionsClient.useQuery(
     'get',
     '/executions/{execution_id}/activities',
@@ -56,22 +64,19 @@ export function useStepExecutionDetails(
     }
   }, [activityStatus, refetch])
 
-  return useMemo(() => {
-    if (!data) {
-      return { inputData: null, outputData: null, isLoading, error, refetch }
-    }
+  const activity = data?.resources?.[0]
 
-    const activity = data.resources?.[0]
-
-    // Contract types input_data as Record<string, never> — the runtime values
-    // are arbitrary JSON objects, so we widen to Record<string, unknown>.
-    // output_data is already typed as Record<string, unknown> | null in the contract.
-    return {
-      inputData: activity?.input_data ?? null,
-      outputData: activity?.output_data ?? null,
+  // Contract types input_data as Record<string, never> — the runtime values
+  // are arbitrary JSON objects, so we widen to Record<string, unknown>.
+  // output_data is already typed as Record<string, unknown> | null in the contract.
+  return useMemo(
+    () => ({
+      inputData: orderFormActivityData(activity?.input_data ?? null, stepType, formFieldOrder, 'input'),
+      outputData: orderFormActivityData(activity?.output_data ?? null, stepType, formFieldOrder, 'output'),
       isLoading,
       error,
       refetch,
-    }
-  }, [data, isLoading, error, refetch])
+    }),
+    [activity, error, formFieldOrder, isLoading, refetch, stepType]
+  )
 }

@@ -4,6 +4,8 @@ import { useCanI } from '../../hooks/useCanI'
 type AssignmentPermissions = {
   canAssign: boolean
   canRevoke: boolean
+  canAssignSystem: boolean
+  canRevokeSystem: boolean
   isLoading: boolean
   tooltips: {
     assign: string
@@ -29,14 +31,27 @@ export function useAssignmentPermissions(options?: UseAssignmentPermissionsOptio
   const canIOptions = options?.resourceProject
     ? { resourceProject: options.resourceProject }
     : { checkAnyProject: true as const }
+  const systemCheckOptions = options?.resourceProject ? { enabled: false } : undefined
 
   const { allowed: canAssign, isChecking: isCheckingAssign } = useCanI('assign', 'role-assignment', canIOptions)
   const { allowed: canRevoke, isChecking: isCheckingRevoke } = useCanI('revoke', 'role-assignment', canIOptions)
+  const { allowed: canAssignSystem, isChecking: isCheckingAssignSystem } = useCanI(
+    'assign',
+    'role-assignment',
+    systemCheckOptions
+  )
+  const { allowed: canRevokeSystem, isChecking: isCheckingRevokeSystem } = useCanI(
+    'revoke',
+    'role-assignment',
+    systemCheckOptions
+  )
 
   return {
     canAssign,
     canRevoke,
-    isLoading: isCheckingAssign || isCheckingRevoke,
+    canAssignSystem,
+    canRevokeSystem,
+    isLoading: isCheckingAssign || isCheckingRevoke || isCheckingAssignSystem || isCheckingRevokeSystem,
     tooltips: {
       assign: permissionTooltip('assign a role', 'role-assignment:assign'),
       revoke: permissionTooltip('revoke this assignment', 'role-assignment:revoke'),

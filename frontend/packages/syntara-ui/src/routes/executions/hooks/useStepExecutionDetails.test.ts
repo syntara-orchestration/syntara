@@ -12,13 +12,22 @@ import { useStepExecutionDetails } from './useStepExecutionDetails'
 // Mocks
 // ---------------------------------------------------------------------------
 
-type MockQueryResult = { data: unknown; isLoading: boolean; error: unknown; refetch: ReturnType<typeof vi.fn> }
+type MockQueryResult = {
+  data: unknown
+  isLoading: boolean
+  error: unknown
+  refetch: ReturnType<typeof vi.fn>
+}
+type MockQueryOptions = { enabled?: boolean; select?: (data: unknown) => unknown }
+type MockUseQuery = (method: string, path: string, params: unknown, options: MockQueryOptions) => MockQueryResult
 
-const mockUseQuery = vi.fn<() => MockQueryResult>()
+const mockUseQuery = vi.fn<MockUseQuery>()
+let mockQueryResult: MockQueryResult
 
 vi.mock('../../../client', () => ({
   executionsClient: {
-    useQuery: (...args: unknown[]) => mockUseQuery(...(args as [])),
+    useQuery: (method: string, path: string, params: unknown, options: MockQueryOptions) =>
+      mockUseQuery(method, path, params, options),
   },
   authMiddleware: { onRequest: vi.fn() },
   interfaceTagMiddleware: { onRequest: vi.fn() },
@@ -54,7 +63,14 @@ let mockRefetch: ReturnType<typeof vi.fn>
 beforeEach(() => {
   vi.clearAllMocks()
   mockRefetch = vi.fn().mockResolvedValue(undefined)
-  mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, error: null, refetch: mockRefetch })
+  mockQueryResult = { data: undefined, isLoading: false, error: null, refetch: mockRefetch }
+  mockUseQuery.mockImplementation((_method, _path, _params, options) => ({
+    ...mockQueryResult,
+    data:
+      mockQueryResult.data === undefined || !options.select
+        ? mockQueryResult.data
+        : options.select(mockQueryResult.data),
+  }))
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
 
@@ -65,7 +81,7 @@ beforeEach(() => {
 describe('useStepExecutionDetails', () => {
   describe('return values — data mapping', () => {
     it('returns null inputData and outputData when query has no data', () => {
-      mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, error: null, refetch: mockRefetch })
+      mockQueryResult = { data: undefined, isLoading: false, error: null, refetch: mockRefetch }
 
       const { result } = renderHook(() => useStepExecutionDetails('my_activity', 'exec-1'), {
         wrapper: makeWrapper(queryClient),
@@ -75,8 +91,13 @@ describe('useStepExecutionDetails', () => {
       expect(result.current.outputData).toBeNull()
     })
 
-    it('returns inputData and outputData from the first activity in the response', () => {
-      mockUseQuery.mockReturnValue({ data: mockActivityResponse, isLoading: false, error: null, refetch: mockRefetch })
+    it('returns fetched activity data for immediate display', () => {
+      mockQueryResult = {
+        data: mockActivityResponse,
+        isLoading: false,
+        error: null,
+        refetch: mockRefetch,
+      }
 
       const { result } = renderHook(() => useStepExecutionDetails('my_activity', 'exec-1'), {
         wrapper: makeWrapper(queryClient),
@@ -125,7 +146,7 @@ describe('useStepExecutionDetails', () => {
 
   describe('refetch on activityStatus change', () => {
     it('is NOT called on mount', () => {
-      renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', 'running'), {
+      renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: 'running' }), {
         wrapper: makeWrapper(queryClient),
       })
 
@@ -135,7 +156,8 @@ describe('useStepExecutionDetails', () => {
 
     it('is called when activityStatus changes from one value to another', () => {
       const { rerender } = renderHook(
-        ({ status }: { status?: ActivityStatus }) => useStepExecutionDetails('my_activity', 'exec-1', status),
+        ({ status }: { status?: ActivityStatus }) =>
+          useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: status }),
         {
           initialProps: { status: 'running' as ActivityStatus | undefined },
           wrapper: makeWrapper(queryClient),
@@ -151,7 +173,8 @@ describe('useStepExecutionDetails', () => {
 
     it('is NOT called when activityStatus stays the same', () => {
       const { rerender } = renderHook(
-        ({ status }: { status?: ActivityStatus }) => useStepExecutionDetails('my_activity', 'exec-1', status),
+        ({ status }: { status?: ActivityStatus }) =>
+          useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: status }),
         {
           initialProps: { status: 'running' as ActivityStatus | undefined },
           wrapper: makeWrapper(queryClient),
@@ -166,7 +189,7 @@ describe('useStepExecutionDetails', () => {
   })
 
   it('queries the selected loop iteration record', () => {
-    renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', 'completed', 2), {
+    renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', { activityStatus: 'completed', iteration: 2 }), {
       wrapper: makeWrapper(queryClient),
     })
 
@@ -184,9 +207,10 @@ describe('useStepExecutionDetails', () => {
   })
 
   it('does not duplicate an iteration suffix already present in the step ID', () => {
-    renderHook(() => useStepExecutionDetails('my_activity#iter-2', 'exec-1', 'completed', 2), {
-      wrapper: makeWrapper(queryClient),
-    })
+    renderHook(
+      () => useStepExecutionDetails('my_activity#iter-2', 'exec-1', { activityStatus: 'completed', iteration: 2 }),
+      { wrapper: makeWrapper(queryClient) }
+    )
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',

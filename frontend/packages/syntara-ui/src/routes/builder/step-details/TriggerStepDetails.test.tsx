@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import type { Trigger } from '../../../stores/workflowStoreTypes'
 import { expectStringContaining } from '../../../test/test-helpers'
 import * as TriggerStepFormModule from '../step-forms/TriggerStepForm'
@@ -87,6 +88,19 @@ describe('TriggerStepDetails Component', () => {
     vi.clearAllMocks()
     vi.restoreAllMocks()
   })
+
+  it.each([TriggerTypeEnum.WEBHOOK_TRIGGER, TriggerTypeEnum.EDA_TRIGGER])(
+    'forwards the workflow project when editing a %s trigger',
+    (type) => {
+      const projectId = 'saved-workflow-project'
+      const trigger = { id: 'trigger', type, name: 'Trigger', parameters: { webhook_path: 'event' } }
+      const formSpy = vi.spyOn(TriggerStepFormModule, 'TriggerStepForm')
+
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} projectId={projectId} />)
+
+      expect(formSpy.mock.lastCall?.[0].projectId).toBe(projectId)
+    }
+  )
 
   describe('Manual Trigger', () => {
     it('renders TriggerStepForm with manual trigger data', () => {
@@ -1182,6 +1196,32 @@ describe('TriggerStepDetails Component', () => {
       const { container } = render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
       const results = await axe(container)
       expect(results).toHaveNoViolations()
+    })
+  })
+
+  describe('Form Trigger', () => {
+    it('renders TriggerNodeForm with form trigger parameters', () => {
+      const formDefinition = createEmptyFormDefinition()
+      const trigger = {
+        id: 'form',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+        name: 'Intake',
+        parameters: {
+          form_definition: formDefinition,
+          message: 'Please fill in the form',
+          submit_label: 'Start',
+          success_message: 'Submitted',
+        },
+      }
+
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
+
+      const initialDataText = screen.getByTestId('initial-data').textContent ?? '{}'
+      expect(initialDataText).toContain('"triggerType":"form_trigger"')
+      expect(initialDataText).toContain('"message":"Please fill in the form"')
+      expect(initialDataText).toContain('"submit_label":"Start"')
+      expect(initialDataText).toContain('"success_message":"Submitted"')
+      expect(initialDataText).toContain('"form_definition"')
     })
   })
 

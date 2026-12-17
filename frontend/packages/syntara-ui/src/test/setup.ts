@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, afterAll, expect, vi } from 'vitest'
 // while waiting for transitionend; happy-dom never fires that event, so synchronous
 // "modal is gone" assertions fail unless animations are disabled in tests.
 if (Modal.defaultProps) {
-  Modal.defaultProps.hasAnimations = false
+  ;(Modal.defaultProps as { hasAnimations?: boolean }).hasAnimations = false
 }
 
 const listeners = new Set<() => void>()
@@ -46,6 +46,22 @@ export function MockLink({
   return React.createElement('a', { href: String(to), className, style, ...rest }, children)
 }
 
+/** Stand-in for TanStack `createLink` so `SynLink` renders without a live `RouterProvider`. */
+export function mockCreateLink(Host: React.ComponentType<Record<string, unknown>>) {
+  function MockCreatedLink({
+    to,
+    children,
+    ...rest
+  }: {
+    to: string
+    children?: React.ReactNode
+    [key: string]: unknown
+  }) {
+    return React.createElement(Host, { href: String(to), ...rest }, children)
+  }
+  return MockCreatedLink
+}
+
 export const routerTestState = {
   pathname: '/',
   searchStr: '',
@@ -66,6 +82,7 @@ vi.mock('@tanstack/react-router', async () => {
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useSearch: mockUseSearch,
     useNavigate: () => routerTestState.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {

@@ -14,16 +14,19 @@ import { useSelectableProjects } from './useAllProjects'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
-vi.mock('./accessClient', () => ({
-  accessClient: {
+vi.mock('./accessClient', () => {
+  const client = {
     useQuery: vi.fn(),
     useMutation: vi.fn(),
-  },
-  accessFetchClient: {
-    GET: vi.fn(),
-    use: vi.fn(),
-  },
-}))
+  }
+  return {
+    accessClient: client,
+    accessFetchClient: {
+      GET: vi.fn(),
+      use: vi.fn(),
+    },
+  }
+})
 
 vi.mock('../../hooks/useDebouncedValue', () => ({
   useDebouncedValue: <T,>(value: T) => value,
@@ -207,6 +210,7 @@ function setupDefaultMocks() {
 
 describe('AssignRoleDialog', () => {
   const defaultProps = {
+    canAssignSystem: true,
     onClose: vi.fn(),
     onSuccess: vi.fn(),
   }
@@ -257,6 +261,50 @@ describe('AssignRoleDialog', () => {
       render(<AssignRoleDialog {...defaultProps} />, { wrapper })
 
       expect(screen.getByText('Role')).toBeInTheDocument()
+    })
+  })
+
+  describe('System assignment permission', () => {
+    it('hides System scope from project-only assigners', () => {
+      render(<AssignRoleDialog {...defaultProps} canAssignSystem={false} />, { wrapper })
+
+      expect(screen.queryByRole('button', { name: 'Scope' })).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Select a project...')).toBeInTheDocument()
+    })
+
+    it('submits a system role for the selected service account', async () => {
+      const user = userEvent.setup()
+      render(<AssignRoleDialog {...defaultProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Principal type' }))
+      await user.click(screen.getByRole('option', { name: 'Service Account' }))
+      expect(screen.getByRole('button', { name: 'Scope' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Scope' })).toHaveTextContent('Project')
+
+      await user.click(screen.getByRole('button', { name: 'Scope' }))
+      await user.click(screen.getByRole('option', { name: 'System' }))
+      await user.click(screen.getByPlaceholderText('Select a service account...'))
+      await user.click(await screen.findByRole('option', { name: 'my-service-account' }))
+      await user.click(screen.getByPlaceholderText('Select a role...'))
+      await user.click(await screen.findByRole('option', { name: 'Viewer' }))
+      await user.click(screen.getByRole('button', { name: 'Add assignment' }))
+
+      await waitFor(() => {
+        expect(mockMutationReturn.mutate).toHaveBeenCalledWith(
+          { body: { principal_id: 'sa-1', role_name: 'Viewer' } },
+          expect.anything()
+        )
+      })
+    })
+
+    it('keeps service-account scope fixed at Project for project-only assigners', async () => {
+      const user = userEvent.setup()
+      render(<AssignRoleDialog {...defaultProps} canAssignSystem={false} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Principal type' }))
+      await user.click(screen.getByRole('option', { name: 'Service Account' }))
+      expect(screen.queryByRole('button', { name: 'Scope' })).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Select a project...')).toBeInTheDocument()
     })
   })
 
@@ -472,7 +520,7 @@ describe('AssignRoleDialog', () => {
       const onSuccess = vi.fn()
       const onClose = vi.fn()
       const user = userEvent.setup()
-      render(<AssignRoleDialog onClose={onClose} onSuccess={onSuccess} />, { wrapper })
+      render(<AssignRoleDialog {...defaultProps} onClose={onClose} onSuccess={onSuccess} />, { wrapper })
 
       await fillAndSubmitUserProjectForm(user)
 
@@ -756,19 +804,6 @@ describe('AssignRoleDialog', () => {
       expect(screen.queryByPlaceholderText('Select a group...')).not.toBeInTheDocument()
     })
 
-    it('hides Scope field but shows Project field when Service Account is selected', async () => {
-      const user = userEvent.setup()
-      render(<AssignRoleDialog {...defaultProps} />, { wrapper })
-
-      // Switch principal type to service_account
-      const principalToggle = screen.getByRole('button', { name: 'Principal type' })
-      await user.click(principalToggle)
-      await user.click(screen.getByRole('option', { name: 'Service Account' }))
-
-      expect(screen.queryByLabelText('Scope')).not.toBeInTheDocument()
-      expect(screen.getByPlaceholderText('Select a project...')).toBeInTheDocument()
-    })
-
     it('calls project role mutation with service_account principal type', async () => {
       const mockMutate = vi.fn()
       vi.mocked(accessClient.useMutation).mockReturnValue({
@@ -777,7 +812,7 @@ describe('AssignRoleDialog', () => {
       })
 
       const user = userEvent.setup()
-      render(<AssignRoleDialog {...defaultProps} />, { wrapper })
+      render(<AssignRoleDialog {...defaultProps} canAssignSystem={false} />, { wrapper })
 
       // Switch principal type to service_account
       const principalToggle = screen.getByRole('button', { name: 'Principal type' })

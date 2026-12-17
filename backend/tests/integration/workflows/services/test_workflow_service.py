@@ -18,14 +18,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.authz.exceptions import BuiltinProtectionError
+from syntara.authz.engine import clear_authz_cache
+from syntara.authz.exceptions import AuthorizationDeniedError, BuiltinProtectionError
 from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.forms.models.api_models import FormPromptStatus
+from syntara.forms.models.form_prompt import FormPrompt
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.integrations.models.integration_configuration import AAPConfiguration, OpenShiftConfiguration
+from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.workflows.exceptions import (
     BuiltinWorkflowDeleteError,
     BuiltinWorkflowModifyError,
@@ -37,6 +41,7 @@ from syntara.workflows.exceptions import (
     WorkflowVersionNotFoundError,
 )
 from syntara.workflows.models import Workflow, WorkflowListResponse, WorkflowRead, WorkflowVersion
+from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
     ValidationFinding,
@@ -886,6 +891,43 @@ class TestWorkflowServiceDeleteWorkflow(TestWorkflowServiceBase):
         assert result is None
 
     @pytest.mark.asyncio
+    async def test_delete_workflow_removes_form_prompts_for_cascaded_executions(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+    ) -> None:
+        """Workflow deletion removes prompts whose soft-referenced execution is cascaded."""
+        workflow = self._create_test_workflow(name="workflow-with-form-prompt", created_by=test_user.id)
+        version = self._create_test_workflow_version(workflow_id=workflow.id, created_by=test_user.id)
+        execution = Execution(
+            id=uuid4(),
+            workflow_id=workflow.id,
+            workflow_version_id=version.id,
+            temporal_workflow_id=f"exec-{uuid4()}",
+            status=ExecutionStatus.COMPLETED,
+            created_by=test_user.id,
+            project_id=workflow.project_id,
+        )
+        prompt = FormPrompt(
+            project_id=workflow.project_id,
+            execution_id=execution.id,
+            prompt_node_id="collect_input",
+            temporal_activity_id="collect_input",
+            name="Collect input",
+            form_definition={"fields": [{"value_name": "name", "type": "text", "label": "Name", "required": False}]},
+            status=FormPromptStatus.PENDING,
+        )
+        test_db_session.add_all([workflow, version, execution, prompt])
+        await test_db_session.commit()
+
+        await WorkflowService(test_db_session, test_user).delete_workflow(workflow.id)
+
+        remaining_prompts = await test_db_session.exec(
+            select(FormPrompt).where(FormPrompt.execution_id == execution.id)
+        )
+        assert remaining_prompts.all() == []
+
+    @pytest.mark.asyncio
     async def test_delete_workflow_not_found(self, test_db_session: AsyncSession, test_user: User) -> None:
         """Test deleting non-existent workflow raises error."""
         service = WorkflowService(test_db_session, test_user)
@@ -1499,6 +1541,40 @@ class TestWorkflowConvertResourceMixin(TestWorkflowServiceBase):
 
 class TestPublishWorkflowVersion(TestWorkflowServiceBase):
     """Test publish_workflow_version method."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+    async def test_publish_rechecks_new_global_binding(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, trigger_type: str
+    ) -> None:
+        account = ServiceAccount(name="global-bot", project_id=None, created_by=test_user.id)
+        test_db_session.add(account)
+        await test_db_session.flush()
+        evaluator = MagicMock()
+        evaluator.evaluate.return_value = {"allow": True}
+        service = WorkflowService(test_db_session, test_user, opa_client=evaluator)
+        definition = self._create_workflow_definition()
+        definition["triggers"][0].update(
+            type=trigger_type,
+            parameters={"webhook_path": "build-trigger", "authorized_service_account_ids": [str(account.id)]},
+        )
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", _mock_validator_valid()):
+            workflow, _, _ = await service.create_workflow(
+                name="publish-global",
+                project_id=test_project_id,
+                workflow_definition=definition,
+                description=None,
+                labels={},
+            )
+            evaluator.evaluate.return_value = {"allow": False, "deny": True}
+            clear_authz_cache()
+            with pytest.raises(AuthorizationDeniedError):
+                await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id is None
+            evaluator.evaluate.return_value = {"allow": True}
+            clear_authz_cache()
+            _, published, _ = await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id == published.id
 
     @pytest.mark.asyncio
     async def test_publish_version_success(
