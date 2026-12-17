@@ -13307,7 +13307,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DiscoverResult'
+                $ref: '#/components/schemas/KafkaDiscoverResult'
         '400':
           description: Bad Request
           content:
@@ -28996,6 +28996,469 @@ paths:
                 detail: An unexpected error occurred
                 code: INTERNAL_ERROR
                 retryable: true
+  /_internal/metrics/kafka_records:
+    get:
+      tags:
+        - Internal Metrics
+      summary: Metrics store records
+      description: Return raw metric records with optional filtering and pagination.
+      operationId: get_internal_metrics_records_kafka_compatible
+      parameters:
+        - name: metric_type
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: Filter by metric type value
+            title: Metric Type
+          description: Filter by metric type value
+        - name: category
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/MetricsCategoryType'
+              - type: 'null'
+            description: Filter by category
+            title: Category
+          description: Filter by category
+        - name: labels
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: Label filter as JSON, e.g. {"component":"api_service"}
+            title: Labels
+          description: Label filter as JSON, e.g. {"component":"api_service"}
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 10000
+            minimum: 1
+            description: Page size
+            default: 1000
+            title: Limit
+          description: Page size
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            description: Offset
+            default: 0
+            title: Offset
+          description: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KafkaCompatibleMetricsRecordPage'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/bad-request
+                title: Bad Request
+                detail: The request was malformed or contained invalid parameters
+                code: BAD_REQUEST
+                retryable: false
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/unauthorized
+                title: Unauthorized
+                detail: Authentication is required to access this resource
+                code: UNAUTHORIZED
+                retryable: false
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/forbidden
+                title: Forbidden
+                detail: You do not have permission to access this resource
+                code: FORBIDDEN
+                retryable: false
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/not-found
+                title: Resource Not Found
+                detail: No resource exists with the provided identifier
+                code: NOT_FOUND
+                retryable: false
+                instance: /api/v1/workflows
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/conflict
+                title: Conflict
+                detail: The request conflicts with the current state of the resource
+                code: CONFLICT
+                retryable: false
+        '422':
+          description: Validation Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/validation-error
+                title: Validation Error
+                detail: Field 'name' must be between 1 and 255 characters
+                code: VALIDATION_ERROR
+                retryable: false
+                instance: /api/v1/workflows
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/internal-error
+                title: Internal Server Error
+                detail: An unexpected error occurred
+                code: INTERNAL_ERROR
+                retryable: true
+        '429':
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/rate-limited
+                title: Too Many Requests
+                detail: Rate limit exceeded. Try again in 60 seconds.
+                code: RATE_LIMITED
+                retryable: true
+      x-app-permission:
+        resource: null
+        action: null
+  /executions/{execution_id}/kafka_compatible_activities:
+    get:
+      summary: List activity executions
+      description: Retrieve activity executions for a workflow execution.
+      operationId: list_execution_activities_kafka_compatible
+      tags:
+        - Executions
+      security:
+        - bearerAuth: []
+      x-app-permission:
+        resource: execution
+        action: read
+      parameters:
+        - name: execution_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Execution Id
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            exclusiveMinimum: 0
+            maximum: 100
+            default: 20
+            description: Maximum number of results per page
+            title: Limit
+          description: Maximum number of results per page
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: Pagination cursor from previous response
+            title: Cursor
+          description: Pagination cursor from previous response
+        - name: sort
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                pattern: ^-?[a-z][a-z0-9_]*$
+              - type: 'null'
+            description: Sort parameter (e.g., 'name', '-created_at')
+            title: Sort
+          description: Sort parameter (e.g., 'name', '-created_at')
+        - name: include_total
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+            description: Include total count in response (expensive)
+            title: Include Total
+          description: Include total count in response (expensive)
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KafkaCompatibleActivityExecutionListResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/bad-request
+                title: Bad Request
+                detail: The request was malformed or contained invalid parameters
+                code: BAD_REQUEST
+                retryable: false
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/unauthorized
+                title: Unauthorized
+                detail: Authentication is required to access this resource
+                code: UNAUTHORIZED
+                retryable: false
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/forbidden
+                title: Forbidden
+                detail: You do not have permission to access this resource
+                code: FORBIDDEN
+                retryable: false
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/not-found
+                title: Resource Not Found
+                detail: No resource exists with the provided identifier
+                code: NOT_FOUND
+                retryable: false
+                instance: /api/v1/workflows
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/conflict
+                title: Conflict
+                detail: The request conflicts with the current state of the resource
+                code: CONFLICT
+                retryable: false
+        '422':
+          description: Validation Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/validation-error
+                title: Validation Error
+                detail: Field 'name' must be between 1 and 255 characters
+                code: VALIDATION_ERROR
+                retryable: false
+                instance: /api/v1/workflows
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/internal-error
+                title: Internal Server Error
+                detail: An unexpected error occurred
+                code: INTERNAL_ERROR
+                retryable: true
+        '429':
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/rate-limited
+                title: Too Many Requests
+                detail: Rate limit exceeded. Try again in 60 seconds.
+                code: RATE_LIMITED
+                retryable: true
+  /kafka_integrations/{integration_id}/validate:
+    post:
+      summary: Validate integration
+      description: |-
+        Validate a saved integration with a lightweight connectivity ping.
+
+        Resolves the management credential, dispatches to the type-specific
+        adapter's validate() method, updates the integration's status fields,
+        and returns the result. No tool sync is performed.
+      operationId: validate_integration_kafka_compatible
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: validate
+      parameters:
+        - name: integration_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Integration Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KafkaValidateResult'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/bad-request
+                title: Bad Request
+                detail: The request was malformed or contained invalid parameters
+                code: BAD_REQUEST
+                retryable: false
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/unauthorized
+                title: Unauthorized
+                detail: Authentication is required to access this resource
+                code: UNAUTHORIZED
+                retryable: false
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/forbidden
+                title: Forbidden
+                detail: You do not have permission to access this resource
+                code: FORBIDDEN
+                retryable: false
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/not-found
+                title: Resource Not Found
+                detail: No resource exists with the provided identifier
+                code: NOT_FOUND
+                retryable: false
+                instance: /api/v1/workflows
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/conflict
+                title: Conflict
+                detail: The request conflicts with the current state of the resource
+                code: CONFLICT
+                retryable: false
+        '422':
+          description: Validation Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/validation-error
+                title: Validation Error
+                detail: Field 'name' must be between 1 and 255 characters
+                code: VALIDATION_ERROR
+                retryable: false
+                instance: /api/v1/workflows
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/internal-error
+                title: Internal Server Error
+                detail: An unexpected error occurred
+                code: INTERNAL_ERROR
+                retryable: true
+        '429':
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/rate-limited
+                title: Too Many Requests
+                detail: Rate limit exceeded. Try again in 60 seconds.
+                code: RATE_LIMITED
+                retryable: true
+      security:
+        - bearerAuth: []
 components:
   schemas:
     UserReference:
@@ -33717,13 +34180,6 @@ components:
         - rate_limit
         - ssl_error
         - timeout
-        - mtls_untrusted_ca
-        - mtls_invalid_client_certificate
-        - mtls_invalid_private_key
-        - mtls_wrong_passphrase
-        - mtls_certificate_key_mismatch
-        - mtls_hostname_mismatch
-        - mtls_handshake_failed
       title: HealthCheckErrorType
     ValidateResult:
       description: |-
@@ -34777,20 +35233,6 @@ components:
         - workflow_start_latency_ms
         - workflow_completion_rate
         - temporal_execution_service_duration_ms
-        - kafka_publish_send_duration_ms
-        - kafka_publish_attempt_duration_ms
-        - kafka_publish_record_size_bytes
-        - kafka_publish_payload_size_bytes
-        - kafka_publish_temporal_argument_size_bytes
-        - kafka_publish_status
-        - kafka_retry_total
-        - kafka_consume_duration_ms
-        - kafka_trigger_duration_ms
-        - kafka_subscribe_stage_duration_ms
-        - kafka_subscribe_latency_ms
-        - kafka_subscribe_status
-        - kafka_connect_duration_ms
-        - kafka_credential_rotation_duration_ms
         - scheduled_trigger_fires_total
         - scheduled_trigger_latency_ms
         - tool_execution_duration_ms
@@ -37406,7 +37848,6 @@ components:
         - scheduled_trigger
         - webhook_trigger
         - eda_trigger
-        - event_subscribe_trigger
         - condition
         - converge
         - loop
@@ -37417,7 +37858,6 @@ components:
         - agentic
         - approval
         - http_request
-        - kafka_publish
         - internal_activity
         - script_python
         - script_bash
@@ -40604,6 +41044,393 @@ components:
         - kind
         - category
         - can_write
+    KafkaCompatibleMetricType:
+      type: string
+      enum:
+        - llm_duration_ms
+        - llm_tokens_input
+        - llm_tokens_output
+        - llm_ttft_ms
+        - llm_status
+        - cache_hit
+        - cache_miss
+        - cache_lookup_ms
+        - cache_utilization_ratio
+        - cache_pool_retry_total
+        - cache_pool_retry_backoff_duration_ms
+        - workflow_duration_ms
+        - workflow_status
+        - activity_duration_ms
+        - agent_routing_ms
+        - agent_invocation_ms
+        - agent_status
+        - request_duration_ms
+        - context_duration_ms
+        - error
+        - api_response_time_ms
+        - api_error_rate
+        - api_throughput_rps
+        - workflow_creation_success_rate
+        - workflow_serialization_duration_ms
+        - workflow_validation_duration_ms
+        - temporal_queue_depth
+        - active_workflows
+        - activity_execution_success_rate
+        - workflow_start_latency_ms
+        - workflow_completion_rate
+        - temporal_execution_service_duration_ms
+        - kafka_publish_send_duration_ms
+        - kafka_publish_attempt_duration_ms
+        - kafka_publish_record_size_bytes
+        - kafka_publish_payload_size_bytes
+        - kafka_publish_temporal_argument_size_bytes
+        - kafka_publish_status
+        - kafka_retry_total
+        - kafka_consume_duration_ms
+        - kafka_trigger_duration_ms
+        - kafka_subscribe_stage_duration_ms
+        - kafka_subscribe_latency_ms
+        - kafka_subscribe_status
+        - kafka_connect_duration_ms
+        - kafka_credential_rotation_duration_ms
+        - scheduled_trigger_fires_total
+        - scheduled_trigger_latency_ms
+        - tool_execution_duration_ms
+        - tool_execution_status
+        - database_query_response_time_ms
+        - database_connection_pool_utilization_ratio
+        - database_transaction_rate_tps
+        - system_uptime_seconds
+        - system_e2e_latency_ms
+        - system_error_rate
+        - auth_failure
+        - authz_duration_ms
+        - opa_request_duration_ms
+        - workflow_retry_requests_total
+        - workflow_retry_completions_total
+        - workflow_retry_duration_seconds
+      title: KafkaCompatibleMetricType
+      description: |-
+        Categories of metrics recorded by Syntara.
+
+        Each value corresponds to a specific measurable quantity exposed via the
+        metrics REST API and (where applicable) Prometheus endpoint.
+    KafkaCompatibleMetricRecord:
+      description: "Lightweight in-memory metric data point.\n\n\n  Uses a slotted dataclass instead of SQLModel to reduce per-instance\n\n  memory from ~4.1KB to ~72 bytes.  This record never touches a database."
+      properties:
+        metric_type:
+          $ref: '#/components/schemas/KafkaCompatibleMetricType'
+        value:
+          type: number
+          title: Value
+        unit:
+          type: string
+          title: Unit
+          default: ''
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+          title: Labels
+        id:
+          type: string
+          format: uuid
+          title: Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+        - metric_type
+        - value
+      title: KafkaCompatibleMetricRecord
+    KafkaCompatibleMetricsRecordPage:
+      properties:
+        records:
+          items:
+            $ref: '#/components/schemas/KafkaCompatibleMetricRecord'
+          type: array
+          title: Records
+        total:
+          type: integer
+          title: Total
+          description: Total matching records (before pagination)
+        limit:
+          type: integer
+          title: Limit
+          description: Page size used
+        offset:
+          type: integer
+          title: Offset
+          description: Offset used
+      additionalProperties: false
+      type: object
+      required:
+        - total
+        - limit
+        - offset
+      title: KafkaCompatibleMetricsRecordPage
+      description: Paginated list of raw metric records.
+    KafkaCompatibleNodeType:
+      type: string
+      title: KafkaCompatibleNodeType
+      description: Node types for V2 workflows (used by telemetry).
+      enum:
+        - manual_trigger
+        - scheduled_trigger
+        - webhook_trigger
+        - eda_trigger
+        - event_subscribe_trigger
+        - condition
+        - converge
+        - loop
+        - switch
+        - wait
+        - aap_job_template
+        - aap_workflow_job_template
+        - agentic
+        - approval
+        - http_request
+        - kafka_publish
+        - internal_activity
+        - script_python
+        - script_bash
+    KafkaCompatibleActivityExecution:
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          title: Resource ID
+          description: Unique identifier for the resource
+          example: 550e8400-e29b-41d4-a716-446655440000
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Created At
+          description: Timestamp when resource was created
+          example: '2025-10-09T12:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Updated At
+          description: Timestamp when resource was last updated
+          example: '2025-10-09T12:30:00Z'
+        labels:
+          type: object
+          default: {}
+          title: Labels
+          description: Key-value pairs for resource labeling and filtering
+          additionalProperties:
+            type: string
+          example:
+            environment: production
+            region: us-east-1
+            team: platform
+        execution_id:
+          type: string
+          format: uuid
+          description: Parent execution ID
+          title: Execution Id
+        activity_name:
+          type: string
+          description: Activity ID from workflow definition
+          minLength: 1
+          maxLength: 255
+          title: Activity Name
+        node_type:
+          $ref: '#/components/schemas/KafkaCompatibleNodeType'
+          description: Node type from workflow definition
+        temporal_activity_id:
+          type: string
+          description: Temporal activity execution ID
+          minLength: 1
+          maxLength: 255
+          title: Temporal Activity Id
+        status:
+          $ref: '#/components/schemas/ActivityStatus'
+          description: Current activity status
+        started_at:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: 'null'
+          description: When activity started execution
+          title: Started At
+        completed_at:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: 'null'
+          description: When activity completed/failed
+          title: Completed At
+        input_data:
+          type: object
+          additionalProperties: true
+          description: Runtime input parameters
+          title: Input Data
+        output_data:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: 'null'
+          description: Activity results (if completed)
+          title: Output Data
+        error_details:
+          anyOf:
+            - type: string
+            - type: 'null'
+          description: Error information if failed
+          title: Error Details
+        retry_count:
+          type: integer
+          description: Number of retry attempts
+          default: 0
+          title: Retry Count
+        iteration:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          description: Iteration number if activity is within a loop (0-indexed)
+          title: Iteration
+      required:
+        - execution_id
+        - activity_name
+        - node_type
+        - temporal_activity_id
+        - status
+      type: object
+      title: KafkaCompatibleActivityExecution
+      description: "Database model for activity executions.\n\nPersists activity execution state to enable querying after Temporal's retention\nperiod expires. Data is synced from Temporal events and cached in database.\n\nThis model serves both as the database table and the API response schema.\nActivities are read-only from the API - they're created/updated by syncing from Temporal.\n\nInherits from BaseResource:\n    id: UUID primary key\n    created_at: Creation timestamp\n    updated_at: Last update timestamp\n    labels: Optional key-value metadata"
+      additionalProperties: false
+    KafkaCompatibleActivityExecutionListResponse:
+      type: object
+      required:
+        - resources
+      title: KafkaCompatibleActivityExecutionListResponse
+      description: Paginated list response for activity executions.
+      properties:
+        next:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Next
+          description: Cursor for next page of results
+        prev:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Prev
+          description: Cursor for previous page of results
+        total:
+          anyOf:
+            - type: integer
+              minimum: 0.0
+            - type: 'null'
+          title: Total
+          description: Total count of resources (only when include_total=true)
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/KafkaCompatibleActivityExecution'
+          maxItems: 100
+          title: Resources
+          description: Array of resources in current page
+      examples:
+        - next: eyJpZCI6InV1aWQifQ
+          total: 150
+        - next: eyJpZCI6Im5leHQifQ
+          prev: eyJpZCI6InByZXYifQ
+    KafkaHealthCheckErrorType:
+      description: Classification of health check failures.
+      type: string
+      enum:
+        - auth_failure
+        - connection_error
+        - rate_limit
+        - ssl_error
+        - timeout
+        - mtls_untrusted_ca
+        - mtls_invalid_client_certificate
+        - mtls_invalid_private_key
+        - mtls_wrong_passphrase
+        - mtls_certificate_key_mismatch
+        - mtls_hostname_mismatch
+        - mtls_handshake_failed
+      title: KafkaHealthCheckErrorType
+    KafkaDiscoverResult:
+      description: |-
+        Result of a resource-discovery operation (discover endpoint).
+
+        Returned by the unsaved-connection test (POST /integrations/discover)
+        and used internally by refresh_resources() to drive tool sync.
+      properties:
+        success:
+          type: boolean
+          title: Success
+        checked_at:
+          type: string
+          format: date-time
+          title: Checked At
+        error:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Error
+        error_type:
+          anyOf:
+            - $ref: '#/components/schemas/KafkaHealthCheckErrorType'
+            - type: 'null'
+        discovered_tools:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/DiscoveredTool'
+            - type: 'null'
+          title: Discovered Tools
+        discovered_models:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/DiscoveredLLMModel'
+            - type: 'null'
+          title: Discovered Models
+      required:
+        - success
+        - checked_at
+      title: KafkaDiscoverResult
+      type: object
+    KafkaValidateResult:
+      description: |-
+        Result of a lightweight connectivity ping (validate endpoint).
+
+        Contains only connection-health fields. No resource discovery fields.
+      properties:
+        success:
+          type: boolean
+          title: Success
+        checked_at:
+          type: string
+          format: date-time
+          title: Checked At
+        error:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Error
+        error_type:
+          anyOf:
+            - $ref: '#/components/schemas/KafkaHealthCheckErrorType'
+            - type: 'null'
+      required:
+        - success
+        - checked_at
+      title: KafkaValidateResult
+      type: object
   securitySchemes:
     bearerAuth:
       type: http
