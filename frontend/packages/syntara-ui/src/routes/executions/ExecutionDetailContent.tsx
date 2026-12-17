@@ -90,6 +90,7 @@ type ExecutionDetailContentLayoutProps = Readonly<{
   isPanelExpanded: boolean
   panelExpandControl?: RunDetailsPanelExpandControl
   onResize: (deltaY: number) => void
+  historyPanelQolLayout: boolean
 }>
 
 function ExecutionDetailContentLayout({
@@ -119,6 +120,7 @@ function ExecutionDetailContentLayout({
   isPanelExpanded,
   panelExpandControl,
   onResize,
+  historyPanelQolLayout,
 }: ExecutionDetailContentLayoutProps) {
   const isStale = useExecutionStore((state) => state.isStale)
   const isComplete = useExecutionStore((state) => state.isComplete)
@@ -127,7 +129,7 @@ function ExecutionDetailContentLayout({
     <Flex
       alignItems={{ default: 'alignItemsStretch' }}
       flexWrap={{ default: 'nowrap' }}
-      gap={{ default: 'gapLg' }}
+      gap={{ default: historyPanelQolLayout ? 'gapSm' : 'gapLg' }}
       style={{
         position: 'relative',
         minWidth: 0,
@@ -207,6 +209,7 @@ function ExecutionDetailContentLayout({
           <WorkflowHistoryCard
             executions={executionsQuery.data?.resources ?? []}
             selectedExecutionId={executionId}
+            qolLayout={historyPanelQolLayout}
             onClose={() => {
               detachPromise(
                 navigate({
@@ -260,11 +263,11 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
   } = props
   const [panelHeight, setPanelHeight] = useState(300)
   useExecutionRunFailureToast(execution?.status, workflow?.name)
-  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  const isRunDetailsPanelExpandEnabled = useFeatureFlag('workflow_builder_qol')
   const { isPanelExpanded, panelExpandControl } = useRunDetailsPanelExpand(
     panelHeight,
     setPanelHeight,
-    isWorkflowBuilderQolEnabled
+    isRunDetailsPanelExpandEnabled
   )
   const [retryPreviewPointIds, setRetryPreviewPointIds] = useState<string[]>([])
   const retryPreviewEdges = useMemo(
@@ -347,6 +350,7 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
       isPanelExpanded={isPanelExpanded}
       panelExpandControl={panelExpandControl}
       onResize={handleResize}
+      historyPanelQolLayout={isRunDetailsPanelExpandEnabled}
     />
   )
 }
