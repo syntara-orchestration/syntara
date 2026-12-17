@@ -1,8 +1,9 @@
 """Step-type denial provenance, distinct-kind evaluation and public error safety."""
 
 import json
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from starlette.requests import Request
@@ -15,7 +16,7 @@ from syntara.core.models import User
 from syntara.workflows.error_handlers import node_kind_write_denied_handler
 from syntara.workflows.exceptions import NodeKindWriteDeniedError
 from syntara.workflows.models.node_permission import BlockedStepType, WorkflowWriteForbiddenProblemDetail
-from syntara.workflows.node_kinds import NODE_KINDS
+from syntara.workflows.node_kinds import NODE_KINDS, NODE_RESOURCE_TYPE
 from syntara.workflows.node_permissions import check_node_kind_write_permission, node_kind_denial
 
 
@@ -164,3 +165,105 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
             db, evaluator, user, [{"nodes": [{"type": "script_bash"}]}], project_id=uuid4(), operation="save workflow"
         )
     assert dispatch.call_args.args[0].context["reason"] == "evaluation_unavailable"
+
+
+def _denied_result() -> AuthzResult:
+    result = _result(
+        denied=True,
+        identifier="deny/1",
+        policies=[{"name": "deny/1", "policy_name": "deny", "scope": "project", "project": "payments"}],
+    )
+    result.denying_statements = ("deny/1",)
+    return result
+
+
+async def _denial_audit(
+    db: AsyncMock,
+    user: User,
+    *,
+    operation: str,
+    project_id: UUID,
+    resource_type: str = NODE_RESOURCE_TYPE,
+    resource_id: str = "",
+    resource_name: str = "",
+) -> tuple[Any, Any]:
+    with (
+        patch("syntara.workflows.node_permissions.authorize", AsyncMock(return_value=_denied_result())),
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
+        pytest.raises(NodeKindWriteDeniedError),
+    ):
+        await check_node_kind_write_permission(
+            db,
+            MagicMock(),
+            user,
+            [{"nodes": [{"type": "script_bash"}]}],
+            project_id=project_id,
+            operation=operation,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            resource_name=resource_name,
+        )
+    event = dispatch.call_args.args[0]
+    return event, AuthorizationDeniedHandler().handle(event)
+
+
+async def test_workflow_denial_audit_identifies_the_workflow_target() -> None:
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    project_id, workflow_id = uuid4(), uuid4()
+    event, audit = await _denial_audit(
+        db,
+        user,
+        operation="update workflow",
+        project_id=project_id,
+        resource_type="workflow",
+        resource_id=str(workflow_id),
+        resource_name="payments-flow",
+    )
+    assert audit.resource_urn == f"urn:syntara:workflow:{workflow_id}"
+    assert audit.resource_name == "payments-flow"
+    assert audit.structured_data.kind == "script_bash"
+    assert audit.structured_data.project == "payments"
+    assert audit.structured_data.project_id == str(project_id)
+    assert event.resource_type == "workflow"
+
+
+async def test_project_denial_audit_identifies_the_project_target() -> None:
+    db = AsyncMock()
+    db.scalar.return_value = "retired"
+    user = User(id=uuid4(), username="author")
+    project_id = uuid4()
+    _, audit = await _denial_audit(
+        db,
+        user,
+        operation="delete project",
+        project_id=project_id,
+        resource_type="project",
+        resource_id=str(project_id),
+    )
+    assert audit.resource_urn == f"urn:syntara:project:{project_id}"
+    assert audit.resource_name == "retired"
+    assert audit.structured_data.kind == "script_bash"
+    assert audit.structured_data.project == "retired"
+    assert audit.structured_data.project_id == str(project_id)
+
+
+async def test_create_denial_audit_identifies_the_step_type_kind() -> None:
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    project_id = uuid4()
+    _, audit = await _denial_audit(
+        db,
+        user,
+        operation="create workflow",
+        project_id=project_id,
+        resource_name="new-flow",
+    )
+    assert audit.resource_urn == "urn:syntara:step_type:script_bash"
+    assert audit.resource_name == "Bash Script"
+    assert audit.structured_data.kind == "script_bash"
+    assert audit.structured_data.project == "payments"
+    assert audit.structured_data.project_id == str(project_id)
+    assert audit.structured_data.workflow_name == "new-flow"

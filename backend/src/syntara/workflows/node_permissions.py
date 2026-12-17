@@ -60,6 +60,34 @@ def node_kind_denial(kind: str, project_name: str, result: AuthzResult) -> NodeK
     )
 
 
+def _denial_audit_target(
+    resource_type: str,
+    resource_id: str,
+    resource_name: str,
+    kind: str,
+    project_name: str | None,
+) -> tuple[str, str, dict[str, Any]]:
+    """Resolve the audit event's resource identity for one denied kind.
+
+    Workflow writes and project deletion identify their own resource, the same
+    way other audit events for it do. For create/import, where no workflow
+    exists yet, the ``step_type`` target identifies the denied kind itself and
+    keeps the proposed workflow name in the returned context.
+    """
+    context: dict[str, Any] = {}
+    if resource_type == NODE_RESOURCE_TYPE:
+        target_id = kind
+        target_name = node_kind_display_label(kind)
+        if resource_name and resource_name != target_name:
+            context["workflow_name"] = resource_name
+    else:
+        target_id = resource_id
+        target_name = resource_name
+        if resource_type == "project" and not target_name:
+            target_name = project_name or ""
+    return target_id, target_name, context
+
+
 async def check_node_kind_write_permission(
     db: AsyncSession,
     evaluator: AuthzEvaluator | None,
@@ -68,10 +96,18 @@ async def check_node_kind_write_permission(
     *,
     project_id: UUID | None,
     operation: str,
+    resource_type: str = NODE_RESOURCE_TYPE,
     resource_id: str = "",
     resource_name: str = "",
 ) -> None:
-    """Check each distinct type before any write, including unchanged definitions."""
+    """Check each distinct type before any write, including unchanged definitions.
+
+    ``resource_type``/``resource_id``/``resource_name`` identify the target of the
+    denied write for the audit event, the same way other audit events identify
+    that resource: a workflow's own id for workflow writes, the project's own id
+    for project deletion. For create/import, where no workflow exists yet, the
+    default ``step_type`` target identifies the denied kind itself.
+    """
     kinds = step_types_in_definitions(list(definitions))
     project_name = await db.scalar(select(Project.name).where(Project.id == project_id)) if project_id else None
     if not project_name:
@@ -79,17 +115,27 @@ async def check_node_kind_write_permission(
         raise AuthorizationDeniedError(msg)
 
     def audit_denial(kind: str, reason: str, policy: str | None = None, scope: str | None = None) -> None:
+        target_id, target_name, extra_context = _denial_audit_target(
+            resource_type, resource_id, resource_name, kind, project_name
+        )
         AuditEventDispatcher.dispatch(
             AuthorizationDeniedEvent(
                 user_id=user.id,
                 username=user.username,
                 principal_type=resolve_actor_type(user.id, principal_type=user.__dict__.get("__principal_type__")),
-                resource_type=NODE_RESOURCE_TYPE,
-                resource_id=resource_id,
-                resource_name=resource_name,
+                resource_type=resource_type,
+                resource_id=target_id,
+                resource_name=target_name,
                 action=operation,
                 denied_by=policy,
-                context={"kind": kind, "reason": reason, "scope": scope, "project": project_name},
+                context={
+                    "kind": kind,
+                    "reason": reason,
+                    "scope": scope,
+                    "project": project_name,
+                    "project_id": str(project_id),
+                    **extra_context,
+                },
             )
         )
 

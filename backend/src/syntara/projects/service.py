@@ -344,6 +344,7 @@ class ProjectService(BaseService):
             definitions,
             project_id=project_id,
             operation="delete project",
+            resource_type="project",
             resource_id=str(project_id),
         )
 
