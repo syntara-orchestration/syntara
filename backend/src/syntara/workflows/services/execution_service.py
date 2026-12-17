@@ -52,6 +52,7 @@ from syntara.workflows.exceptions import (
     WorkflowNotPublishedError,
 )
 from syntara.workflows.models.activity_execution import (
+    KAFKA_ACTIVITY_NODE_TYPES,
     ActivityExecution,
     ActivityExecutionListResponse,
 )
@@ -984,6 +985,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         query_params_items: Iterable[tuple[str, str]] | None = None,
         *,
         include_total: bool = False,
+        include_kafka: bool = True,
     ) -> ActivityExecutionListResponse:
         """List activities for an execution with cursor-based pagination.
 
@@ -998,6 +1000,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             sort: Sort parameter (e.g., "created_at", "-created_at")
             query_params_items: Raw query parameter items from request (for filtering)
             include_total: Whether to include total count in response
+            include_kafka: Whether to include Kafka node types in the results
 
         Returns:
             ActivityExecutionListResponse with activities and pagination metadata
@@ -1012,9 +1015,12 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             raise ExecutionNotFoundError(execution_id)
 
         # Inject execution_id as a filter param alongside any caller-supplied params
-        execution_filter = [("execution_id", str(execution_id))]
-        if query_params_items:
-            execution_filter.extend(query_params_items)
+        execution_filter = dict(query_params_items or ())
+        execution_filter["execution_id"] = str(execution_id)
+        if not include_kafka:
+            excluded = ",".join(sorted(kind.value for kind in KAFKA_ACTIVITY_NODE_TYPES))
+            existing = execution_filter.get("node_type[not_in]")
+            execution_filter["node_type[not_in]"] = f"{existing},{excluded}" if existing else excluded
 
         # The internal control_data field is excluded from the public model schema
         # and serialization.
@@ -1025,7 +1031,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             limit=limit,
             cursor=cursor,
             sort=sort or "-created_at",
-            query_params_items=execution_filter,
+            query_params_items=execution_filter.items(),
             include_total=include_total,
         )
 

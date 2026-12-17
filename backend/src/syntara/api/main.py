@@ -82,6 +82,7 @@ from syntara.metrics.completion_poller import get_completion_poller
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.internal_api import (
     metrics_store_component_kpis,
+    metrics_store_kafka_records,
     metrics_store_kpis,
     metrics_store_records,
     metrics_store_reset,
@@ -773,6 +774,7 @@ if _settings.enable_api_docs:
 _INTERNAL_METRICS_PREFIX = "/_internal/metrics"
 app.get(f"{_INTERNAL_METRICS_PREFIX}/summary", include_in_schema=False)(metrics_store_summary)
 app.get(f"{_INTERNAL_METRICS_PREFIX}/records", include_in_schema=False)(metrics_store_records)
+app.get(f"{_INTERNAL_METRICS_PREFIX}/kafka_records", include_in_schema=False)(metrics_store_kafka_records)
 app.get(f"{_INTERNAL_METRICS_PREFIX}/kpis", include_in_schema=False)(metrics_store_kpis)
 app.get(f"{_INTERNAL_METRICS_PREFIX}/kpis/{{component}}", include_in_schema=False)(
     metrics_store_component_kpis,

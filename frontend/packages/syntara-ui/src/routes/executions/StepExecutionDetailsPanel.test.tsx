@@ -338,7 +338,7 @@ describe('StepExecutionDetailsPanel', () => {
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      '/executions/{execution_id}/activities',
+      '/executions/{execution_id}/kafka_compatible_activities',
       expect.objectContaining({
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         params: expect.objectContaining({

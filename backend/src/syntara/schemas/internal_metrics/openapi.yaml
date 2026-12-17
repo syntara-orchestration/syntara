@@ -51,7 +51,7 @@ paths:
       tags:
         - Internal Metrics
       summary: Metrics store records
-      description: Return raw metric records with optional filtering and pagination.
+      description: Return raw metric records available to clients of the original API.
       operationId: get_internal_metrics_records
       parameters:
         - name: metric_type
@@ -111,7 +111,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MetricsRecordPage'
+                $ref: '#/components/schemas/LegacyMetricsRecordPage'
         '400':
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
         '401':
@@ -241,6 +241,91 @@ paths:
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
         '429':
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+      x-app-permission:
+        resource: null
+        action: null
+  /_internal/metrics/kafka_records:
+    get:
+      tags:
+        - Internal Metrics
+      summary: Metrics store records including Kafka
+      description: Return raw metric records, including Kafka observations.
+      operationId: get_internal_metrics_kafka_records
+      parameters:
+        - name: metric_type
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: Filter by metric type value
+            title: Metric Type
+          description: Filter by metric type value
+        - name: category
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/MetricsCategoryType'
+              - type: 'null'
+            description: Filter by category
+            title: Category
+          description: Filter by category
+        - name: labels
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: Label filter as JSON, e.g. {"component":"api_service"}
+            title: Labels
+          description: Label filter as JSON, e.g. {"component":"api_service"}
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 10000
+            minimum: 1
+            description: Page size
+            default: 1000
+            title: Limit
+          description: Page size
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            description: Offset
+            default: 0
+            title: Offset
+          description: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsRecordPage'
+        '400':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/BadRequestError
+        '401':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError
+        '403':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError
+        '404':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/NotFoundError
+        '409':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/ConflictError
+        '422':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/ValidationError
+        '500':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/InternalServerError
+        '429':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/RateLimitError
       x-app-permission:
         resource: null
         action: null
@@ -436,7 +521,7 @@ components:
         - limit
         - offset
       title: MetricsRecordPage
-      description: Paginated list of raw metric records.
+      description: Paginated list of raw metric records, including Kafka metrics.
     MetricsStoreSummary:
       properties:
         total_records:
@@ -537,3 +622,110 @@ components:
         - sum
       title: PercentileStats
       description: Percentile breakdown for a collection of values.
+    LegacyMetricRecord:
+      properties:
+        metric_type:
+          type: string
+          enum:
+            - llm_duration_ms
+            - llm_tokens_input
+            - llm_tokens_output
+            - llm_ttft_ms
+            - llm_status
+            - cache_hit
+            - cache_miss
+            - cache_lookup_ms
+            - cache_utilization_ratio
+            - cache_pool_retry_total
+            - cache_pool_retry_backoff_duration_ms
+            - workflow_duration_ms
+            - workflow_status
+            - activity_duration_ms
+            - agent_routing_ms
+            - agent_invocation_ms
+            - agent_status
+            - request_duration_ms
+            - context_duration_ms
+            - error
+            - api_response_time_ms
+            - api_error_rate
+            - api_throughput_rps
+            - workflow_creation_success_rate
+            - workflow_serialization_duration_ms
+            - workflow_validation_duration_ms
+            - temporal_queue_depth
+            - active_workflows
+            - activity_execution_success_rate
+            - workflow_start_latency_ms
+            - workflow_completion_rate
+            - temporal_execution_service_duration_ms
+            - scheduled_trigger_fires_total
+            - scheduled_trigger_latency_ms
+            - tool_execution_duration_ms
+            - tool_execution_status
+            - database_query_response_time_ms
+            - database_connection_pool_utilization_ratio
+            - database_transaction_rate_tps
+            - system_uptime_seconds
+            - system_e2e_latency_ms
+            - system_error_rate
+            - auth_failure
+            - authz_duration_ms
+            - opa_request_duration_ms
+            - workflow_retry_requests_total
+            - workflow_retry_completions_total
+            - workflow_retry_duration_seconds
+        value:
+          type: number
+          title: Value
+        unit:
+          type: string
+          title: Unit
+          default: ''
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+          title: Labels
+        id:
+          type: string
+          format: uuid
+          title: Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+        - metric_type
+        - value
+      title: LegacyMetricRecord
+      description: A metric record using the original metric type values.
+    LegacyMetricsRecordPage:
+      properties:
+        total:
+          type: integer
+          title: Total
+          description: Total matching records (before pagination)
+        limit:
+          type: integer
+          title: Limit
+          description: Page size used
+        offset:
+          type: integer
+          title: Offset
+          description: Offset used
+        records:
+          items:
+            $ref: '#/components/schemas/LegacyMetricRecord'
+          type: array
+          title: Records
+      additionalProperties: false
+      type: object
+      required:
+        - total
+        - limit
+        - offset
+      title: LegacyMetricsRecordPage
+      description: Paginated list of raw metric records using the original response enum.

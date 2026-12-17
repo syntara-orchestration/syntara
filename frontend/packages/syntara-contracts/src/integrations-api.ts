@@ -393,6 +393,26 @@ export interface paths {
     patch: operations['update_kafka_integration']
     trace?: never
   }
+  '/kafka_integrations/{integration_id}/validate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Validate Kafka Integration
+     * @description Validate a Kafka connection and report Kafka-specific TLS failures.
+     */
+    post: operations['validate_kafka_integration']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -1596,6 +1616,42 @@ export interface components {
       } | null
     }
     /**
+     * LegacyDiscoverResult
+     * @description Discovery result using the original integration error values.
+     */
+    LegacyDiscoverResult: {
+      /** Success */
+      success: boolean
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string
+      /** Error */
+      error?: string | null
+      error_type?: ('auth_failure' | 'connection_error' | 'rate_limit' | 'ssl_error' | 'timeout') | null
+      /** Discovered Tools */
+      discovered_tools?: components['schemas']['DiscoveredTool'][] | null
+      /** Discovered Models */
+      discovered_models?: components['schemas']['DiscoveredLLMModel'][] | null
+    }
+    /**
+     * LegacyValidateResult
+     * @description Connection result using the original integration error values.
+     */
+    LegacyValidateResult: {
+      /** Success */
+      success: boolean
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string
+      /** Error */
+      error?: string | null
+      error_type?: ('auth_failure' | 'connection_error' | 'rate_limit' | 'ssl_error' | 'timeout') | null
+    }
+    /**
      * Paginated Response Base
      * @description Pagination metadata structure for list responses
      * @example {
@@ -2306,7 +2362,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['DiscoverResult']
+          'application/json': components['schemas']['LegacyDiscoverResult']
         }
       }
       400: components['responses']['BadRequestError']
@@ -2336,7 +2392,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ValidateResult']
+          'application/json': components['schemas']['LegacyValidateResult']
         }
       }
       400: components['responses']['BadRequestError']
@@ -2919,6 +2975,36 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['KafkaIntegrationRead']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  validate_kafka_integration: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        integration_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ValidateResult']
         }
       }
       400: components['responses']['BadRequestError']

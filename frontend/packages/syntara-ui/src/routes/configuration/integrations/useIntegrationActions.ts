@@ -26,6 +26,10 @@ export function useIntegrationActions(refetch: () => Promise<unknown>) {
     'post',
     '/integrations/{integration_id}/validate'
   )
+  const { mutate: validateKafkaIntegration } = integrationsClient.useMutation(
+    'post',
+    '/kafka_integrations/{integration_id}/validate'
+  )
   const { mutate: deleteIntegration } = integrationsClient.useMutation('delete', '/integrations/{integration_id}')
   const { mutate: patchKafkaIntegration } = integrationsClient.useMutation(
     'patch',
@@ -37,10 +41,12 @@ export function useIntegrationActions(refetch: () => Promise<unknown>) {
     const item = validateDialog.item
     if (!item?.id) return
 
-    validateIntegration(
+    const validate =
+      item.integration_type === IntegrationTypeEnum.KAFKA ? validateKafkaIntegration : validateIntegration
+    validate(
       { params: { path: { integration_id: item.id } } },
       {
-        onSuccess: (result) => {
+        onSuccess: (result: { success: boolean; error?: string | null }) => {
           showAlert({
             title: result.success ? 'Validation successful' : 'Validation failed',
             description: result.success

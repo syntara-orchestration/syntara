@@ -420,7 +420,7 @@ describe('RunWorkflowModal', () => {
           isLoading: false,
         }
       }
-      if (path === '/executions/{execution_id}/activities') {
+      if (path === '/executions/{execution_id}/kafka_compatible_activities') {
         return {
           data: {
             resources: [{ activity_name: triggerNodeId, output_data: outputData }],
