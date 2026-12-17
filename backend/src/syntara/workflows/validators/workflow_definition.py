@@ -136,7 +136,8 @@ def _check_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> list[V
     if not isinstance(nodes, list):
         return findings
 
-    for node in nodes:
+    workflow_items = (*iter_workflow_triggers(workflow_definition), *nodes)
+    for node in workflow_items:
         if not isinstance(node, dict):
             continue
         node_id = node.get("id")

@@ -39,6 +39,13 @@ def _definition_with_node_id(node_id: str) -> dict[str, Any]:
     return definition
 
 
+def _definition_with_trigger_id(trigger_id: str) -> dict[str, Any]:
+    definition = _valid_definition()
+    definition["triggers"][0]["id"] = trigger_id
+    definition["edges"][0]["from"] = trigger_id
+    return definition
+
+
 def _definition(schema_version: str, node_type: str) -> dict[str, Any]:
     return {
         "schema_version": schema_version,
@@ -140,6 +147,23 @@ class TestTemporalLoopSuffixNodeIds:
 
     def test_strict_validation_rejects_reserved_suffix(self, validator: WorkflowValidator) -> None:
         definition = _definition_with_node_id("step_iter_2")
+
+        with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_trigger_id_with_reserved_suffix_is_reported_and_rejected(self, validator: WorkflowValidator) -> None:
+        trigger_id = "trigger_iter_2"
+        definition = _definition_with_trigger_id(trigger_id)
+
+        result = validator.collect_findings(definition)
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == trigger_id
+        assert finding.field_path == "id"
 
         with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
             validator.validate_workflow_definition(definition)

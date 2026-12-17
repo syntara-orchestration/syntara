@@ -19,9 +19,9 @@ Schema version `2.1.0` introduces the `script_python` and `script_bash` node typ
 
 ## Node ID restriction
 
-Do not end a node ID with a loop iteration suffix such as `_iter_2` or `_iter_1_iter_3`. Temporal uses these suffixes to identify loop iterations, and AO needs to distinguish that generated information from the original node ID. This rule applies to every workflow node, including nodes outside loops.
+Do not end a node or trigger ID with a loop iteration suffix such as `_iter_2` or `_iter_1_iter_3`. Temporal uses these suffixes to identify loop iterations, and AO needs to distinguish that generated information from the original ID. This rule applies to all workflow nodes and triggers, including those outside loops.
 
-Workflow validation reports these IDs as errors, and workflows with these errors cannot be published.
+Existing saved definitions are not changed automatically. Validation reports these IDs as errors. A draft can still be saved with validation issues, but it cannot be published until the IDs are changed.
 
 ## API Integration with Rate Limiting
 
