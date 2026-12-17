@@ -903,7 +903,7 @@ class GenericAgent(BaseAgent):
 
     @staticmethod
     def _strip_reasoning_preamble(text: str) -> str:
-        """Remove a leading ``<think>...</think>`` reasoning preamble.
+        r"""Remove a leading ``<think>...</think>`` reasoning preamble.
 
         A reasoning model's draft JSON, written out loud while it thinks through
         the answer, can otherwise look like a usable candidate to the balanced-
@@ -913,7 +913,7 @@ class GenericAgent(BaseAgent):
         dropped in that case too.
 
         Only a leading block is stripped — a ``<think>`` that appears inside
-        prose or inside a JSON string value (e.g. ``{\"note\": \"<thinking>\"}``)
+        prose or inside a JSON string value (e.g. ``{"note": "<thinking>"}``)
         is left intact. The check requires a complete ``<think>`` opening tag
         (``>`` or whitespace after ``<think``) so ``<thinking>`` does not
         trigger truncation. The scan is linear (``str.find``) to avoid quadratic
@@ -926,9 +926,10 @@ class GenericAgent(BaseAgent):
         low_lstrip = lstrip.lower()
         if not low_lstrip.startswith("<think"):
             return text
-        # After "<think" (6 chars), next char must be ">" or whitespace to avoid "<thinking>"
-        if len(low_lstrip) > 6:
-            nxt = low_lstrip[6]
+        # After "<think", next char must be ">" or whitespace to avoid "<thinking>"
+        think_len = len("<think")
+        if len(low_lstrip) > think_len:
+            nxt = low_lstrip[think_len]
             if nxt not in (">", " ", "\t", "\n", "\r", "/"):
                 return text
         # Find end of opening tag
@@ -945,8 +946,10 @@ class GenericAgent(BaseAgent):
         return ""
 
     @staticmethod
-    def _json_payload_matching_schema(text: str, response_schema: dict[str, Any]) -> object | None:
-        """Return a usable JSON object for the schema with conservative provenance.
+    def _json_payload_matching_schema(  # noqa: C901, PLR0912
+        text: str, response_schema: dict[str, Any]
+    ) -> object | None:
+        r"""Return a usable JSON object for the schema with conservative provenance.
 
         When a gateway forces the structured result into a tool call, the model's
         answer often remains in the message text — as bare JSON, wrapped in prose,
@@ -968,7 +971,7 @@ class GenericAgent(BaseAgent):
         caller can distinguish this path via ``fallback_strategy_used: text_parse``.
         When the text contains only JSON objects and whitespace (no prose), the
         first usable object is still returned to handle concatenated gateway
-        outputs like ``'{\"a\": \"x\"}{}'``.
+        outputs like ``'{"a": "x"}{}'``.
         """
         text = GenericAgent._strip_reasoning_preamble(text)
         stripped = text.strip()
