@@ -197,6 +197,124 @@ async def test_delete_role(test_db_session: AsyncSession, test_user: User) -> No
 
 
 @pytest.mark.asyncio
+async def test_delete_project_role_keeps_same_named_assignment_in_another_project(
+    test_db_session: AsyncSession,
+    test_user: User,
+) -> None:
+    """Deleting a project role removes only that project's assignments."""
+    from syntara.authz.models.project import Project
+
+    proj_a = Project(name="del-scope-proj-a", labels={})
+    proj_b = Project(name="del-scope-proj-b", labels={})
+    test_db_session.add_all([proj_a, proj_b])
+    await test_db_session.commit()
+    proj_a_id, proj_b_id = proj_a.id, proj_b.id
+
+    svc = RoleService(test_db_session, test_user)
+    await svc.create_role(name="shared-del-role", policies=["workflow:read:project"], project_id=proj_a_id)
+    role_b = await svc.create_role(name="shared-del-role", policies=["workflow:read:project"], project_id=proj_b_id)
+
+    assign_a = RoleAssignment(principal_id=test_user.id, role_name="shared-del-role", project_id=proj_a_id)
+    assign_b = RoleAssignment(principal_id=test_user.id, role_name="shared-del-role", project_id=proj_b_id)
+    test_db_session.add_all([assign_a, assign_b])
+    await test_db_session.commit()
+    a_id, b_id = assign_a.id, assign_b.id
+
+    await svc.delete_role(role_b.id)
+
+    test_db_session.expire_all()
+    kept = (await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == a_id))).first()
+    assert kept is not None
+    assert kept.role_name == "shared-del-role"
+    assert kept.project_id == proj_a_id
+
+    removed = (await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == b_id))).first()
+    assert removed is None
+
+
+@pytest.mark.asyncio
+async def test_delete_global_role_keeps_same_named_project_assignment(
+    test_db_session: AsyncSession,
+    test_user: User,
+) -> None:
+    """Deleting a global role removes only the global assignments of that name."""
+    from syntara.authz.models.project import Project
+
+    project = Project(name="del-scope-proj", labels={})
+    test_db_session.add(project)
+    await test_db_session.commit()
+    project_id = project.id
+
+    svc = RoleService(test_db_session, test_user)
+    global_role = await svc.create_role(name="shared-global-del", policies=[_P_READ])
+    project_role = await svc.create_role(
+        name="shared-global-del",
+        policies=["workflow:read:project"],
+        project_id=project_id,
+    )
+
+    global_assign = RoleAssignment(principal_id=test_user.id, role_name="shared-global-del", project_id=None)
+    project_assign = RoleAssignment(principal_id=test_user.id, role_name="shared-global-del", project_id=project_id)
+    test_db_session.add_all([global_assign, project_assign])
+    await test_db_session.commit()
+    global_id, project_assignment_id = global_assign.id, project_assign.id
+    project_role_id, global_role_id = project_role.id, global_role.id
+
+    await svc.delete_role(global_role_id)
+
+    test_db_session.expire_all()
+    removed = (await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == global_id))).first()
+    assert removed is None
+
+    kept = (
+        await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == project_assignment_id))
+    ).first()
+    assert kept is not None
+    assert kept.project_id == project_id
+
+    # The same-named project role itself is untouched too.
+    assert (await svc.get_role(project_role_id)).name == "shared-global-del"
+
+
+@pytest.mark.asyncio
+async def test_rename_project_role_updates_only_same_scope_assignments(
+    test_db_session: AsyncSession,
+    test_user: User,
+) -> None:
+    """Renaming a project role propagates only within that project."""
+    from syntara.authz.models.project import Project
+
+    proj_a = Project(name="rename-scope-proj-a", labels={})
+    proj_b = Project(name="rename-scope-proj-b", labels={})
+    test_db_session.add_all([proj_a, proj_b])
+    await test_db_session.commit()
+    proj_a_id, proj_b_id = proj_a.id, proj_b.id
+
+    svc = RoleService(test_db_session, test_user)
+    await svc.create_role(name="shared-rename-role", policies=["workflow:read:project"], project_id=proj_a_id)
+    role_b = await svc.create_role(name="shared-rename-role", policies=["workflow:read:project"], project_id=proj_b_id)
+
+    assign_a = RoleAssignment(principal_id=test_user.id, role_name="shared-rename-role", project_id=proj_a_id)
+    assign_b = RoleAssignment(principal_id=test_user.id, role_name="shared-rename-role", project_id=proj_b_id)
+    test_db_session.add_all([assign_a, assign_b])
+    await test_db_session.commit()
+    a_id, b_id = assign_a.id, assign_b.id
+
+    await svc.update_role(role_b.id, name="renamed-scope-role")
+
+    test_db_session.expire_all()
+    untouched = (await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == a_id))).first()
+    assert untouched is not None
+    assert untouched.role_name == "shared-rename-role"
+    assert untouched.project_id == proj_a_id
+
+    renamed = (await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == b_id))).first()
+    assert renamed is not None
+    assert renamed.role_name == "renamed-scope-role"
+    assert renamed.project_id == proj_b_id
+
+
+@pytest.mark.asyncio
 async def test_delete_builtin_role_rejected(test_db_session: AsyncSession, test_user: User) -> None:
     """Cannot delete a builtin role."""
     builtin = Role(name="builtin-del-role", is_builtin=True, labels={})
