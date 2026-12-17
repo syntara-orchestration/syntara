@@ -323,7 +323,13 @@ async def test_import_create_uses_destination_reference_checks(
         definition, destination, allow_incomplete_subscriptions=True, allow_incomplete_publish=True
     )
     references.assert_awaited_once_with(
-        service.session, definition, destination, is_import=True, allow_incomplete_subscriptions=True
+        service.session,
+        definition,
+        destination,
+        is_import=True,
+        allow_incomplete_subscriptions=True,
+        user=service.user,
+        evaluator=service.opa_client,
     )
 
 

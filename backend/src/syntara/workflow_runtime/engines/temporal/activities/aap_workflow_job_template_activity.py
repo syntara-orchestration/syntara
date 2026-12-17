@@ -417,7 +417,6 @@ async def execute_aap_workflow_job_template_activity(  # noqa: PLR0915
                 job_url=workflow_job_url,
                 final_status=final_status,
                 duration_ms=duration_ms,
-                artifacts=job_data.get("artifacts"),
                 node_type=_NODE_TYPE,
                 actor_id=actor_id,
             )

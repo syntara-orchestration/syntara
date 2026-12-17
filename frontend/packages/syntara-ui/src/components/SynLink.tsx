@@ -1,50 +1,80 @@
 import { Button } from '@patternfly/react-core'
-import { Link as TanStackLink } from '@tanstack/react-router'
-import type { ComponentProps, ReactNode, Ref } from 'react'
+import { createLink } from '@tanstack/react-router'
+import type { LinkComponent, LinkComponentProps } from '@tanstack/react-router'
+import type { AnchorHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref } from 'react'
 
-type ButtonOnClick = ComponentProps<typeof Button>['onClick']
 type ButtonIcon = ComponentProps<typeof Button>['icon']
 type ButtonVariant = ComponentProps<typeof Button>['variant']
+type AnchorSpecificProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof HTMLAttributes<HTMLElement> | 'type'>
 
-type RouterLinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement>
+type SynLinkHostCommonProps = Omit<HTMLAttributes<HTMLElement>, 'type'> &
+  AnchorSpecificProps & {
+    ref?: Ref<HTMLAnchorElement>
+  }
 
-/** Bridge PatternFly Button `href` to TanStack Router `to` for client-side navigation. */
-export function TanStackRouterButtonLink({ href, children, ...rest }: RouterLinkProps) {
-  return (
-    <TanStackLink to={href ?? '/'} {...(rest as Omit<ComponentProps<typeof TanStackLink>, 'to' | 'children'>)}>
-      {children}
-    </TanStackLink>
-  )
-}
-
-type SynLinkProps = {
-  /** Route path to navigate to on click. */
-  to: string
-  children: ReactNode
+type SynLinkButtonProps = SynLinkHostCommonProps & {
+  /** PatternFly visual style; defaults to the inline link variant. */
   variant?: ButtonVariant
+  /** Optional icon; only used when rendering the styled link. */
   icon?: ButtonIcon
-  className?: string
-  onClick?: ButtonOnClick
-  ref?: Ref<HTMLAnchorElement>
+  /** Keeps the styled link focusable while preventing activation. */
+  isAriaDisabled?: ComponentProps<typeof Button>['isAriaDisabled']
+  /** Render a router anchor directly so menu semantics apply to the link itself. */
+  asMenuItem?: false
+  type?: never
 }
 
-/**
- * Application-level route link styled with PatternFly. It defaults to an inline
- * link and supports button variants for prominent navigation actions.
- */
-export function SynLink({ to, children, variant = 'link', icon, className, onClick, ref }: Readonly<SynLinkProps>) {
+type SynLinkMenuProps = SynLinkHostCommonProps & {
+  /** Render a router anchor directly so menu semantics apply to the link itself. */
+  asMenuItem: true
+  type?: string
+  variant?: never
+  icon?: never
+  isAriaDisabled?: never
+}
+
+type SynLinkHostProps = SynLinkButtonProps | SynLinkMenuProps
+
+/** PatternFly host element used by TanStack Router's custom-link adapter. */
+function SynLinkHost(props: SynLinkHostProps) {
+  const { asMenuItem, children, ref, type, variant, icon, isAriaDisabled, ...anchorProps } = props
+
+  if (asMenuItem) {
+    return (
+      <a {...anchorProps} ref={ref} type={type}>
+        {children}
+      </a>
+    )
+  }
+
+  const buttonVariant = variant ?? 'link'
   return (
     <Button
+      {...anchorProps}
       ref={ref}
-      variant={variant}
-      isInline={variant === 'link'}
+      component="a"
+      variant={buttonVariant}
+      isInline={buttonVariant === 'link'}
       icon={icon}
-      component={TanStackRouterButtonLink}
-      href={to}
-      className={className}
-      onClick={onClick}
+      isAriaDisabled={isAriaDisabled}
     >
       {children}
     </Button>
   )
 }
+
+const RouterSynLink = createLink(SynLinkHost)
+
+/** TanStack link props accepted by menu-link adapters whose target comes from context. */
+export type SynLinkMenuItemProps = Omit<
+  LinkComponentProps<typeof SynLinkHost>,
+  'to' | 'children' | 'asMenuItem' | 'variant' | 'icon' | 'isAriaDisabled' | 'type'
+> & {
+  children: ReactNode
+}
+
+/**
+ * Application route link styled with PatternFly. TanStack Router's link options
+ * pass through, and the rendered anchor preserves modified-click navigation.
+ */
+export const SynLink: LinkComponent<typeof SynLinkHost> = (props) => <RouterSynLink {...props} />

@@ -53,10 +53,11 @@ let mockPathname = '/configuration/integrations/int-1/edit'
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { MockLink } = await import('../../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useNavigate: () => mockNavigate,
     useRouterState: (options: { select: (state: { location: { pathname: string } }) => unknown }) =>
       options.select({ location: { pathname: mockPathname } }),

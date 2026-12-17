@@ -1,14 +1,20 @@
 import { CodeEditor, CodeEditorControl, Language } from '@patternfly/react-code-editor'
 import { Button, Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
+import type * as monacoEditorCore from 'monaco-editor-core'
 import type { KeyboardEvent, Ref } from 'react'
 import { useCallback, useId, useImperativeHandle, useState } from 'react'
 
+import { loadShikiService } from '../../../components/details/shiki-service-loader'
+import { getShikiTheme } from '../../../components/details/shiki-theme'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useDropTarget } from '../../../hooks/useDropTarget'
 import { type MonacoEditor, useMonacoBlur } from '../../../hooks/useMonacoBlur'
 import { useColorScheme } from '../../../providers/theme/useColorScheme'
+import { detachPromise } from '../../../utils/detachPromise'
 import { DROP_TARGET_OUTLINE } from '../panels/utils/dragTypes'
+
+type Monaco = typeof monacoEditorCore
 
 /** Supported code languages for syntax highlighting */
 export type CodeLanguage = 'python' | 'bash' | 'json' | 'plaintext'
@@ -95,6 +101,10 @@ export type ExpandableCodeEditorProps = {
   ref?: Ref<ExpandableCodeEditorHandle>
 }
 
+function bracketColorizationOptions(language: string) {
+  return language === 'json' ? { bracketPairColorization: { enabled: true } } : {}
+}
+
 export function ExpandableCodeEditor({
   code,
   onCodeChange,
@@ -123,9 +133,26 @@ export function ExpandableCodeEditor({
   const effectiveTheme = isDarkTheme ?? colorScheme === 'dark'
 
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [hasShikiMonacoSetup, setHasShikiMonacoSetup] = useState(false)
   useBlurOnOpen(isModalOpen)
   const monacoLanguage = languageMap[language]
   const { getValue, focus, handleEditorDidMount, setValue, editorRef } = useMonacoBlur(code, onBlur)
+  const shikiTheme = getShikiTheme(effectiveTheme)
+  const patternFlyTheme = effectiveTheme ? 'pf-v6-theme-dark' : 'pf-v6-theme-light'
+  const jsonBracketColorizationOptions = bracketColorizationOptions(language)
+  const editorProps = {
+    theme: language === 'plaintext' || !hasShikiMonacoSetup ? patternFlyTheme : shikiTheme,
+    beforeMount: (monaco: Monaco) => {
+      if (language === 'plaintext') return
+
+      detachPromise(
+        loadShikiService()
+          .then(({ setupMonacoShiki }) => setupMonacoShiki(monaco, shikiTheme))
+          .then(() => setHasShikiMonacoSetup(true)),
+        { onReject: () => monaco.editor.setTheme(patternFlyTheme) }
+      )
+    },
+  }
 
   const handleInlineEditorDidMount = (editor: MonacoEditor) => {
     handleEditorDidMount(editor)
@@ -214,6 +241,7 @@ export function ExpandableCodeEditor({
           isReadOnly={isReadOnly}
           isLineNumbersVisible={isLineNumbersVisible}
           isDarkTheme={effectiveTheme}
+          editorProps={editorProps}
           customControls={
             <>
               {additionalControls}
@@ -221,7 +249,7 @@ export function ExpandableCodeEditor({
             </>
           }
           aria-label={ariaLabel}
-          options={{ ariaLabel, ariaRequired: isRequired, domReadOnly: isReadOnly }}
+          options={{ ariaLabel, ariaRequired: isRequired, domReadOnly: isReadOnly, ...jsonBracketColorizationOptions }}
         />
       </div>
       {description && !ariaDescribedBy && (
@@ -262,8 +290,14 @@ export function ExpandableCodeEditor({
               isReadOnly={isReadOnly}
               isLineNumbersVisible={isLineNumbersVisible}
               isDarkTheme={effectiveTheme}
+              editorProps={editorProps}
               aria-label={`${ariaLabel} expanded`}
-              options={{ ariaLabel: `${ariaLabel} expanded`, ariaRequired: isRequired, domReadOnly: isReadOnly }}
+              options={{
+                ariaLabel: `${ariaLabel} expanded`,
+                ariaRequired: isRequired,
+                domReadOnly: isReadOnly,
+                ...jsonBracketColorizationOptions,
+              }}
             />
           </div>
           {description && (

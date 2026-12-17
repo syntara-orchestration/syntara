@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import { nodesHaveCompleteStoredPositions } from '../utils/storedLayoutCoverage'
 
 type UseWorkflowInitializationOptions = {
   nodes: NodeType[]
@@ -74,13 +75,13 @@ export function useWorkflowInitialization({
   }, [nodes, isInitialized])
 
   // Run layout once after initialization completes.
-  // Skip when positions are already stored (undo/redo restores exact positions).
+  // Skip when every real node already has a persisted position (loaded workflow, import, undo).
   useEffect(() => {
     if (isInitialized && !hasRunInitialLayoutRef.current) {
       hasRunInitialLayoutRef.current = true
-      const { nodePositions } = useWorkflowStore.getState()
-      const hasStoredPositions =
-        Object.keys(nodePositions).length > 0 && nodesRef.current.every((node) => nodePositions[node.id] != null)
+      const { nodePositions, currentWorkflow } = useWorkflowStore.getState()
+      const triggers = currentWorkflow?.triggers ?? []
+      const hasStoredPositions = nodesHaveCompleteStoredPositions(nodesRef.current, nodePositions, triggers)
       if (hasStoredPositions) {
         onAfterInitialLayoutRef.current?.()
         return

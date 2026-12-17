@@ -120,4 +120,11 @@ describe('SynEmptyStateNoData', () => {
     expect(screen.getByRole('button', { name: 'Add data' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Learn more' })).toBeInTheDocument()
   })
+
+  it('renders secondary actions without a primary action when only secondaryActions is provided', () => {
+    render(<SynEmptyStateNoData secondaryActions={<Button variant="secondary">Import workflow</Button>} />)
+
+    expect(screen.queryByRole('link', { name: 'Add data' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()
+  })
 })

@@ -132,10 +132,8 @@ class BaseAgent(ABC):
             AgentOrchestratorError: For all other errors
 
         """
-        # Typed agent failures (empty responses, schema-validation failures,
-        # tool discovery, ...) must keep their type through the agent boundary:
-        # the failure signal derives error_type from the exception class, and
-        # re-wrapping here would flatten them all into a generic error.
+        # Typed agent failures must keep their type through the agent boundary;
+        # re-wrapping them would flatten distinct failures into a generic error.
         if isinstance(error, AgentOrchestratorError):
             raise error
 

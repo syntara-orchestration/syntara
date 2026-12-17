@@ -33,6 +33,7 @@ from syntara.workflow_core.models import (
     FormTriggerParameters,
     NodeType,
     ScheduledTriggerConfig,
+    iter_workflow_triggers,
 )
 from syntara.workflow_core.validation import validate_json_schema_definition
 from syntara.workflows.models.validation_finding import (
@@ -91,7 +92,7 @@ def _get_element_validator(collection: str) -> jsonschema.Draft202012Validator:
 
 def _extract_node_ids(workflow_definition: dict[str, Any]) -> set[str]:
     node_ids: set[str] = set()
-    for item in (*workflow_definition.get("triggers", []), *workflow_definition.get("nodes", [])):
+    for item in (*iter_workflow_triggers(workflow_definition), *workflow_definition.get("nodes", [])):
         nid = item.get("id")
         if nid is not None:
             node_ids.add(nid)
@@ -177,7 +178,11 @@ def _check_cycles_findings(workflow_definition: dict[str, Any], node_ids: set[st
 
 
 def _check_orphaned_nodes_findings(workflow_definition: dict[str, Any], node_ids: set[str]) -> list[ValidationFinding]:
-    trigger_ids = {t.get("id") for t in workflow_definition.get("triggers", []) if t.get("id")}
+    trigger_ids = {
+        trigger_id
+        for trigger in iter_workflow_triggers(workflow_definition)
+        if isinstance(trigger_id := trigger.get("id"), str) and trigger_id
+    }
     reachable = _reachable_from_triggers(workflow_definition, trigger_ids)
     unreachable = (node_ids - trigger_ids) - reachable
     return [
@@ -892,7 +897,7 @@ def _extract_node_id_and_field(
         idx = path_parts[1]
         try:
             element = workflow_definition[path_parts[0]][idx]
-            node_id = element.get("id")
+            node_id = element.get("id") if isinstance(element, dict) else None
         except (IndexError, KeyError, TypeError):
             node_id = None
         remainder = path_parts[2:]
@@ -920,9 +925,7 @@ def collect_scheduled_trigger_config_findings(
     detail of this module.
     """
     findings: list[ValidationFinding] = []
-    for trigger in workflow_definition.get("triggers", []):
-        if not isinstance(trigger, dict):
-            continue
+    for trigger in iter_workflow_triggers(workflow_definition):
         if trigger.get("type") != NodeType.SCHEDULED_TRIGGER:
             continue
         raw_id = trigger.get("id")
