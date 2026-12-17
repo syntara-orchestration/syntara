@@ -79,17 +79,6 @@ const STATUS_FILTER_OPTIONS: { label: string; value: string }[] = [
   { label: 'Previously published', value: 'previously_published' },
 ]
 
-function groupVersionsByDate(versions: WorkflowVersion[]): VersionGroup[] {
-  const map = new Map<string, WorkflowVersion[]>()
-  for (const version of versions) {
-    const label = version.created_at ? getDateGroupLabel(version.created_at) : 'Unknown'
-    if (!map.has(label)) map.set(label, [])
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- safe: the key was just inserted above
-    map.get(label)!.push(version)
-  }
-  return Array.from(map.entries()).map(([label, items]) => ({ label, items }))
-}
-
 export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
   const {
     versions,

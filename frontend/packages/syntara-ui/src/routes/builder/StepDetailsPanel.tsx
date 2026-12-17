@@ -440,7 +440,6 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     onAddStep,
     onRunStep,
     readOnly,
-    readOnlyReason,
     onStepAdded,
     validationErrors,
     onFormDefinitionCommitted,
@@ -519,7 +518,6 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
       workflowMetadata={props.workflowMetadata}
       tabBarAction={tabBarAction}
       readOnly={readOnly}
-      readOnlyReason={readOnlyReason}
       mode={mode}
       panelHeadingText={panelHeadingText}
       onRegisterResetView={handleRegisterResetView}

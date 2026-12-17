@@ -1,5 +1,5 @@
 import { Checkbox, Content, Stack, StackItem } from '@patternfly/react-core'
-import { useEffect, useRef, useState, type Dispatch } from 'react'
+import { type Dispatch, useEffect, useMemo, useRef, useState } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
 import type { DialogState } from '../../../hooks/useDialogState'
