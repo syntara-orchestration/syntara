@@ -7,7 +7,7 @@ Tests cover:
 - _resolve_roles_to_policies() deduplication and project scoping
 """
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import insert
@@ -546,3 +546,108 @@ async def test_resolve_effective_policies_service_account_direct_role(seeded_db:
     assert statement["policy_name"] == "sa:direct:any"
     proj_policies = [p for p in policies if p.get("project") == "sa-resolver-proj"]
     assert len(proj_policies) >= 1
+
+
+# ============================================================================
+# resolve_effective_policies — service account inherits its owner's
+# step-type write denies
+# ============================================================================
+
+
+def _make_service_account(owner_id: UUID, *, updated_by: UUID | None = None) -> ServiceAccount:
+    """Build a service account acting for *owner_id*."""
+    return ServiceAccount(
+        id=uuid4(),
+        name=f"sa-{uuid4().hex[:8]}",
+        created_by=owner_id,
+        updated_by=updated_by or owner_id,
+    )
+
+
+@pytest.mark.asyncio
+async def test_service_account_inherits_owner_step_type_write_deny(seeded_db: AsyncSession, test_user: User) -> None:
+    """A service account inherits its owner's step-type write denies."""
+    role = Role(
+        name=f"no-script-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=["step_type:write:any:deny:script_python"],
+        labels={},
+    )
+    seeded_db.add(role)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
+
+    sa = _make_service_account(test_user.id)
+    seeded_db.add(sa)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, sa.id, action_filter="step_type:write")
+    names = {p["name"] for p in policies}
+    assert "step_type:write:any:deny:script_python" in names
+    # The service account keeps the built-in step-author allow.
+    assert "step_type:write:any" in names
+
+
+@pytest.mark.asyncio
+async def test_service_account_does_not_inherit_owner_allows(seeded_db: AsyncSession, test_user: User) -> None:
+    """Only step-type write denies are inherited; the owner's other policies stay the owner's."""
+    policy = Policy(
+        name="sa-owner:secret:any",
+        statements=[
+            {"name": "sa-owner:secret:any", "effect": "allow", "actions": ["owner-only-action"], "scope": "any"}
+        ],
+        is_builtin=False,
+        labels={},
+    )
+    seeded_db.add(policy)
+    await seeded_db.flush()
+    role = Role(name=f"owner-role-{uuid4().hex[:8]}", is_builtin=False, policy_names=[policy.name], labels={})
+    seeded_db.add(role)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
+
+    sa = _make_service_account(test_user.id)
+    seeded_db.add(sa)
+    await seeded_db.commit()
+
+    owner_policies = await resolve_effective_policies(seeded_db, test_user.id)
+    assert policy.name in {p["name"] for p in owner_policies}
+
+    sa_policies = await resolve_effective_policies(seeded_db, sa.id)
+    assert policy.name not in {p["name"] for p in sa_policies}
+
+
+@pytest.mark.asyncio
+async def test_service_account_inherits_step_type_deny_through_service_account_chain(
+    seeded_db: AsyncSession, test_user: User
+) -> None:
+    """A service account owned by another service account still reaches the owning user's denies."""
+    role = Role(
+        name=f"no-http-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=["step_type:write:project:deny:http_request"],
+        labels={},
+    )
+    seeded_db.add(role)
+    await seeded_db.flush()
+    project = Project(name=f"chain-proj-{uuid4().hex[:6]}", labels={})
+    seeded_db.add(project)
+    await seeded_db.flush()
+    seeded_db.add(
+        RoleAssignment(
+            principal_id=test_user.id,
+            role_name=role.name,
+            project_id=project.id,
+        )
+    )
+
+    parent_sa = _make_service_account(test_user.id)
+    seeded_db.add(parent_sa)
+    await seeded_db.flush()
+    child_sa = _make_service_account(parent_sa.id)
+    seeded_db.add(child_sa)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, child_sa.id, action_filter="step_type:write")
+    names = {p["name"] for p in policies}
+    assert f"step_type:write:project:deny:http_request@{project.name}" in names

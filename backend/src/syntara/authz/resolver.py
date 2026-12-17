@@ -22,10 +22,14 @@ from syntara.authz.role_conventions import (
     resolve_builtin_policy_statements,
 )
 from syntara.core.models.group import Group, user_groups
+from syntara.workflows.node_kinds import NODE_ACTION_WRITE, NODE_RESOURCE_TYPE
 
 logger = structlog.stdlib.get_logger(__name__)
 
 AUTHENTICATED_GROUP_NAME = "authenticated"
+
+#: The only action whose denies a service account inherits from its owners.
+STEP_TYPE_WRITE_FILTER = f"{NODE_RESOURCE_TYPE}:{NODE_ACTION_WRITE}"
 
 
 def _action_matches(stmt: dict[str, Any], action_accept: set[str] | None) -> bool:
@@ -255,6 +259,8 @@ async def resolve_effective_policies(
     1. Global: principal → groups (including "authenticated") → roles → policies
     2. Global: principal → direct role assignments → policies
     3. Project-scoped: principal + group assignments with project_id set → policies
+    4. Service accounts: the step-type write denies of the users the
+       service account acts for (``_inherit_owner_step_type_denies``)
     """
     seen: set[str] = set()
     result: list[dict[str, Any]] = []
@@ -307,7 +313,75 @@ async def resolve_effective_policies(
                 action_accept=accept,
             )
 
+    if action_filter is None or action_filter.startswith(f"{NODE_RESOURCE_TYPE}:"):
+        await _inherit_owner_step_type_denies(db, principal_id, seen, result)
+
     return result
+
+
+def _is_step_type_write_deny(statement: dict[str, Any]) -> bool:
+    """Return True for a ``step_type:write`` deny-effect statement."""
+    return statement.get("effect") == "deny" and STEP_TYPE_WRITE_FILTER in statement.get("actions", ())
+
+
+async def _service_account_owner_user_ids(db: AsyncSession, service_account_id: UUID) -> list[UUID]:
+    """Collect the users a service account acts for.
+
+    Walks ``created_by``/``updated_by`` from the service account through any
+    service accounts in between (a service account can itself own another one)
+    and returns every user principal on the chain. The visited set keeps the
+    walk finite even if ``updated_by`` links point backwards.
+    """
+    from syntara.core.models.principal import Principal, PrincipalType  # noqa: PLC0415
+    from syntara.service_accounts.models.service_account import ServiceAccount  # noqa: PLC0415
+
+    owner_ids: list[UUID] = []
+    visited: set[UUID] = {service_account_id}
+    queue: list[UUID] = [service_account_id]
+    while queue:
+        current = queue.pop(0)
+        sa_result = await db.exec(select(ServiceAccount).where(ServiceAccount.id == current))
+        sa = sa_result.first()
+        if sa is None:
+            continue
+        for owner_id in (sa.created_by, sa.updated_by):
+            if owner_id is None or owner_id in visited:
+                continue
+            visited.add(owner_id)
+            owner_principal = await db.get(Principal, owner_id)
+            if owner_principal is None:
+                continue
+            if owner_principal.principal_type == PrincipalType.USER:
+                owner_ids.append(owner_id)
+            elif owner_principal.principal_type == PrincipalType.SERVICE_ACCOUNT:
+                queue.append(owner_id)
+    return owner_ids
+
+
+async def _inherit_owner_step_type_denies(
+    db: AsyncSession,
+    principal_id: UUID,
+    seen: set[str],
+    result: list[dict[str, Any]],
+) -> None:
+    """Merge the step-type write denies of a service account's users into its policies.
+
+    A service account acts for the user who created or last administered it,
+    so those users' ``step_type:write`` denies apply to the service account
+    too. Only deny statements for that one action are inherited; allows and
+    every other action stay the service account's own.
+    """
+    owner_ids = await _service_account_owner_user_ids(db, principal_id)
+    for owner_id in owner_ids:
+        owner_policies = await resolve_effective_policies(db, owner_id, action_filter=STEP_TYPE_WRITE_FILTER)
+        for statement in owner_policies:
+            if not _is_step_type_write_deny(statement):
+                continue
+            name = str(statement.get("name", ""))
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            result.append({**statement, "name": name})
 
 
 async def resolve_user_groups(
