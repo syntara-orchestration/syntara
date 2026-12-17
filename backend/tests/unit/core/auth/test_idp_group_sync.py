@@ -6,9 +6,11 @@ from uuid import UUID, uuid4
 
 import jmespath
 import pytest
+from sqlalchemy import Delete, Insert, Select
 
 from syntara.auth.services.idp_group_sync import extract_idp_group_values, match_group_entries, sync_idp_groups
 from syntara.core.models import User, UserIdentity
+from syntara.core.models.group import user_groups, user_idp_groups
 from syntara.identity_providers.models.identity_provider_configuration import (
     OIDCConfiguration,
     OIDCGroupMappingEntry,
@@ -71,6 +73,9 @@ def _make_db_entry(provider_id: UUID, idp_group_value: str, mapped_group_id: UUI
 def _make_mock_db(
     mapping_entries: list[IdpGroupMappingEntry] | None = None,
     users_group: MagicMock | None = None,
+    *,
+    idp_memberships: list[tuple[UUID, UUID]] | None = None,
+    user_group_ids: set[UUID] | None = None,
 ) -> AsyncMock:
     """Create a mock db session.
 
@@ -78,7 +83,7 @@ def _make_mock_db(
     The second call returns the mapping entries (for the
     IdpGroupMappingEntry query). If ``users_group`` is provided, the third
     call returns it (for ``_resolve_users_group``). Remaining calls return
-    empty results.
+    empty results, except when existing IdP and user-group memberships are supplied.
     """
     db = AsyncMock()
     db.begin_nested = MagicMock(return_value=AsyncMock())
@@ -102,6 +107,7 @@ def _make_mock_db(
     async def _exec_side_effect(*args: object, **kwargs: object) -> MagicMock:
         nonlocal call_count
         call_count += 1
+        statement = args[0]
         # Call 1: SELECT ... FOR UPDATE on User row (locking query)
         if call_count == 1:
             return _make_empty_result()
@@ -109,6 +115,19 @@ def _make_mock_db(
             return mapping_result
         if call_count == 3 and users_group is not None:
             return users_group_result
+        if isinstance(statement, Select) and user_idp_groups in statement.get_final_froms():
+            result = MagicMock()
+            idp_rows = idp_memberships or []
+            result.__iter__ = MagicMock(side_effect=lambda: iter(idp_rows))
+            result.all = MagicMock(return_value=idp_rows)
+            return result
+        if isinstance(statement, Select) and user_groups in statement.get_final_froms():
+            result = MagicMock()
+            selected_group_ids = (user_group_ids or set()) & set(statement.compile().params.get("group_id_1", []))
+            user_group_rows = list(selected_group_ids)
+            result.__iter__ = MagicMock(side_effect=lambda: iter(user_group_rows))
+            result.all = MagicMock(return_value=user_group_rows)
+            return result
         return _make_empty_result()
 
     db.exec = AsyncMock(side_effect=_exec_side_effect)
@@ -262,6 +281,122 @@ class TestSyncIdpGroups:
         result = await sync_idp_groups(db, user, identity, {"groups": ["admin", "users"]}, config)
         assert result is True
         assert db.exec.call_count > 1
+
+    @pytest.mark.asyncio
+    async def test_login_through_another_identity_preserves_existing_groups(self) -> None:
+        """A successful login through another provider must not remove prior grants."""
+        user = _make_user()
+        first_provider_id = uuid4()
+        second_provider_id = uuid4()
+        second_identity = _make_identity(user, second_provider_id)
+        second_identity.subject = "second-subject"
+        first_group_id = uuid4()
+        second_group_id = uuid4()
+        config = _make_config(group_jmespath_expression="groups[*]")
+        db = _make_mock_db(
+            mapping_entries=[_make_db_entry(second_provider_id, "developers", second_group_id)],
+            idp_memberships=[(first_group_id, first_provider_id)],
+            user_group_ids={first_group_id},
+        )
+
+        result = await sync_idp_groups(db, user, second_identity, {"groups": ["developers"]}, config)
+
+        assert result is True
+        removed_group_ids = {
+            group_id
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_groups
+            for group_id in call.args[0].compile().params.get("group_id_1", [])
+        }
+        group_deletes = [
+            call.args[0]
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_groups
+        ]
+        assert group_deletes == []
+        assert first_group_id not in removed_group_ids
+        inserted_user_group_ids = {
+            params["group_id"]
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Insert) and call.args[0].table is user_groups
+            for params in call.kwargs["params"]
+        }
+        assert second_group_id in inserted_user_group_ids
+        inserted_tracking_rows = [
+            params
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Insert) and call.args[0].table is user_idp_groups
+            for params in call.kwargs["params"]
+        ]
+        assert {row["identity_provider_id"] for row in inserted_tracking_rows} == {second_provider_id}
+        tracking_deletes = [
+            call.args[0]
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_idp_groups
+        ]
+        assert len(tracking_deletes) == 1
+        assert tracking_deletes[0].compile().params.get("identity_provider_id_1") == second_provider_id
+
+    @pytest.mark.asyncio
+    async def test_provider_sync_removes_only_its_stale_groups(self) -> None:
+        """Refreshing one provider removes its stale grants but keeps other providers' grants."""
+        user = _make_user()
+        current_provider_id = uuid4()
+        other_provider_id = uuid4()
+        identity = _make_identity(user, current_provider_id)
+        current_stale_group_id = uuid4()
+        other_group_id = uuid4()
+        desired_group_id = uuid4()
+        config = _make_config(group_jmespath_expression="groups[*]")
+        db = _make_mock_db(
+            mapping_entries=[_make_db_entry(current_provider_id, "developers", desired_group_id)],
+            idp_memberships=[
+                (current_stale_group_id, current_provider_id),
+                (other_group_id, other_provider_id),
+            ],
+            user_group_ids={current_stale_group_id, other_group_id},
+        )
+
+        result = await sync_idp_groups(db, user, identity, {"groups": ["developers"]}, config)
+
+        assert result is True
+        removed_group_ids = {
+            group_id
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_groups
+            for group_id in call.args[0].compile().params.get("group_id_1", [])
+        }
+        assert removed_group_ids == {current_stale_group_id}
+
+    @pytest.mark.asyncio
+    async def test_shared_group_remains_when_one_provider_stops_granting_it(self) -> None:
+        """A group stays assigned while any provider still tracks that grant."""
+        user = _make_user()
+        current_provider_id = uuid4()
+        other_provider_id = uuid4()
+        identity = _make_identity(user, current_provider_id)
+        shared_group_id = uuid4()
+        desired_group_id = uuid4()
+        config = _make_config(group_jmespath_expression="groups[*]")
+        db = _make_mock_db(
+            mapping_entries=[_make_db_entry(current_provider_id, "developers", desired_group_id)],
+            idp_memberships=[
+                (shared_group_id, current_provider_id),
+                (shared_group_id, other_provider_id),
+            ],
+            user_group_ids={shared_group_id},
+        )
+
+        result = await sync_idp_groups(db, user, identity, {"groups": ["developers"]}, config)
+
+        assert result is True
+        removed_group_ids = {
+            group_id
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_groups
+            for group_id in call.args[0].compile().params.get("group_id_1", [])
+        }
+        assert shared_group_id not in removed_group_ids
 
     @pytest.mark.asyncio
     async def test_handles_nested_jmespath(self):
