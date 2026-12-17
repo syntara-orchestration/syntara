@@ -5,17 +5,23 @@ import { axe } from 'vitest-axe'
 
 vi.mock('../../components/details/shiki-service-loader', () => ({
   getLoadedShikiService: () => ({
-    highlightCode: vi.fn((source: string) => Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))),
+    highlightCode: vi.fn((source: string) =>
+      Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))
+    ),
     highlightCodeSync: vi.fn((source: string) => source.split('\n').map((line) => [{ content: line, style: {} }])),
     isShikiReady: () => true,
     preloadShiki: vi.fn(() => Promise.resolve()),
   }),
-  loadShikiService: vi.fn(() => Promise.resolve({
-    highlightCode: vi.fn((source: string) => Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))),
-    highlightCodeSync: vi.fn((source: string) => source.split('\n').map((line) => [{ content: line, style: {} }])),
-    isShikiReady: () => true,
-    preloadShiki: vi.fn(() => Promise.resolve()),
-  })),
+  loadShikiService: vi.fn(() =>
+    Promise.resolve({
+      highlightCode: vi.fn((source: string) =>
+        Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))
+      ),
+      highlightCodeSync: vi.fn((source: string) => source.split('\n').map((line) => [{ content: line, style: {} }])),
+      isShikiReady: () => true,
+      preloadShiki: vi.fn(() => Promise.resolve()),
+    })
+  ),
 }))
 
 import type { AgentTrace } from './agentTraceTypes'

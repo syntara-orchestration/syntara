@@ -9,6 +9,7 @@ Shared checks for API paths, documentation URLs, nested component definitions, H
 ### `require-http-client-disable-reason`
 
 Requires an explanation after `--` when suppressing `@ansible/no-unapproved-http-client`.
+
 ### `prefer-confirmation-dialog`
 
 Flags raw Modal compositions that appear to be destructive confirmation dialogs. Use `<SynConfirmationDialog>` for consistent UX.
