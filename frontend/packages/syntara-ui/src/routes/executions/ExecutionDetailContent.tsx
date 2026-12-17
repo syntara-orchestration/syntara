@@ -1,12 +1,11 @@
 import { Flex, FlexItem } from '@patternfly/react-core'
 import type { ExecutionsAPI } from '@syntara/contracts'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type React from 'react'
 
 import { SynPanelStack, SynPanelStackItem } from '../../components/layout/SynPanelStack'
 import { ResizableDivider } from '../../components/ResizableDivider'
 import type { PaginationFooterProps } from '../../components/table/PaginationFooter'
-import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useFeatureFlag } from '../../providers/use-feature-flag'
 import type { FilterConfig } from '../../types/filters'
 import { detachPromise } from '../../utils/detachPromise'
@@ -18,6 +17,7 @@ import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
 import { ConnectionBanner } from './ConnectionBanner'
 import styles from './ExecutionDetail.module.css'
+import { useExecutionRunFailureToast } from './hooks/useExecutionRunFailureToast'
 import { useRunDetailsPanelExpand } from './hooks/useRunDetailsPanelExpand'
 import { getRetryDetailSelection } from './retryDetailSelection'
 import { RetryFromFailureSidePanel } from './RetryFromFailureSidePanel'
@@ -90,6 +90,7 @@ type ExecutionDetailContentLayoutProps = Readonly<{
   isPanelExpanded: boolean
   panelExpandControl?: RunDetailsPanelExpandControl
   onResize: (deltaY: number) => void
+  historyPanelQolLayout: boolean
 }>
 
 function ExecutionDetailContentLayout({
@@ -119,6 +120,7 @@ function ExecutionDetailContentLayout({
   isPanelExpanded,
   panelExpandControl,
   onResize,
+  historyPanelQolLayout,
 }: ExecutionDetailContentLayoutProps) {
   const isStale = useExecutionStore((state) => state.isStale)
   const isComplete = useExecutionStore((state) => state.isComplete)
@@ -127,7 +129,7 @@ function ExecutionDetailContentLayout({
     <Flex
       alignItems={{ default: 'alignItemsStretch' }}
       flexWrap={{ default: 'nowrap' }}
-      gap={{ default: 'gapLg' }}
+      gap={{ default: historyPanelQolLayout ? 'gapSm' : 'gapLg' }}
       style={{
         position: 'relative',
         minWidth: 0,
@@ -207,6 +209,7 @@ function ExecutionDetailContentLayout({
           <WorkflowHistoryCard
             executions={executionsQuery.data?.resources ?? []}
             selectedExecutionId={executionId}
+            qolLayout={historyPanelQolLayout}
             onClose={() => {
               detachPromise(
                 navigate({
@@ -258,9 +261,8 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
     onStepSelect,
     currentApprovalNodeId,
   } = props
-  const { showError } = useAlerts()
-  const prevStatusRef = useRef(execution?.status)
   const [panelHeight, setPanelHeight] = useState(300)
+  useExecutionRunFailureToast(execution?.status, workflow?.name)
   const isRunDetailsPanelExpandEnabled = useFeatureFlag('workflow_builder_qol')
   const { isPanelExpanded, panelExpandControl } = useRunDetailsPanelExpand(
     panelHeight,
@@ -315,22 +317,6 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
     />
   ) : undefined
 
-  const showFailureToast = useCallback(() => {
-    showError({
-      title: `${workflow?.name ?? 'Workflow'} run failed`,
-      description: 'View the run logs and copy to the editor to debug within the editor',
-    })
-  }, [workflow?.name, showError])
-
-  useEffect(() => {
-    const prevStatus = prevStatusRef.current
-    prevStatusRef.current = execution?.status
-
-    if (execution?.status === 'failed' && prevStatus && prevStatus !== 'failed') {
-      showFailureToast()
-    }
-  }, [execution?.status, showFailureToast])
-
   const handleResize = useCallback((deltaY: number) => {
     setPanelHeight((prev) => Math.min(600, Math.max(100, prev - deltaY)))
   }, [])
@@ -364,6 +350,7 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
       isPanelExpanded={isPanelExpanded}
       panelExpandControl={panelExpandControl}
       onResize={handleResize}
+      historyPanelQolLayout={isRunDetailsPanelExpandEnabled}
     />
   )
 }

@@ -110,6 +110,7 @@ vi.mock('./useApprovalPermissions', () => ({
     canRead: true,
     canDecide: true,
     isChecking: false,
+    isError: false,
     tooltips: {
       decide: 'To decide on approvals, you need a role with the approval:decide policy.',
     },
@@ -625,10 +626,7 @@ describe('Approvals Component', () => {
   })
 
   describe('Row Expansion', () => {
-    // mockApprovals[0] is pending with no decision_notes, so it has no expand toggle.
-    // Only mockApprovals[1] (approved) and mockApprovals[2] (rejected) are expandable.
-
-    it('does not render an expand toggle for the pending approval with no decision notes', async () => {
+    it('renders an expand toggle only on rows with decision notes', async () => {
       mockApprovalsQuery(mockApprovals)
 
       render(<Approvals />)
@@ -643,7 +641,6 @@ describe('Approvals Component', () => {
 
       render(<Approvals />)
 
-      // First expand toggle belongs to mockApprovals[1] (the first expandable row)
       const expandButtons = await screen.findAllByRole('button', { name: /details/i })
       await user.click(expandButtons[0])
 
@@ -679,7 +676,6 @@ describe('Approvals Component', () => {
       const expandAllButton = await screen.findByRole('button', { name: /expand all/i })
       await user.click(expandAllButton)
 
-      // Both expandable approvals' notes should be visible
       expect(screen.getByText('Approved after review')).toBeInTheDocument()
       expect(screen.getByText('Rejected due to policy violation')).toBeInTheDocument()
     })
@@ -705,7 +701,7 @@ describe('Approvals Component', () => {
       expect(expandAllButton).toBeInTheDocument()
     })
 
-    it('hides the header expand-all toggle when no approvals have decision notes', async () => {
+    it('hides expand controls when no approval has decision notes', () => {
       const pendingOnly = {
         ...mockApprovals[0],
         id: 'no-notes-approval',
@@ -714,9 +710,7 @@ describe('Approvals Component', () => {
 
       render(<Approvals />)
 
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
-      })
+      expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /details/i })).not.toBeInTheDocument()
     })
   })
@@ -1436,6 +1430,7 @@ describe('Approvals Component', () => {
         canRead: true,
         canDecide: true,
         isChecking: false,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },
@@ -1447,6 +1442,7 @@ describe('Approvals Component', () => {
         canRead: false,
         canDecide: false,
         isChecking: true,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },
@@ -1463,6 +1459,7 @@ describe('Approvals Component', () => {
         canRead: false,
         canDecide: false,
         isChecking: false,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },
@@ -1502,6 +1499,7 @@ describe('Approvals Component', () => {
         canRead: true,
         canDecide: false,
         isChecking: false,
+        isError: false,
         tooltips: {
           decide: 'To decide on approvals, you need a role with the approval:decide policy.',
         },

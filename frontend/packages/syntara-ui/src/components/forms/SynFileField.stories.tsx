@@ -1,5 +1,6 @@
-import { Button, Form } from '@patternfly/react-core'
+import { Button, Content, Form } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
+import { useState } from 'react'
 import { fn } from 'storybook/test'
 import { z } from 'zod'
 
@@ -87,4 +88,34 @@ export const WithHint: Story = {
 
 export const Disabled: Story = {
   render: () => <FileFieldDemo isDisabled />,
+}
+
+function OnFileChangeDemo() {
+  const [lastEvent, setLastEvent] = useState('No file chosen yet')
+  const form = useSynForm<StoryFormData>({
+    schema,
+    defaultValues: { file: undefined },
+  })
+
+  return (
+    <Form className={styles.formStory}>
+      <SynForm form={form}>
+        <SynFileField
+          name="file"
+          label="Workflow file"
+          isRequired
+          dropzoneProps={{ accept: { 'application/json': ['.json'] } }}
+          onFileChange={(file) => {
+            setLastEvent(file ? `Selected ${file.name}` : 'Cleared file')
+          }}
+        />
+      </SynForm>
+      <Content data-testid="on-file-change-event">{lastEvent}</Content>
+    </Form>
+  )
+}
+
+/** Demonstrates optional `onFileChange` for reacting to upload and clear outside RHF validation. */
+export const WithOnFileChange: Story = {
+  render: () => <OnFileChangeDemo />,
 }

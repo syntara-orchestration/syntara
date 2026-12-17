@@ -87,7 +87,7 @@ class TestGenericAgentLLMIntegration:
             yield AIMessageChunk(content="éé")
             yield AIMessageChunk(content="x")
 
-        mock_llm_with_tools.astream = stream_response
+        mock_llm.astream = stream_response
         mock_llm.bind_tools.return_value = mock_llm_with_tools
         mock_llm.model_name = "test-model"
         agent = GenericAgent(llm=mock_llm, available_tools=[])

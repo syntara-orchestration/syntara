@@ -7,6 +7,7 @@ import panelStyles from '../../panels/panels.module.css'
 import { StepEditorPanelExpandButton } from '../../panels/StepEditorPanelExpandButton'
 import { useStepEditorPanelLayoutContext } from '../../panels/stepEditorPanelLayoutContextDef'
 
+import stepFormStyles from './stepFormStyles.module.css'
 import styles from './StepFormTabsLayout.module.css'
 import { useStepFormTabBar } from './useStepFormTabBar'
 
@@ -57,7 +58,7 @@ export function StepFormTabsLayout({
   )
 
   return (
-    <Stack hasGutter style={{ height: '100%', minHeight: 0, flex: 1 }}>
+    <Stack hasGutter className={stepFormStyles.nodeFormTabsLayout}>
       <StackItem>
         {panelLayout?.isStepEditorPanelLayoutEnabled ? (
           <div data-testid="step-form-tabs-header" className={panelStyles.panelHeaderGrid}>
@@ -90,9 +91,11 @@ export function StepFormTabsLayout({
           </Flex>
         )}
       </StackItem>
-      <SynPageBody>
-        <Stack hasGutter>
-          <StackItem>{tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}</StackItem>
+      <SynPageBody className={stepFormStyles.nodeFormTabsBody}>
+        <Stack hasGutter className={stepFormStyles.nodeFormParametersStack}>
+          <StackItem className={stepFormStyles.nodeFormParametersItem}>
+            {tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}
+          </StackItem>
         </Stack>
       </SynPageBody>
     </Stack>

@@ -62,20 +62,18 @@ class TestGenericAgentToolAnnotation:
             request_payloads.append(json.loads(request.content))
             return httpx.Response(
                 200,
-                json={
-                    "id": "chatcmpl-test",
-                    "object": "chat.completion",
-                    "created": 1,
-                    "model": "test-model",
-                    "choices": [
-                        {
-                            "index": 0,
-                            "message": {"role": "assistant", "content": "No tools required."},
-                            "finish_reason": "stop",
-                        }
-                    ],
-                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
-                },
+                headers={"content-type": "text/event-stream"},
+                text=(
+                    'data: {"id":"chatcmpl-test","object":"chat.completion.chunk","created":1,'
+                    '"model":"test-model","choices":[{"index":0,"delta":{"role":"assistant"},'
+                    '"finish_reason":null}]}\n\n'
+                    'data: {"id":"chatcmpl-test","object":"chat.completion.chunk","created":1,'
+                    '"model":"test-model","choices":[{"index":0,"delta":{"content":"No tools required."},'
+                    '"finish_reason":null}]}\n\n'
+                    'data: {"id":"chatcmpl-test","object":"chat.completion.chunk","created":1,'
+                    '"model":"test-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+                    "data: [DONE]\n\n"
+                ),
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http_client:
