@@ -25,6 +25,7 @@ def mock_openrouter_llm() -> Generator[MagicMock, None, None]:
         )
     )
     mock_llm.bind_tools = MagicMock(return_value=mock_llm_with_tools)
+    mock_llm.ainvoke = mock_llm_with_tools.ainvoke
     mock_llm.model_name = "mock-model"
 
     mock_compressor = AsyncMock()
