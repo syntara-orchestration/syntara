@@ -31,10 +31,7 @@ def mock_service() -> WorkflowService:
     session.exec.return_value.all.return_value = []
     user = MagicMock()
     user.id = uuid4()
-    service = WorkflowService.__new__(WorkflowService)
-    service.session = session
-    service.user = user
-    return service
+    return WorkflowService(session, user)
 
 
 def _pending_delete_tasks() -> list[asyncio.Task[None]]:
@@ -636,8 +633,11 @@ class TestPublishImplicitUnpublishEvent:
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
+        published_result = MagicMock()
+        published_result.one_or_none.return_value = MagicMock(id=old_published_id, workflow_definition={"triggers": []})
 
         with (
+            patch.object(mock_service.session, "exec", new_callable=AsyncMock, return_value=published_result),
             patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
             patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
             patch.object(mock_service, "_flush_with_duplicate_check", new_callable=AsyncMock),

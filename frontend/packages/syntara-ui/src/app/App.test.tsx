@@ -14,7 +14,8 @@ vi.mock('./tanstackRouter', () => ({ tanstackRouter: {} }))
 // individual tests call mockReturnValue/mockImplementation as needed.
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
-  return { ...actual, RouterProvider: vi.fn() }
+  const { mockCreateLink } = await import('../test/setup')
+  return { ...actual, createLink: mockCreateLink, RouterProvider: vi.fn() }
 })
 
 // Mock auth store so AppLogin immediately renders its children

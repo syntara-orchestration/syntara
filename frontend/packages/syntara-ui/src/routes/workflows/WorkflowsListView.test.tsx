@@ -72,6 +72,31 @@ describe('WorkflowsListView', () => {
       render(<WorkflowsListView {...defaultProps} />)
       expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new')
     })
+
+    it('renders Import workflow as a secondary empty state action', async () => {
+      const user = userEvent.setup()
+      const onImportWorkflow = vi.fn()
+      render(<WorkflowsListView {...defaultProps} onImportWorkflow={onImportWorkflow} />)
+
+      await user.click(screen.getByRole('button', { name: 'Import workflow' }))
+      expect(onImportWorkflow).toHaveBeenCalledOnce()
+    })
+
+    it('does not call onImportWorkflow when import is permission-disabled', async () => {
+      const user = userEvent.setup()
+      const onImportWorkflow = vi.fn()
+      render(
+        <WorkflowsListView
+          {...defaultProps}
+          onImportWorkflow={onImportWorkflow}
+          importWorkflowDisabled
+          importWorkflowTooltip="No permission"
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Import workflow' }))
+      expect(onImportWorkflow).not.toHaveBeenCalled()
+    })
   })
 
   describe('filter empty state', () => {
