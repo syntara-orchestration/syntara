@@ -1,6 +1,8 @@
 import { test, expect, toAppUrl } from './fixtures'
 import { APP_TITLE } from './helpers/appTitle'
+import { filterChipGroup } from './helpers/patternfly'
 import { buildUniqueName, createBasicWorkflowViaApi, deleteWorkflow, openWorkflowInBuilder } from './helpers/workflows'
+import { createWorkflowViaApi, deleteWorkflowViaApi } from './seeds/resources'
 
 test('workflows page toolbar shows Import workflow before Create workflow', async ({ app }) => {
   await app.goto(toAppUrl('/workflows'))
@@ -35,6 +37,50 @@ test('workflows table renders data rows', async ({ app }) => {
   // stronger than not.toHaveCount(0) which only checks DOM presence.
   await expect(workflowsTable.getByLabel(/^Actions for /).locator(':visible')).not.toHaveCount(0)
 })
+
+for (const term of ['9e9248', 'Infinity']) {
+  test(`workflow name filter preserves ${term} across reloads and shared URLs`, async ({ app, context }) => {
+    const workflowName = `${buildUniqueName('e2e-workflow')}-${term}`
+    const workflow = await createWorkflowViaApi(app, { name: workflowName })
+    try {
+      await app.goto(toAppUrl('/workflows'))
+      await app.getByPlaceholder('Filter by name').fill(term)
+      await app.getByRole('button', { name: 'Apply filter' }).click()
+
+      const nameChips = filterChipGroup(app, 'Name')
+      const workflowLink = app.getByRole('grid', { name: 'Workflows table' }).getByRole('link', {
+        name: workflowName,
+        exact: true,
+      })
+      await expect(nameChips.getByText(term, { exact: true })).toBeVisible()
+      await expect(workflowLink).toBeVisible()
+
+      const sharedUrl = app.url()
+      expect(new URL(sharedUrl).searchParams.get('name[contains]')).toBe(term)
+
+      await app.reload()
+      await expect(app).toHaveURL(sharedUrl)
+      await expect(nameChips.getByText(term, { exact: true })).toBeVisible()
+      await expect(workflowLink).toBeVisible()
+
+      const recipient = await context.newPage()
+      try {
+        await recipient.goto(sharedUrl)
+        await expect(recipient).toHaveURL(sharedUrl)
+        await expect(filterChipGroup(recipient, 'Name').getByText(term, { exact: true })).toBeVisible()
+        await expect(
+          recipient
+            .getByRole('grid', { name: 'Workflows table' })
+            .getByRole('link', { name: workflowName, exact: true })
+        ).toBeVisible()
+      } finally {
+        await recipient.close()
+      }
+    } finally {
+      await deleteWorkflowViaApi(app, workflow.id)
+    }
+  })
+}
 
 test('user searches, views, and deletes a workflow', async ({ app }) => {
   test.setTimeout(90_000)
