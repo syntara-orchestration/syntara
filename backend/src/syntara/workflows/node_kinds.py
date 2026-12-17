@@ -12,10 +12,11 @@ from syntara.workflow_core.models import NodeType
 NODE_RESOURCE_TYPE = "step_type"
 NODE_KIND_LABEL = "kind"
 NODE_ACTION_WRITE = "write"
-# Keep system-only types out of the current authoring catalog and display labels.
-_NON_GRANTABLE_NODE_KINDS: frozenset[str] = frozenset({NodeType.INTERNAL_ACTIVITY.value})
+# Step types reserved for system workflows: they stay out of the authoring
+# catalog, and caller-submitted definitions that use them are refused.
+SYSTEM_ONLY_NODE_KINDS: frozenset[str] = frozenset({NodeType.INTERNAL_ACTIVITY.value})
 NODE_KINDS: frozenset[str] = frozenset(
-    node_type.value for node_type in NodeType if node_type.value not in _NON_GRANTABLE_NODE_KINDS
+    node_type.value for node_type in NodeType if node_type.value not in SYSTEM_ONLY_NODE_KINDS
 )
 NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "manual_trigger": "Manual trigger",
@@ -61,6 +62,29 @@ def step_types_in_definitions(definitions: list[Mapping[str, Any]]) -> list[str]
             if isinstance(node, dict) and (labels := node_labels(node))
         }
     )
+
+
+def system_only_kinds_in_definitions(definitions: list[Mapping[str, Any]]) -> list[str]:
+    """Return the system-only step types used in the given workflow definitions.
+
+    Tolerates malformed definitions (collections that are not lists): schema
+    validation reports those, so this check only looks at well-formed entries.
+    """
+    kinds: set[str] = set()
+    for definition in definitions:
+        for collection in ("nodes", "triggers"):
+            entries = definition.get(collection)
+            if not isinstance(entries, list):
+                continue
+            for node in entries:
+                if isinstance(node, dict) and (labels := node_labels(node)):
+                    kinds.add(labels[NODE_KIND_LABEL])
+    return sorted(kinds & SYSTEM_ONLY_NODE_KINDS)
+
+
+def system_only_node_kind_message(kind: str) -> str:
+    """User-safe message for a system-only step type in a caller-submitted definition."""
+    return f"Node type '{kind}' is reserved for system workflows; user-authored workflow definitions cannot contain it."
 
 
 def _validate_kind_labels(labels: object, condition: str) -> str | None:
