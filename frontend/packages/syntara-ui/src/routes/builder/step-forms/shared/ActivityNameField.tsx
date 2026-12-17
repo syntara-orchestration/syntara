@@ -5,7 +5,7 @@ import { useIsVersionView } from '../../VersionViewContext'
 
 import styles from './ActivityNameField.module.css'
 import { StepEditorInlineTitleField } from './StepEditorInlineTitleField'
-import { useStepEditorHeaderLayout } from './stepEditorHeaderLayoutContext'
+import { useStepEditorHeaderLayout } from './useStepEditorHeaderLayout'
 
 type ActivityNameFieldProps<T extends FieldValues & { name?: string }> = {
   fieldId: string

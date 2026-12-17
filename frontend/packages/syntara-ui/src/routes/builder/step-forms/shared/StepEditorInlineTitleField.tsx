@@ -4,6 +4,10 @@ import { useController, type Control, type FieldPath, type FieldValues } from 'r
 
 import styles from './StepEditorInlineTitleField.module.css'
 
+function readNameFieldValue(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
 type StepEditorInlineTitleFieldProps<T extends FieldValues & { name?: string }> = {
   control?: Control<T>
   fieldId: string
@@ -27,7 +31,7 @@ export function StepEditorInlineTitleField<T extends FieldValues & { name?: stri
   const buttonRef = useRef<HTMLButtonElement>(null)
   const label = ariaLabel ?? 'Name'
 
-  const rawValue = typeof field.value === 'string' ? field.value : ''
+  const rawValue = readNameFieldValue(field.value)
   const displayText = rawValue.trim() || placeholder
 
   const focusButton = useCallback(() => {
