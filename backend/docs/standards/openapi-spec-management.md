@@ -95,6 +95,8 @@ The gate compares each spec only against its own prior state on the base ref. A 
 
 ### Detection scope and limitations
 
+The local gate (`backend/scripts/openapi/check-breaking-changes.py`, used by **(Backend) Check OpenAPI Breaking Changes** and the pre-commit hook) and the shared ansible/actions breaking-change check use the same oasdiff configuration: `--fail-on WARN` with the same per-check severity overrides (for example, removing a response enum value is WARN and blocks). Both gates must agree on what counts as breaking, so keep the script's `OASDIFF_FAIL_ON` and `OASDIFF_SEVERITY_LEVELS` in sync with the shared workflow.
+
 Breaking-change detection is delegated entirely to `oasdiff breaking`; there is no secondary classification layer, so coverage equals oasdiff's own ruleset. Two limits follow from this and a green check must **not** be read as full policy compliance:
 
 - **Coverage equals oasdiff.** Categories in the AO REST API Versioning and Deprecation Policy that oasdiff does not model will not be flagged. Audit oasdiff's ruleset against the policy periodically.
