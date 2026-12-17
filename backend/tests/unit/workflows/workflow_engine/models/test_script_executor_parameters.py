@@ -1,6 +1,9 @@
 """Tests for PythonScriptExecutorParameters."""
 
+import pytest
+
 from syntara.workflow_core.models import (
+    BashScriptExecutorParameters,
     PythonScriptExecutorParameters,
 )
 
@@ -62,3 +65,25 @@ class TestPythonScriptExecutorParametersEnvironmentCoercion:
             environment={"A": "str", "B": 1, "C": True, "D": 2.5},  # type: ignore[dict-item]
         )
         assert params.environment == {"A": "str", "B": "1", "C": "true", "D": "2.5"}
+
+
+class TestScriptExecutorParametersCredentialBindings:
+    """Test that script executors do not accept credential bindings."""
+
+    def test_python_rejects_credential_bindings(self) -> None:
+        with pytest.raises(ValueError, match="credential_bindings"):
+            PythonScriptExecutorParameters.model_validate(
+                {
+                    "code": "pass",
+                    "credential_bindings": [],
+                }
+            )
+
+    def test_bash_rejects_credential_bindings(self) -> None:
+        with pytest.raises(ValueError, match="credential_bindings"):
+            BashScriptExecutorParameters.model_validate(
+                {
+                    "code": ":",
+                    "credential_bindings": [],
+                }
+            )
