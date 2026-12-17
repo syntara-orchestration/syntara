@@ -3,7 +3,7 @@
  *
  * Critical paths covered:
  * - Builtin admin sees empty state — no identity-linking controls (UI-24)
- * - Non-builtin local user sees unlinked providers without identity-linking controls (UI-24)
+ * - Non-builtin local user sees the no-linked-identities state without linking controls (UI-24)
  *
  * Uses Playwright route interception to mock API responses. No backend data is
  * created or modified; route intercepts are cleared automatically after each test.
@@ -23,7 +23,7 @@ import {
   mockIdentityProviders,
 } from './utils/mockData'
 
-test.describe('User Detail — Identity Controls (UI-24)', () => {
+test.describe('User Detail — Identity List and Controls (UI-24)', () => {
   /**
    * UI-24 Steps 1–3: Log in as the builtin admin, navigate to Identities tab,
    * verify identity linking controls are not displayed.
@@ -52,7 +52,7 @@ test.describe('User Detail — Identity Controls (UI-24)', () => {
    * UI-24 Steps 4–5 + Expected Result: Log in as a non-builtin local user, navigate to
    * their own Identities tab, and verify identity-linking controls are not shown.
    */
-  test('non-builtin local user — identity-linking controls hidden', async ({ app }) => {
+  test('non-builtin local user sees no linked identities or linking controls', async ({ app }) => {
     await mockUserIdentities(app, NON_BUILTIN_USER_ID)
     await mockUser(app, NON_BUILTIN_USER_ID, nonBuiltinUserResponse)
     // auth/me id matches the page user, but linking is no longer exposed in the UI.
@@ -62,8 +62,9 @@ test.describe('User Detail — Identity Controls (UI-24)', () => {
 
     await app.goto(toAppUrl(`${ACCESS_URL}/${NON_BUILTIN_USER_ID}/identities`))
 
-    // Status column shows "Not connected" for the unlinked provider
-    await expect(app.getByText('Not connected')).toBeVisible()
+    // Unlinked providers are not listed; the empty state explains this.
+    await expect(app.getByRole('heading', { name: 'No linked identities' })).toBeVisible()
+    await expect(app.getByRole('row').filter({ hasText: 'Keycloak' })).not.toBeAttached()
 
     await expect(app.getByRole('button', { name: 'Identity actions' })).not.toBeAttached()
     await expect(app.getByRole('button', { name: 'Transfer identity' })).not.toBeAttached()

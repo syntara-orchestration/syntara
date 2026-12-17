@@ -1100,7 +1100,7 @@ OIDC auto-created users are always created with `auth_type = 'federated'`. Users
 
 ### Self-Service OIDC Linking (Deprecated)
 
-Self-service OIDC linking is deprecated and remains available through the API for compatibility. The API no longer has a corresponding Connect workflow in the Automation Orchestrator UI. Requests to the linking flow receive the identity-linking deprecation headers described above.
+Self-service OIDC linking is deprecated and remains available through the API for compatibility. Identity linking no longer has a corresponding Connect workflow in the Automation Orchestrator UI. Requests to the linking flow receive the identity-linking deprecation headers described above.
 
 API clients can initiate the flow with `GET /api/v1/auth/oidc/authorize?provider_id={provider_id}&flow=link&redirect_to={redirect_to}`. The backend verifies the user's session via the `ao_refresh_token` cookie, encodes `flow_type="link"` and the user ID in the encrypted state parameter, and proceeds through the OIDC callback. On success, it creates a `UserIdentity` for the authenticated user without creating a new session. Built-in users cannot link identity providers.
 
