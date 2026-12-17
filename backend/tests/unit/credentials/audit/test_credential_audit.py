@@ -4,9 +4,12 @@
 
 from uuid import uuid4
 
+import pytest
+
 from syntara.audit.handler import AuditEventHandler
 from syntara.audit.models.audit_event import EventCategory, EventSeverity, EventStatus
 from syntara.audit.models.structured_data import AuditContextData
+from syntara.audit.sanitization import sanitizer
 from syntara.credentials.audit.credential import (
     CredentialClusterRequestedEvent,
     CredentialClusterRequestedHandler,
@@ -316,11 +319,9 @@ class TestCredentialClusterResolvedHandler:
         assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
         assert isinstance(result.structured_data, AuditContextData)
         assert result.structured_data.data_type == "credential-cluster-resolution"
-        assert result.structured_data.credential_id == str(credential_id)
         assert result.structured_data.integration_id == str(integration_id)
         assert result.structured_data.message_id == str(message_id)
         assert result.structured_data.service_identity == "execution-plane"
-        assert "credential" not in result.structured_data.model_dump()
 
 
 class TestCredentialClusterRequestedHandler:
@@ -345,10 +346,8 @@ class TestCredentialClusterRequestedHandler:
         assert result.actor_username == "execution-plane"
         assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
         assert result.structured_data.data_type == "credential-cluster-request"
-        assert result.structured_data.credential_id == str(credential_id)
         assert result.structured_data.integration_id == str(integration_id)
         assert result.structured_data.message_id == str(message_id)
-        assert "credential" not in result.structured_data.model_dump()
 
 
 class TestCredentialClusterResolutionFailedHandler:
@@ -363,6 +362,7 @@ class TestCredentialClusterResolutionFailedHandler:
             integration_id=integration_id,
             message_id=message_id,
             service_identity="execution-plane",
+            error_type="CommandResourceStateError",
             reason="Cluster integration is not eligible for credential resolution",
         )
 
@@ -375,11 +375,9 @@ class TestCredentialClusterResolutionFailedHandler:
         assert result.actor_username == "execution-plane"
         assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
         assert result.structured_data.data_type == "credential-cluster-resolution-failed"
-        assert result.structured_data.credential_id == str(credential_id)
         assert result.structured_data.integration_id == str(integration_id)
         assert result.structured_data.message_id == str(message_id)
-        assert result.structured_data.error_type == "CommandResourceFailure"
-        assert "credential" not in result.structured_data.model_dump()
+        assert result.structured_data.error_type == "CommandResourceStateError"
 
 
 class TestCredentialWorkloadResolvedHandler:
@@ -404,11 +402,9 @@ class TestCredentialWorkloadResolvedHandler:
         assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
         assert isinstance(result.structured_data, AuditContextData)
         assert result.structured_data.data_type == "credential-workload-resolution"
-        assert result.structured_data.credential_id == str(credential_id)
         assert result.structured_data.work_item_id == str(work_item_id)
         assert result.structured_data.message_id == str(message_id)
         assert result.structured_data.service_identity == "execution-plane"
-        assert "credential" not in result.structured_data.model_dump()
 
 
 class TestCredentialWorkloadRequestedHandler:
@@ -433,10 +429,8 @@ class TestCredentialWorkloadRequestedHandler:
         assert result.actor_username == "execution-plane"
         assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
         assert result.structured_data.data_type == "credential-workload-request"
-        assert result.structured_data.credential_id == str(credential_id)
         assert result.structured_data.work_item_id == str(work_item_id)
         assert result.structured_data.message_id == str(message_id)
-        assert "credential" not in result.structured_data.model_dump()
 
 
 class TestCredentialWorkloadResolutionFailedHandler:
@@ -451,6 +445,7 @@ class TestCredentialWorkloadResolutionFailedHandler:
             work_item_id=work_item_id,
             message_id=message_id,
             service_identity="execution-plane",
+            error_type="CommandResourceNotFoundError",
             reason="The addressed AO resource does not exist",
         )
 
@@ -463,8 +458,85 @@ class TestCredentialWorkloadResolutionFailedHandler:
         assert result.actor_username == "execution-plane"
         assert result.resource_urn == f"urn:syntara:credential:{credential_id}"
         assert result.structured_data.data_type == "credential-workload-resolution-failed"
-        assert result.structured_data.credential_id == str(credential_id)
         assert result.structured_data.work_item_id == str(work_item_id)
         assert result.structured_data.message_id == str(message_id)
-        assert result.structured_data.error_type == "CommandResourceFailure"
-        assert "credential" not in result.structured_data.model_dump()
+        assert result.structured_data.error_type == "CommandResourceNotFoundError"
+
+
+@pytest.mark.parametrize(
+    ("handler_type", "event"),
+    [
+        (
+            CredentialClusterResolvedHandler,
+            CredentialClusterResolvedEvent(
+                credential_id=uuid4(),
+                integration_id=uuid4(),
+                message_id=uuid4(),
+                service_identity="execution-plane",
+            ),
+        ),
+        (
+            CredentialClusterRequestedHandler,
+            CredentialClusterRequestedEvent(
+                credential_id=uuid4(),
+                integration_id=uuid4(),
+                message_id=uuid4(),
+                service_identity="execution-plane",
+            ),
+        ),
+        (
+            CredentialClusterResolutionFailedHandler,
+            CredentialClusterResolutionFailedEvent(
+                credential_id=uuid4(),
+                integration_id=uuid4(),
+                message_id=uuid4(),
+                service_identity="execution-plane",
+                error_type="CommandResourceStateError",
+                reason="Cluster integration is not eligible",
+            ),
+        ),
+        (
+            CredentialWorkloadResolvedHandler,
+            CredentialWorkloadResolvedEvent(
+                credential_id=uuid4(),
+                work_item_id=uuid4(),
+                message_id=uuid4(),
+                service_identity="execution-plane",
+            ),
+        ),
+        (
+            CredentialWorkloadRequestedHandler,
+            CredentialWorkloadRequestedEvent(
+                credential_id=uuid4(),
+                work_item_id=uuid4(),
+                message_id=uuid4(),
+                service_identity="execution-plane",
+            ),
+        ),
+        (
+            CredentialWorkloadResolutionFailedHandler,
+            CredentialWorkloadResolutionFailedEvent(
+                credential_id=uuid4(),
+                work_item_id=uuid4(),
+                message_id=uuid4(),
+                service_identity="execution-plane",
+                error_type="CommandResourceNotFoundError",
+                reason="The addressed resource does not exist",
+            ),
+        ),
+    ],
+    ids=[
+        "cluster-resolved",
+        "cluster-requested",
+        "cluster-failed",
+        "workload-resolved",
+        "workload-requested",
+        "workload-failed",
+    ],
+)
+def test_resolution_audit_data_keeps_credential_id_in_urn(handler_type, event) -> None:
+    result = handler_type().handle(event)
+    sanitized_data = sanitizer.sanitize(result.structured_data)
+
+    assert result.resource_urn == f"urn:syntara:credential:{event.credential_id}"
+    assert "credential_id" not in sanitized_data.model_dump()

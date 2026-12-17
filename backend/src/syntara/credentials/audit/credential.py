@@ -82,6 +82,7 @@ class CredentialClusterResolutionFailedEvent:
     integration_id: UUID
     message_id: UUID
     service_identity: str
+    error_type: str
     reason: str
 
 
@@ -113,6 +114,7 @@ class CredentialWorkloadResolutionFailedEvent:
     work_item_id: UUID
     message_id: UUID
     service_identity: str
+    error_type: str
     reason: str
 
 
@@ -196,7 +198,6 @@ class CredentialClusterResolvedHandler(AuditEventHandler[CredentialClusterResolv
         """Map a CredentialClusterResolvedEvent without including credential values."""
         data = AuditContextData(
             data_type="credential-cluster-resolution",
-            credential_id=str(event.credential_id),
             integration_id=str(event.integration_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
@@ -223,7 +224,6 @@ class CredentialClusterRequestedHandler(AuditEventHandler[CredentialClusterReque
         """Map a cluster resolution request without including credential values."""
         data = AuditContextData(
             data_type="credential-cluster-request",
-            credential_id=str(event.credential_id),
             integration_id=str(event.integration_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
@@ -250,11 +250,10 @@ class CredentialClusterResolutionFailedHandler(AuditEventHandler[CredentialClust
         """Map a failed cluster resolution without including credential values."""
         data = AuditContextData(
             data_type="credential-cluster-resolution-failed",
-            credential_id=str(event.credential_id),
             integration_id=str(event.integration_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
-            error_type="CommandResourceFailure",
+            error_type=event.error_type,
             error_message=event.reason,
         )
 
@@ -279,7 +278,6 @@ class CredentialWorkloadResolvedHandler(AuditEventHandler[CredentialWorkloadReso
         """Map a CredentialWorkloadResolvedEvent without including credential values."""
         data = AuditContextData(
             data_type="credential-workload-resolution",
-            credential_id=str(event.credential_id),
             work_item_id=str(event.work_item_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
@@ -306,7 +304,6 @@ class CredentialWorkloadRequestedHandler(AuditEventHandler[CredentialWorkloadReq
         """Map a workload resolution request without including credential values."""
         data = AuditContextData(
             data_type="credential-workload-request",
-            credential_id=str(event.credential_id),
             work_item_id=str(event.work_item_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
@@ -333,11 +330,10 @@ class CredentialWorkloadResolutionFailedHandler(AuditEventHandler[CredentialWork
         """Map a failed workload resolution without including credential values."""
         data = AuditContextData(
             data_type="credential-workload-resolution-failed",
-            credential_id=str(event.credential_id),
             work_item_id=str(event.work_item_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
-            error_type="CommandResourceFailure",
+            error_type=event.error_type,
             error_message=event.reason,
         )
 

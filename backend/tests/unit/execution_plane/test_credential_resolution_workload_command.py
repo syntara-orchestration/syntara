@@ -269,6 +269,7 @@ async def test_workload_credential_command_audits_refused_resolution(
     assert failed.work_item_id == payload.work_item_id
     assert failed.message_id == message.message_id
     assert failed.service_identity == message.source_id
+    assert failed.error_type == "CommandResourceNotFoundError"
     assert failed.reason == "CommandResourceNotFoundError"
 
 

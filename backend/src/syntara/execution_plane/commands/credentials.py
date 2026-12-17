@@ -122,6 +122,7 @@ class CredentialResolveClusterCommandHandler:
                     integration_id=payload.resource_id,
                     message_id=message.message_id,
                     service_identity=message.source_id,
+                    error_type=type(error).__name__,
                     reason=error.detail,
                 )
             )
@@ -253,6 +254,7 @@ class CredentialResolveWorkloadCommandHandler:
                     work_item_id=work_item_id,
                     message_id=message.message_id,
                     service_identity=message.source_id,
+                    error_type=type(error).__name__,
                     reason=reason,
                 )
             )

@@ -165,6 +165,9 @@ async def test_cluster_credential_command_audits_refused_resolution(
         CredentialClusterRequestedEvent,
         CredentialClusterResolutionFailedEvent,
     ]
+    failed_event = dispatch.call_args_list[-1].args[0]
+    assert failed_event.error_type == "CommandResourceStateError"
+    assert failed_event.reason == "Cluster integration is not eligible for credential resolution"
     requested, failed = (call.args[0] for call in dispatch.call_args_list)
     assert requested.credential_id == payload.credential_ref
     assert requested.integration_id == payload.resource_id
@@ -514,6 +517,9 @@ async def test_cluster_credential_command_handler_rejects_invalid_ownership(
         CredentialClusterRequestedEvent,
         CredentialClusterResolutionFailedEvent,
     ]
+    failed_event = dispatch.call_args_list[-1].args[0]
+    assert failed_event.error_type == "CommandResourceStateError"
+    assert failed_event.reason == "Cluster integration is not eligible for credential resolution"
 
 
 async def test_cluster_credential_command_handler_rejects_disabled_integration(
