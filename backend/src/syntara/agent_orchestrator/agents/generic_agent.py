@@ -5,7 +5,6 @@ Handles information queries and questions using LLM via OpenRouter.
 
 import inspect
 import json as _json
-import re
 from collections.abc import AsyncGenerator, Sequence
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, cast
@@ -64,8 +63,8 @@ _INVALID_STREAM_MESSAGE = "The LLM stream returned an invalid response"
 # reasoning models. An OpenAI-compatible gateway that doesn't split this out
 # leaves it in raw_message.text, where the balanced-object scan below would
 # otherwise treat a JSON-shaped fragment drafted mid-reasoning as the answer.
-_CLOSED_REASONING_PREAMBLE_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
-_UNCLOSED_REASONING_PREAMBLE_RE = re.compile(r"<think>.*\Z", re.IGNORECASE | re.DOTALL)
+# Stripping uses a linear scan (not regex) to avoid quadratic backtracking on
+# adversarial inputs with many opening tags and no closing tag.
 
 
 def _raise_invalid_stream() -> NoReturn:
@@ -904,7 +903,7 @@ class GenericAgent(BaseAgent):
 
     @staticmethod
     def _strip_reasoning_preamble(text: str) -> str:
-        """Remove an inline ``<think>...</think>`` reasoning block from answer text.
+        """Remove a leading ``<think>...</think>`` reasoning preamble.
 
         A reasoning model's draft JSON, written out loud while it thinks through
         the answer, can otherwise look like a usable candidate to the balanced-
@@ -912,13 +911,42 @@ class GenericAgent(BaseAgent):
         unterminated tag (the token budget ran out mid-thought) has no usable
         content after it either, so everything from the opening tag on is
         dropped in that case too.
+
+        Only a leading block is stripped — a ``<think>`` that appears inside
+        prose or inside a JSON string value (e.g. ``{\"note\": \"<thinking>\"}``)
+        is left intact. The check requires a complete ``<think>`` opening tag
+        (``>`` or whitespace after ``<think``) so ``<thinking>`` does not
+        trigger truncation. The scan is linear (``str.find``) to avoid quadratic
+        regex backtracking on adversarial inputs with many opening tags.
         """
-        without_closed = _CLOSED_REASONING_PREAMBLE_RE.sub("", text)
-        return _UNCLOSED_REASONING_PREAMBLE_RE.sub("", without_closed)
+        # Find leading preamble after optional whitespace
+        lstrip = text.lstrip()
+        if not lstrip:
+            return text
+        low_lstrip = lstrip.lower()
+        if not low_lstrip.startswith("<think"):
+            return text
+        # After "<think" (6 chars), next char must be ">" or whitespace to avoid "<thinking>"
+        if len(low_lstrip) > 6:
+            nxt = low_lstrip[6]
+            if nxt not in (">", " ", "\t", "\n", "\r", "/"):
+                return text
+        # Find end of opening tag
+        open_end = low_lstrip.find(">")
+        if open_end == -1:
+            return text
+        # Find closing tag
+        close_start = low_lstrip.find("</think>", open_end + 1)
+        prefix_len = len(text) - len(lstrip)
+        if close_start != -1:
+            close_end = close_start + len("</think>")
+            return text[prefix_len + close_end :]
+        # No closing tag — drop from opening to end of text
+        return ""
 
     @staticmethod
     def _json_payload_matching_schema(text: str, response_schema: dict[str, Any]) -> object | None:
-        """Return the first usable JSON object embedded in ``text`` for the schema.
+        """Return a usable JSON object for the schema with conservative provenance.
 
         When a gateway forces the structured result into a tool call, the model's
         answer often remains in the message text — as bare JSON, wrapped in prose,
@@ -931,17 +959,50 @@ class GenericAgent(BaseAgent):
 
         Recovery is object-rooted: array- or primitive-rooted payloads are only
         recovered when they make up the entire answer text, not from prose.
+
+        To avoid returning a quoted object from untrusted context (e.g. a webhook
+        payload the model reproduced in prose) as the agent's own decision, the
+        text fallback is conservative: a stripped whole-text JSON is accepted;
+        otherwise, only a trailing object is considered. Prose-embedded objects
+        that are not at the end of the answer are left to fail the step, and the
+        caller can distinguish this path via ``fallback_strategy_used: text_parse``.
+        When the text contains only JSON objects and whitespace (no prose), the
+        first usable object is still returned to handle concatenated gateway
+        outputs like ``'{\"a\": \"x\"}{}'``.
         """
         text = GenericAgent._strip_reasoning_preamble(text)
         stripped = text.strip()
+        if not stripped:
+            return None
+        # Whole-text JSON is the common case — bare object returned by the model
+        try:
+            payload: object = _json.loads(stripped)
+            if GenericAgent._is_usable_candidate(payload, response_schema):
+                return payload
+        except ValueError:
+            pass
         substrings = GenericAgent._json_object_substrings(text)
-        # A bare top-level JSON object makes the stripped text identical to the
-        # first substring — skip it so the payload is not parsed twice.
-        include_stripped = bool(stripped) and (not substrings or substrings[0] != stripped)
-        candidates: list[str] = ([stripped] if include_stripped else []) + substrings
-        for candidate in candidates:
+        if not substrings:
+            return None
+        # If text is pure JSON objects + whitespace (no prose), allow any object
+        # to handle cases like '{"a": "x"}{}' where the first is the answer
+        remaining = stripped
+        for sub in substrings:
+            remaining = remaining.replace(sub, "", 1)
+        if not remaining.strip():
+            for candidate in substrings:
+                try:
+                    payload = _json.loads(candidate)
+                except ValueError:
+                    continue
+                if GenericAgent._is_usable_candidate(payload, response_schema):
+                    return payload
+        # Otherwise, only consider trailing objects to avoid quoting attacks
+        for substring in reversed(substrings):
+            if not stripped.endswith(substring):
+                continue
             try:
-                payload: object = _json.loads(candidate)
+                payload = _json.loads(substring)
             except ValueError:
                 continue
             if GenericAgent._is_usable_candidate(payload, response_schema):
