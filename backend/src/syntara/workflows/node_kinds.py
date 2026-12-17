@@ -64,8 +64,6 @@ def step_types_in_definitions(definitions: list[Mapping[str, Any]]) -> list[str]
 
 
 def _validate_kind_labels(labels: object, condition: str) -> str | None:
-    if labels is None:
-        return None
     if not isinstance(labels, dict):
         return f"Step type condition '{condition}' must be an object"
     unsupported = set(labels) - {NODE_KIND_LABEL}
@@ -103,7 +101,11 @@ def validate_node_kind_statements(statements: list[dict[str, Any]]) -> str | Non
                 "are supported; step-type evaluation supplies no other condition input."
             )
         for condition in ("resource_labels", "resource_labels_not"):
-            error = _validate_kind_labels(conditions.get(condition), condition)
+            # An absent selector targets every step type; a present one must be an object,
+            # so a null value is refused instead of reading as a wildcard.
+            if condition not in conditions:
+                continue
+            error = _validate_kind_labels(conditions[condition], condition)
             if error:
                 return error
     return None

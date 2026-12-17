@@ -82,6 +82,15 @@ def test_malformed_kind_rejected(kind: object) -> None:
     assert "non-empty string" in error
 
 
+@pytest.mark.parametrize("condition", ["resource_labels", "resource_labels_not"])
+def test_null_kind_selector_rejected(condition: str) -> None:
+    """A null selector value must be an explicit object, not an implicit wildcard."""
+    statements = [{"actions": ["step_type:write"], "conditions": {condition: None}}]
+    error = validate_node_kind_statements(statements)
+    assert error is not None
+    assert "must be an object" in error
+
+
 @pytest.mark.parametrize("conditions", [None, {}, {"resource_labels": {}}, {"resource_labels_not": {}}])
 def test_kind_condition_is_optional(conditions: dict[str, Any] | None) -> None:
     """A statement without kind targets every grantable step type."""
