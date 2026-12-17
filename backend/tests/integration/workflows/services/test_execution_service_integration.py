@@ -6,7 +6,9 @@ workflow execution details (which are tested in tests/integration/workflow/).
 """
 
 import asyncio
+import uuid
 from copy import deepcopy
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -146,12 +148,22 @@ class TestTemporalExecutionServiceIntegration:
         original_dispatch = ep_dispatch_activity._dispatch_to_ep
 
         async def record_dispatch(
-            input_config: dict[str, object],
-            *args: object,
-            **kwargs: object,
+            input_config: dict[str, Any],
+            output_config: dict[str, str] | None,
+            execution_id: uuid.UUID,
+            canvas_node_id: str,
+            execution_target_id: uuid.UUID | None,
+            plugin_name: str,
         ) -> None:
             dispatched_inputs.append(deepcopy(input_config))
-            await original_dispatch(input_config, *args, **kwargs)
+            await original_dispatch(
+                input_config,
+                output_config,
+                execution_id,
+                canvas_node_id,
+                execution_target_id,
+                plugin_name,
+            )
 
         monkeypatch.setattr(ep_dispatch_activity, "_dispatch_to_ep", record_dispatch)
 
