@@ -668,7 +668,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 raise WorkflowNameConflictError(workflow_name) from e
             raise
 
-    async def create_workflow(
+    async def create_workflow(  # noqa: PLR0915
         self,
         name: str,
         description: str | None,
@@ -1517,7 +1517,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             previous_definition=live_definition,
         )
 
-    async def publish_workflow_version(  # noqa: C901, PLR0912, PLR0915
+    async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
         version: int,
