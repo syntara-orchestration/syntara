@@ -34,6 +34,7 @@ def mock_service() -> WorkflowService:
     service = WorkflowService.__new__(WorkflowService)
     service.session = session
     service.user = user
+    service.opa_client = AsyncMock()
     service._check_node_kind_write_permission = AsyncMock()  # type: ignore[method-assign]
     return service
 

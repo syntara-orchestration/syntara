@@ -19,6 +19,7 @@ NODE_KINDS: frozenset[str] = frozenset(
 )
 NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "manual_trigger": "Manual trigger",
+    "form_trigger": "Form trigger",
     "scheduled_trigger": "Schedule trigger",
     "webhook_trigger": "Webhook trigger",
     "eda_trigger": "Event-Driven Ansible trigger",
@@ -31,6 +32,7 @@ NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "aap_workflow_job_template": "AAP Workflow Template",
     "agentic": "Task Agent",
     "approval": "Approval",
+    "form_prompt": "Form prompt",
     "http_request": "REST API",
     "script_python": "Python Script",
     "script_bash": "Bash Script",
