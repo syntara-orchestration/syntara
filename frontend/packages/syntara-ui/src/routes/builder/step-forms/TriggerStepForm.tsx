@@ -28,10 +28,10 @@ import { useTriggerFormSubmit } from './useTriggerFormSubmit'
 
 type TriggerStepFormProps = Readonly<{
   kafkaTriggerId?: string
+  projectId?: string
   onSubmit: (data: TriggerFormData) => void
   initialData?: Partial<TriggerFormData>
   workflowId?: string | null
-  projectId?: string
   onHeaderContentChange?: (content: ReactNode | null) => void
   serverValidationErrors?: ReadonlyArray<{ fieldPath?: string | null; message: string }>
 }>

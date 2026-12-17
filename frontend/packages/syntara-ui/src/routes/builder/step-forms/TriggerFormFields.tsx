@@ -372,7 +372,7 @@ export function TriggerFormFields({
       {triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER && (
         <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
           <Stack hasGutter>
-            <WebhookFields />
+            <WebhookFields projectId={projectId} />
           </Stack>
         </fieldset>
       )}
@@ -380,7 +380,7 @@ export function TriggerFormFields({
       {triggerType === TriggerTypeEnum.EDA_TRIGGER && (
         <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
           <Stack hasGutter>
-            <EdaFields />
+            <EdaFields projectId={projectId} />
           </Stack>
         </fieldset>
       )}

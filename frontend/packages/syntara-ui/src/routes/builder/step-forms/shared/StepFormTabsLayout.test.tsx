@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { FeatureFlagsProvider } from '../../../../providers/feature-flags-provider'
+import { toFeatureFlagKey } from '../../../../utils/feature-flags'
+import { StepEditorPanelLayoutProvider } from '../../panels/StepEditorPanelLayoutContext'
+
+import { StepFormTabBarProvider } from './StepFormTabBarContext'
 import { StepFormTabsLayout } from './StepFormTabsLayout'
+
+const workflowBuilderImprovementsFlagStorageKey = toFeatureFlagKey('workflow_builder_qol')
 
 describe('StepFormTabsLayout', () => {
   it('links each tab to its panel with valid ARIA in both active states', async () => {
@@ -149,6 +156,33 @@ describe('StepFormTabsLayout', () => {
 
       expect(screen.getByText('Settings content')).toBeInTheDocument()
       expect(screen.queryByText('Execution content')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('parameters column header', () => {
+    it('pins expand top-right and keeps Run step with the tabs cluster when panel layout is enabled', () => {
+      localStorage.setItem(workflowBuilderImprovementsFlagStorageKey, 'true')
+
+      render(
+        <FeatureFlagsProvider>
+          <StepEditorPanelLayoutProvider
+            value={{
+              isStepEditorPanelLayoutEnabled: true,
+              sectionLayout: 'split',
+              onSectionLayoutChange: () => undefined,
+            }}
+          >
+            <StepFormTabBarProvider tabBarAction={<button type="button">Run step</button>}>
+              <StepFormTabsLayout parametersContent={<div>Parameter content</div>} />
+            </StepFormTabBarProvider>
+          </StepEditorPanelLayoutProvider>
+        </FeatureFlagsProvider>
+      )
+
+      const header = screen.getByTestId('step-form-tabs-header')
+      expect(header).toContainElement(screen.getByRole('tablist'))
+      expect(header).toContainElement(screen.getByRole('button', { name: 'Run step' }))
+      expect(header).toContainElement(screen.getByRole('button', { name: 'Expand parameters and settings section' }))
     })
   })
 })

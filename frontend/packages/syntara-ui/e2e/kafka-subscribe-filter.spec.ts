@@ -204,7 +204,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       const rejection = app.waitForResponse(
         (response) => response.status() === 422 && response.request().method() === 'PATCH'
       )
-      await app.getByRole('button', { name: 'Save workflow', exact: true }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
       expect((await rejection).request().postDataJSON()).toMatchObject({
         workflow_definition: { triggers: [{ parameters: { filter: { expression: 'input.' } } }] },
       })

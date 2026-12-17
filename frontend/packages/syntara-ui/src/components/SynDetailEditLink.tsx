@@ -1,8 +1,7 @@
-import { Button } from '@patternfly/react-core'
 import { RhUiEditIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 
-import { TanStackRouterButtonLink } from './SynLink'
+import { SynLink } from './SynLink'
 
 type SynDetailEditLinkProps = {
   to: string
@@ -19,14 +18,8 @@ export function SynDetailEditLink({
   icon = <RhUiEditIcon />,
 }: Readonly<SynDetailEditLinkProps>) {
   return (
-    <Button
-      variant="primary"
-      icon={icon}
-      component={TanStackRouterButtonLink}
-      href={to}
-      isAriaDisabled={isAriaDisabled}
-    >
+    <SynLink to={to} variant="primary" icon={icon} isAriaDisabled={isAriaDisabled}>
       {children}
-    </Button>
+    </SynLink>
   )
 }

@@ -225,10 +225,9 @@ export interface components {
       description?: string | null
       /**
        * Project Id
-       * Format: uuid
-       * @description Project to create the service account in
+       * @description Owning project, or null for a global service account
        */
-      project_id: string
+      project_id?: string | null
     }
     /**
      * ServiceAccountListResponse
@@ -285,11 +284,8 @@ export interface components {
       /** Description */
       description?: string | null
       status: components['schemas']['ServiceAccountStatus']
-      /**
-       * Project Id
-       * Format: uuid
-       */
-      project_id: string
+      /** Project Id */
+      project_id: string | null
       /** Project Name */
       project_name?: string | null
       /** Last Authenticated At */
@@ -855,6 +851,8 @@ export interface operations {
         sort?: string | null
         /** @description Include total count in response (expensive) */
         include_total?: boolean
+        /** @description Return readable accounts owned by this project, plus readable global accounts */
+        available_for_project?: string | null
         /** @description Filter by status */
         status?: components['schemas']['ServiceAccountStatus'] | null
         /** @description Filter by name */
