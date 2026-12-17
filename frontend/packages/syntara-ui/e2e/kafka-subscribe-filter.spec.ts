@@ -167,8 +167,6 @@ test.describe('Kafka Subscribe CEL filter', () => {
   test('retains invalid source after rejected save, then preserves corrected source through unrelated edits and whitespace-only removal', async ({
     app,
   }) => {
-    // Four save and reload cycles; the slower CI cluster exceeds the 60s default.
-    test.setTimeout(120_000)
     const { id } = await createWorkflowViaApi({
       app,
       name: buildUniqueName('kafka-cel'),
@@ -206,7 +204,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       const rejection = app.waitForResponse(
         (response) => response.status() === 422 && response.request().method() === 'PATCH'
       )
-      await app.getByRole('button', { name: 'Save workflow', exact: true }).click()
+      await app.getByRole('button', { name: 'Save', exact: true }).click()
       expect((await rejection).request().postDataJSON()).toMatchObject({
         workflow_definition: { triggers: [{ parameters: { filter: { expression: 'input.' } } }] },
       })
