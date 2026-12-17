@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, renderHook, screen, act, waitFor, within } from '@testing-library/react'
+import { render, renderHook, screen, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { identityProvidersClient, usersClient } from '../../../client'
+import { usersClient } from '../../../client'
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 
 import { useDetachIdentity } from './useDetachIdentity'
@@ -19,9 +19,6 @@ vi.mock('../../../client', () => ({
   usersClient: {
     useQuery: vi.fn(),
     useMutation: vi.fn(),
-  },
-  identityProvidersClient: {
-    useQuery: vi.fn(),
   },
   OIDC_AUTHORIZE_PATH: '/api/v1/auth/oidc/authorize',
   authMiddleware: { onRequest: vi.fn() },
@@ -99,19 +96,6 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const mockMutate = vi.fn()
 
-const mockFullProviders = [
-  {
-    id: 'provider-1',
-    name: 'Azure',
-    configuration: { issuer_url: 'https://login.example.com', client_id: 'client-1' },
-  },
-  {
-    id: 'provider-2',
-    name: 'Okta',
-    configuration: { issuer_url: 'https://auth.other.com', client_id: 'client-2' },
-  },
-]
-
 function setupMocks(identities: unknown[] = [], queryOverrides: Record<string, unknown> = {}) {
   vi.mocked(usersClient.useQuery).mockReturnValue({
     data: { resources: identities, next: null, prev: null, total: identities.length },
@@ -125,13 +109,6 @@ function setupMocks(identities: unknown[] = [], queryOverrides: Record<string, u
   vi.mocked(usersClient.useMutation).mockReturnValue({
     mutate: mockMutate,
     isPending: false,
-  })
-
-  vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
-    data: { resources: mockFullProviders, next: null, prev: null },
-    isPending: false,
-    isError: false,
-    error: null,
   })
 }
 
@@ -147,12 +124,6 @@ describe('UserIdentitiesPanel', () => {
     mockMutate.mockClear()
     mockUseUserIdentityPermissions.mockImplementation(() => defaultIdentityPermissions)
     mockUseAuthProviders.mockReturnValue({ providers: [], isLoading: false })
-    vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
-      data: { resources: mockFullProviders, next: null, prev: null },
-      isPending: false,
-      isError: false,
-      error: null,
-    })
   })
 
   // ---- Empty state --------------------------------------------------------
@@ -190,26 +161,13 @@ describe('UserIdentitiesPanel', () => {
       expect(screen.getByRole('columnheader', { name: /Last authenticated/i })).toBeInTheDocument()
     })
 
-    it('renders outline status labels for connected and disconnected identities', () => {
-      const mockProviders = [
-        { id: 'provider-1', name: 'Azure', provider_type: 'oidc' },
-        { id: 'provider-3', name: 'GitHub', provider_type: 'oidc' },
-      ]
-      mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
-      setupMocks(mockIdentities)
-
-      render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
-
-      expect(screen.getByText('Connected', { selector: '.pf-v6-c-label__text' })).toBeInTheDocument()
-      expect(screen.getByText('Not connected', { selector: '.pf-v6-c-label__text' })).toBeInTheDocument()
-    })
-
-    it('shows "Connected" label for linked identities', () => {
+    it('shows the connected status for linked identities', () => {
       setupMocks(mockIdentities)
 
       render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
 
       expect(screen.getByText('Connected')).toBeInTheDocument()
+      expect(screen.queryByText('Not connected')).not.toBeInTheDocument()
     })
 
     it('shows issuer URL for linked identities', () => {
@@ -503,96 +461,37 @@ describe('UserIdentitiesPanel', () => {
     })
   })
 
-  // ---- Unlinked providers -------------------------------------------------
+  // ---- Providers without linked identities -------------------------------
 
-  describe('Unlinked providers', () => {
+  describe('Providers without linked identities', () => {
     const mockProviders = [
       { id: 'provider-1', name: 'Azure', provider_type: 'oidc' },
       { id: 'provider-3', name: 'GitHub', provider_type: 'oidc' },
     ]
 
-    it('shows unlinked providers as "Not connected"', () => {
+    it('hides unlinked providers when the UI no longer offers identity linking', () => {
       mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
-      setupMocks(mockIdentities) // Azure is linked, GitHub is not
+      setupMocks(mockIdentities)
 
       render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
 
-      expect(screen.getByText('Not connected')).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'GitHub' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Azure' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'GitHub' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Not connected')).not.toBeInTheDocument()
     })
 
-    it('renders table when only unlinked providers exist (no identities)', () => {
-      mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
-      setupMocks([])
-
-      render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
-
-      // Should show the table, not the empty state
-      expect(screen.queryByRole('heading', { name: 'No identity providers configured yet' })).not.toBeInTheDocument()
-      // Both providers are unlinked so there are two "Not connected" labels
-      const notConnectedLabels = screen.getAllByText('Not connected')
-      expect(notConnectedLabels).toHaveLength(2)
-      expect(screen.queryByRole('button', { name: 'Identity actions' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('link', { name: /transfer identity/i })).not.toBeInTheDocument()
-    })
-
-    it('shows issuer URL from full provider data for unlinked providers', () => {
-      const mockProvidersFull = [{ id: 'provider-3', name: 'GitHub', provider_type: 'oidc' }]
-      mockUseAuthProviders.mockReturnValue({ providers: mockProvidersFull, isLoading: false })
-      setupMocks([])
-      vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
-        data: {
-          resources: [
-            { id: 'provider-3', name: 'GitHub', configuration: { issuer_url: 'https://github.com/login/oauth' } },
-          ],
-          next: null,
-          prev: null,
-        },
-        isPending: false,
-        isError: false,
-        error: null,
-      })
-
-      render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
-
-      expect(screen.getByText('https://github.com/login/oauth')).toBeInTheDocument()
-    })
-  })
-
-  // ---- Default sort order -------------------------------------------------
-
-  describe('Default sort order', () => {
-    it('renders Connected rows before Not connected rows by default', () => {
-      const mockProviders = [{ id: 'provider-3', name: 'GitHub', provider_type: 'oidc' }]
-      mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
-      setupMocks(mockIdentities) // Azure linked (Connected), GitHub unlinked (Not connected)
-
-      render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
-
-      const connectedLabel = screen.getByText('Connected')
-      const notConnectedLabel = screen.getByText('Not connected')
-
-      // Connected should appear before Not connected in document order
-      expect(connectedLabel.compareDocumentPosition(notConnectedLabel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    })
-  })
-
-  // ---- Dash empty states for unlinked rows --------------------------------
-
-  describe('Unlinked row empty states', () => {
-    it('shows dash in Linked and Last authenticated columns for unlinked providers', () => {
-      const mockProviders = [{ id: 'provider-3', name: 'GitHub', provider_type: 'oidc' }]
+    it('shows an explanatory empty state when providers are configured but none are linked', () => {
       mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
       setupMocks([])
 
       render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
 
-      const cells = screen.getAllByRole('cell')
-      const linkedCell = cells.find((cell) => cell.getAttribute('data-label') === 'Linked')
-      const lastAuthCell = cells.find((cell) => cell.getAttribute('data-label') === 'Last authenticated')
-
-      expect(linkedCell).toHaveTextContent('-')
-      expect(lastAuthCell).toHaveTextContent('-')
+      expect(screen.getByRole('heading', { name: 'No linked identities' })).toBeInTheDocument()
+      expect(
+        screen.getByText(/Identity links can no longer be added or transferred through the UI/i)
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('table', { name: 'User identities table' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Not connected')).not.toBeInTheDocument()
     })
   })
 
@@ -608,7 +507,7 @@ describe('UserIdentitiesPanel', () => {
 
       expect(screen.getByRole('link', { name: 'Azure' })).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Okta' })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'GitHub' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'GitHub' })).not.toBeInTheDocument()
     })
 
     it('shows filter empty state when provider filter matches no rows', async () => {
@@ -626,45 +525,6 @@ describe('UserIdentitiesPanel', () => {
       await waitFor(() => {
         expect(screen.getByText('No results found')).toBeInTheDocument()
       })
-    })
-  })
-
-  // ---- identityProvidersClient resilience ---------------------------------
-
-  describe('identityProvidersClient resilience', () => {
-    it('still renders when identityProvidersClient query errors', () => {
-      const mockProviders = [{ id: 'provider-3', name: 'GitHub', provider_type: 'oidc' }]
-      mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
-      setupMocks([])
-      vi.mocked(identityProvidersClient.useQuery).mockReturnValue({
-        data: undefined,
-        isPending: false,
-        isError: true,
-        error: new Error('Network error'),
-      })
-
-      render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
-
-      // Panel still renders with an empty issuer URL for unlinked rows
-      expect(screen.getByRole('link', { name: 'GitHub' })).toBeInTheDocument()
-      expect(screen.getByText('Not connected')).toBeInTheDocument()
-    })
-
-    it('shows empty issuer URL when provider is not found in full provider list', () => {
-      const mockProviders = [{ id: 'provider-unknown', name: 'Unknown Provider', provider_type: 'oidc' }]
-      mockUseAuthProviders.mockReturnValue({ providers: mockProviders, isLoading: false })
-      setupMocks([]) // mockFullProviders has provider-1 and provider-2, not provider-unknown
-
-      render(<UserIdentitiesPanel userId="user-1" hasPassword={false} />, { wrapper })
-
-      // Renders without crashing; Issuer URL cell will be empty (Truncate content="")
-      const rows = screen.getAllByRole('row')
-      const dataRow = rows[1] // first data row after header
-      const issuerCell = within(dataRow)
-        .getAllByRole('cell')
-        .find((cell) => cell.getAttribute('data-label') === 'Issuer URL')
-      expect(issuerCell).toBeDefined()
-      expect(issuerCell).toHaveTextContent('')
     })
   })
 

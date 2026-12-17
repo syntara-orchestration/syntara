@@ -3,8 +3,9 @@
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
-from syntara.api.constants import API_V1_PATH_PREFIX
 from syntara.core.error_handlers import generic_exception_handler
+
+IDENTITY_LINKING_ATTACH_OPERATION_ID = "attach_user_identity"
 
 IDENTITY_LINKING_DEPRECATION_NOTICE = (
     "Identity linking and transfer are deprecated and unsupported. Existing identity links are unaffected."
@@ -21,20 +22,9 @@ def add_identity_linking_deprecation_notice(response: Response) -> None:
 
 
 def is_identity_linking_attach_request(request: Request) -> bool:
-    """Return whether a request targets the deprecated identity-attach endpoint."""
-    if request.method != "POST":
-        return False
-
-    path_prefix = f"{API_V1_PATH_PREFIX}/users/"
-    if not request.url.path.startswith(path_prefix):
-        return False
-
-    path_parts = request.url.path[len(path_prefix) :].split("/")
-    match path_parts:
-        case [user_id, "identities"] if user_id:
-            return True
-        case _:
-            return False
+    """Return whether the resolved route is the deprecated identity-attach operation."""
+    route = request.scope.get("route")
+    return request.method == "POST" and getattr(route, "operation_id", None) == IDENTITY_LINKING_ATTACH_OPERATION_ID
 
 
 class IdentityLinkingDeprecationMiddleware(BaseHTTPMiddleware):
