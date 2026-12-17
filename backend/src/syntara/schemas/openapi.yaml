@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.7.0
+  version: 1.8.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -35023,6 +35023,11 @@ components:
       description: Schema for the create response — includes one-time plaintext secret(s).
     ServiceAccountCredentialRotateRequest:
       properties:
+        expires_at:
+          description: 'Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.'
+          format: date-time
+          title: Expires At
+          type: string
         grace_period_seconds:
           anyOf:
             - type: integer
