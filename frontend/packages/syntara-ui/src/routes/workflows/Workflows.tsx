@@ -132,6 +132,7 @@ function WorkflowsPageToolbar({
   )
 }
 
+// eslint-disable-next-line max-lines-per-function -- devel's import-workflow props and the branch's project-aware create path merged into one page component
 export default function Workflows() {
   const workflowsDocLink = useDocLink('workflows')
   const { showAlert, showSuccess, showError } = useAlerts()
