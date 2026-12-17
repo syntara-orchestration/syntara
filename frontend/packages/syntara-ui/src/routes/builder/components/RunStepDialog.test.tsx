@@ -2,6 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
+import { z } from 'zod'
+
+const mockEditorJson = z.record(z.string(), z.unknown())
+
+function parseMockEditorJson(value: string): Record<string, unknown> {
+  return mockEditorJson.parse(JSON.parse(value || '{}'))
+}
 
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 
@@ -931,6 +938,44 @@ describe('RunStepDialog', () => {
             },
           })
         })
+
+        it.each([
+          { nodeType: 'form_prompt', port: 'fallback' },
+          { nodeType: 'switch', port: 'case_1' },
+          { nodeType: 'switch', port: 'default' },
+        ])('includes control.next_port for $nodeType predecessors on port $port', async ({ nodeType, port }) => {
+          const props = {
+            isOpen: true,
+            onClose: vi.fn(),
+            nodeId: 'target_node',
+            nodeName: 'Target Task',
+            workflowId: 'wf_123',
+            predecessors: [{ id: 'router_1', name: 'Router', type: nodeType, portTowardTarget: port }],
+          }
+
+          const user = userEvent.setup()
+          render(<RunStepDialog {...props} />, { wrapper })
+          await user.click(screen.getByRole('button', { name: 'Set mock data' }))
+
+          const textarea = screen.getByRole('textbox', { name: /mock json output data/i })
+          await user.clear(textarea)
+          await user.paste(JSON.stringify({ value: 1 }))
+
+          await user.click(screen.getByRole('button', { name: 'Run' }))
+
+          expect(mockPost).toHaveBeenCalledWith('/workflows/{workflow_id}/test', {
+            params: { path: { workflow_id: 'wf_123' } },
+            body: {
+              target_node_id: 'target_node',
+              pre_resolved_nodes: {
+                router_1: { output: { value: 1 }, control: { next_port: port } },
+              },
+              trigger_inputs: {},
+              execute_target: true,
+              trigger_node_id: '',
+            },
+          })
+        })
       })
 
       describe('Regular Task Predecessors (No Control)', () => {
@@ -1214,7 +1259,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Set mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual({ host: '', severity: '' })
+      expect(parseMockEditorJson(textarea.value)).toEqual({ host: '', severity: '' })
     })
 
     it('pre-populates with raw data when schema has no type/properties', async () => {
@@ -1225,7 +1270,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Set mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual(rawData)
+      expect(parseMockEditorJson(textarea.value)).toEqual(rawData)
     })
 
     it('sends trigger data as trigger_inputs, not pre_resolved_nodes', async () => {
@@ -1249,6 +1294,51 @@ describe('RunStepDialog', () => {
       )
     })
 
+    // Pinning mock data on the trigger's own Output panel must be honored when
+    // running a downstream step via "Run step" -> "Use mock data", not silently
+    // replaced with an empty schema template.
+    it('pre-populates mock editor with pinned trigger mock data, not the empty schema template', async () => {
+      const pinnedTriggerProps = {
+        ...triggerPredecessorProps,
+        pinnedMockData: { 'trigger-0': { host: 'web-01', severity: 'high' } },
+      }
+      const user = userEvent.setup()
+      render(<RunStepDialog {...pinnedTriggerProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Use mock data' }))
+
+      const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
+      expect(parseMockEditorJson(textarea.value)).toEqual({
+        host: 'web-01',
+        severity: 'high',
+      })
+    })
+
+    it('submits pinned trigger mock data as trigger_inputs, not the empty schema template', async () => {
+      const pinnedTriggerProps = {
+        ...triggerPredecessorProps,
+        pinnedMockData: { 'trigger-0': { host: 'web-01', severity: 'high' } },
+      }
+      const user = userEvent.setup()
+      render(<RunStepDialog {...pinnedTriggerProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Use mock data' }))
+      await user.click(screen.getByRole('button', { name: 'Run' }))
+
+      await waitFor(() =>
+        expect(mockPost).toHaveBeenCalledWith('/workflows/{workflow_id}/test', {
+          params: { path: { workflow_id: 'wf_123' } },
+          body: {
+            target_node_id: 'step_1',
+            pre_resolved_nodes: {},
+            trigger_inputs: { host: 'web-01', severity: 'high' },
+            execute_target: true,
+            trigger_node_id: '',
+          },
+        })
+      )
+    })
+
     it('pre-populates keyed editor when trigger and regular predecessor coexist', async () => {
       const mixedProps = {
         ...triggerPredecessorProps,
@@ -1264,7 +1354,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Use mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual({
+      expect(parseMockEditorJson(textarea.value)).toEqual({
         'trigger-0': { host: '', severity: '' },
         step_a: { result: 'ok' },
       })

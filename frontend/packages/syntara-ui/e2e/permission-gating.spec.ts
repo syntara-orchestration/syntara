@@ -28,6 +28,7 @@ import {
 } from './helpers/execution-plane'
 import { openRowKebab } from './helpers/patternfly'
 import { buildUniqueName } from './helpers/workflows'
+import { createIntegrationViaApi, deleteIntegrationViaApi } from './seeds/resources'
 import {
   apiRequest,
   createCredentialViaApi,
@@ -187,7 +188,7 @@ test.describe('Permission gating — Navigation visibility', () => {
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
 
     await expect(mainNavGroup(app, 'Configuration')).toBeVisible()
     await expectDockedNavGroupChildLinks(app, 'Configuration', ['Integrations', 'Credentials'], 'Integrations')
@@ -206,7 +207,7 @@ test.describe('Permission gating — Navigation visibility', () => {
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
     await expect(mainNavGroup(viewerApp, 'Configuration')).toBeVisible()
 
     await expect(mainNavGroup(viewerApp, 'System Administration')).not.toBeVisible()
@@ -217,7 +218,7 @@ test.describe('Permission gating — Navigation visibility', () => {
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
     await expect(mainNavGroup(auditorApp, 'Configuration')).toBeVisible()
 
     await expect(mainNavGroup(auditorApp, 'System Administration')).toBeVisible()
@@ -234,7 +235,7 @@ test.describe('Permission gating — Navigation visibility', () => {
 
     await expect(nav.getByRole('link', { name: 'Workflows' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Workflow Runs' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Approvals' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible()
 
     // User has credential read only (no integration) → Configuration is a single nav link.
     await expect(mainNavGroup(userApp, 'Configuration')).toBeVisible()
@@ -484,7 +485,7 @@ test.describe('Permission gating — Workflow actions', () => {
       await viewerApp.goto(toAppUrl('/workflows'))
       await expect(viewerApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const importButton = viewerApp.getByRole('button', { name: /Import workflow/i })
+      const importButton = viewerApp.getByTestId('page-header').getByRole('button', { name: /Import workflow/i })
       await expect(importButton).toBeVisible()
       await expect(importButton).toHaveAttribute('aria-disabled', 'true')
     } finally {
@@ -499,7 +500,7 @@ test.describe('Permission gating — Workflow actions', () => {
       await auditorApp.goto(toAppUrl('/workflows'))
       await expect(auditorApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const importButton = auditorApp.getByRole('button', { name: /Import workflow/i })
+      const importButton = auditorApp.getByTestId('page-header').getByRole('button', { name: /Import workflow/i })
       await expect(importButton).toBeVisible()
       await expect(importButton).toHaveAttribute('aria-disabled', 'true')
     } finally {
@@ -999,6 +1000,65 @@ test.describe('Permission gating — Credential actions', () => {
       )
     } finally {
       await deleteCredentialViaApi(app, credential.id)
+    }
+  })
+})
+
+// ── Action gating — Integrations ─────────────────────────────────────────
+
+test.describe('Permission gating — Integration actions', () => {
+  test('admin: opens edit integration from list kebab', async ({ app }) => {
+    const token = await getAuthToken(app)
+    const integration = await createIntegrationViaApi(app, {
+      name: buildUniqueName('e2e-perm-integ'),
+      token: token ?? undefined,
+    })
+
+    try {
+      await app.goto(toAppUrl('/configuration/integrations'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+
+      const integRow = app
+        .getByRole('grid', { name: 'Integrations' })
+        .getByRole('row', { name: new RegExp(integration.name) })
+      await expect(integRow).toBeVisible({ timeout: 15_000 })
+      await openRowKebab(integRow, /Edit integration/i)
+
+      const editItem = app.getByRole('menuitem', { name: /Edit integration/i })
+      await expect(editItem).toHaveAttribute('href', new RegExp(`/configuration/integrations/${integration.id}/edit`))
+      await editItem.click()
+
+      await expect(app.getByRole('heading', { name: 'Edit integration' })).toBeVisible()
+    } finally {
+      await deleteIntegrationViaApi(app, integration.id)
+    }
+  })
+
+  test('viewer: edit integration row action is aria-disabled with tooltip', async ({ app, viewerApp }) => {
+    const token = await getAuthToken(app)
+    const integration = await createIntegrationViaApi(app, {
+      name: buildUniqueName('e2e-perm-integ'),
+      token: token ?? undefined,
+    })
+
+    try {
+      await viewerApp.goto(toAppUrl('/configuration/integrations'))
+      await expect(viewerApp.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+
+      const integRow = viewerApp
+        .getByRole('grid', { name: 'Integrations' })
+        .getByRole('row', { name: new RegExp(integration.name) })
+      await expect(integRow).toBeVisible({ timeout: 15_000 })
+      await openRowKebab(integRow, /Edit integration/i)
+
+      const editItem = viewerApp.getByRole('menuitem', { name: /Edit integration/i })
+      await expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      await expect(editItem).not.toHaveAttribute('href', /.*/)
+
+      await editItem.hover()
+      await expect(viewerApp.getByRole('tooltip').filter({ hasText: 'integration:update' })).toBeVisible()
+    } finally {
+      await deleteIntegrationViaApi(app, integration.id)
     }
   })
 })

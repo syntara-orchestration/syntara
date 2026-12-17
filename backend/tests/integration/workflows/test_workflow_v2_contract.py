@@ -516,9 +516,10 @@ class TestWorkflowResultResponse:
 class TestNodeSettingsValidation:
     """Validate that workflows with node-level settings validate correctly.
 
-    These tests ensure the schema properly validates all three tiers of node settings:
+    These tests ensure the schema properly validates each tier of node settings:
     - nodeSettingsFull: continue_on_failure + timeout + retry_policy
     - nodeSettingsNoRetry: continue_on_failure + timeout (no retry)
+    - nodeSettingsCofDisabled: disabled + continue_on_failure
     - nodeSettingsCof: continue_on_failure only
 
     Regression coverage for the missing nodeSettings $ref bug from PR #1301.
@@ -742,3 +743,74 @@ class TestNodeSettingsValidation:
         }
         # Should not raise - settings is optional
         self.validator.validate_workflow_definition(defn)
+
+    def test_form_prompt_node_parameters_round_trip(self) -> None:
+        """Form prompt node with full parameters persists and validates correctly."""
+        defn = {
+            "schema_version": "2.1.0",
+            "name": "test-workflow",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "form_1",
+                    "type": "form_prompt",
+                    "parameters": {
+                        "message": "Please fill out the form",
+                        "form_definition": {
+                            "fields": [
+                                {
+                                    "type": "text",
+                                    "value_name": "field1",
+                                    "label": "Field 1",
+                                    "required": True,
+                                },
+                                {
+                                    "type": "number",
+                                    "value_name": "field2",
+                                    "label": "Field 2",
+                                    "required": False,
+                                },
+                            ]
+                        },
+                        "responder_users": ["alice", "bob"],
+                        "responder_groups": ["team-a"],
+                        "response_window": 3600,
+                        "fallback_decision": "fallback",
+                        "submit_label": "Submit",
+                        "success_message": "Thanks!",
+                    },
+                    "settings": {"continue_on_failure": True, "disabled": False},
+                },
+                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo ok"}},
+                {"id": "s2", "type": "script_bash", "parameters": {"code": "echo fallback"}},
+            ],
+            "edges": [
+                {"from": "t1", "to": "form_1"},
+                {"from": "form_1", "to": "s1", "from_port": "submitted"},
+                {"from": "form_1", "to": "s2", "from_port": "fallback"},
+            ],
+        }
+        # Validate
+        self.validator.validate_workflow_definition(defn)
+
+        # Serialize via Pydantic model
+        from syntara.workflows.models.workflow_definition import WorkflowDefinition
+
+        wf = WorkflowDefinition.model_validate(defn)
+        serialized = wf.model_dump(mode="json")
+
+        # Verify round trip
+        assert serialized["nodes"][0]["type"] == "form_prompt"
+        params = serialized["nodes"][0]["parameters"]
+        assert params["message"] == "Please fill out the form"
+        assert len(params["form_definition"]["fields"]) == 2
+        assert params["form_definition"]["fields"][0]["value_name"] == "field1"
+        assert params["form_definition"]["fields"][0]["type"] == "text"
+        assert params["responder_users"] == ["alice", "bob"]
+        assert params["response_window"] == 3600
+        assert params["fallback_decision"] == "fallback"
+
+        # Verify settings tier
+        settings = serialized["nodes"][0]["settings"]
+        assert settings["continue_on_failure"] is True
+        assert settings["disabled"] is False

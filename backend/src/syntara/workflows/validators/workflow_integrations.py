@@ -24,6 +24,7 @@ from syntara.service_accounts.models.service_account import ServiceAccount, avai
 from syntara.tool_manager.models.tool import Tool
 from syntara.workflow_core.models import NodeType, iter_workflow_triggers
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
+from syntara.workflows.validators.form_prompt_responders import collect_form_prompt_responder_findings
 
 _AAP_NODE_TYPES: frozenset[str] = frozenset({NodeType.AAP_JOB_TEMPLATE, NodeType.AAP_WORKFLOW_JOB_TEMPLATE})
 _WEBHOOK_STYLE_TRIGGER_TYPES: frozenset[str] = frozenset({NodeType.WEBHOOK_TRIGGER, NodeType.EDA_TRIGGER})
@@ -449,7 +450,10 @@ async def validate_workflow_references(
     - Import (is_import=True): missing webhook/EDA authorized service accounts are
       removed from the definition with warnings (bindings are skipped).
 
-    Returns warning findings for any resources that were auto-cleared.
+    A form prompt produces an error finding when none of its listed responder users exist
+    and are enabled and none of its listed groups exist, because nobody could respond.
+
+    Returns findings for auto-cleared resources and form prompts nobody could respond to.
     """
     model_integration_ids, model_findings = await _validate_llm_model_references(
         session, workflow_definition, allow_cleanup=is_import
@@ -469,4 +473,5 @@ async def validate_workflow_references(
         previous_definition=previous_definition,
         is_import=is_import,
     )
-    return model_findings + tool_findings + sa_findings
+    responder_findings = await collect_form_prompt_responder_findings(session, workflow_definition)
+    return model_findings + tool_findings + sa_findings + responder_findings

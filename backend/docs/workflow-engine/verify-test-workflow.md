@@ -38,7 +38,8 @@ User clicks "Verify"
         Runs schema version check, required fields check, JSON Schema
         validation, edge reference validation, graph cycle detection,
         orphaned node detection, converge configuration checks,
-        approval configuration checks, and template expression validation.
+        approval configuration checks, form prompt and form trigger
+        configuration checks, and template expression validation.
         Returns structured per-node findings.
 
 Both tiers always run. Frontend and backend errors are merged into

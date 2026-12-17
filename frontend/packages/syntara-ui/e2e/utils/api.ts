@@ -43,4 +43,16 @@ export {
   createServiceAccountViaApi,
   deleteServiceAccountViaApi,
 } from './api-rbac'
-export { pollExecutionStatus, pollApprovalVisible, pollPendingApprovalId, TERMINAL_STATUSES } from './api-executions'
+export {
+  pollExecutionStatus,
+  pollApprovalVisible,
+  pollPendingApprovalId,
+  pollApprovalStatusForExecution,
+  pollApprovalStatusById,
+  pollPendingApprovalForExecution,
+  pollApprovalNameForExecution,
+  pollExecutionTerminalAfterReject,
+  pollFormPromptVisible,
+  cancelExecutionViaApi,
+  TERMINAL_STATUSES,
+} from './api-executions'

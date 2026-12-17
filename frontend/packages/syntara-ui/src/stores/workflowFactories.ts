@@ -3,10 +3,12 @@ import {
   EdgeHandleEnum,
   type Activity,
   type BashScriptActivity,
+  type FormDefinition,
   type NodeSettings,
   type PythonScriptActivity,
 } from '@syntara/contracts'
 
+import { buildFormPromptActivityParameters } from '../routes/builder/utils/formPromptActivityParameters'
 import { buildScriptExecutionProfile, type ScriptAffinity } from '../routes/builder/utils/scriptExecutionProfile'
 import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../utils/parseJsonEnvironment'
@@ -16,6 +18,7 @@ import type { ActivityWithMetadata } from './workflowStoreTypes'
 export {
   createEdaTrigger,
   createEventTrigger,
+  createFormTrigger,
   createManualTrigger,
   createScheduledTrigger,
   createWebhookTrigger,
@@ -376,6 +379,34 @@ export function createApprovalActivity(options: CreateApprovalActivityOptions): 
       ...(approver_users !== undefined && approver_users.length > 0 && { approver_users }),
       ...(approver_groups !== undefined && approver_groups.length > 0 && { approver_groups }),
     },
+    ...(settings ? { settings } : {}),
+  }
+}
+
+export type CreateFormPromptActivityOptions = {
+  id: string
+  name: string
+  form_definition: FormDefinition
+  message?: string | null
+  responder_users?: string[]
+  responder_groups?: string[]
+  response_window?: number | null
+  fallback_decision?: 'submit' | 'fallback' | null
+  submit_label?: string | null
+  success_message?: string | null
+  settings?: Activity['settings']
+}
+
+/**
+ * Create a form_prompt (form step) node (v2).
+ */
+export function createFormPromptActivity(options: CreateFormPromptActivityOptions): Activity {
+  const { id, name, settings, ...parameterInput } = options
+  return {
+    id,
+    type: ActivityTypeEnum.FORM_PROMPT,
+    name,
+    parameters: buildFormPromptActivityParameters(parameterInput),
     ...(settings ? { settings } : {}),
   }
 }
