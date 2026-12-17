@@ -14,6 +14,7 @@ from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.runtime import Runtime
 from pydantic import ValidationError
+from sqlalchemy import update
 
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.audit.llm_interaction import (
@@ -41,15 +42,11 @@ from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES
 
 logger = structlog.stdlib.get_logger(__name__)
-_MAX_AGENT_TURNS = 32
-_MAX_CALLBACK_TEXT = 10_000
-_MAX_AGENT_PAYLOAD_ITEMS = 256
-_MAX_TOOL_CALLS_PER_TURN = 16
-_MAX_TOOL_ARGUMENT_BYTES = 8_192
 
 if TYPE_CHECKING:
     from execution_plane_client.commands.base import CommandPayload
     from langchain_openai import ChatOpenAI
+    from sqlmodel.ext.asyncio.session import AsyncSession
 
     from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
     from syntara.execution_plane.commands.context import AOCommandContext
@@ -101,7 +98,7 @@ class AgentOperationCommandHandler:
         ):
             raise CommandResourceStateError
 
-        result = await self._resolve_operation(invocation, request_context, payload)
+        result = await self._resolve_operation(context.session, invocation, request_context, payload)
         logger.info(
             "Resolved AO Task Agent host operation",
             invocation_id=str(invocation.id),
@@ -126,7 +123,7 @@ class AgentOperationCommandHandler:
             return False
 
     async def _resolve_operation(
-        self, invocation: Invocation, ctx: InvocationContextData, payload: AgentOperation
+        self, session: AsyncSession, invocation: Invocation, ctx: InvocationContextData, payload: AgentOperation
     ) -> dict[str, Any]:
         """Create AO-owned model/tool clients, then resolve the requested operation."""
         executor = InvocationExecutor()
@@ -146,6 +143,13 @@ class AgentOperationCommandHandler:
                 activity_id=ctx.activity_id,
                 activity_name=ctx.activity_name,
             )
+            if payload.operation in {"agent.model.turn", "agent.mcp.call"}:
+                await self._reserve_operation_budget(
+                    session,
+                    invocation,
+                    ctx,
+                    "model" if payload.operation == "agent.model.turn" else "tool",
+                )
             if payload.operation == "agent.model.turn":
                 return await self._model_turn(orchestration.llm, tools, ctx, invocation, payload.payload)
             if payload.operation == "agent.mcp.call":
@@ -154,6 +158,38 @@ class AgentOperationCommandHandler:
         finally:
             if llm_http_client is not None:
                 await llm_http_client.aclose()
+
+    @staticmethod
+    async def _reserve_operation_budget(
+        session: AsyncSession,
+        invocation: Invocation,
+        ctx: InvocationContextData,
+        operation: str,
+    ) -> None:
+        """Atomically count a host callback and enforce its configured budget."""
+        field_name = "model_call_count" if operation == "model" else "tool_call_count"
+        limit_name = "max_model_calls" if operation == "model" else "max_tool_calls"
+        limit = (ctx.input_data or {}).get(limit_name)
+        if limit is None:
+            return
+        if type(limit) is not int or limit < 0:
+            raise CommandResourceStateError
+        if limit == 0:
+            return
+
+        counter = getattr(Invocation, field_name)
+        statement = (
+            update(Invocation)
+            .where(Invocation.id == invocation.id)  # type: ignore[arg-type]
+            .where(counter < limit)
+            .values(**{field_name: counter + 1})
+        )
+        result = await session.exec(statement)
+        if int(cast("Any", result).rowcount or 0) != 1:
+            raise CommandResourceStateError
+        # Commit the reservation before contacting a provider or tool so
+        # concurrent callbacks cannot spend the same remaining allowance.
+        await session.commit()
 
     @staticmethod
     def _tool_definitions(tools: list[Any]) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
@@ -200,11 +236,11 @@ class AgentOperationCommandHandler:
         turn_index = payload.get("turn_index")
         mode = payload.get("mode", "standard")
         raw_messages = payload.get("messages")
-        if type(turn_index) is not int or not 1 <= turn_index <= _MAX_AGENT_TURNS:
+        if type(turn_index) is not int or turn_index < 1:
             raise CommandResourceStateError
         if not isinstance(mode, str) or mode not in {"standard", "structured_direct", "structured_extract"}:
             raise CommandResourceStateError
-        if not isinstance(raw_messages, list) or not raw_messages or len(raw_messages) > _MAX_AGENT_PAYLOAD_ITEMS:
+        if not isinstance(raw_messages, list) or not raw_messages:
             raise CommandResourceStateError
         response_schema = (
             ctx.metadata.response_schema.get_data() if ctx.metadata and ctx.metadata.response_schema else None
@@ -220,7 +256,7 @@ class AgentOperationCommandHandler:
             )
             messages.insert(0, SystemMessage(content=schema_prompt))
         supplied_tools = payload.get("tools", [])
-        if not isinstance(supplied_tools, list) or len(supplied_tools) > _MAX_AGENT_PAYLOAD_ITEMS:
+        if not isinstance(supplied_tools, list):
             raise CommandResourceStateError
         requested_handles: set[str] = set()
         for item in supplied_tools:
@@ -248,8 +284,6 @@ class AgentOperationCommandHandler:
                     lambda: model.ainvoke(messages),
                     model=getattr(llm, "model_name", None),
                 )
-                if len(getattr(raw_result, "tool_calls", []) or []) > _MAX_TOOL_CALLS_PER_TURN:
-                    raise CommandResourceStateError  # noqa: TRY301 -- reject oversized provider tool batches.
             else:
                 structured_llm = llm.with_structured_output(response_schema, method="json_mode", include_raw=True)
                 structured_response = await record_llm_call(
@@ -340,19 +374,9 @@ class AgentOperationCommandHandler:
             handle = handle_by_name.get(name) if isinstance(name, str) else None
             if not isinstance(call_id, str) or not handle or not isinstance(arguments, dict):
                 raise CommandResourceStateError
-            if len(json.dumps(arguments, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > (
-                _MAX_TOOL_ARGUMENT_BYTES
-            ):
-                raise CommandResourceStateError
             wire_tool_calls.append({"tool_call_id": call_id, "handle": handle, "name": name, "arguments": arguments})
             tool_calls.append({"id": call_id, "name": name, "args": arguments, "type": "tool_call"})
-        content = str(getattr(raw_result, "text", "") or "")[:_MAX_CALLBACK_TEXT]
-        if (
-            parsed_output is not None
-            and len(json.dumps(parsed_output, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-            > _MAX_CALLBACK_TEXT
-        ):
-            raise CommandResourceStateError
+        content = str(getattr(raw_result, "text", "") or "")
         assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
         token_entry = (
             GenericAgent._build_token_usage_entry(raw_result)  # noqa: SLF001 -- reuse AO's token usage normalization.
@@ -431,7 +455,7 @@ class AgentOperationCommandHandler:
             or not isinstance(call_id, str)
             or not call_id
             or type(turn_index) is not int
-            or not 1 <= turn_index <= _MAX_AGENT_TURNS
+            or turn_index < 1
         ):
             raise CommandResourceStateError
         _definitions, by_id, _handle_by_name = self._tool_definitions(tools)
@@ -471,4 +495,4 @@ class AgentOperationCommandHandler:
             if isinstance(tool_message.content, str)
             else json.dumps(tool_message.content, ensure_ascii=False, default=str)
         )
-        return {"content": content[:_MAX_CALLBACK_TEXT], "is_error": tool_message.status == "error"}
+        return {"content": content, "is_error": tool_message.status == "error"}

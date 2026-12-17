@@ -14,7 +14,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.8.0
+  version: 1.9.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -36430,6 +36430,20 @@ components:
           type: array
           description: Tool UUIDs to make available when tool_selection_strategy is SELECTED
           title: Tool Selections
+        max_model_calls:
+          anyOf:
+            - minimum: 0.0
+              type: integer
+            - type: 'null'
+          title: Max Model Calls
+          description: Step-level maximum model calls. Overrides the global task-agent limit when set; 0 means no limit, and null inherits the global limit.
+        max_tool_calls:
+          anyOf:
+            - minimum: 0.0
+              type: integer
+            - type: 'null'
+          title: Max Tool Calls
+          description: Step-level maximum MCP tool calls. Overrides the global task-agent limit when set; 0 means no limit, and null inherits the global limit.
       type: object
       required:
         - prompt

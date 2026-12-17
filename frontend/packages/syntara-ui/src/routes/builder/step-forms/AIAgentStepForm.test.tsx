@@ -219,6 +219,58 @@ describe('AIAgentStepForm', () => {
     expect(screen.getByLabelText('Tools')).toBeInTheDocument()
   })
 
+  it('shows and submits task-agent call limits', async () => {
+    renderWithHeader(
+      <AIAgentStepForm
+        onSubmit={mockOnSubmit}
+        initialData={{
+          name: 'Existing Agent',
+          llm_model_id: 'model-1',
+          max_model_calls: 8,
+          max_tool_calls: 12,
+        }}
+      />
+    )
+
+    expect(screen.getByRole('spinbutton', { name: 'Maximum model calls' })).toHaveValue(8)
+    expect(screen.getByRole('spinbutton', { name: 'Maximum tool calls' })).toHaveValue(12)
+
+    fireEvent.submit(screen.getByTestId('ai-agent-step-form'))
+
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining({ max_model_calls: 8, max_tool_calls: 12 }))
+    })
+  })
+
+  it('allows zero for unlimited task-agent call limits', async () => {
+    renderWithHeader(
+      <AIAgentStepForm
+        onSubmit={mockOnSubmit}
+        initialData={{ name: 'Existing Agent', llm_model_id: 'model-1', max_model_calls: 0, max_tool_calls: 0 }}
+      />
+    )
+
+    fireEvent.submit(screen.getByTestId('ai-agent-step-form'))
+
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining({ max_model_calls: 0, max_tool_calls: 0 }))
+    })
+  })
+
+  it('rejects negative task-agent call limits', async () => {
+    renderWithHeader(
+      <AIAgentStepForm
+        onSubmit={mockOnSubmit}
+        initialData={{ name: 'Existing Agent', llm_model_id: 'model-1', max_model_calls: -1 }}
+      />
+    )
+
+    fireEvent.submit(screen.getByTestId('ai-agent-step-form'))
+
+    expect(await screen.findByText('Enter a non-negative whole number')).toBeInTheDocument()
+    expect(mockOnSubmit).not.toHaveBeenCalled()
+  })
+
   it('hides credential section when no model is selected', () => {
     renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} projectId="project-789" />)
 

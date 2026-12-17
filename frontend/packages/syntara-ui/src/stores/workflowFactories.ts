@@ -151,6 +151,8 @@ export type CreateAgenticActivityOptions = {
   fileIds?: string[]
   credentialId?: string
   responseSchema?: Record<string, unknown>
+  maxModelCalls?: number
+  maxToolCalls?: number
   settings?: NodeSettings
 }
 
@@ -169,6 +171,8 @@ export function createAgenticActivity(options: CreateAgenticActivityOptions): Ac
     fileIds,
     credentialId,
     responseSchema,
+    maxModelCalls,
+    maxToolCalls,
     settings,
   } = options
   const config: Record<string, unknown> = {}
@@ -188,6 +192,8 @@ export function createAgenticActivity(options: CreateAgenticActivityOptions): Ac
   if (fileIds && fileIds.length > 0) config.file_ids = fileIds
   if (credentialId) config.credential_id = credentialId
   if (responseSchema) config.response_schema = responseSchema
+  if (maxModelCalls !== undefined) config.max_model_calls = maxModelCalls
+  if (maxToolCalls !== undefined) config.max_tool_calls = maxToolCalls
 
   return {
     id,

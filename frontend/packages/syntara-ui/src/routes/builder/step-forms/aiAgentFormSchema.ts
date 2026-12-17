@@ -1,6 +1,14 @@
 import { z } from 'zod'
 
+import { optionalNumber } from './shared/formSchemaUtils'
 import { stepSettingsSchema } from './shared/stepSettingsSchema'
+
+const nonNegativeWholeNumber = optionalNumber
+  .optional()
+  .refine(
+    (value) => value === undefined || (Number.isInteger(value) && value >= 0),
+    'Enter a non-negative whole number'
+  )
 
 /**
  * Zod schema for the AI Agent step form.
@@ -13,6 +21,8 @@ export const aiAgentFormSchema = z
     prompt: z.string().optional(),
     tool_selection_strategy: z.enum(['ALL', 'NONE', 'SELECTED']).optional(),
     tool_selections: z.array(z.string()).optional(),
+    max_model_calls: nonNegativeWholeNumber,
+    max_tool_calls: nonNegativeWholeNumber,
     integration_connections: z.array(z.object({ integration_id: z.string(), credential_id: z.string() })).optional(),
     credential_id: z.string().optional(),
     responseSchema: z.string().optional(),

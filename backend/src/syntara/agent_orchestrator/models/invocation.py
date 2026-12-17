@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 from uuid import UUID
 
 from pydantic import ConfigDict
-from sqlalchemy import Index, String, Text
+from sqlalchemy import Column, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import DateTime
 from sqlmodel import Field, SQLModel
@@ -152,6 +152,19 @@ class Invocation(UserOwnedResource, table=True):
         default=None,
         sa_type=JSONB,
         description="Persisted agent trace steps (reasoning, tool calls, tool results, final answer)",
+    )
+
+    # Private counters enforce administrator and step-level budgets at the
+    # host callback boundary. They are excluded from API serialization.
+    model_call_count: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default="0"),
+        exclude=True,
+    )
+    tool_call_count: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default="0"),
+        exclude=True,
     )
 
     # Model identification

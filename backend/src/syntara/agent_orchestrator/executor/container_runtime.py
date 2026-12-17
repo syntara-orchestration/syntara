@@ -49,7 +49,6 @@ from syntara.workflows.models.execution import Execution
 logger = structlog.stdlib.get_logger(__name__)
 _PLUGIN_NAME = "ao-task-agent"
 _STEP_IDENTITY = "syntara.ao-task-agent.ao-task-agent"
-_MAX_MODEL_CALLS = 8
 _DIGEST_PINNED_IMAGE = re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
 
 
@@ -166,8 +165,11 @@ async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves 
         ],
         "tools": tool_inputs,
         "response_schema": response_schema,
-        "max_model_calls": _MAX_MODEL_CALLS,
     }
+    for limit_name in ("max_model_calls", "max_tool_calls"):
+        limit = (ctx.input_data or {}).get(limit_name)
+        if limit is not None:
+            inputs[limit_name] = limit
     agent_started = asyncio.get_running_loop().time()
     AuditEventDispatcher.dispatch(
         AgentExecutionEvent(

@@ -30,6 +30,8 @@ vi.mock('../../../stores/useWorkflowStore', async (importOriginal) => ({
       ...(options.prompt && { prompt: options.prompt }),
       ...(options.llmModelId && { llm_model_id: options.llmModelId }),
       ...(options.fileIds && options.fileIds.length > 0 && { file_ids: options.fileIds }),
+      ...(options.maxModelCalls !== undefined && { max_model_calls: options.maxModelCalls }),
+      ...(options.maxToolCalls !== undefined && { max_tool_calls: options.maxToolCalls }),
     },
   })),
 }))
@@ -62,6 +64,8 @@ vi.mock('../step-forms/AIAgentStepForm', () => ({
       integration_connections?: { integration_id: string; credential_id: string }[]
       credential_id?: string
       responseSchema?: string
+      max_model_calls?: number
+      max_tool_calls?: number
     }
     existingFileIds?: string[]
     submitButtonText?: string
@@ -73,6 +77,8 @@ vi.mock('../step-forms/AIAgentStepForm', () => ({
       <div data-testid="initial-tool-selections">{(initialData?.tool_selections ?? []).join(', ')}</div>
       <div data-testid="initial-credential-id">{initialData?.credential_id ?? ''}</div>
       <div data-testid="initial-response-schema">{initialData?.responseSchema ?? ''}</div>
+      <div data-testid="initial-max-model-calls">{initialData?.max_model_calls ?? ''}</div>
+      <div data-testid="initial-max-tool-calls">{initialData?.max_tool_calls ?? ''}</div>
       <div data-testid="initial-integration-connections">
         {String((initialData?.integration_connections ?? []).length)}
       </div>
@@ -83,6 +89,8 @@ vi.mock('../step-forms/AIAgentStepForm', () => ({
             llm_model_id: 'test-model-uuid',
             prompt: 'Updated prompt',
             tool_selections: ['calculator', 'web_search'],
+            max_model_calls: 8,
+            max_tool_calls: 12,
             integration_connections: [],
             fileIds: existingFileIds ?? [],
             settings: { timeout: 30 },
@@ -115,10 +123,15 @@ describe('AIAgentStepDetails Component', () => {
       parameters: {
         llm_model_id: 'original-model-uuid',
         prompt: 'Original prompt',
+        max_model_calls: 8,
+        max_tool_calls: 12,
       },
     }
 
     render(<AIAgentStepDetails taskData={taskData} nodeId="agent-1" onClose={mockOnClose} />)
+
+    expect(screen.getByTestId('initial-max-model-calls')).toHaveTextContent('8')
+    expect(screen.getByTestId('initial-max-tool-calls')).toHaveTextContent('12')
 
     await user.click(screen.getByTestId('submit-button'))
 
@@ -133,6 +146,8 @@ describe('AIAgentStepDetails Component', () => {
           llm_model_id: 'test-model-uuid',
           prompt: 'Updated prompt',
           tool_selections: ['calculator', 'web_search'],
+          max_model_calls: 8,
+          max_tool_calls: 12,
         }),
       })
     )

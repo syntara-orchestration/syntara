@@ -546,6 +546,22 @@ class AgenticExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel,
         default_factory=list,
         description="Tool UUIDs to make available when tool_selection_strategy is SELECTED",
     )
+    max_model_calls: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Step-level maximum model calls. Overrides the global task-agent limit when set; "
+            "0 means no limit, and null inherits the global limit."
+        ),
+    )
+    max_tool_calls: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Step-level maximum MCP tool calls. Overrides the global task-agent limit when set; "
+            "0 means no limit, and null inherits the global limit."
+        ),
+    )
 
     @field_validator("llm_model_id", "credential_id")
     @classmethod

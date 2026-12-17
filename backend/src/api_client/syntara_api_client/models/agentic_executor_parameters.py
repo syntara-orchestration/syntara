@@ -40,6 +40,10 @@ class AgenticExecutorParameters:
         tool_selection_strategy (AgenticExecutorParametersToolSelectionStrategyType0 | None | Unset): ALL (all enabled
             tools), NONE (no tools), or SELECTED (specific tools from tool_selections)
         tool_selections (list[str] | Unset): Tool UUIDs to make available when tool_selection_strategy is SELECTED
+        max_model_calls (int | None | Unset): Step-level maximum model calls. Overrides the global task-agent limit when
+            set; 0 means no limit, and null inherits the global limit.
+        max_tool_calls (int | None | Unset): Step-level maximum MCP tool calls. Overrides the global task-agent limit
+            when set; 0 means no limit, and null inherits the global limit.
     """
 
     prompt: str
@@ -52,6 +56,8 @@ class AgenticExecutorParameters:
     integration_connections: list[IntegrationConnectionConfig] | None | Unset = UNSET
     tool_selection_strategy: AgenticExecutorParametersToolSelectionStrategyType0 | None | Unset = UNSET
     tool_selections: list[str] | Unset = UNSET
+    max_model_calls: int | None | Unset = UNSET
+    max_tool_calls: int | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -122,6 +128,18 @@ class AgenticExecutorParameters:
         if not isinstance(self.tool_selections, Unset):
             tool_selections = self.tool_selections
 
+        max_model_calls: int | None | Unset
+        if isinstance(self.max_model_calls, Unset):
+            max_model_calls = UNSET
+        else:
+            max_model_calls = self.max_model_calls
+
+        max_tool_calls: int | None | Unset
+        if isinstance(self.max_tool_calls, Unset):
+            max_tool_calls = UNSET
+        else:
+            max_tool_calls = self.max_tool_calls
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -147,6 +165,10 @@ class AgenticExecutorParameters:
             field_dict["tool_selection_strategy"] = tool_selection_strategy
         if tool_selections is not UNSET:
             field_dict["tool_selections"] = tool_selections
+        if max_model_calls is not UNSET:
+            field_dict["max_model_calls"] = max_model_calls
+        if max_tool_calls is not UNSET:
+            field_dict["max_tool_calls"] = max_tool_calls
 
         return field_dict
 
@@ -261,6 +283,24 @@ class AgenticExecutorParameters:
 
         tool_selections = cast(list[str], d.pop("tool_selections", UNSET))
 
+        def _parse_max_model_calls(data: object) -> int | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(int | None | Unset, data)
+
+        max_model_calls = _parse_max_model_calls(d.pop("max_model_calls", UNSET))
+
+        def _parse_max_tool_calls(data: object) -> int | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(int | None | Unset, data)
+
+        max_tool_calls = _parse_max_tool_calls(d.pop("max_tool_calls", UNSET))
+
         agentic_executor_parameters = cls(
             prompt=prompt,
             agent=agent,
@@ -272,6 +312,8 @@ class AgenticExecutorParameters:
             integration_connections=integration_connections,
             tool_selection_strategy=tool_selection_strategy,
             tool_selections=tool_selections,
+            max_model_calls=max_model_calls,
+            max_tool_calls=max_tool_calls,
         )
 
         agentic_executor_parameters.additional_properties = d

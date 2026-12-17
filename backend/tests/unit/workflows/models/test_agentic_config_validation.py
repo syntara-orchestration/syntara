@@ -16,6 +16,21 @@ VALID_UUID = "550e8400-e29b-41d4-a716-446655440000"
 VALID_UUID_2 = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
 
 
+class TestAgentCallBudgets:
+    """Call budgets use zero for unlimited and null for inheritance."""
+
+    def test_zero_is_accepted_as_unlimited(self) -> None:
+        config = AgenticExecutorParameters(prompt="test", max_model_calls=0, max_tool_calls=0)
+
+        assert config.max_model_calls == 0
+        assert config.max_tool_calls == 0
+
+    @pytest.mark.parametrize("field", ["max_model_calls", "max_tool_calls"])
+    def test_negative_budget_is_rejected(self, field: str) -> None:
+        with pytest.raises(ValidationError):
+            AgenticExecutorParameters.model_validate({"prompt": "test", field: -1})
+
+
 class TestToolSelectionsUUIDValidation:
     """Validate that tool_selections entries must be valid UUIDs or template expressions."""
 

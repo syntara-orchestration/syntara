@@ -13,6 +13,8 @@ _NEW_KEYS = [
     "workflow_engine.agentic_timeout_seconds",
     "workflow_engine.max_prompt_length",
     "agentic.max_completion_tokens",
+    "agentic.max_model_calls",
+    "agentic.max_tool_calls",
     "workflow_engine.script_max_output_kb",
 ]
 
@@ -53,6 +55,14 @@ class TestNewCatalogEntries:
         assert d.category == SettingCategory.AI_LLM
         assert d.value_type == SettingValueType.INTEGER
         assert d.default_value == 0
+
+    @pytest.mark.parametrize("key", ["agentic.max_model_calls", "agentic.max_tool_calls"])
+    def test_task_agent_call_limits_default_to_unlimited(self, key: str) -> None:
+        d = _catalog_by_key[key]
+        assert d.category == SettingCategory.AI_LLM
+        assert d.value_type == SettingValueType.INTEGER
+        assert d.default_value == 0
+        assert d.validation_schema == {"min": 0}
 
     def test_script_max_output_kb(self) -> None:
         d = _catalog_by_key["workflow_engine.script_max_output_kb"]

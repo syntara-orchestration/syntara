@@ -527,6 +527,18 @@ describe('workflowFactories', () => {
         expect(activity.parameters.file_ids).toEqual(['file-1', 'file-2'])
       })
 
+      it('creates an agentic activity with task-agent call limits', () => {
+        const activity = createAgenticActivity({
+          id: 'agent-1',
+          name: 'Task Agent',
+          maxModelCalls: 8,
+          maxToolCalls: 12,
+        })
+
+        expect(activity.parameters.max_model_calls).toBe(8)
+        expect(activity.parameters.max_tool_calls).toBe(12)
+      })
+
       it('does not include tool strategy when toolSelectionStrategy is undefined', () => {
         const activity = createAgenticActivity({ id: 'agent-1', name: 'Task Agent' })
 

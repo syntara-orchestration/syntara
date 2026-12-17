@@ -41,6 +41,8 @@ export default function registerAIAgentStep() {
             fileIds: data.fileIds?.length > 0 ? data.fileIds : undefined,
             credentialId: data.credential_id ?? undefined,
             responseSchema: data.parsedResponseSchema,
+            maxModelCalls: data.max_model_calls,
+            maxToolCalls: data.max_tool_calls,
             settings: data.settings,
           })
         )
