@@ -73,7 +73,11 @@ from syntara.workflows.models.validation_finding import (
 )
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
-from syntara.workflows.node_kinds import step_types_in_definitions
+from syntara.workflows.node_kinds import (
+    step_types_in_definitions,
+    system_only_kinds_in_definitions,
+    system_only_node_kind_message,
+)
 from syntara.workflows.node_permissions import check_node_kind_write_permission
 from syntara.workflows.services.form_response_schema import prepare_workflow_definition_for_persistence
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
@@ -147,6 +151,21 @@ def reset_workflow_creation_counters() -> None:
 def _has_validation_issues(result: ValidationResult) -> bool:
     """Return True when the validation result has errors or warnings."""
     return result.error_count > 0 or result.warning_count > 0
+
+
+def _reject_system_only_node_kinds(workflow_definition: dict[str, Any]) -> None:
+    """Refuse system-only step types in a definition submitted by a caller.
+
+    These step types power the system workflows seeded at startup and are not
+    part of the authoring catalog, so no authoring policy governs them: a
+    caller-submitted definition that uses one is refused outright, on every
+    submission path. The system workflows themselves are seeded directly and
+    never pass through here.
+    """
+    kinds = system_only_kinds_in_definitions([workflow_definition])
+    if kinds:
+        msg = " ".join(system_only_node_kind_message(kind) for kind in kinds)
+        raise SafeValueError(msg)
 
 
 class WorkflowConvertResourceMixin(ConvertResourceMixin):
@@ -732,6 +751,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             msg = f"Cannot create workflows in built-in project '{project.name}'"
             raise BuiltinProtectionError(msg)
 
+        _reject_system_only_node_kinds(workflow_definition)
         await check_node_kind_write_permission(
             self.session,
             self.opa_client,
@@ -1336,6 +1356,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             If identical, no new version is created (returns None).
 
         """
+        _reject_system_only_node_kinds(workflow_definition)
         await self._check_node_kind_write_permission(workflow, "save workflow", workflow_definition)
         recorder = get_metrics_recorder()
         previous_version = await self._get_version_or_none(workflow.id, workflow.current_version)
@@ -1551,6 +1572,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         previous_definition: dict[str, Any] | None = target_version.workflow_definition
         if workflow_definition is not None:
+            _reject_system_only_node_kinds(workflow_definition)
             await self._check_node_kind_write_permission(
                 workflow,
                 "save and publish workflow",

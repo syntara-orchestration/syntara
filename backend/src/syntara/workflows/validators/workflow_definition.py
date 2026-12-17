@@ -36,6 +36,7 @@ from syntara.workflows.models.validation_finding import (
     ValidationResult,
     ValidationSeverity,
 )
+from syntara.workflows.node_kinds import system_only_kinds_in_definitions, system_only_node_kind_message
 from syntara.workflows.validators.template_expressions import check_template_expressions
 
 _SCHEMA_DIR = SCHEMA_DIR / "workflows" / "v2"
@@ -90,6 +91,25 @@ def _extract_node_ids(workflow_definition: dict[str, Any]) -> set[str]:
         if nid is not None:
             node_ids.add(nid)
     return node_ids
+
+
+def _check_system_only_node_kinds(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
+    """Flag system-only step types: user-authored definitions cannot contain them.
+
+    One workflow-level finding per distinct kind, so the exact per-node schema
+    findings stay untouched. The raising variant (``validate_workflow_definition``,
+    used by the system workflow seeder) never runs this check, which is what
+    keeps the seeded system workflows that use these step types valid.
+    """
+    kinds = system_only_kinds_in_definitions([workflow_definition])
+    return [
+        ValidationFinding(
+            severity=ValidationSeverity.error,
+            category=ValidationCategory.schema_violation,
+            message=system_only_node_kind_message(kind),
+        )
+        for kind in kinds
+    ]
 
 
 def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
@@ -1117,6 +1137,7 @@ class WorkflowValidator:
             return limit_findings
 
         findings.extend(self._collect_schema_findings(workflow_definition))
+        findings.extend(_check_system_only_node_kinds(workflow_definition))
 
         # Skip graph traversal only when nodes/edges are structurally unusable
         # (not lists), not merely because schema errors exist — both schema
