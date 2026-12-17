@@ -87,6 +87,7 @@ describe('useBuilderToolbarHandlers', () => {
     // Default to clean state with edges for validation
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: false,
+      currentWorkflow: minimalWorkflow(),
       edges: [
         {
           id: 'trigger-1-task-1',
@@ -120,6 +121,7 @@ describe('useBuilderToolbarHandlers', () => {
 
     // Mock dirty state so save is called
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow,
       isDirty: true,
       edges: [
         {
@@ -162,6 +164,7 @@ describe('useBuilderToolbarHandlers', () => {
 
     // Mock dirty state so save is called
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow,
       isDirty: true,
       edges: [
         {
@@ -204,6 +207,7 @@ describe('useBuilderToolbarHandlers', () => {
 
     // Mock dirty state with no edges
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       isDirty: true,
       edges: [],
       setValidationErrorCount,
@@ -346,6 +350,7 @@ describe('useBuilderToolbarHandlers', () => {
     const options = handleSaveWorkflow.mock.calls[0]?.[0]
     options?.onSaveBlockedByValidation?.()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       validationErrorCount: 2,
       edges: [{ id: 'trigger-1-task-1', source: 'trigger-1', target: 'task-1' }],
     } as ReturnType<typeof useWorkflowStore.getState>)
@@ -390,6 +395,7 @@ describe('useBuilderToolbarHandlers', () => {
     }) as MockedFunction<ExecuteWorkflow>
     const dispatch = vi.fn()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       isDirty: true,
       edges: [
         {
@@ -400,6 +406,7 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
+      setValidationErrorCount: vi.fn(),
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
@@ -418,6 +425,7 @@ describe('useBuilderToolbarHandlers', () => {
     const executeWorkflow = vi.fn()
     const showError = vi.fn()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       isDirty: true,
       edges: [
         {
@@ -438,6 +446,23 @@ describe('useBuilderToolbarHandlers', () => {
 
     expect(handleSaveWorkflow).toHaveBeenCalledTimes(1)
     expect(executeWorkflow).not.toHaveBeenCalled()
+    // Generic save false (guard / already-toasted save errors) must not stack a
+    // misleading "could not be saved / version conflict" run toast.
+    expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('explains run was not started when save throws during Save and run', async () => {
+    const handleSaveWorkflow = vi.fn().mockRejectedValue(new Error('network down'))
+    const executeWorkflow = vi.fn()
+    const showError = vi.fn()
+
+    const { result } = renderHook(() =>
+      useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow, showError }))
+    )
+
+    await result.current.handleRunWorkflow()
+
+    expect(executeWorkflow).not.toHaveBeenCalled()
     expect(showError).toHaveBeenCalledWith({
       title: 'Run not started',
       description: expectStringContaining('could not be saved'),
@@ -452,6 +477,7 @@ describe('useBuilderToolbarHandlers', () => {
     const executeWorkflow = vi.fn()
     const showError = vi.fn()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       validationErrorCount: 1,
       edges: [{ id: 'trigger-1-task-1', source: 'trigger-1', target: 'task-1' }],
     } as ReturnType<typeof useWorkflowStore.getState>)
@@ -608,6 +634,7 @@ describe('useBuilderToolbarHandlers', () => {
 
     // Mock isDirty state with edges for validation
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       isDirty: true,
       edges: [
         {
@@ -644,6 +671,7 @@ describe('useBuilderToolbarHandlers', () => {
 
     // Clean state already set in beforeEach with edges
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow: minimalWorkflow(),
       isDirty: false,
       edges: [
         {
@@ -690,6 +718,12 @@ describe('useBuilderToolbarHandlers', () => {
     const executeWorkflow = vi.fn()
     const showError = vi.fn()
     const dispatch = vi.fn()
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      isDirty: false,
+      currentWorkflow: null,
+      edges: [],
+      setValidationErrorCount: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ executeWorkflow, showError, dispatch, currentWorkflow: null }))
@@ -719,6 +753,7 @@ describe('useBuilderToolbarHandlers', () => {
     })
 
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow,
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
@@ -755,6 +790,7 @@ describe('useBuilderToolbarHandlers', () => {
     })
 
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow,
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
@@ -786,6 +822,7 @@ describe('useBuilderToolbarHandlers', () => {
     })
 
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow,
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
@@ -809,6 +846,7 @@ describe('useBuilderToolbarHandlers', () => {
     })
 
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      currentWorkflow,
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
@@ -835,13 +873,6 @@ describe('useBuilderToolbarHandlers', () => {
       const dispatch = vi.fn()
       const setValidationErrorCount = vi.fn()
       const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
-
-      vi.mocked(useWorkflowStore.getState).mockReturnValue({
-        isDirty: false,
-        edges: [triggerToTaskEdge],
-        setValidationErrorCount,
-      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
-
       const currentWorkflow = minimalWorkflow({
         triggers: [
           {
@@ -852,6 +883,13 @@ describe('useBuilderToolbarHandlers', () => {
           },
         ],
       })
+
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        currentWorkflow,
+        isDirty: false,
+        edges: [triggerToTaskEdge],
+        setValidationErrorCount,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
       const { result } = renderHook(() =>
         useBuilderToolbarHandlers(
@@ -881,13 +919,6 @@ describe('useBuilderToolbarHandlers', () => {
       const dispatch = vi.fn()
       const setValidationErrorCount = vi.fn()
       const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
-
-      vi.mocked(useWorkflowStore.getState).mockReturnValue({
-        isDirty: false,
-        edges: [{ ...triggerToTaskEdge, target: 'form-1', id: 'trigger-1-form-1' }],
-        setValidationErrorCount,
-      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
-
       const currentWorkflow = minimalWorkflow({
         workflow: {
           activities: [
@@ -901,6 +932,13 @@ describe('useBuilderToolbarHandlers', () => {
         },
         triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
       })
+
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        currentWorkflow,
+        isDirty: false,
+        edges: [{ ...triggerToTaskEdge, target: 'form-1', id: 'trigger-1-form-1' }],
+        setValidationErrorCount,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
       const { result } = renderHook(() =>
         useBuilderToolbarHandlers(
@@ -928,6 +966,7 @@ describe('useBuilderToolbarHandlers', () => {
       const handleSaveWorkflow = vi.fn().mockResolvedValue(false)
 
       vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        currentWorkflow: minimalWorkflow(),
         isDirty: false,
         edges: [triggerToTaskEdge],
       } as unknown as ReturnType<typeof useWorkflowStore.getState>)

@@ -370,12 +370,24 @@ export function BuilderContent(props: BuilderContentProps) {
     dispatch,
   })
 
+  const outputContractSaveInFlightRef = useRef(false)
   const handleConfirmOutputContractSave = useCallback(() => {
     const pending = pendingOutputContractSave
-    if (!pending) return
-    setPendingOutputContractSave(null)
-    detachPromise(saveAfterOutputContractReview(handleSaveWorkflow, pending.options))
+    if (!pending || outputContractSaveInFlightRef.current) return
+    outputContractSaveInFlightRef.current = true
+    // Keep the dialog open (and confirmLoading active) until the save settles so a
+    // second click cannot start another save/run, then clear pending in finally.
+    detachPromise(
+      saveAfterOutputContractReview(handleSaveWorkflow, pending.options).finally(() => {
+        outputContractSaveInFlightRef.current = false
+        setPendingOutputContractSave(null)
+      })
+    )
   }, [handleSaveWorkflow, pendingOutputContractSave])
+  const handleDismissOutputContractSave = useCallback(() => {
+    if (outputContractSaveInFlightRef.current) return
+    setPendingOutputContractSave(null)
+  }, [])
 
   const mostRecentExecution = mostRecentExecutionQuery.data
   const {
@@ -950,7 +962,7 @@ export function BuilderContent(props: BuilderContentProps) {
             />
             <SynConfirmationDialog
               isOpen={pendingOutputContractSave !== null}
-              onClose={() => setPendingOutputContractSave(null)}
+              onClose={handleDismissOutputContractSave}
               onConfirm={handleConfirmOutputContractSave}
               title="Save changes to sub-workflow?"
               confirmLabel={

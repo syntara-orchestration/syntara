@@ -24,24 +24,6 @@ import { countBlockingValidationErrors } from './validationPolicy'
 
 type ValidationFinding = { message: string; node_id?: string | null; severity?: string; field_path?: string | null }
 
-type LookupNodeNameOptions = Readonly<{
-  activityIdFallback?: boolean
-}>
-
-function lookupNodeName(nodeId: string | null, options?: LookupNodeNameOptions): string | undefined {
-  if (!nodeId) return undefined
-  const currentWorkflow = useWorkflowStore.getState().currentWorkflow
-  const activity = currentWorkflow?.workflow?.activities?.find((item) => item.id === nodeId)
-  if (activity) {
-    return activity.name ?? (options?.activityIdFallback ? nodeId : undefined)
-  }
-  const trigger = currentWorkflow?.triggers?.find((item) => item.id === nodeId)
-  if (trigger) {
-    return trigger.name ?? nodeId
-  }
-  return undefined
-}
-
 function collectStringValues(value: unknown, result: string[] = []): string[] {
   if (typeof value === 'string') {
     result.push(value)
@@ -69,10 +51,11 @@ function findOutputConsumers(subworkflowNodeId: string, outputPath: string): Arr
     )
   const uniqueConsumers = new Map(consumers.map((consumer) => [consumer.id, consumer]))
   return [...uniqueConsumers.values()].flatMap((consumer) => {
-    const name = lookupNodeName(consumer.id, { activityIdFallback: true }) || consumer.id
+    const name = lookupValidationNodeName(consumer.id, { activityIdFallback: true }) || consumer.id
     return [{ id: consumer.id, name }]
   })
 }
+
 function mapFindings(findings: ValidationFinding[] | undefined): ValidationError[] {
   if (!findings?.length) return []
   return findings.flatMap((f) => {
@@ -108,6 +91,15 @@ function applyValidationState(dispatch: (action: BuilderAction) => void, finding
     dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
   }
   useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(findings))
+}
+
+/** Paint client findings on a cold banner; keep an existing child-contract banner intact. */
+function applyFrontendFindingsIfBannerEmpty(
+  dispatch: (action: BuilderAction) => void,
+  frontendUtilsErrors: UtilsValidationError[]
+): void {
+  if (useWorkflowStore.getState().validationErrorCount !== 0 || frontendUtilsErrors.length === 0) return
+  applyValidationState(dispatch, mapUtilsValidationErrorsToBanner(frontendUtilsErrors, { activityIdFallback: true }))
 }
 
 function getCurrentWorkflowDefinitionSnapshot(currentWorkflowId?: string): string | null {
@@ -196,6 +188,10 @@ function processValidateResponse(
     if (extracted) {
       backendErrors = extracted
     } else {
+      // Preserve an existing child-contract banner on transport / non-validation
+      // failures. When the banner is empty (cold verify / silent verify on load),
+      // still paint the frontend findings computed for this attempt.
+      applyFrontendFindingsIfBannerEmpty(dispatch, callbacks.frontendUtilsErrors)
       if (!callbacks.silent) {
         callbacks.showError({ title: 'Verification failed', description: getErrorMessage(err) })
       }
@@ -344,6 +340,7 @@ async function requestAndApplyWorkflowValidation(
     })
   } catch (error: unknown) {
     if (!isCurrentVerificationRequest(options, requestSnapshot)) return
+    applyFrontendFindingsIfBannerEmpty(options.dispatch, plan.frontendUtilsErrors)
     if (!options.silent) {
       options.showError({ title: 'Verification failed', description: getErrorMessage(error) })
     }

@@ -86,7 +86,6 @@ type DeleteWorkflowMutate = (
 type RunWorkflowAfterSaveOptions = {
   workflowId: string
   workflowName: string
-  currentWorkflow: WorkflowDefinition | null
   inputData?: Record<string, unknown>
   triggerNodeId?: string
   executeWorkflow: ExecuteWorkflowMutate
@@ -99,7 +98,6 @@ type RunWorkflowAfterSaveOptions = {
 async function runWorkflowAfterSave({
   workflowId,
   workflowName,
-  currentWorkflow,
   inputData,
   triggerNodeId,
   executeWorkflow,
@@ -108,13 +106,16 @@ async function runWorkflowAfterSave({
   setLocation,
   systemContinueOnFailure,
 }: RunWorkflowAfterSaveOptions): Promise<void> {
+  // Read the graph from the store at run time so a deferred Save-and-run (after
+  // output-contract confirmation) validates the definition that was just saved,
+  // not the activities/triggers closed over when Run was first clicked.
+  const { currentWorkflow, edges } = useWorkflowStore.getState()
   if (!currentWorkflow) {
     showError({ title: 'Run not started', description: 'No workflow data is available to run.' })
     dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
     return
   }
 
-  const edges = useWorkflowStore.getState().edges
   const activities = currentWorkflow.workflow.activities
   const triggers = currentWorkflow.triggers
 
@@ -216,7 +217,6 @@ export function useBuilderToolbarHandlers({
   showError,
   setLocation,
   handleSaveWorkflow,
-  currentWorkflow,
   loadedVersion,
   loadedVersionName,
   loadedVersionCreatedAt,
@@ -251,7 +251,6 @@ export function useBuilderToolbarHandlers({
         runWorkflowAfterSave({
           workflowId,
           workflowName,
-          currentWorkflow,
           inputData,
           triggerNodeId,
           executeWorkflow,
@@ -263,20 +262,22 @@ export function useBuilderToolbarHandlers({
 
       let outputContractReviewConflict = false
       let outputContractReviewBlockedByValidation = false
-      const onOutputContractReviewResolved = (saved: boolean) => {
-        if (saved) {
-          detachPromise(runAfterSave())
-          return
-        }
+      const explainRunNotStartedAfterFailedSave = () => {
         dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
         if (outputContractReviewConflict) return
-
         showError({
           title: 'Run not started',
           description: outputContractReviewBlockedByValidation
             ? 'Workflow saved with issues. No run started. Fix the issues shown in the validation banner before running.'
             : 'The workflow changes could not be saved, so no execution was started. Review the save error or version conflict and try again.',
         })
+      }
+      const onOutputContractReviewResolved = (saved: boolean) => {
+        if (saved) {
+          detachPromise(runAfterSave())
+          return
+        }
+        explainRunNotStartedAfterFailedSave()
       }
 
       // Always save before running to ensure node positions are persisted.
@@ -299,12 +300,25 @@ export function useBuilderToolbarHandlers({
         })
         if (!saved) {
           dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-          if (!outputContractReviewPending) onOutputContractReviewResolved(false)
+          if (outputContractReviewPending) return
+          // Only explain when we know this run path was blocked by validation or a
+          // version conflict. Other false returns (open step editor, "no workflow",
+          // project required) already surfaced their own UI — do not stack a
+          // misleading "could not be saved / version conflict" toast on top.
+          if (outputContractReviewConflict || outputContractReviewBlockedByValidation) {
+            explainRunNotStartedAfterFailedSave()
+          }
           return
         }
       } catch {
         dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        if (!outputContractReviewPending) onOutputContractReviewResolved(false)
+        if (!outputContractReviewPending) {
+          showError({
+            title: 'Run not started',
+            description:
+              'The workflow changes could not be saved, so no execution was started. Review the save error or version conflict and try again.',
+          })
+        }
         return
       }
 
@@ -317,7 +331,6 @@ export function useBuilderToolbarHandlers({
       handleSaveWorkflow,
       showError,
       dispatch,
-      currentWorkflow,
       setLocation,
       loadedVersion,
       loadedVersionName,

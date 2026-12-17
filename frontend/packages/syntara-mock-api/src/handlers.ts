@@ -2083,7 +2083,7 @@ export const handlers = [
         severity: 'error',
         category: 'missing_field',
         message: 'Workflow must have at least one trigger',
-        node_id: '',
+        node_id: null,
         field_path: 'triggers',
       })
     }
@@ -2092,7 +2092,7 @@ export const handlers = [
         severity: 'error',
         category: 'missing_field',
         message: 'Workflow must have at least one node',
-        node_id: '',
+        node_id: null,
         field_path: 'nodes',
       })
     }

@@ -1267,6 +1267,38 @@ describe('frontend and backend error merging', () => {
     expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
   })
 
+  it('applies frontend findings on a cold verify when the backend fails without validation_result', async () => {
+    mockGetState.mockReturnValue({ ...workflowState, validationErrorCount: 0 })
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockValidateWorkflow.mockReturnValue({
+      errors: [{ message: 'Dangling node', nodeId: 'n1', severity: 'error' }],
+    })
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: { title: 'Server Error', detail: 'Internal server error' },
+      response: { ok: false },
+    })
+
+    const { result } = renderVerificationHook()
+
+    act(() => result.current.handleVerify())
+
+    await waitFor(() => {
+      expect(mockShowError).toHaveBeenCalledWith({
+        title: 'Verification failed',
+        description: 'Unknown error',
+      })
+    })
+    expect(mockDispatch.mock.calls.some((call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS')).toBe(
+      true
+    )
+    const setCall = mockDispatch.mock.calls.find(
+      (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+    )
+    const payload = (setCall![0] as { payload: Array<{ message: string }> }).payload
+    expect(payload.some((finding) => finding.message === 'Dangling node')).toBe(true)
+  })
+
   it('handleVerifySilent records form step findings for the Run gate', async () => {
     mockGetState.mockReturnValue(workflowState)
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })

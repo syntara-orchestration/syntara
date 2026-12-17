@@ -862,6 +862,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         workflow_labels: Mapping[str, str],
     ) -> bool:
         """Check child read access before contextual Verify inspects its contract."""
+        # Fail closed when OPA is unavailable: Verify treats every child as unreadable
+        # ("no longer available") rather than inspecting contracts. Save/publish do not
+        # pass can_read_target_workflow, so they still validate child contracts without
+        # this gate — intentional asymmetry until authorization is available again.
         if self.opa_client is None:
             return False
         result = await authorize(
