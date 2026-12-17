@@ -239,6 +239,10 @@ type WorkflowIdRef = { current: string | undefined }
 type VerificationPlan = {
   definition: ReturnType<typeof buildWorkflowDefinition>
   frontendUtilsErrors: UtilsValidationError[]
+  // True when the serialized definition submitted for validation contains a
+  // Sub-workflow node, which needs project-aware (contextual) validation of
+  // published child contracts. Derived from the same `definition` that is sent.
+  hasSubWorkflowReference: boolean
 }
 
 type RunWorkflowVerificationOptions = {
@@ -294,7 +298,12 @@ function prepareWorkflowVerification(
     systemContinueOnFailure: options.systemContinueOnFailure,
   })
   const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
-  return { definition, frontendUtilsErrors: [...frontendResult.errors, ...minimumErrors] }
+  const hasSubWorkflowReference = definition.nodes.some((node) => node.type === ActivityTypeEnum.SUB_WORKFLOW)
+  return {
+    definition,
+    frontendUtilsErrors: [...frontendResult.errors, ...minimumErrors],
+    hasSubWorkflowReference,
+  }
 }
 
 function isCurrentVerificationRequest(options: RunWorkflowVerificationOptions, requestSnapshot: string): boolean {
@@ -309,14 +318,19 @@ async function requestAndApplyWorkflowValidation(
   requestSnapshot: string
 ): Promise<void> {
   const workflowDefinition = plan.definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition']
-  const request = options.currentWorkflowId
-    ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
-        params: { path: { workflow_id: options.currentWorkflowId } },
-        body: { workflow_definition: workflowDefinition },
-      })
-    : workflowFetchClient.POST('/workflows/validate', {
-        body: { workflow_definition: workflowDefinition },
-      })
+  // Saved workflow whose draft has a Sub-workflow node -> contextual endpoint
+  // (inspects published child contracts, project references, self-reference).
+  // Every other draft (new, or no Sub-workflow reference) keeps the stateless
+  // endpoint and its established authorization and response contract.
+  const request =
+    options.currentWorkflowId && plan.hasSubWorkflowReference
+      ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
+          params: { path: { workflow_id: options.currentWorkflowId } },
+          body: { workflow_definition: workflowDefinition },
+        })
+      : workflowFetchClient.POST('/workflows/validate', {
+          body: { workflow_definition: workflowDefinition },
+        })
 
   try {
     const response = await request

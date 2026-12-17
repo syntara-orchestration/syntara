@@ -2097,12 +2097,30 @@ export const handlers = [
       })
     }
 
-    return HttpResponse.json({
+    const validationResult = {
       is_valid: findings.length === 0,
       error_count: findings.length,
       warning_count: 0,
       findings,
-    })
+    }
+    // Mirror the real backend: an invalid definition is rejected with HTTP 422
+    // (application/problem+json) carrying findings under validation_result, not a
+    // 200 body. Valid definitions return the ValidationResult directly.
+    if (!validationResult.is_valid) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/validation-error',
+          title: 'Workflow Definition Invalid',
+          detail: 'The workflow definition failed validation',
+          code: 'WORKFLOW_DEFINITION_INVALID',
+          retryable: false,
+          instance: request.url,
+          validation_result: validationResult,
+        },
+        { status: 422, headers: { 'content-type': 'application/problem+json' } }
+      )
+    }
+    return HttpResponse.json(validationResult)
   }),
 
   http.get('/api/v1/workflows/used_by_counts', ({ request }) => {

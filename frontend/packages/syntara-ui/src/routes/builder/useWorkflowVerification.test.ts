@@ -90,7 +90,12 @@ describe('useWorkflowVerification', () => {
 
   it('explicit Verify passes the current workflow id into the validation context and propagates the self-reference finding with its node id', async () => {
     mockGetState.mockReturnValue(workflowState)
-    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    // A saved Reference Mode Sub-workflow draft routes to the contextual endpoint.
+    mockBuildDefinition.mockReturnValue({
+      nodes: [{ id: 'call_self', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: { workflow_id: 'wf-1' } }],
+      edges: [],
+      triggers: [],
+    })
     // Simulate the registered self-reference rule firing for the current workflow id.
     mockValidateWorkflow.mockReturnValue({
       errors: [
@@ -1750,5 +1755,309 @@ describe('verification of incomplete nodes', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
     expect(mockShowError).not.toHaveBeenCalled()
     expect(result.current.isVerifying).toBe(false)
+  })
+})
+
+// --- Validation endpoint selection (Sub-workflow-only predicate) ----------------------------------
+// The builder is mocked, so the serialized definition.nodes returned here is exactly what both the
+// request body and the endpoint predicate are derived from - guaranteeing they cannot diverge.
+
+describe('validation endpoint selection', () => {
+  const STATELESS = '/workflows/validate'
+  const CONTEXTUAL = '/workflows/{workflow_id}/validate'
+
+  const SCRIPT_NODE = { id: 'n1', type: 'script_python', parameters: { code: "print('x')" } }
+  const SUB_WORKFLOW_NODE = {
+    id: 'sw1',
+    type: ActivityTypeEnum.SUB_WORKFLOW,
+    parameters: { workflow_id: 'child-1', trigger_node_id: 'tr-1' },
+  }
+  const baseState = {
+    currentWorkflow: {
+      name: 'Test',
+      description: '',
+      workflow: { activities: [] },
+      triggers: [{ type: 'manual_trigger', id: 't1' }],
+    },
+    edges: [],
+    nodePositions: {},
+    _positionsUserModified: false,
+  }
+
+  function mockDraft(nodes: Array<Record<string, unknown>>): void {
+    mockGetState.mockReturnValue(baseState)
+    mockBuildDefinition.mockReturnValue({ nodes, edges: [], triggers: [] })
+    mockPost.mockResolvedValue({ data: { is_valid: true, findings: [] }, error: undefined, response: { ok: true } })
+  }
+
+  it('saved standard workflow uses the stateless endpoint', async () => {
+    mockDraft([SCRIPT_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith(STATELESS, expect.anything()))
+    expect(mockPost).not.toHaveBeenCalledWith(CONTEXTUAL, expect.anything())
+  })
+
+  it('unsaved standard workflow uses the stateless endpoint', async () => {
+    mockDraft([SCRIPT_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith(STATELESS, expect.anything()))
+    expect(mockPost).not.toHaveBeenCalledWith(CONTEXTUAL, expect.anything())
+  })
+
+  it('saved Reference Mode Sub-workflow uses the contextual endpoint', async () => {
+    mockDraft([SUB_WORKFLOW_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith(
+        CONTEXTUAL,
+        expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
+      )
+    )
+  })
+
+  it('mixed workflow with a Sub-workflow and other node types uses the contextual endpoint', async () => {
+    mockDraft([SCRIPT_NODE, SUB_WORKFLOW_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith(
+        CONTEXTUAL,
+        expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
+      )
+    )
+  })
+
+  it('adding a Sub-workflow node switches selection from stateless to contextual', async () => {
+    mockDraft([SCRIPT_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenLastCalledWith(STATELESS, expect.anything()))
+
+    mockBuildDefinition.mockReturnValue({ nodes: [SCRIPT_NODE, SUB_WORKFLOW_NODE], edges: [], triggers: [] })
+    act(() => result.current.handleVerify())
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenLastCalledWith(
+        CONTEXTUAL,
+        expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
+      )
+    )
+  })
+
+  it('removing the last Sub-workflow node restores stateless validation', async () => {
+    mockDraft([SUB_WORKFLOW_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenLastCalledWith(CONTEXTUAL, expect.anything()))
+
+    mockBuildDefinition.mockReturnValue({ nodes: [SCRIPT_NODE], edges: [], triggers: [] })
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenLastCalledWith(STATELESS, expect.anything()))
+  })
+
+  it('embedded workflow inlined as ordinary nodes keeps the stateless endpoint', async () => {
+    // Embed inlines the child steps as regular nodes (no sub_workflow type); there is no live
+    // child contract to resolve, so the stateless endpoint is retained.
+    mockDraft([SCRIPT_NODE, { id: 'embedded', type: 'script_bash', parameters: { code: 'echo hi' } }])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith(STATELESS, expect.anything()))
+    expect(mockPost).not.toHaveBeenCalledWith(CONTEXTUAL, expect.anything())
+  })
+
+  it('a draft that still contains a live Reference Mode node uses the contextual endpoint', async () => {
+    mockDraft([{ id: 'embedded', type: 'script_bash', parameters: {} }, SUB_WORKFLOW_NODE])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith(
+        CONTEXTUAL,
+        expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
+      )
+    )
+  })
+
+  it('existing external-reference workflow without Sub-workflow nodes keeps the stateless endpoint', async () => {
+    // Cross-workflow output references live in node parameters, not as sub_workflow nodes, so Verify
+    // behaviour for these workflows is unchanged from before the feature.
+    mockDraft([{ id: 'n1', type: 'script_python', parameters: { code: '${other_wf.outputs.value}' } }])
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith(STATELESS, expect.anything()))
+    expect(mockPost).not.toHaveBeenCalledWith(CONTEXTUAL, expect.anything())
+  })
+})
+
+// --- Contextual validation response handling -----------------------------------------------------
+
+describe('contextual validation response handling', () => {
+  const SUB_WORKFLOW_NODE = {
+    id: 'sw1',
+    type: ActivityTypeEnum.SUB_WORKFLOW,
+    parameters: { workflow_id: 'child-1', trigger_node_id: 'tr-1' },
+  }
+  const baseState = {
+    currentWorkflow: {
+      name: 'Test',
+      description: '',
+      workflow: { activities: [] },
+      triggers: [{ type: 'manual_trigger', id: 't1' }],
+    },
+    edges: [],
+    nodePositions: {},
+    _positionsUserModified: false,
+  }
+
+  function mockSubWorkflowDraft(): void {
+    mockGetState.mockReturnValue(baseState)
+    mockBuildDefinition.mockReturnValue({ nodes: [SUB_WORKFLOW_NODE], edges: [], triggers: [] })
+  }
+
+  it('handles a successful contextual HTTP 200 response', async () => {
+    mockSubWorkflowDraft()
+    mockPost.mockResolvedValue({ data: { is_valid: true, findings: [] }, error: undefined, response: { ok: true } })
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => {
+      expect(mockPost).toHaveBeenCalledWith(
+        '/workflows/{workflow_id}/validate',
+        expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
+      )
+      expect(mockDispatch).toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+      expect(mockShowSuccess).toHaveBeenCalledWith({ title: 'Workflow verified' })
+    })
+  })
+
+  it('extracts findings from a real contextual HTTP 422 problem+json response', async () => {
+    mockSubWorkflowDraft()
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: {
+        type: 'https://api.example.com/errors/validation-error',
+        title: 'Workflow Definition Invalid',
+        detail: 'The workflow definition failed validation',
+        code: 'WORKFLOW_DEFINITION_INVALID',
+        retryable: false,
+        validation_result: {
+          is_valid: false,
+          error_count: 1,
+          warning_count: 0,
+          findings: [
+            {
+              message: "Child output 'release_tag' is no longer published by the referenced workflow",
+              node_id: 'sw1',
+              severity: 'error',
+              field_path: 'outputs.release_tag',
+            },
+          ],
+        },
+      },
+      response: { ok: false },
+    })
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith({
+        type: 'SET_VALIDATION_ERRORS',
+        payload: [
+          {
+            message: "Child output 'release_tag' is no longer published by the referenced workflow",
+            nodeId: 'sw1',
+            severity: 'error',
+            fieldPath: 'outputs.release_tag',
+          },
+        ],
+      })
+      expect(mockShowError).not.toHaveBeenCalled()
+    })
+  })
+
+  it('surfaces findings for an incompletely configured Sub-workflow node', async () => {
+    mockSubWorkflowDraft()
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: {
+        code: 'WORKFLOW_DEFINITION_INVALID',
+        validation_result: {
+          is_valid: false,
+          error_count: 1,
+          warning_count: 0,
+          findings: [
+            {
+              message: 'Sub-workflow step is missing a required input mapping',
+              node_id: 'sw1',
+              severity: 'error',
+              field_path: 'input_mapping',
+            },
+          ],
+        },
+      },
+      response: { ok: false },
+    })
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => {
+      const setCall = mockDispatch.mock.calls.find(
+        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+      )
+      expect(setCall).toBeDefined()
+      const payload = (setCall![0] as { payload: Array<{ nodeId: string | null }> }).payload
+      expect(payload.some((e) => e.nodeId === 'sw1')).toBe(true)
+    })
+  })
+
+  it('treats an authorization failure as a verification error, not validation findings', async () => {
+    // No validation_result envelope -> handled as a generic verification failure, never parsed into
+    // per-node validation findings. This keeps authz failures distinct from definition-invalid 422s.
+    mockSubWorkflowDraft()
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: {
+        type: 'https://api.example.com/errors/forbidden',
+        title: 'Forbidden',
+        detail: 'No read access to a referenced child',
+        code: 'FORBIDDEN',
+        retryable: false,
+      },
+      response: { ok: false },
+    })
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() =>
+      expect(mockShowError).toHaveBeenCalledWith({ title: 'Verification failed', description: 'Unknown error' })
+    )
+    expect(mockDispatch.mock.calls.some((call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS')).toBe(
+      false
+    )
+  })
+
+  it('keeps dangling output references detectable after the Sub-workflow node is removed', async () => {
+    // Node removed -> stateless endpoint, but a consumer still references its output; ordinary
+    // reference validation must still surface the dangling reference.
+    mockGetState.mockReturnValue(baseState)
+    mockBuildDefinition.mockReturnValue({
+      nodes: [{ id: 'consumer', type: 'script_python', parameters: {} }],
+      edges: [],
+      triggers: [],
+    })
+    mockValidateWorkflow.mockReturnValue({
+      errors: [
+        { message: 'Reference to nonexistent step "sw1.outputs.release_tag"', nodeId: 'consumer', severity: 'error' },
+      ],
+    })
+    mockPost.mockResolvedValue({ data: { is_valid: true, findings: [] }, error: undefined, response: { ok: true } })
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+    await waitFor(() => {
+      expect(mockPost).toHaveBeenCalledWith('/workflows/validate', expect.anything())
+      const setCall = mockDispatch.mock.calls.find(
+        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+      )
+      expect(setCall).toBeDefined()
+      const payload = (setCall![0] as { payload: Array<{ message: string }> }).payload
+      expect(payload.some((e) => e.message.includes('nonexistent step'))).toBe(true)
+    })
   })
 })
