@@ -89,6 +89,8 @@ async def _write(service, operation, workflow, definition) -> Any:  # noqa: ANN4
         return await service.restore_workflow_version(workflow.id, 2)
     if operation == "delete":
         return await service.delete_workflow(workflow.id)
+    if operation == "unpublish":
+        return await service.unpublish_workflow(workflow.id)
     if operation == "inline_publish":
         return await service.publish_workflow_version(workflow.id, 1, workflow_definition=definition)
     if operation == "publish":
@@ -192,10 +194,14 @@ async def test_create_import_duplicate(test_db_session, test_user, test_project_
         assert workflow.name == "new"
 
 
-@pytest.mark.parametrize("operation", ["save", "rename", "publish", "inline_publish"])
-async def test_published_only_denial_blocks_unpublish_but_allows_draft_save_and_publish(
+@pytest.mark.parametrize(
+    "operation",
+    ["save", "rename", "version_metadata", "restore", "delete", "inline_publish", "publish", "unpublish"],
+)
+async def test_published_only_denial_blocks_every_write(
     test_db_session, test_user, test_project_id, evaluator, operation
 ):
+    """The published version's types gate every write, even when the draft only waits."""
     db = test_db_session
     project = await db.get(Project, test_project_id)
     script = create_minimal_workflow_definition(activity_type="script_bash")
@@ -217,8 +223,9 @@ async def test_published_only_denial_blocks_unpublish_but_allows_draft_save_and_
     await db.commit()
     await _assign_policy(db, test_user, project, "global")
     service = WorkflowService(db, test_user, evaluator)
-    with pytest.raises(NodeKindWriteDeniedError):
-        await service.unpublish_workflow(workflow.id)
+    with pytest.raises(NodeKindWriteDeniedError) as raised:
+        await _write(service, operation, workflow, draft)
+    assert {b.kind for b in raised.value.blocked_step_types} == {"script_bash"}
     await db.refresh(workflow)
     assert workflow.name == "governed"
     assert workflow.current_version == 2
@@ -228,18 +235,6 @@ async def test_published_only_denial_blocks_unpublish_but_allows_draft_save_and_
         len((await db.exec(select(WorkflowPublishEvent).where(WorkflowPublishEvent.workflow_id == workflow.id))).all())
         == 1
     )
-
-    if operation == "inline_publish":
-        await service.publish_workflow_version(workflow.id, 2, workflow_definition=draft)
-    else:
-        await _write(service, operation, workflow, draft)
-    await db.refresh(workflow)
-    if operation in {"save", "rename"}:
-        assert workflow.name == "renamed"
-        assert workflow.published_version_id == published.id
-    else:
-        assert workflow.published_version_id != published.id
-        assert workflow.is_enabled
 
 
 async def test_published_only_denial_blocks_project_delete(test_db_session, test_user, test_project_id, evaluator):
