@@ -167,6 +167,8 @@ test.describe('Kafka Subscribe CEL filter', () => {
   test('retains invalid source after rejected save, then preserves corrected source through unrelated edits and whitespace-only removal', async ({
     app,
   }) => {
+    // Four save and reload cycles; the slower CI cluster exceeds the 60s default.
+    test.setTimeout(120_000)
     const { id } = await createWorkflowViaApi({
       app,
       name: buildUniqueName('kafka-cel'),
