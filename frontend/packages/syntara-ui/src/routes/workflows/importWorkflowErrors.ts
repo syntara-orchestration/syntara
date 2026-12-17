@@ -19,7 +19,7 @@ function isInvalidFormatApiError(error: unknown): boolean {
   return getErrorCode(error) === 'WORKFLOW_DEFINITION_INVALID' || isValidationError(error)
 }
 
-export function getImportWorkflowApiErrorMessage(error: unknown): string {
+function getImportWorkflowApiErrorMessage(error: unknown): string {
   const code = getErrorCode(error)
 
   if (code === 'WORKFLOW_NAME_CONFLICT') {

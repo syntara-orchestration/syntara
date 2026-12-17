@@ -239,9 +239,14 @@ describe('VersionHistorySidePanel', () => {
       isProjectScoped: true,
     }
 
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />, {
-      wrapper: createTestRouter(),
-    })
+    render(
+      <FeatureFlagsProvider>
+        <VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />
+      </FeatureFlagsProvider>,
+      {
+        wrapper: createTestRouter(),
+      }
+    )
 
     expect(await screen.findByRole('heading', { name: /Cannot restore this version/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(

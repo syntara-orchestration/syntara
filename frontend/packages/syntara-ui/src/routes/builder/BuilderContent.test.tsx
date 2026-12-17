@@ -3528,7 +3528,7 @@ describe('BuilderContent', () => {
         ).toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'permissions' })).toHaveAttribute('href', '/my-profile/permissions')
         expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
-        expect(screen.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+        expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
         expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
         mockStepTypePermissions.canAuthor = true
         mockStepTypePermissions.blockedStepTypes = []
