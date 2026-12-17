@@ -146,7 +146,7 @@ export function RunWorkflowModal({
 
   const activitiesQuery = executionsClient.useQuery(
     'get',
-    '/executions/{execution_id}/activities',
+    '/executions/{execution_id}/kafka_compatible_activities',
     {
       params: { path: { execution_id: latestExecutionId ?? '' } },
     },

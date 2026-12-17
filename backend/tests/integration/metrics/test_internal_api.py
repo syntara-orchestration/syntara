@@ -20,6 +20,7 @@ from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.internal_api import (
     _SETTING_KEY,
     metrics_store_component_kpis,
+    metrics_store_kafka_records,
     metrics_store_kpis,
     metrics_store_records,
     metrics_store_reset,
@@ -75,6 +76,7 @@ def client(recorder: MetricsRecorder) -> Iterator[TestClient]:
     app = FastAPI(lifespan=_metrics_lifespan)
     app.get(f"{_PREFIX}/summary")(metrics_store_summary)
     app.get(f"{_PREFIX}/records")(metrics_store_records)
+    app.get(f"{_PREFIX}/kafka_records")(metrics_store_kafka_records)
     app.get(f"{_PREFIX}/kpis")(metrics_store_kpis)
     app.get(f"{_PREFIX}/kpis/{{component}}")(metrics_store_component_kpis)
     app.post(f"{_PREFIX}/reset")(metrics_store_reset)
@@ -204,6 +206,22 @@ class TestMetricsStoreRecords:
         assert resp.status_code == 200
         data = resp.json()
         assert data["total"] == 1
+
+    def test_kafka_records_keep_the_original_metric_enum(self, client: TestClient, recorder: MetricsRecorder) -> None:
+        recorder.record(MetricType.REQUEST_DURATION, 42.0)
+        recorder.record(MetricType.KAFKA_CONNECT_DURATION, 1.0)
+
+        legacy = client.get(f"{_PREFIX}/records")
+        assert legacy.status_code == 200
+        assert [record["metric_type"] for record in legacy.json()["records"]] == ["request_duration_ms"]
+        assert legacy.json()["total"] == 1
+
+        kafka = client.get(f"{_PREFIX}/kafka_records", params={"metric_type": MetricType.KAFKA_CONNECT_DURATION.value})
+        assert kafka.status_code == 200
+        assert [record["metric_type"] for record in kafka.json()["records"]] == [
+            MetricType.KAFKA_CONNECT_DURATION.value
+        ]
+        assert kafka.json()["total"] == 1
 
     def test_invalid_metric_type(self, client: TestClient) -> None:
         resp = client.get(f"{_PREFIX}/records", params={"metric_type": "nonexistent"})

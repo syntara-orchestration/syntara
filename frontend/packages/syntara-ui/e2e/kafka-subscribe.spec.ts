@@ -180,6 +180,7 @@ test('Kafka Subscribe creates a subscription only after the saved workflow is pu
     await app.goto(toAppUrl(`/workflow-builder/${workflowId}`))
     await openStepForEditing(app, triggerName)
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Receive Kafka record')
+    await expect(app.getByText(`${name}-runtime`, { exact: true })).toBeVisible()
     await app.getByRole('button', { name: 'Update', exact: true }).click()
     await clickSaveAndWait(app)
     const subscription = z.object({ kafka_subscription_sources: z.array(z.unknown()) })

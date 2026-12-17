@@ -24,7 +24,12 @@ from syntara.core.models import User
 from syntara.core.models.group import user_groups
 from syntara.core.services.secret_service import create_secret_service
 from syntara.core.syntara_router import SyntaraRouter
-from syntara.integrations.adapters.protocol import DiscoverResult, ValidateResult
+from syntara.integrations.adapters.protocol import (
+    DiscoverResult,
+    LegacyDiscoverResult,
+    LegacyValidateResult,
+    ValidateResult,
+)
 from syntara.integrations.exceptions import IntegrationNotFoundError, IntegrationTypeMismatchError
 from syntara.integrations.models import (
     IntegrationProjectAssignmentListParams,
@@ -380,7 +385,7 @@ async def delete_integration(
 async def discover_integration_connection(
     data: IntegrationTestConnection,
     service: Annotated[IntegrationService, Depends(get_legacy_integration_service)],
-) -> DiscoverResult:
+) -> LegacyDiscoverResult:
     """Test a connection and discover resources without saving an integration.
 
     Accepts integration configuration and a credential ID, resolves the
@@ -388,7 +393,8 @@ async def discover_integration_connection(
     including discovered tools (with parameters) or models. No integration
     is persisted.
     """
-    return await service.discover(InternalTestConnection.model_validate(data.model_dump()))
+    result = await service.discover(InternalTestConnection.model_validate(data.model_dump()))
+    return LegacyDiscoverResult.from_result(result)
 
 
 @router.post(
@@ -401,14 +407,14 @@ async def discover_integration_connection(
 async def validate_integration(
     integration_id: UUID,
     service: Annotated[IntegrationService, Depends(get_integration_service)],
-) -> ValidateResult:
+) -> LegacyValidateResult:
     """Validate a saved integration with a lightweight connectivity ping.
 
     Resolves the management credential, dispatches to the type-specific
     adapter's validate() method, updates the integration's status fields,
     and returns the result. No tool sync is performed.
     """
-    return await service.validate_integration(integration_id)
+    return LegacyValidateResult.from_result(await service.validate_integration(integration_id))
 
 
 @router.post(
@@ -811,6 +817,21 @@ async def discover_kafka_integration_connection(
 ) -> DiscoverResult:
     """Test a Kafka connection without saving it."""
     return await service.discover(InternalTestConnection.model_validate(data.model_dump()))
+
+
+@router.post(
+    "/kafka_integrations/{integration_id}/validate",
+    summary="Validate Kafka Integration",
+    dependencies=[Depends(_perm_validate)],
+    operation_id="validate_kafka_integration",
+)
+@audit(EventCategory.USER_ACTION, event_action="integration_validate", capture_args={"integration_id"})
+async def validate_kafka_integration(
+    integration_id: UUID,
+    service: Annotated[IntegrationService, Depends(get_kafka_integration_service)],
+) -> ValidateResult:
+    """Validate a Kafka connection and report Kafka-specific TLS failures."""
+    return await service.validate_integration(integration_id)
 
 
 @router.get(

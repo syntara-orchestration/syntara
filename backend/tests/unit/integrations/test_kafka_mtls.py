@@ -5,6 +5,7 @@ import contextlib
 import ssl
 import stat
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -22,7 +23,13 @@ from syntara.credentials.lib.mtls_identity import (
 )
 from syntara.integrations.adapters.kafka import KafkaAdapter, KafkaAuthenticationConfigurationError
 from syntara.integrations.adapters.kafka_tls import KafkaMTLSContext, KafkaMTLSError, build_kafka_mtls_context
-from syntara.integrations.adapters.protocol import HealthCheckErrorType
+from syntara.integrations.adapters.protocol import (
+    DiscoverResult,
+    HealthCheckErrorType,
+    LegacyDiscoverResult,
+    LegacyValidateResult,
+    ValidateResult,
+)
 from syntara.integrations.lib.kafka_connection import PinnedKafkaConnection
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
 from tests.fixtures.tls import generate_ca, generate_self_signed_cert, generate_server_cert, generate_service_cert
@@ -254,3 +261,15 @@ async def test_pinned_connection_presents_client_certificate_and_classifies_tls_
                 closed = connection.close()
                 if closed is not None and not closed.cancelled():
                     await asyncio.wait_for(closed, 3)
+
+
+def test_legacy_integration_responses_keep_the_original_tls_error() -> None:
+    checked_at = datetime.now(UTC)
+    error_type = HealthCheckErrorType.MTLS_HOSTNAME_MISMATCH
+    validate = ValidateResult(success=False, checked_at=checked_at, error_type=error_type)
+    discover = DiscoverResult(success=False, checked_at=checked_at, error_type=error_type)
+
+    assert LegacyValidateResult.from_result(validate).error_type == HealthCheckErrorType.SSL_ERROR
+    assert LegacyDiscoverResult.from_result(discover).error_type == HealthCheckErrorType.SSL_ERROR
+    assert validate.error_type == error_type
+    assert discover.error_type == error_type

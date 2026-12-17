@@ -1720,19 +1720,21 @@ export const handlers = [
     })
   ),
 
-  http.post('/api/v1/integrations/:integration_id/validate', ({ params }) => {
-    const integration = integrations.find((i) => i.id === params.integration_id)
-    if (!integration) {
-      return HttpResponse.json(
-        { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
-        { status: 404 }
-      )
-    }
-    integration.validation_status = IntegrationStatusEnum.AVAILABLE
-    integration.last_validated_at = mockDate.now
-    integration.validation_error = null
-    return HttpResponse.json({ success: true, checked_at: mockDate.now, error: null })
-  }),
+  ...['integrations', 'kafka_integrations'].map((collection) =>
+    http.post(`/api/v1/${collection}/:integration_id/validate`, ({ params }) => {
+      const integration = integrations.find((i) => i.id === params.integration_id)
+      if (!integration || (collection === 'kafka_integrations' && integration.integration_type !== 'kafka')) {
+        return HttpResponse.json(
+          { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
+          { status: 404 }
+        )
+      }
+      integration.validation_status = IntegrationStatusEnum.AVAILABLE
+      integration.last_validated_at = mockDate.now
+      integration.validation_error = null
+      return HttpResponse.json({ success: true, checked_at: mockDate.now, error: null })
+    })
+  ),
 
   http.post('/api/v1/integrations/:integration_id/refresh', ({ params }) => {
     const integration = integrations.find((i) => i.id === params.integration_id)
@@ -3261,33 +3263,40 @@ export const handlers = [
     return HttpResponse.json(newExecution, { status: 201 })
   }),
 
-  http.get('/api/v1/executions/:executionId/activities', ({ request, params }) => {
-    const executionId = params.executionId as string
-    const execution = executions.find((e) => e.id === executionId)
-    if (!execution) {
-      return createExecutionNotFoundResponse(executionId, 'activities')
-    }
+  ...['activities', 'kafka_compatible_activities'].map((route) =>
+    http.get(`/api/v1/executions/:executionId/${route}`, ({ request, params }) => {
+      const executionId = params.executionId as string
+      const execution = executions.find((e) => e.id === executionId)
+      if (!execution) {
+        return createExecutionNotFoundResponse(executionId, 'activities')
+      }
 
-    const url = new URL(request.url)
-    const activityName = url.searchParams.get('activity_name')
-    const limitParam = url.searchParams.get('limit')
-    const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : null
-    const limit = parsedLimit != null && Number.isFinite(parsedLimit) ? parsedLimit : null
+      const url = new URL(request.url)
+      const activityName = url.searchParams.get('activity_name')
+      const limitParam = url.searchParams.get('limit')
+      const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : null
+      const limit = parsedLimit != null && Number.isFinite(parsedLimit) ? parsedLimit : null
 
-    let activities = activityExecutions[executionId] ?? []
-    if (activityName) {
-      activities = activities.filter((activity) => activity.activity_name === activityName)
-    }
-    if (limit != null && limit > 0) {
-      activities = activities.slice(0, limit)
-    }
+      let activities = activityExecutions[executionId] ?? []
+      if (route === 'activities') {
+        activities = activities.filter(
+          ({ node_type }) => node_type !== 'kafka_publish' && node_type !== 'event_subscribe_trigger'
+        )
+      }
+      if (activityName) {
+        activities = activities.filter((activity) => activity.activity_name === activityName)
+      }
+      if (limit != null && limit > 0) {
+        activities = activities.slice(0, limit)
+      }
 
-    return HttpResponse.json({
-      resources: activities,
-      next: null,
-      prev: null,
+      return HttpResponse.json({
+        resources: activities,
+        next: null,
+        prev: null,
+      })
     })
-  }),
+  ),
 
   http.get('/api/v1/approvals', ({ request }) => {
     const url = new URL(request.url)
