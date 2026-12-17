@@ -283,6 +283,9 @@ def _get_node_credential_ids(node: dict[str, Any]) -> set[str]:
     parameters: dict[str, Any] = node.get("parameters", {})
     if credential_id := parameters.get("credential_id"):
         credential_ids.add(str(credential_id))
+    for connection in parameters.get("integration_connections") or []:
+        if isinstance(connection, dict) and connection.get("credential_id") is not None:
+            credential_ids.add(str(connection["credential_id"]))
     for binding in parameters.get("credential_bindings") or []:
         if isinstance(binding, dict) and binding.get("credential_ref") is not None:
             credential_ids.add(str(binding["credential_ref"]))
@@ -290,10 +293,11 @@ def _get_node_credential_ids(node: dict[str, Any]) -> set[str]:
 
 
 def _credential_jsonpath(credential_id: UUID) -> Any:  # noqa: ANN401
-    """Build a JSON path matching legacy IDs and modern binding references."""
+    """Build a JSON path matching every supported node credential reference."""
     return literal_column(
         "'$.nodes[*].parameters ? "
         f'(@.credential_id == "{credential_id}" || '
+        f'exists(@.integration_connections[*] ? (@.credential_id == "{credential_id}")) || '
         f'exists(@.credential_bindings[*] ? (@.credential_ref == "{credential_id}")))\'::jsonpath'
     )
 

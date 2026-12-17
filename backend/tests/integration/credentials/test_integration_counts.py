@@ -253,3 +253,56 @@ class TestGetWorkflowCountsIntegration:
         references = await service.get_credential_workflows(credential.id)
         assert [reference.id for reference in references] == [workflow.id]
         assert references[0].node_names == ["Run Script"]
+
+    async def test_counts_and_returns_integration_connection_credentials(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+        bearer_type: CredentialType,
+        test_project_id: str,
+    ) -> None:
+        credential = await _create_credential(test_db_session, test_user, bearer_type, test_project_id)
+        workflow = Workflow(
+            name=f"agentic-workflow-{uuid4().hex[:8]}",
+            created_by=test_user.id,
+            is_enabled=False,
+            current_version=1,
+            project_id=UUID(test_project_id),
+        )
+        test_db_session.add(workflow)
+        version = WorkflowVersion(
+            workflow_id=workflow.id,
+            version=1,
+            schema_version="2.1.0",
+            workflow_definition={
+                "schema_version": "2.1.0",
+                "name": workflow.name,
+                "triggers": [{"id": "trigger", "type": "manual_trigger"}],
+                "nodes": [
+                    {
+                        "id": "agent",
+                        "name": "Run Agent",
+                        "type": "agentic",
+                        "parameters": {
+                            "prompt": "Summarize the report",
+                            "integration_connections": [
+                                {
+                                    "integration_id": "mcp-server",
+                                    "credential_id": str(credential.id),
+                                }
+                            ],
+                        },
+                    }
+                ],
+                "edges": [{"from": "trigger", "to": "agent"}],
+            },
+            created_by=test_user.id,
+        )
+        test_db_session.add(version)
+        await test_db_session.commit()
+
+        service = CredentialService(test_db_session, test_user, MagicMock())
+        assert await service.get_workflow_counts([credential.id]) == {credential.id: 1}
+        references = await service.get_credential_workflows(credential.id)
+        assert [reference.id for reference in references] == [workflow.id]
+        assert references[0].node_names == ["Run Agent"]
