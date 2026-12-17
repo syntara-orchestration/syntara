@@ -13,7 +13,7 @@ import {
 } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiTrashIcon, RhUiWarningIcon } from '@patternfly/react-icons'
 import { IntegrationTypeEnum } from '@syntara/contracts'
-import { useParams, useRouterState } from '@tanstack/react-router'
+import { Navigate, useParams, useRouterState } from '@tanstack/react-router'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsIntegrationDetail, breadcrumbsIntegrationDetailEarlyShell } from '../../../app/breadcrumbBuilders'
@@ -35,6 +35,7 @@ import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
 import { SynUrlTabs } from '../../../components/tabs/SynUrlTabs'
 import { useUrlTab } from '../../../hooks/useUrlTab'
+import { getErrorStatus } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 
@@ -335,23 +336,43 @@ function renderResourcesFooter(
   return activeTab === 'resources' && showResourcesFooter ? <ResourcesFooter {...footerState} /> : undefined
 }
 
+function useIntegrationDetailQuery(integrationId: string, isKafkaRoute: boolean) {
+  const params = { path: { integration_id: integrationId } }
+  const legacyQuery = integrationsClient.useQuery(
+    'get',
+    '/integrations/{integration_id}',
+    { params },
+    {
+      enabled: !isKafkaRoute && Boolean(integrationId),
+    }
+  )
+  // Generic integration links can reference Kafka, which has its own detail API.
+  const tryKafka = !isKafkaRoute && getErrorStatus(legacyQuery.error) === 404
+  const kafkaQuery = integrationsClient.useQuery(
+    'get',
+    '/kafka_integrations/{integration_id}',
+    { params },
+    {
+      enabled: (isKafkaRoute || tryKafka) && Boolean(integrationId),
+    }
+  )
+  return {
+    query: isKafkaRoute || tryKafka ? kafkaQuery : legacyQuery,
+    redirectToKafka: tryKafka && Boolean(kafkaQuery.data),
+  }
+}
+
 export function IntegrationDetail() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
   const isKafkaRoute = useRouterState({
     select: (state) => state.location.pathname.startsWith('/configuration/integrations/kafka/'),
   })
-  const { resourcePath, detailPath, editPath } = getIntegrationPaths(isKafkaRoute, integrationId)
-  const integrationBasePath = detailPath
-  const [activeTab] = useUrlTab<IntegrationDetailTab>(integrationBasePath)
+  const { detailPath, editPath } = getIntegrationPaths(isKafkaRoute, integrationId)
+  const [activeTab] = useUrlTab<IntegrationDetailTab>(detailPath)
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
-  const query = integrationsClient.useQuery(
-    'get',
-    resourcePath,
-    { params: { path: { integration_id: integrationId } } },
-    { enabled: integrationId.length > 0 }
-  )
+  const { query, redirectToKafka } = useIntegrationDetailQuery(integrationId, isKafkaRoute)
   const integration = query.data
 
   const credentialQuery = credentialsClient.useQuery(
@@ -360,9 +381,6 @@ export function IntegrationDetail() {
     { params: { path: { credential_id: integration?.management_credential_id ?? '' } } },
     { enabled: !!integration?.management_credential_id }
   )
-  const credentialName = credentialQuery.data?.name ?? undefined
-  const credentialEnabled = credentialQuery.data?.enabled ?? true
-
   const {
     validateDialog,
     deleteDialog,
@@ -406,6 +424,10 @@ export function IntegrationDetail() {
     onRetry: () => detachPromise(query.refetch()),
   })
 
+  if (redirectToKafka) {
+    return <Navigate to="/configuration/integrations/kafka/$integrationId" params={{ integrationId }} replace />
+  }
+
   if (activeTab === 'edit') return null
 
   if (!integrationId) {
@@ -436,7 +458,6 @@ export function IntegrationDetail() {
 
   if (!integration?.id) return null
 
-  const integrationCrumbs = breadcrumbsIntegrationDetail(integration.name)
   const showResourcesFooter = shouldShowResourcesFooter(isLLM, tools, modelsState)
   const footer = renderResourcesFooter(activeTab, showResourcesFooter, footerState)
 
@@ -444,7 +465,7 @@ export function IntegrationDetail() {
     <SynPage>
       <SynPageTitle segments={[integration.name, 'Integrations']} />
       <SynPageHeader
-        breadcrumbs={integrationCrumbs}
+        breadcrumbs={breadcrumbsIntegrationDetail(integration.name)}
         title={integration.name}
         docLink={docLink}
         toolbar={
@@ -461,7 +482,7 @@ export function IntegrationDetail() {
       <SynPageBody>
         <SynPanel isFullHeight isScrollable footer={footer} className={styles.tabsFullHeight}>
           <SynUrlTabs
-            basePath={integrationBasePath}
+            basePath={detailPath}
             defaultTab="details"
             validTabs={hasResourcesTab(integration) ? ['details', 'resources'] : ['details']}
             aria-label="Integration details"
@@ -471,8 +492,8 @@ export function IntegrationDetail() {
               <IntegrationDetailsTab
                 integration={integration}
                 enabledResourceCount={enabledResourceCount}
-                credentialName={credentialName}
-                credentialEnabled={credentialEnabled}
+                credentialName={credentialQuery.data?.name ?? undefined}
+                credentialEnabled={credentialQuery.data?.enabled ?? true}
                 credentialTypeId={credentialQuery.data?.credential_type_id}
               />
             </Tab>

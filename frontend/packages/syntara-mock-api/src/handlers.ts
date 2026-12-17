@@ -373,13 +373,15 @@ const MOCK_CAN_I_LEGACY_USERNAMES = new Set([
   'project-user',
 ])
 
-function collectPolicyActionsForUserId(userId: string): Set<string> {
+function collectPolicyActionsForUserId(userId: string, projectId?: string | null): Set<string> {
   const actions = new Set<string>()
   for (const assignment of mockUserRoleAssignments.filter((a) => a.user_id === userId)) {
-    const role = mockRoles.find((r) => r.name === assignment.role_name)
-    if (!role) continue
+    const role = mockRoles.find((r) => r.id === assignment.role_id)
+    if (!role || (projectId !== undefined && role.project_id && role.project_id !== projectId)) continue
     for (const policyName of role.policies) {
-      const policy = mockPolicies.find((p) => p.name === policyName)
+      const policy = mockPolicies.find(
+        (p) => p.name === policyName && (projectId === undefined || !p.project_id || p.project_id === projectId)
+      )
       if (!policy) continue
       for (const stmt of policy.statements) {
         if (stmt.effect !== 'allow') continue
@@ -390,6 +392,19 @@ function collectPolicyActionsForUserId(userId: string): Set<string> {
     }
   }
   return actions
+}
+
+/** Check workflow:update for the mock's built-in personas and explicit role assignments. */
+function canUpdateWorkflow(username: string, projectId?: string, checkAnyProject = false): boolean {
+  if (username === 'admin' || username === 'demo') return true
+  if (['padmin', 'project-admin', 'puser', 'project-user'].includes(username)) {
+    // The built-in project personas are assigned to the default mock project.
+    return projectId ? projectId === 'p-001' : checkAnyProject
+  }
+  if (MOCK_CAN_I_LEGACY_USERNAMES.has(username)) return false
+  const user = users.find((item) => item.username === username)
+  const scope = projectId || (checkAnyProject ? undefined : null)
+  return Boolean(user && collectPolicyActionsForUserId(user.id, scope).has('workflow:update'))
 }
 
 /** Matches can_i: admin/demo (and other default-allow personas) may write; auditor is read-only. */
@@ -1402,6 +1417,7 @@ export const handlers = [
             type: 'https://api.example.com/errors/not-found',
             title: 'Not Found',
             detail: `Integration ${params.integration_id as string} not found`,
+            status: 404,
             code: 'NOT_FOUND',
             retryable: false,
           },
@@ -2155,13 +2171,13 @@ export const handlers = [
 
   http.post('/api/v1/workflows/:workflowId/event_subscriptions/test', async ({ request, params }) => {
     const username = getUsernameFromRequest(request)
-    if (username === 'viewer' || username === 'auditor') {
+    const workflow = workflows.find((item) => item.id === params.workflowId)
+    if (!canUpdateWorkflow(username, workflow?.project_id)) {
       return HttpResponse.json(
         { title: 'Permission denied', detail: 'Workflow update permission is required.' },
         { status: 403 }
       )
     }
-    const workflow = workflows.find((item) => item.id === params.workflowId)
     if (!workflow) return HttpResponse.json({ title: 'Workflow not found' }, { status: 404 })
     const body: unknown = await request.json()
     if (
@@ -2174,7 +2190,11 @@ export const handlers = [
       return HttpResponse.json({ title: 'Invalid subscription parameters' }, { status: 422 })
     }
     const integration = integrations.find(
-      (item) => item.id === body.integration_id && item.integration_type === IntegrationTypeEnum.KAFKA && item.enabled
+      (item) =>
+        item.id === body.integration_id &&
+        item.integration_type === IntegrationTypeEnum.KAFKA &&
+        item.enabled &&
+        (item.scope === 'global' || item.project_ids?.includes(workflow.project_id))
     )
     const credential = credentials.find(
       (item) => item.id === body.credential_id && item.enabled && item.project_id === workflow.project_id
@@ -6976,6 +6996,17 @@ export const handlers = [
         matched_policy: '',
         denial_reason: 'Missing required parameters: action and resource_type',
         denied_by: 'authorization-service',
+      })
+    }
+
+    if (resourceType === 'workflow' && action === 'update') {
+      const allowed = canUpdateWorkflow(username, body?.resource_project, checkAnyProject)
+      return HttpResponse.json({
+        allowed,
+        denied: !allowed,
+        matched_policy: allowed ? 'default-policy' : '',
+        denial_reason: allowed ? '' : 'Insufficient permissions for workflow:update',
+        denied_by: allowed ? '' : 'authorization-service',
       })
     }
 

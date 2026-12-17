@@ -5,6 +5,7 @@ import json
 import math
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any, Literal, NoReturn, cast
 
@@ -237,21 +238,43 @@ _EventDraft7Validator: type[jsonschema.protocols.Validator] = validators.extend(
 )
 
 
+@dataclass(frozen=True)
+class PreparedPayloadSchema:
+    """A reusable Draft-07 validator, or a marker for an invalid published schema."""
+
+    _validator: jsonschema.protocols.Validator | None = field(compare=False, repr=False)
+
+    @classmethod
+    def compile(cls, schema: dict[str, Any]) -> "PreparedPayloadSchema":
+        """Check the definition once before validating any payloads."""
+        try:
+            validate_event_payload_schema(schema)
+            return cls(_EventDraft7Validator(schema, registry=NO_REF_REGISTRY))
+        except (ValueError, jsonschema.SchemaError, RecursionError):
+            return cls(None)
+
+    def validate(self, envelope: WorkflowEventEnvelope) -> EventDecodeFailure | None:
+        """Validate only the payload without applying defaults."""
+        if self._validator is None:
+            return EventDecodeFailure(code=EventFailureCode.invalid_schema)
+        try:
+            self._validator.validate(envelope.payload)
+        except (jsonschema.ValidationError, ArithmeticError):
+            return EventDecodeFailure(code=EventFailureCode.schema_mismatch)
+        except (ValueError, jsonschema.SchemaError, jsonschema.exceptions.UnknownType, RecursionError, Unresolvable):
+            return EventDecodeFailure(code=EventFailureCode.invalid_schema)
+        return None
+
+
 def validate_payload(
     envelope: WorkflowEventEnvelope,
-    schema: dict[str, Any] | None,
+    schema: dict[str, Any] | PreparedPayloadSchema | None,
 ) -> EventDecodeFailure | None:
-    """Validate only payload using existing Draft-07 guards, without defaults."""
+    """Accept either a standalone schema or an already compiled subscription schema."""
     if schema is None:
         return None
-    try:
-        validate_event_payload_schema(schema)
-        _EventDraft7Validator(schema, registry=NO_REF_REGISTRY).validate(envelope.payload)
-    except (jsonschema.ValidationError, ArithmeticError):
-        return EventDecodeFailure(code=EventFailureCode.schema_mismatch)
-    except (ValueError, jsonschema.SchemaError, jsonschema.exceptions.UnknownType, RecursionError, Unresolvable):
-        return EventDecodeFailure(code=EventFailureCode.invalid_schema)
-    return None
+    prepared = schema if isinstance(schema, PreparedPayloadSchema) else PreparedPayloadSchema.compile(schema)
+    return prepared.validate(envelope)
 
 
 class JsonEventDecoder:
@@ -281,7 +304,7 @@ class JsonEventDecoder:
         self,
         event: RawEvent,
         *,
-        schema: dict[str, Any] | None = None,
+        schema: dict[str, Any] | PreparedPayloadSchema | None = None,
         payload_mode: Literal["data", "message"] = "data",
     ) -> EventDecodeSuccess | EventDecodeFailure:
         """Return either a complete envelope or a sanitized per-message failure."""
@@ -306,7 +329,7 @@ class JsonEventDecoder:
     def _decode(
         self,
         event: RawEvent,
-        schema: dict[str, Any] | None,
+        schema: dict[str, Any] | PreparedPayloadSchema | None,
         payload_mode: Literal["data", "message"],
     ) -> EventDecodeSuccess | EventDecodeFailure:
         value = event.value

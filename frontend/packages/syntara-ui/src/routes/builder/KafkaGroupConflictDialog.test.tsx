@@ -67,6 +67,9 @@ it('explains the proposed group replacement, supports cancellation, and has no a
   expect(screen.getByText('draft-B')).toBeVisible()
   expect(screen.getByText('published-A')).toBeVisible()
   expect(await screen.findByText(/QA Kafka \/ orders/)).toBeVisible()
+  expect(integrationsFetchClient.GET).toHaveBeenCalledWith('/kafka_integrations/{integration_id}', {
+    params: { path: { integration_id: 'integration-1' } },
+  })
   expect(screen.getByText(/Orders: replace/)).toHaveTextContent('for QA Kafka / orders')
   expect(screen.getByText(/Alerts: clear/)).toHaveTextContent('for QA Kafka / alerts')
   expect(screen.queryByText('syntara.generated')).not.toBeInTheDocument()

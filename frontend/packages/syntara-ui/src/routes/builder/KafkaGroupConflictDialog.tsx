@@ -21,9 +21,9 @@ function useIntegrationNames(conflicts: readonly KafkaGroupConflict[] | undefine
   )
   return useQueries({
     queries: integrationIds.map((integrationId) => ({
-      queryKey: ['get', '/integrations/{integration_id}', { integrationId, scope: 'kafka-group-conflict' }],
+      queryKey: ['get', '/kafka_integrations/{integration_id}', { integrationId, scope: 'kafka-group-conflict' }],
       queryFn: async () => {
-        const { data, error } = await integrationsFetchClient.GET('/integrations/{integration_id}', {
+        const { data, error } = await integrationsFetchClient.GET('/kafka_integrations/{integration_id}', {
           params: { path: { integration_id: integrationId } },
         })
         // A missing name must not block confirmation; the topic still identifies the source.

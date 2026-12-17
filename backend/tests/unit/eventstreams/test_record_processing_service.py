@@ -1,12 +1,13 @@
 """Matching-only Execution lookup and retained handoff retries."""
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.eventstreams.audit.record_rejection import EventRecordRejectedEvent
+from syntara.eventstreams.core import serialization
 from syntara.eventstreams.core.deduplication import DeliveryIdentity, DeliveryState, TerminalDelivery
 from syntara.eventstreams.core.envelope import RawEvent
 from syntara.eventstreams.core.handler import ResolvedDelivery, RetryDelivery, SchedulingFailureCode
@@ -18,6 +19,7 @@ from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapsh
 from syntara.eventstreams.services import record_processing_service
 from syntara.eventstreams.services.admission_service import EventAdmissionService
 from syntara.eventstreams.services.record_processing_service import EventRecordProcessingService
+from syntara.workflow_core.validation import validate_event_payload_schema
 from tests.unit.eventstreams.test_execution_preparation_service import PreparationContext, preparation_context
 
 
@@ -104,6 +106,24 @@ async def test_valid_message_prepares_in_memory_then_schedules(monkeypatch) -> N
     admission.lookup_execution.assert_awaited_once_with(context.identity)
     admission.recover_accepted.assert_not_awaited()
     context.session.add.assert_not_called()
+
+
+async def test_published_payload_schema_is_checked_once_across_records(monkeypatch: pytest.MonkeyPatch) -> None:
+    context, service, admission, event = processing_context(monkeypatch)
+    monkeypatch.setattr(service, "admission_eligible", AsyncMock(return_value=True))
+    check_schema = Mock(wraps=validate_event_payload_schema)
+    monkeypatch.setattr(serialization, "validate_event_payload_schema", check_schema)
+    context.subscription.input_schema = {"type": "object", "required": ["count"]}
+    snapshot = SubscriptionSnapshot.from_models(context.subscription, context.source, prepare_processing=False)
+    snapshot = snapshot.for_processing()
+
+    assert isinstance(await service.process(snapshot, context.identity, event), ResolvedDelivery)
+    result = await service.process(snapshot, context.identity, event.model_copy(update={"value": b"{}"}))
+
+    assert isinstance(result, SkippedRecord)
+    assert result.error_code == EventFailureCode.schema_mismatch
+    admission.schedule.assert_awaited_once()
+    check_schema.assert_called_once()
 
 
 async def test_invalid_message_is_audited_and_skipped_without_execution(monkeypatch, audit_dispatch) -> None:

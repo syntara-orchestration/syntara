@@ -341,7 +341,9 @@ class EventRecordProcessingService:
         if not self._admission_open(snapshot, guard):
             return self._hold("admission_closed")
         with kafka_stage("preparation"):
-            prepared = await self._preparation.prepare_delivery(snapshot, identity, decoded.envelope)
+            prepared = await self._preparation.prepare_delivery(
+                snapshot, identity, decoded.envelope, payload_validated=True
+            )
         if isinstance(prepared, EventDecodeFailure):
             return await self.hold_content_failure(snapshot, identity, prepared, admission_guard=guard)
         if isinstance(prepared, ExecutionCapacityUnavailable):
@@ -495,7 +497,7 @@ class EventRecordProcessingService:
         with kafka_stage("decode") as measurement:
             decoded = self._decoder.decode(
                 event,
-                schema=snapshot.model_dump(mode="json")["input_schema"],
+                schema=snapshot.prepare_payload_schema(),
                 payload_mode=snapshot.configuration.payload_mode,
             )
             measurement["result"] = "rejected" if isinstance(decoded, EventDecodeFailure) else "success"
