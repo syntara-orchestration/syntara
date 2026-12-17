@@ -25,7 +25,9 @@ describe('resolveStepDocKey', () => {
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_WEBHOOK, 'webhookTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_EDA, 'eventDrivenAnsibleTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_FORM, 'formsAndSteps'],
+      [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_SUBWORKFLOW, 'subworkflowTrigger'],
       [RegistryStepId.ACTION, RegistryStepId.ACTION_API, 'restApi'],
+      [RegistryStepId.ACTION, RegistryStepId.SUB_WORKFLOW, 'subworkflowStep'],
       [RegistryStepId.HUMAN_TASKS, RegistryStepId.FORM_PROMPT, 'formsAndSteps'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONDITION, 'conditional'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONVERGE, 'converge'],
@@ -133,6 +135,7 @@ describe('resolveStepDocKey', () => {
       [TriggerTypeEnum.WEBHOOK_TRIGGER, 'webhookTrigger'],
       [TriggerTypeEnum.EDA_TRIGGER, 'eventDrivenAnsibleTrigger'],
       [TriggerTypeEnum.FORM_TRIGGER, 'formsAndSteps'],
+      [TriggerTypeEnum.SUBWORKFLOW_TRIGGER, 'subworkflowTrigger'],
     ] as const)('maps trigger type %s to %s', (triggerType, expectedKey) => {
       expect(
         resolveStepDocKey({
@@ -160,6 +163,7 @@ describe('resolveStepDocKey', () => {
       [ExecutorTypeEnum.AGENTIC, 'taskAgent'],
       [ExecutorTypeEnum.AAP_JOB_TEMPLATE, 'launchAapJobTemplate'],
       [ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE, 'launchAapWorkflowTemplate'],
+      [ExecutorTypeEnum.SUB_WORKFLOW, 'subworkflowStep'],
     ] as const)('maps task executor %s to %s', (executor, expectedKey) => {
       expect(
         resolveStepDocKey({
