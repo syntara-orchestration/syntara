@@ -175,10 +175,10 @@ export default function ExecutionDetail() {
         blockedFork={page.blockedFork}
         onConfirm={() =>
           detachPromise(
-            page.confirmBlockedFork().then((id) => {
+            page.confirmBlockedFork().then(async (id) => {
               if (!id || !executionId) return
               page.copyToEditorDialog.close()
-              navigate({
+              await navigate({
                 to: '/workflow-builder/$workflowId',
                 params: { workflowId: id },
                 search: { linkExecution: executionId },

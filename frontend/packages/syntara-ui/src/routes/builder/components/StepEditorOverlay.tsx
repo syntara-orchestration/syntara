@@ -7,10 +7,10 @@ import { useDocLink } from '../../../utils/docs/useDocLink'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import type { ValidationError } from '../builderReducer'
 import { StepDetailsPanel } from '../StepDetailsPanel'
-import { VersionViewProvider } from '../VersionViewProvider'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { resolveStepDocKey } from '../utils/resolveStepDocKey'
 import { useIsVersionView } from '../VersionViewContext'
+import { VersionViewProvider } from '../VersionViewProvider'
 
 type StepEditorOverlayProps = {
   isOpen: boolean

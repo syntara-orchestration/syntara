@@ -9,6 +9,7 @@ import { ApprovalSidePanel } from '../executions/ApprovalSidePanel'
 
 import styles from './BuilderContent.module.css'
 import { BuilderFlow } from './BuilderFlow'
+import type { ValidationError } from './builderReducer'
 import type { useBuilderSession } from './builderSession'
 import type { useBuilderWorkspace } from './builderWorkspaceState'
 import { BuilderSidePanels } from './components/BuilderSidePanels'
@@ -24,6 +25,26 @@ import { VersionInfoCard } from './VersionInfoCard'
 
 type Session = ReturnType<typeof useBuilderSession>
 type VersionPanel = ReturnType<typeof useBuilderVersionPanel>
+
+/** Clears a node's validation errors once its form definition commits (devel forms). */
+function useFormDefinitionCommitter(dispatch: Session['dispatch'], validationErrors: ValidationError[]) {
+  const validationErrorsRef = useRef(validationErrors)
+  useEffect(() => {
+    validationErrorsRef.current = validationErrors
+  }, [validationErrors])
+
+  return useCallback(
+    (nodeId: string, formDefinition: FormDefinition) => {
+      clearNodeValidationErrorsIfFormDefinitionValid({
+        dispatch,
+        getValidationErrors: () => validationErrorsRef.current,
+        nodeId,
+        formDefinition,
+      })
+    },
+    [dispatch]
+  )
+}
 
 export function BuilderWorkspace({
   workflow,
@@ -75,23 +96,7 @@ export function BuilderWorkspace({
     newNodeDesiredPosition,
     validationErrors,
   } = session.state
-  const validationErrorsRef = useRef(validationErrors)
-  useEffect(() => {
-    validationErrorsRef.current = validationErrors
-  }, [validationErrors])
-
-  const handleFormDefinitionCommitted = useCallback(
-    (nodeId: string, formDefinition: FormDefinition) => {
-      clearNodeValidationErrorsIfFormDefinitionValid({
-        dispatch,
-        getValidationErrors: () => validationErrorsRef.current,
-        nodeId,
-        formDefinition,
-      })
-    },
-    [dispatch]
-  )
-
+  const handleFormDefinitionCommitted = useFormDefinitionCommitter(dispatch, validationErrors)
   const workflowMetadata = useWorkflowMetadata(workflow)
   return (
     <StackItem isFilled className={styles.filledMinHeight}>

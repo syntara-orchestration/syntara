@@ -2112,9 +2112,6 @@ export const handlers = [
       }
     }
 
-    const responseHasValidationIssues = mutableWorkflow.has_validation_issues === true
-    const responseValidationResult = mutableWorkflow.validation_result
-
     const publishedDefinition = mutableWorkflow.published_version_id
       ? versions.find((version) => version.id === mutableWorkflow.published_version_id)?.workflow_definition
       : undefined
