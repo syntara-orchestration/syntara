@@ -1,7 +1,9 @@
 """Step-type identifiers and labels for authoring policies.
 
-Policies may target any non-empty ``kind`` string, including types not yet
-registered. Registration does not enforce permissions on workflow writes.
+Policies may target any non-empty ``kind`` string. The workflow write check
+evaluates only the kinds the product registers (``REGISTERED_NODE_KINDS``);
+any other ``type`` string in a workflow definition is a validation finding,
+not an authorization question.
 """
 
 from collections.abc import Mapping
@@ -12,11 +14,11 @@ from syntara.workflow_core.models import NodeType
 NODE_RESOURCE_TYPE = "step_type"
 NODE_KIND_LABEL = "kind"
 NODE_ACTION_WRITE = "write"
+#: Every ``type`` the product registers as a workflow node or trigger kind.
+REGISTERED_NODE_KINDS: frozenset[str] = frozenset(node_type.value for node_type in NodeType)
 # Keep system-only types out of the current authoring catalog and display labels.
 _NON_GRANTABLE_NODE_KINDS: frozenset[str] = frozenset({NodeType.INTERNAL_ACTIVITY.value})
-NODE_KINDS: frozenset[str] = frozenset(
-    node_type.value for node_type in NodeType if node_type.value not in _NON_GRANTABLE_NODE_KINDS
-)
+NODE_KINDS: frozenset[str] = REGISTERED_NODE_KINDS - _NON_GRANTABLE_NODE_KINDS
 NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "manual_trigger": "Manual trigger",
     "form_trigger": "Form trigger",

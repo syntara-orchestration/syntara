@@ -1,6 +1,6 @@
 """Step-type write checks shared by workflow writes and project deletion."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -12,16 +12,18 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.utils import resolve_actor_type
 from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent
-from syntara.authz.engine import AuthzRequest, AuthzResult, authorize
+from syntara.authz.engine import AuthzRequest, AuthzResult, authorize_resolved
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.authz.models.project import Project
+from syntara.authz.resolver import resolve_effective_policies, resolve_user_groups
 from syntara.core.models import User
 from syntara.workflows.exceptions import NodeKindWriteDeniedError
 from syntara.workflows.models.node_permission import BlockedStepType
 from syntara.workflows.node_kinds import (
     NODE_ACTION_WRITE,
     NODE_RESOURCE_TYPE,
+    REGISTERED_NODE_KINDS,
     node_kind_display_label,
     step_types_in_definitions,
 )
@@ -60,6 +62,28 @@ def node_kind_denial(kind: str, project_name: str, result: AuthzResult) -> NodeK
     )
 
 
+async def _resolve_step_type_context(
+    db: AsyncSession,
+    user: User,
+    *,
+    action_filter: str,
+    operation: str,
+    kinds: list[str],
+    audit_denial: Callable[..., None],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Resolve the caller's effective policies and groups once, failing closed."""
+    try:
+        effective_policies = await resolve_effective_policies(db, user.id, action_filter=action_filter)
+        groups = await resolve_user_groups(db, user.id)
+    except Exception as exc:
+        logger.exception("Step-type policy resolution failed", operation=operation)
+        for kind in kinds:
+            audit_denial(kind, "evaluation_unavailable")
+        msg = "Authorization service unavailable; cannot verify step-type write permission"
+        raise AuthorizationDeniedError(msg) from exc
+    return effective_policies, groups
+
+
 async def check_node_kind_write_permission(
     db: AsyncSession,
     evaluator: AuthzEvaluator | None,
@@ -71,8 +95,16 @@ async def check_node_kind_write_permission(
     resource_id: str = "",
     resource_name: str = "",
 ) -> None:
-    """Check each distinct type before any write, including unchanged definitions."""
-    kinds = step_types_in_definitions(list(definitions))
+    """Check each distinct registered kind before any write, including unchanged definitions.
+
+    The caller's effective policies and groups are resolved once and shared by
+    every kind; type strings the product does not register are validation
+    findings and never reach the evaluator, and a definition with no registered
+    kind has nothing to check, so the write proceeds without resolution work.
+    """
+    kinds = [kind for kind in step_types_in_definitions(list(definitions)) if kind in REGISTERED_NODE_KINDS]
+    if not kinds:
+        return
     project_name = await db.scalar(select(Project.name).where(Project.id == project_id)) if project_id else None
     if not project_name:
         msg = "Cannot verify step-type write permission without a workflow project"
@@ -99,11 +131,20 @@ async def check_node_kind_write_permission(
         msg = "Authorization service unavailable; cannot verify step-type write permission"
         raise AuthorizationDeniedError(msg)
 
+    action_filter = f"{NODE_RESOURCE_TYPE}:{NODE_ACTION_WRITE}"
+    effective_policies, groups = await _resolve_step_type_context(
+        db,
+        user,
+        action_filter=action_filter,
+        operation=operation,
+        kinds=kinds,
+        audit_denial=audit_denial,
+    )
+
     denials: list[NodeKindDenial] = []
     for kind in kinds:
         try:
-            result = await authorize(
-                db,
+            result = await authorize_resolved(
                 evaluator,
                 AuthzRequest(
                     user_id=user.id,
@@ -116,6 +157,8 @@ async def check_node_kind_write_permission(
                     user_metadata=user.authz_metadata,
                     include_denying_statements=True,
                 ),
+                effective_policies=effective_policies,
+                groups=groups,
             )
         except Exception as exc:
             logger.exception("Step-type authorization evaluation failed", kind=kind, operation=operation)

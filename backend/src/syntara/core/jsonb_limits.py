@@ -106,6 +106,15 @@ def validate_workflow_definition_json[T](value: T) -> T:
         )
         raise SafeValueError(msg)
 
+    triggers = authored_value.get("triggers", [])
+    trigger_count = len(triggers) if isinstance(triggers, list) else 0
+    if trigger_count > JsonbLimits.MAX_WORKFLOW_TRIGGERS:
+        msg = (
+            f"workflow_definition has too many triggers: {trigger_count} exceeds maximum of "
+            f"{JsonbLimits.MAX_WORKFLOW_TRIGGERS}"
+        )
+        raise SafeValueError(msg)
+
     return cast("T", authored_value)
 
 

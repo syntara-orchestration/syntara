@@ -2120,8 +2120,7 @@ def _workflow_definition_with_credential(credential_id: str | None = None) -> di
     node: dict[str, Any] = {
         "id": "http-1",
         "name": "Make Request",
-        "type": "action",
-        "executor": "http_request",
+        "type": "http_request",
         "parameters": {
             "method": "GET",
             "url": "https://example.com",
@@ -2133,7 +2132,7 @@ def _workflow_definition_with_credential(credential_id: str | None = None) -> di
     return {
         "schema_version": "2.1.0",
         "description": "test workflow",
-        "triggers": [{"id": "trigger-1", "name": "Manual", "type": "manual", "config": {}}],
+        "triggers": [{"id": "trigger-1", "name": "Manual", "type": "manual_trigger", "config": {}}],
         "nodes": [node],
         "edges": [{"source": "trigger-1", "target": "http-1", "source_port": "default", "target_port": "default"}],
     }

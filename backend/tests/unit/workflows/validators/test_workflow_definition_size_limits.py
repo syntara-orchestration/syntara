@@ -126,6 +126,43 @@ class TestEdgeCountLimits:
         assert len(limit_errors) == 0
 
 
+def _many_triggers_definition(trigger_count: int) -> dict[str, Any]:
+    """Build a definition with *trigger_count* manual triggers."""
+    return {
+        "schema_version": "2.1.0",
+        "name": f"triggers-{trigger_count}",
+        "triggers": [{"id": f"t{i}", "type": "manual_trigger", "parameters": {}} for i in range(trigger_count)],
+        "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
+        "edges": [],
+    }
+
+
+class TestTriggerCountLimits:
+    """High trigger-count definitions are rejected."""
+
+    def test_too_many_triggers_raises(self, validator: WorkflowValidator) -> None:
+        defn = _many_triggers_definition(trigger_count=JsonbLimits.MAX_WORKFLOW_TRIGGERS + 1)
+        with pytest.raises(SafeValueError, match="too many triggers"):
+            validator.validate_workflow_definition(defn)
+
+    def test_too_many_triggers_error_findings(self, validator: WorkflowValidator) -> None:
+        defn = _many_triggers_definition(trigger_count=JsonbLimits.MAX_WORKFLOW_TRIGGERS + 1)
+        result = validator.collect_findings(defn)
+        errors = [f for f in result.findings if f.severity == ValidationSeverity.error]
+        assert any(f.category == ValidationCategory.definition_limits for f in errors)
+        assert any("too many triggers" in f.message for f in errors)
+
+    def test_at_trigger_limit_accepted(self, validator: WorkflowValidator) -> None:
+        defn = _many_triggers_definition(trigger_count=JsonbLimits.MAX_WORKFLOW_TRIGGERS)
+        result = validator.collect_findings(defn)
+        limit_errors = [
+            f
+            for f in result.findings
+            if f.severity == ValidationSeverity.error and f.category == ValidationCategory.definition_limits
+        ]
+        assert len(limit_errors) == 0
+
+
 NON_LIST_VALUES = [None, "oops", 5, {"a": 1}]
 
 
