@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FormProvider, useForm, useFormContext } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { credentialsClient } from '../../../client'
 
@@ -292,5 +293,57 @@ describe('AAPBoundVarsField validation wiring', () => {
     await user.click(screen.getByRole('button', { name: /remove bound variable 1/i }))
 
     await waitFor(() => expect(screen.queryByText(/bound more than once/i)).not.toBeInTheDocument())
+  })
+})
+
+describe('AAPBoundVarsField accessibility', () => {
+  const populated: Partial<AAPJobTemplateFormData> = {
+    extra_var_credentials: [
+      { variable: 'var2', credentialId: 'cred-1' },
+      { variable: 'admin_password', credentialId: 'cred-2' },
+    ],
+  }
+
+  it('has no accessibility violations with populated rows', async () => {
+    mockSecretValueType()
+    const { container } = render(
+      <TestWrapper defaultValues={populated}>
+        <AAPBoundVarsField isVersionView={false} />
+      </TestWrapper>
+    )
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('has no accessibility violations in read-only version view', async () => {
+    mockSecretValueType()
+    const { container } = render(
+      <TestWrapper defaultValues={populated}>
+        <AAPBoundVarsField isVersionView />
+      </TestWrapper>
+    )
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('has no accessibility violations while a row shows an error', async () => {
+    const user = userEvent.setup()
+    mockSecretValueType()
+    const { container } = render(
+      <TestWrapper
+        defaultValues={{
+          extra_vars: '{"var2": "literal-value"}',
+          extra_var_credentials: [{ variable: '', credentialId: '' }],
+        }}
+      >
+        <AAPBoundVarsField isVersionView={false} />
+      </TestWrapper>
+    )
+
+    await user.type(screen.getByLabelText(/bound variable name 1/i), 'var2')
+    await user.click(screen.getByRole('button', { name: 'Pick Secret One' }))
+    await screen.findByText(COLLISION)
+
+    expect(await axe(container)).toHaveNoViolations()
   })
 })
