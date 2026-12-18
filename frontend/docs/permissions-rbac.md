@@ -216,11 +216,15 @@ Failed checks show a retryable permission-check error; historical versions keep
 their previous-version explanation. The canvas and step forms remain available for inspection,
 Run continues to use execution permission, and read-only Run
 does not save local edits first. Workflow-list row checks are deferred until a row menu opens and share
-TanStack Query cache keys by project and kind. Duplicate is the exception: it copies the latest
-draft alone, so it is gated on the draft's own step types. When the summary reports a denied type,
-the row fetches the workflow detail and re-checks the draft, so a denied type that exists only in
-the published version does not disable Duplicate. Every other action keeps the workflow-wide
-summary, which is what the API enforces for saves, publishes, unpublishes and deletes.
+TanStack Query cache keys by project and kind. Duplicate is the exception: it is gated on the
+step types of the definition it copies. The workflow-list row and the builder's actions menu copy
+the latest draft, so they check the draft's own step types — when the summary reports a denied
+type, the row fetches the workflow detail and re-checks the draft, so a denied type that exists
+only in the published version does not disable them. Each version-history row copies the
+historical version it belongs to, so it checks that version's own step types and stays enabled
+when that version is clean, even if the draft or another version is denied. Every other action
+keeps the workflow-wide summary, which is what the API enforces for saves, publishes,
+unpublishes and deletes.
 
 When project deletion is blocked by step-type permissions, all project deletion views show an error
 titled `Cannot delete project "<project name>"`, with the blocked step types in the message:

@@ -41,6 +41,7 @@ export function BuilderContent(props: BuilderContentProps) {
     currentWorkflow,
     setLocation,
     canCreate: builderPermissions.canCreate,
+    canCreateVersion: session.workflowPermissionChecks.canCreate,
     guardedSaveWorkflow: authoring.guardedSaveWorkflow,
   })
   const [pendingImport, setPendingImport] = useState<PendingImportData | null>(null)
@@ -62,7 +63,9 @@ export function BuilderContent(props: BuilderContentProps) {
     onDuplicateVersion: duplication.onDuplicateVersion,
     onVersionUpdated: authoring.onVersionUpdated,
     canEdit: builderPermissions.canEdit,
-    canCreate: builderPermissions.canCreate,
+    // Version-history rows re-check the step types of the version each row copies, so
+    // their guard keeps only the plain workflow:create check, not the draft's gate.
+    canCreate: session.workflowPermissionChecks.canCreate,
     saveTooltip: builderPermissions.tooltips.save,
   })
   const dialogProps = useBuilderDialogProps({

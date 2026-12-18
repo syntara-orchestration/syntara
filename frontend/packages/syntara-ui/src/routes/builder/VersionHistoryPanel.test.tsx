@@ -3,19 +3,23 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 
+import { useStepTypePermissions } from '../workflows/useStepTypePermissions'
+
 import { VersionHistoryPanel } from './VersionHistoryPanel'
 import type { VersionStatus } from './VersionStatusBadge'
 
-vi.mock('../workflows/useStepTypePermissions', () => ({
-  getStepTypePermissionMessage: () => 'Step-type permission is required.',
-  getStepTypesFromDefinition: () => [],
-  useStepTypePermissions: () => ({
-    canAuthor: true,
-    blockedStepTypes: [],
-    isChecking: false,
-    isError: false,
-    retry: vi.fn().mockResolvedValue(undefined),
-  }),
+const mockStepTypePermissions = vi.hoisted(() => ({
+  canAuthor: true,
+  blockedStepTypes: [] as { kind: string; label: string }[],
+  isChecking: false,
+  isError: false,
+  isProjectScoped: false,
+  retry: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('../workflows/useStepTypePermissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workflows/useStepTypePermissions')>()),
+  useStepTypePermissions: vi.fn(() => mockStepTypePermissions),
 }))
 
 vi.mock('../../components/table/PaginationFooter', () => ({
@@ -233,6 +237,117 @@ describe('VersionHistoryPanel', () => {
     await user.click(screen.getByText('Duplicate as new workflow'))
 
     expect(defaultProps.onDuplicateVersion).toHaveBeenCalledWith(defaultProps.versions[0])
+  })
+
+  describe('Duplicate gating follows the copied version', () => {
+    const deniedPermissions = {
+      canAuthor: false,
+      blockedStepTypes: [{ kind: 'script_python', label: 'Python Script' }],
+      isChecking: false,
+      isError: false,
+      isProjectScoped: false,
+      retry: vi.fn().mockResolvedValue(undefined),
+    }
+
+    /** Denies only the checks whose step types include script_python. */
+    function mockScriptPythonDenied() {
+      vi.mocked(useStepTypePermissions).mockImplementation((stepTypes) =>
+        (stepTypes ?? []).includes('script_python') ? deniedPermissions : mockStepTypePermissions
+      )
+    }
+
+    afterEach(() => {
+      vi.mocked(useStepTypePermissions).mockImplementation(() => mockStepTypePermissions)
+    })
+
+    const versionWithNodes = (version: number, types: readonly string[]) =>
+      createMockVersion({
+        version,
+        workflow_definition: {
+          schema_version: '2.1.0' as const,
+          name: 'test',
+          triggers: [{ id: 't1', type: 'manual_trigger', parameters: {} }],
+          nodes: types.map((type, index) => ({ id: `n${index}`, name: `n${index}`, type, parameters: {} })),
+          edges: [],
+        },
+      })
+
+    it('disables Duplicate when the copied version contains a denied step type', async () => {
+      mockScriptPythonDenied()
+      const user = userEvent.setup()
+      render(
+        <VersionHistoryPanel
+          {...defaultProps}
+          projectId="project-1"
+          canEdit
+          canCreate
+          createTooltip="You need workflow:create."
+          versions={[versionWithNodes(2, ['script_python'])]}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
+
+      // The row checked the step types of the version it copies, not the draft's.
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['manual_trigger', 'script_python'],
+        'project-1',
+        expect.anything()
+      )
+    })
+
+    it('keeps Duplicate enabled when the copied version is clean', async () => {
+      mockScriptPythonDenied()
+      const user = userEvent.setup()
+      render(
+        <VersionHistoryPanel
+          {...defaultProps}
+          projectId="project-1"
+          canEdit
+          canCreate
+          createTooltip="You need workflow:create."
+          versions={[versionWithNodes(2, ['http_request'])]}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(duplicateItem).not.toHaveAttribute('aria-disabled', 'true')
+
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['http_request', 'manual_trigger'],
+        'project-1',
+        expect.anything()
+      )
+    })
+
+    it('disables Duplicate with the create tooltip when workflow:create is denied, without a step-type check', async () => {
+      mockScriptPythonDenied()
+      const user = userEvent.setup()
+      render(
+        <VersionHistoryPanel
+          {...defaultProps}
+          projectId="project-1"
+          canEdit
+          canCreate={false}
+          createTooltip="You need workflow:create."
+          versions={[versionWithNodes(2, ['http_request'])]}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
+
+      // The per-row step-type check stays off: the RBAC create denial already gates the row.
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['http_request', 'manual_trigger'],
+        'project-1',
+        expect.objectContaining({ enabled: false })
+      )
+    })
   })
 
   it('renders the status filter', () => {

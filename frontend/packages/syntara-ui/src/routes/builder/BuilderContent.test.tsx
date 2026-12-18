@@ -3675,6 +3675,162 @@ describe('BuilderContent', () => {
     })
   })
 
+  describe('Version-history Duplicate follows the copied version', () => {
+    // The latest draft (createWorkflowWithNodes) contains the denied script_python step,
+    // so the main Duplicate actions stay disabled; each version-history row copies its
+    // own historical definition instead and is gated on that version's step types.
+    const deniedPermissions = {
+      canAuthor: false,
+      blockedStepTypes: [{ kind: 'script_python', label: 'Script' }],
+      isChecking: false,
+      isError: false,
+      retry: vi.fn().mockResolvedValue(undefined),
+    }
+
+    /** Denies only the checks whose step types include script_python. */
+    function mockScriptPythonDenied() {
+      vi.mocked(useStepTypePermissions).mockImplementation((stepTypes) =>
+        (stepTypes ?? []).includes('script_python') ? deniedPermissions : mockStepTypePermissions
+      )
+    }
+
+    const versionWithNodes = ({
+      version,
+      name,
+      types,
+      createdAt,
+      status,
+    }: {
+      version: number
+      name: string
+      types: readonly string[]
+      createdAt: string
+      status: string
+    }) => ({
+      id: `ver-${version}`,
+      workflow_id: 'workflow-1',
+      version,
+      schema_version: '2.1.0',
+      workflow_definition: {
+        schema_version: '2.1.0',
+        name,
+        triggers: [{ id: 't1', type: 'manual_trigger', parameters: {} }],
+        nodes: types.map((type, index) => ({ id: `n${index}`, name: `n${index}`, type, parameters: {} })),
+        edges: [],
+      },
+      created_at: createdAt,
+      change_description: name,
+      status,
+      name,
+      created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'sarah.chen', type: 'user' },
+    })
+
+    function mockVersionsQuery(versions: unknown[]) {
+      vi.mocked(workflowClient.useQuery).mockImplementation((_method, path: string) => {
+        if (path.includes('/versions')) {
+          return {
+            data: { resources: versions },
+            isPending: false,
+            isError: false,
+            error: null,
+            refetch: vi.fn().mockResolvedValue({ data: { resources: versions } }),
+          }
+        }
+        if (path === '/workflows') {
+          return { data: { resources: [] }, isPending: false, isError: false, error: null, refetch: vi.fn() }
+        }
+        return { data: undefined, isPending: false, isError: false, error: null, refetch: vi.fn() }
+      })
+    }
+
+    afterEach(() => {
+      vi.mocked(useStepTypePermissions).mockImplementation(() => mockStepTypePermissions)
+    })
+
+    it('disables a row whose version has the denied step type, enables a clean one', async () => {
+      mockScriptPythonDenied()
+      mockVersionsQuery([
+        versionWithNodes({
+          version: 2,
+          name: 'Clean version',
+          types: ['http_request'],
+          createdAt: '2026-05-19T14:30:00.000Z',
+          status: 'draft',
+        }),
+        versionWithNodes({
+          version: 1,
+          name: 'Denied version',
+          types: ['script_python'],
+          createdAt: '2026-05-18T10:00:00.000Z',
+          status: 'published',
+        }),
+      ])
+
+      await renderBuilder({ workflow: createWorkflowWithNodes(), isNew: false, workflowId: 'workflow-1' })
+      await clickKebabItem('Version history')
+      await waitFor(() => {
+        expect(screen.getByText('Clean version')).toBeInTheDocument()
+      })
+
+      const user = userEvent.setup()
+
+      // The clean version's row checks its own step types, so its Duplicate stays enabled
+      // even though the latest draft contains the denied step.
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const cleanDuplicate = await screen.findByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(cleanDuplicate).not.toHaveAttribute('aria-disabled', 'true')
+
+      // The published version's own script_python disables its row's Duplicate.
+      await user.click(screen.getByRole('button', { name: 'Actions for version 1' }))
+      const deniedDuplicate = await screen.findByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(deniedDuplicate).toHaveAttribute('aria-disabled', 'true')
+
+      // Each row was checked against the step types of the version it copies.
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['http_request', 'manual_trigger'],
+        'project-1',
+        expect.anything()
+      )
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['manual_trigger', 'script_python'],
+        'project-1',
+        expect.anything()
+      )
+    })
+
+    it('keeps the main Duplicate on the denied draft while a clean version row is enabled', async () => {
+      mockScriptPythonDenied()
+      mockVersionsQuery([
+        versionWithNodes({
+          version: 2,
+          name: 'Clean version',
+          types: ['http_request'],
+          createdAt: '2026-05-19T14:30:00.000Z',
+          status: 'draft',
+        }),
+      ])
+
+      await renderBuilder({ workflow: createWorkflowWithNodes(), isNew: false, workflowId: 'workflow-1' })
+
+      // The builder's actions menu copies the latest draft, which still has the denied
+      // step, so its Duplicate stays disabled.
+      const user = userEvent.setup()
+      await user.click(screen.getByLabelText('Workflow actions'))
+      const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
+      expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
+      await user.click(screen.getByLabelText('Workflow actions'))
+
+      // The clean historical version's row is a different copy, and stays enabled.
+      await clickKebabItem('Version history')
+      await waitFor(() => {
+        expect(screen.getByText('Clean version')).toBeInTheDocument()
+      })
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const cleanDuplicate = await screen.findByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(cleanDuplicate).not.toHaveAttribute('aria-disabled', 'true')
+    })
+  })
+
   describe('executionsByVersion and run history', () => {
     const versionData = [
       {
