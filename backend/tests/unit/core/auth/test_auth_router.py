@@ -9,6 +9,7 @@ import pytest
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.events.function_execution import FunctionExecutionEvent, FunctionExecutionHandler
+from syntara.auth.cookies import get_oidc_flow_cookie_name
 from syntara.auth.dependencies import get_refresh_token
 from syntara.auth.exceptions import (
     AuthenticationRequiredError,
@@ -35,6 +36,18 @@ from syntara.auth.session.session_store import SessionInfo
 from syntara.core.models import User
 from syntara.identity_providers.models.identity_provider_configuration import OIDCConfiguration
 
+_TEST_OIDC_FLOW_ID = UUID("00000000-0000-4000-8000-000000000001")
+_TEST_OIDC_BROWSER_BINDING = "test-oidc-browser-binding"
+
+
+def _with_oidc_flow_data(state_data: dict[str, str | None]) -> dict[str, str | None]:
+    """Add valid browser-binding fields to mock OIDC state data."""
+    return {
+        "flow_id": str(_TEST_OIDC_FLOW_ID),
+        "browser_binding": _TEST_OIDC_BROWSER_BINDING,
+        **state_data,
+    }
+
 
 @pytest.fixture
 def _mock_audit_dispatcher() -> Generator[MagicMock, None, None]:
@@ -50,12 +63,23 @@ def _mock_audit_emission() -> Generator[None, None, None]:
         yield
 
 
+@pytest.fixture(autouse=True)
+def _mock_oidc_flow_state_store() -> Generator[None, None, None]:
+    """Keep router unit tests independent of PostgreSQL flow-state storage."""
+    with (
+        patch("syntara.auth.router.register_oidc_flow_state", AsyncMock()),
+        patch("syntara.auth.router.consume_oidc_flow_state", AsyncMock(return_value=True)),
+    ):
+        yield
+
+
 def _make_request(*, cookie_value: str | None = None) -> MagicMock:
     """Build a mock Request with optional refresh-token cookie."""
     request = MagicMock()
     cookies: dict[str, str] = {}
     if cookie_value is not None:
         cookies["ao_refresh_token"] = cookie_value
+    cookies[get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)] = _TEST_OIDC_BROWSER_BINDING
     request.cookies = cookies
     request.headers = MagicMock()
     request.headers.get = MagicMock(return_value="test-agent")
@@ -1768,7 +1792,11 @@ class TestOIDCAuditEvents:
         provider = MagicMock()
         provider.id, provider.name = uuid4(), "TestProvider"
         user = _make_user()
-        state_data = {"origin": "http://localhost:3000", "redirect_to": "/dashboard"}
+        state_data = {
+            "flow_id": str(uuid4()),
+            "origin": "http://localhost:3000",
+            "redirect_to": "/dashboard",
+        }
         mock_token_service, mock_session_store, mock_settings, request, db = _setup_oidc_callback_mocks()
 
         identity = MagicMock()
@@ -2302,15 +2330,18 @@ class TestProcessOidcCallbackErrors:
             patch("syntara.auth.router.OIDCService") as mock_oidc_cls,
             patch("syntara.auth.router._revalidate_origin", return_value="http://localhost:3000"),
         ):
-            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = {
-                "provider_id": str(uuid4()),
-                "nonce": "n",
-                "code_verifier": "cv",
-                "origin": "http://localhost:3000",
-            }
+            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = _with_oidc_flow_data(
+                {
+                    "provider_id": str(uuid4()),
+                    "nonce": "n",
+                    "code_verifier": "cv",
+                    "origin": "http://localhost:3000",
+                }
+            )
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="test-state",
                     db=AsyncMock(),
                     code=None,
@@ -2330,15 +2361,18 @@ class TestProcessOidcCallbackErrors:
             patch("syntara.auth.router.OIDCService") as mock_oidc_cls,
             patch("syntara.auth.router._revalidate_origin", return_value="http://localhost:3000"),
         ):
-            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = {
-                "provider_id": str(uuid4()),
-                "nonce": "n",
-                "code_verifier": "cv",
-                "origin": "http://localhost:3000",
-            }
+            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = _with_oidc_flow_data(
+                {
+                    "provider_id": str(uuid4()),
+                    "nonce": "n",
+                    "code_verifier": "cv",
+                    "origin": "http://localhost:3000",
+                }
+            )
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="test-state",
                     db=AsyncMock(),
                     code=None,
@@ -2359,6 +2393,7 @@ class TestProcessOidcCallbackErrors:
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="expired-state",
                     db=AsyncMock(),
                     code="auth-code",
@@ -2378,6 +2413,7 @@ class TestProcessOidcCallbackErrors:
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="expired-state",
                     db=AsyncMock(),
                     code=None,
@@ -2398,15 +2434,18 @@ class TestProcessOidcCallbackErrors:
             patch("syntara.auth.router._load_enabled_provider", side_effect=OIDCError("Not found")),
             patch("syntara.auth.router._revalidate_origin", return_value=None),
         ):
-            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = {
-                "provider_id": str(uuid4()),
-                "nonce": "n",
-                "code_verifier": "cv",
-                "origin": None,
-            }
+            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = _with_oidc_flow_data(
+                {
+                    "provider_id": str(uuid4()),
+                    "nonce": "n",
+                    "code_verifier": "cv",
+                    "origin": None,
+                }
+            )
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="valid-state",
                     db=AsyncMock(),
                     code="auth-code",
@@ -2433,15 +2472,18 @@ class TestProcessOidcCallbackErrors:
             patch("syntara.auth.router._revalidate_origin", return_value=None),
             patch("syntara.auth.router._is_ssl_verification_error", return_value=False),
         ):
-            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = {
-                "provider_id": str(provider.id),
-                "nonce": "n",
-                "code_verifier": "cv",
-                "origin": None,
-            }
+            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = _with_oidc_flow_data(
+                {
+                    "provider_id": str(provider.id),
+                    "nonce": "n",
+                    "code_verifier": "cv",
+                    "origin": None,
+                }
+            )
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="valid-state",
                     db=AsyncMock(),
                     code="auth-code",
@@ -2472,15 +2514,18 @@ class TestProcessOidcCallbackErrors:
             patch("syntara.auth.router._revalidate_origin", return_value=None),
             patch("syntara.auth.router._is_ssl_verification_error", return_value=False),
         ):
-            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = {
-                "provider_id": str(provider.id),
-                "nonce": "n",
-                "code_verifier": "cv",
-                "origin": None,
-            }
+            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = _with_oidc_flow_data(
+                {
+                    "provider_id": str(provider.id),
+                    "nonce": "n",
+                    "code_verifier": "cv",
+                    "origin": None,
+                }
+            )
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="valid-state",
                     db=AsyncMock(),
                     code="auth-code",
@@ -2507,15 +2552,18 @@ class TestProcessOidcCallbackErrors:
             patch("syntara.auth.router._revalidate_origin", return_value=None),
             patch("syntara.auth.router._is_ssl_verification_error", return_value=True),
         ):
-            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = {
-                "provider_id": str(provider.id),
-                "nonce": "n",
-                "code_verifier": "cv",
-                "origin": None,
-            }
+            mock_oidc_cls.return_value.retrieve_oidc_state.return_value = _with_oidc_flow_data(
+                {
+                    "provider_id": str(provider.id),
+                    "nonce": "n",
+                    "code_verifier": "cv",
+                    "origin": None,
+                }
+            )
 
             with pytest.raises(OIDCCallbackError) as exc_info:
                 await _process_oidc_callback(
+                    request=_make_request(),
                     state="valid-state",
                     db=AsyncMock(),
                     code="auth-code",
