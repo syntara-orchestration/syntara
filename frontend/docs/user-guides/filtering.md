@@ -63,6 +63,7 @@ There is no separate always-on search box outside the filter toolbar. Keyword/Na
 
 - Credentials: filter field labeled **Keyword** → `/credentials?name[contains]=vault`
 - Workflows: filter field labeled **Name** → `/workflows?name[contains]=deploy`
+- Values such as `123`, `true`, and `9e9248` are matched as literal text in name filters.
 
 ---
 
