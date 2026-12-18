@@ -7,6 +7,7 @@ registry retrieve callback and cached for the lifetime of the process.
 """
 
 import json
+import re
 from collections import defaultdict, deque
 from collections.abc import Mapping
 from functools import lru_cache
@@ -22,6 +23,7 @@ from syntara.core.exceptions import SafeValueError
 from syntara.forms.exceptions import FormDefinitionError
 from syntara.forms.models.form_fields import FORM_FIELD_TYPES, OPTIONS_SOURCES
 from syntara.schemas import SCHEMA_DIR
+from syntara.workflow_core.constants import CANVAS_NODE_ID_LOOP_SUFFIX_PATTERN
 from syntara.workflow_core.graph_backend import InMemoryGraphBackend
 from syntara.workflow_core.models import (
     FormPromptNodeParameters,
@@ -43,6 +45,7 @@ _BASE_URI = "https://automation.example.com/schemas/workflows/v2/"
 _FEEDBACK_PORTS: frozenset[str] = frozenset({"iterate"})
 _PARAMETERS_PATH_PREFIX = "parameters."
 _FORM_FIELD_TYPE_LOCATION_PARTS = 3
+_RESERVED_TEMPORAL_NODE_ID_SUFFIX_RE = re.compile(rf"(?:{CANVAS_NODE_ID_LOOP_SUFFIX_PATTERN})+$")
 
 
 def _retrieve_schema(uri: str) -> Resource:
@@ -124,6 +127,57 @@ def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[Valida
             )
         )
     return findings
+
+
+def _check_reserved_activity_ids(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
+    """Find node or trigger IDs that conflict with Temporal activity ID conventions."""
+    findings: list[ValidationFinding] = []
+    nodes = workflow_definition.get("nodes", [])
+    if not isinstance(nodes, list):
+        return findings
+
+    workflow_items = (*iter_workflow_triggers(workflow_definition), *nodes)
+    for node in workflow_items:
+        if not isinstance(node, dict):
+            continue
+        node_id = node.get("id")
+        if not isinstance(node_id, str):
+            continue
+        if node_id.startswith("__internal__"):
+            findings.append(
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.schema_violation,
+                    message=(
+                        f"Node or trigger ID '{node_id}' starts with the reserved internal activity prefix "
+                        "'__internal__'. "
+                        "Choose a different ID."
+                    ),
+                    node_id=node_id,
+                    field_path="id",
+                )
+            )
+        if _RESERVED_TEMPORAL_NODE_ID_SUFFIX_RE.search(node_id):
+            findings.append(
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.schema_violation,
+                    message=(
+                        f"Node or trigger ID '{node_id}' ends with a reserved loop iteration suffix. "
+                        "Choose an ID that does not end with '_iter_N'."
+                    ),
+                    node_id=node_id,
+                    field_path="id",
+                )
+            )
+    return findings
+
+
+def validate_reserved_activity_ids(workflow_definition: dict[str, Any]) -> None:
+    """Raise when a node or trigger ID conflicts with Temporal activity ID conventions."""
+    findings = _check_reserved_activity_ids(workflow_definition)
+    if findings:
+        raise SafeValueError(findings[0].message)
 
 
 def _check_edge_references_findings(workflow_definition: dict[str, Any], node_ids: set[str]) -> list[ValidationFinding]:
@@ -974,6 +1028,7 @@ class WorkflowValidator:
         self._validate_required_fields(workflow_definition)
         self._validate_definition_limits(workflow_definition)
         self._validate_against_schema(workflow_definition)
+        validate_reserved_activity_ids(workflow_definition)
         node_ids = _extract_node_ids(workflow_definition)
         self._validate_graph_structure(workflow_definition, node_ids)
         self._validate_template_expressions(workflow_definition, node_ids)
@@ -1117,6 +1172,7 @@ class WorkflowValidator:
             return limit_findings
 
         findings.extend(self._collect_schema_findings(workflow_definition))
+        findings.extend(_check_reserved_activity_ids(workflow_definition))
 
         # Skip graph traversal only when nodes/edges are structurally unusable
         # (not lists), not merely because schema errors exist — both schema
