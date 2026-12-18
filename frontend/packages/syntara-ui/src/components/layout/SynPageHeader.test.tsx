@@ -159,4 +159,53 @@ describe('SynPageHeader', () => {
 
     expect(await axe(container)).toHaveNoViolations()
   })
+
+  it('preserves toolbar action order with project selector and multiple actions', () => {
+    render(
+      <SynPageHeader
+        title="Workflows"
+        projectSelector={<button type="button">Project: All projects</button>}
+        toolbar={
+          <>
+            <button type="button">Import workflow</button>
+            <button type="button">Create workflow</button>
+            <button type="button" aria-label="Project actions">
+              More
+            </button>
+          </>
+        }
+      />
+    )
+
+    expect(screen.getByRole('heading', { name: 'Workflows' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Project: All projects' })).toBeInTheDocument()
+    const importBtn = screen.getByRole('button', { name: 'Import workflow' })
+    const createBtn = screen.getByRole('button', { name: 'Create workflow' })
+    const kebab = screen.getByRole('button', { name: 'Project actions' })
+    expect(importBtn).toBeInTheDocument()
+    expect(createBtn).toBeInTheDocument()
+    expect(kebab).toBeInTheDocument()
+    expect(importBtn.compareDocumentPosition(createBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(createBtn.compareDocumentPosition(kebab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no accessibility violations with multi-action toolbar and project selector', async () => {
+    const { container } = render(
+      <SynPageHeader
+        title="Workflows"
+        projectSelector={<button type="button">Project: All projects</button>}
+        toolbar={
+          <>
+            <button type="button">Import workflow</button>
+            <button type="button">Create workflow</button>
+            <button type="button" aria-label="Project actions">
+              More
+            </button>
+          </>
+        }
+      />
+    )
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
 })
