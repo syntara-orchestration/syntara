@@ -8,6 +8,7 @@ WORKDIR /app
 
 # Copy package files for all required packages
 COPY package*.json ./
+COPY config/prettier ./config/prettier
 COPY packages/syntara-contracts/package*.json ./packages/syntara-contracts/
 COPY packages/syntara-mock-api/package*.json ./packages/syntara-mock-api/
 
