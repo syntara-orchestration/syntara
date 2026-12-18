@@ -44,6 +44,8 @@ type BuilderFlowCanvasProps = {
   readOnlyProp?: boolean
   effectiveExecutionStatus: string | null
   isReadOnly: boolean
+  /** A previous version is selected and its steps have not arrived yet. */
+  isVersionLoading?: boolean
   nodes: NodeType[]
   retryPreviewNodeIds?: readonly string[]
   edges: EdgeType[]
@@ -60,7 +62,7 @@ type BuilderFlowCanvasProps = {
   isValidConnection: (connection: EdgeType | Connection) => boolean
   disableDeleteKey?: boolean
   disableSpacePanning?: boolean
-  onLayout: () => void
+  onLayout?: () => void
 }
 
 type SemanticZoomStoreState = {
@@ -124,6 +126,7 @@ export function BuilderFlowCanvas({
   readOnlyProp,
   effectiveExecutionStatus,
   isReadOnly,
+  isVersionLoading = false,
   nodes,
   retryPreviewNodeIds = [],
   edges,
@@ -207,6 +210,10 @@ export function BuilderFlowCanvas({
     [nodes, retryPreviewCanvasStates, zoom]
   )
 
+  let spinnerLabel: string | undefined
+  if (effectiveExecutionStatus === 'running') spinnerLabel = 'Workflow running'
+  else if (isVersionLoading) spinnerLabel = 'Loading version'
+
   return (
     <div
       ref={containerRef}
@@ -214,9 +221,12 @@ export function BuilderFlowCanvas({
         readOnlyProp ? `${canvasStyles.canvasContainer} ${styles.readonlyCanvas}` : canvasStyles.canvasContainer
       }
     >
-      {effectiveExecutionStatus === 'running' && (
+      <span role="status" className="pf-v6-u-screen-reader">
+        {isVersionLoading ? 'Loading version' : ''}
+      </span>
+      {spinnerLabel && (
         <div className={canvasStyles.executionSpinner}>
-          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} />
+          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label={spinnerLabel} />
         </div>
       )}
       <ReactFlow<NodeType, EdgeType>

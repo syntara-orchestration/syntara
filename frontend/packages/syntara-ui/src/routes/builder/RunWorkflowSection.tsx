@@ -92,6 +92,25 @@ function wrapMenuToggleWithTooltip(isRunDisabled: boolean, tooltipContent: strin
   )
 }
 
+function resolveRunTooltipContent(options: {
+  canRun: boolean
+  runTooltip: string
+  isStepEditorOpen: boolean
+  isSaved: boolean
+  hasTriggers: boolean
+  readOnly: boolean
+  hasValidationErrors: boolean
+  effectiveValidationErrorCount: number
+}): string {
+  if (!options.canRun) return options.runTooltip
+  if (options.isStepEditorOpen) return NODE_EDITOR_TOOLTIP
+  if (!options.isSaved) return SAVE_FIRST_TOOLTIP
+  if (!options.hasTriggers) return options.readOnly ? 'No saved trigger is available.' : NO_TRIGGERS_TOOLTIP
+  if (options.hasValidationErrors)
+    return workflowVerificationBlockedTooltip('running', options.effectiveValidationErrorCount)
+  return ''
+}
+
 export function RunWorkflowSection({
   triggers,
   isSaved,
@@ -102,26 +121,29 @@ export function RunWorkflowSection({
   isStepEditorOpen,
 }: RunWorkflowSectionProps) {
   const [isRunDropdownOpen, setIsRunDropdownOpen] = useState(false)
-  const hasTriggers = (triggers?.length ?? 0) > 0
+  const firstTrigger = triggers?.[0]
+  const hasTriggers = firstTrigger !== undefined
   const hasMultipleTriggers = (triggers?.length ?? 0) > 1
+  const readOnly = !builderPermissions.canEdit
   const effectiveValidationErrorCount = Math.max(validationErrorCount, bannerBlockingValidationErrorCount)
-  const hasValidationErrors = effectiveValidationErrorCount > 0
+  const hasValidationErrors = !readOnly && effectiveValidationErrorCount > 0
+  const openRunDialog = (triggerId: string) => {
+    dispatch({ type: 'OPEN_RUN_DIALOG', payload: { triggerId, readOnly } })
+  }
 
   const isRunDisabled =
     !builderPermissions.canRun || !!isStepEditorOpen || !hasTriggers || !isSaved || hasValidationErrors
 
-  let runTooltipContent = ''
-  if (!builderPermissions.canRun) {
-    runTooltipContent = builderPermissions.tooltips.run
-  } else if (isStepEditorOpen) {
-    runTooltipContent = NODE_EDITOR_TOOLTIP
-  } else if (!isSaved) {
-    runTooltipContent = SAVE_FIRST_TOOLTIP
-  } else if (!hasTriggers) {
-    runTooltipContent = NO_TRIGGERS_TOOLTIP
-  } else if (hasValidationErrors) {
-    runTooltipContent = workflowVerificationBlockedTooltip('running', effectiveValidationErrorCount)
-  }
+  const runTooltipContent = resolveRunTooltipContent({
+    canRun: builderPermissions.canRun,
+    runTooltip: builderPermissions.tooltips.run ?? '',
+    isStepEditorOpen: !!isStepEditorOpen,
+    isSaved: isSaved === true,
+    hasTriggers,
+    readOnly,
+    hasValidationErrors,
+    effectiveValidationErrorCount,
+  })
 
   const renderRunToggle = useCallback(
     (toggleRef: Ref<MenuToggleElement>) => {
@@ -153,10 +175,8 @@ export function RunWorkflowSection({
             label: trigger.name ?? `Trigger ${index + 1}`,
           }))}
           onSelect={(option) => {
-            const index = triggers?.findIndex((trigger) => trigger.id === option.id) ?? -1
-            if (index < 0) return
-            dispatch({ type: 'SET_SELECTED_TRIGGER', payload: index })
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true })
+            if (isRunDisabled) return
+            openRunDialog(option.id)
             setIsRunDropdownOpen(false)
           }}
         />
@@ -169,7 +189,7 @@ export function RunWorkflowSection({
       variant="plain"
       isAriaDisabled={isRunDisabled}
       className={isRunDisabled ? styles.runActionDisabled : undefined}
-      onClick={!isRunDisabled ? () => dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true }) : undefined}
+      onClick={!isRunDisabled && firstTrigger ? () => openRunDialog(firstTrigger.id) : undefined}
       icon={
         <Icon isInline>
           <RhUiPlayIcon />

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
+import { routerTestState } from '../../../test/setup'
 import { accessClient, accessFetchClient } from '../../access/accessClient'
 import { useProjectPermissions } from '../useProjectPermissions'
 
@@ -212,6 +213,40 @@ describe('ProjectDetail', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
+  })
+
+  it('shows the project-scoped permission alert when deletion is denied', async () => {
+    const user = userEvent.setup()
+    const deleteMutate = vi.fn()
+    vi.mocked(accessClient.useMutation).mockReturnValue({ mutate: deleteMutate, isPending: false })
+    render(<ProjectDetail />, { wrapper })
+
+    await user.click(screen.getByRole('button', { name: 'Project actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /delete project/i }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Delete project' }))
+    const callbacks = deleteMutate.mock.calls[0][1] as { onError: (error: unknown) => void; onSettled: () => void }
+    const detail =
+      "One or more workflows contain step types that your assigned policies don't allow you to edit in this project."
+    act(() => {
+      callbacks.onError({
+        cause: {
+          code: 'NODE_KIND_WRITE_DENIED',
+          title: 'Step types not allowed',
+          detail: "You can't delete project: Wait (write denied).",
+          is_project_scoped: true,
+          blocked_step_types: [{ kind: 'wait', label: 'Wait', reason: 'explicit_deny' }],
+        },
+      })
+      callbacks.onSettled()
+    })
+
+    expect(screen.getByText('Cannot delete project "Alpha Project"')).toBeInTheDocument()
+    expect(screen.getByText(detail, { exact: false })).toBeInTheDocument()
+    const permissionsLink = screen.getByRole('link', { name: 'Check your permissions' })
+    expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
+    expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
+    expect(routerTestState.navigate).not.toHaveBeenCalled()
   })
 
   it('disables delete action in kebab menu when canDelete is false', async () => {

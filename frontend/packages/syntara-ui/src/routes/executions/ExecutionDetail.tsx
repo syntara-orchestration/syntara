@@ -9,6 +9,7 @@ import { SynPageTitle } from '../../components/SynPageTitle'
 import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
 
+import { BlockedForkDialog } from './BlockedForkDialog'
 import { ExecutionDetailErrorStates } from './components/ExecutionDetailErrorStates'
 import { CopyToEditorDialog } from './CopyToEditorDialog'
 import { ExecutionDetailContent } from './ExecutionDetailContent'
@@ -143,7 +144,7 @@ export default function ExecutionDetail() {
       </SynReactFlowViewportGuard>
 
       <CopyToEditorDialog
-        isOpen={page.copyToEditorDialog.isOpen}
+        isOpen={page.copyToEditorDialog.isOpen && !page.blockedFork}
         onClose={page.copyToEditorDialog.close}
         onReplace={() => {
           page.copyToEditorDialog.close()
@@ -169,6 +170,24 @@ export default function ExecutionDetail() {
           )
         }}
         isForkLoading={page.isForkLoading}
+      />
+      <BlockedForkDialog
+        blockedFork={page.blockedFork}
+        onConfirm={() =>
+          detachPromise(
+            page.confirmBlockedFork().then(async (id) => {
+              if (!id || !executionId) return
+              page.copyToEditorDialog.close()
+              await navigate({
+                to: '/workflow-builder/$workflowId',
+                params: { workflowId: id },
+                search: { linkExecution: executionId },
+              })
+            })
+          )
+        }
+        onCancel={page.cancelBlockedFork}
+        isLoading={page.isForkLoading}
       />
     </SynPage>
   )

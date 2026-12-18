@@ -1,7 +1,7 @@
 import { Flex, FlexItem } from '@patternfly/react-core'
 import type { FormDefinition } from '@syntara/contracts'
 import type { Node } from '@xyflow/react'
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
 
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
@@ -33,6 +33,25 @@ type StepEditorOverlayProps = {
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
   canEdit?: boolean
+  readOnly?: boolean
+}
+
+/**
+ * Moves focus into the step editor when it opens, and back to the control that opened it when it closes,
+ * unless something else has taken focus by then.
+ */
+function useStepEditorFocus() {
+  return useCallback((panel: HTMLDivElement) => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    panel.focus()
+    return () => {
+      // After the closing commit, which also makes the canvas focusable again.
+      queueMicrotask(() => {
+        const focusWasLost = document.activeElement === null || document.activeElement === document.body
+        if (focusWasLost && opener?.isConnected) opener.focus()
+      })
+    }
+  }, [])
 }
 
 export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEditorOverlayProps) {
@@ -58,9 +77,12 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     validationErrors,
     onFormDefinitionCommitted,
     canEdit = true,
+    readOnly = false,
   } = props
+  const isReadOnly = readOnly || isVersionView
+  const focusStepEditor = useStepEditorFocus()
 
-  const isPanelReadOnly = isVersionView || !canEdit
+  const isPanelReadOnly = isReadOnly || !canEdit
   let readOnlyReason: 'version' | 'permission' | undefined
   if (isVersionView) {
     readOnlyReason = 'version'
@@ -77,6 +99,10 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
 
   return (
     <Flex
+      ref={focusStepEditor}
+      role="region"
+      aria-label="Step editor"
+      tabIndex={-1}
       style={{
         position: 'absolute',
         inset: 0,

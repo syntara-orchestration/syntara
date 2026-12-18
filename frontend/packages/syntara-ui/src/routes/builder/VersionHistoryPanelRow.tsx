@@ -76,8 +76,19 @@ type VersionKebabMenuProps = Readonly<{
   onEdit: () => void
   onDuplicate: () => void
   canEdit: boolean
+  canCreate?: boolean
+  createTooltip?: string
   editTooltip?: string
 }>
+
+function duplicateActionTooltip(
+  canCreate: boolean,
+  createTooltip: string | undefined,
+  disabledTooltip: { content: string } | undefined
+): { content: string } | undefined {
+  if (!canCreate && createTooltip) return { content: createTooltip }
+  return disabledTooltip
+}
 
 function VersionKebabMenu({
   version,
@@ -93,6 +104,8 @@ function VersionKebabMenu({
   onEdit,
   onDuplicate,
   canEdit,
+  canCreate = canEdit,
+  createTooltip,
   editTooltip,
 }: VersionKebabMenuProps) {
   const ariaLabel = `Actions for version ${version.version}`
@@ -151,10 +164,10 @@ function VersionKebabMenu({
           </DropdownItem>
           <DropdownItem
             key="duplicate"
-            onClick={canEdit ? () => onDuplicate() : undefined}
+            onClick={canCreate ? () => onDuplicate() : undefined}
             icon={<RhUiDuplicateIcon />}
-            isAriaDisabled={!canEdit}
-            tooltipProps={disabledTooltip}
+            isAriaDisabled={!canCreate}
+            tooltipProps={duplicateActionTooltip(canCreate, createTooltip, disabledTooltip)}
           >
             Duplicate as new workflow
           </DropdownItem>
@@ -192,7 +205,10 @@ export type VersionHistoryPanelRowProps = Readonly<{
   onKebabToggle: () => void
   onKebabClose: () => void
   canEdit?: boolean
+  canCreate?: boolean
+  createTooltip?: string
   editTooltip?: string
+  projectId?: string
   scrollRef?: Ref<HTMLSpanElement>
   qolLayout?: boolean
 }>
@@ -249,6 +265,8 @@ export function VersionHistoryPanelRow({
   onKebabToggle,
   onKebabClose,
   canEdit = true,
+  canCreate = canEdit,
+  createTooltip,
   editTooltip,
   scrollRef,
   qolLayout = false,
@@ -304,6 +322,8 @@ export function VersionHistoryPanelRow({
           onEdit={onEdit}
           onDuplicate={onDuplicate}
           canEdit={canEdit}
+          canCreate={canCreate}
+          createTooltip={createTooltip}
           editTooltip={editTooltip}
         />
       </div>

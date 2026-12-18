@@ -5,6 +5,7 @@ import type { useAlerts } from '../../providers/alerts/AlertContext'
 import { useProjectStore } from '../../stores/useProjectStore'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
+import { getStepTypeWriteDenialAlert } from '../../utils/stepTypeWriteDenialAlert'
 import { accessClient } from '../access/accessClient'
 import type { ProjectRead } from '../access/types'
 
@@ -23,7 +24,7 @@ export function useProjectActions({ showSuccess, showError, onRefetch, onDeleteS
   )
 
   const handleDeleteProject = useCallback(
-    (project: ProjectRead) => {
+    (project: ProjectRead | null) => {
       if (!project?.id) return
 
       deleteProject(
@@ -43,10 +44,12 @@ export function useProjectActions({ showSuccess, showError, onRefetch, onDeleteS
             onRefetch()
           },
           onError: (error: unknown) => {
-            showError({
-              title: 'Delete failed',
-              description: `Failed to delete project "${project.name}": ${getErrorMessage(error)}`,
-            })
+            showError(
+              getStepTypeWriteDenialAlert(error, `Cannot delete project "${project.name}"`, 'project') ?? {
+                title: 'Delete failed',
+                description: `Failed to delete project "${project.name}": ${getErrorMessage(error)}`,
+              }
+            )
           },
           onSettled: () => {
             onDeleteSettled?.()

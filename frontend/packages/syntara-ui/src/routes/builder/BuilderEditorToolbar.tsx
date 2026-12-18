@@ -11,7 +11,7 @@ import { PublishWorkflowButton } from './PublishWorkflowButton'
 import { RunWorkflowSection } from './RunWorkflowSection'
 import { SaveWorkflowButton } from './SaveWorkflowButton'
 import type { BuilderPermissions } from './useBuilderPermissions'
-import { useWorkflowImportExport, type PendingImportData } from './useWorkflowImportExport'
+import { useWorkflowImportExport, type GetImportRefusal, type PendingImportData } from './useWorkflowImportExport'
 
 type WorkflowKebabToggleProps = Readonly<{
   toggleRef: Ref<MenuToggleElement>
@@ -142,6 +142,7 @@ type BuilderEditorToolbarProps = Readonly<{
   onUnpublish: () => void
   onDuplicate: () => void
   onPendingImport: (data: PendingImportData) => void
+  getImportRefusal?: GetImportRefusal
   triggers?: { id: string; name?: string }[]
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean
@@ -171,6 +172,7 @@ export function BuilderEditorToolbar({
   onUnpublish,
   onDuplicate,
   onPendingImport,
+  getImportRefusal,
   triggers,
   builderPermissions,
   isStepEditorOpen,
@@ -183,6 +185,8 @@ export function BuilderEditorToolbar({
       workflowName,
       workflowDescription,
       onPendingImport,
+      getImportRefusal,
+      canEdit: builderPermissions.canEdit,
     })
 
   const hasNoSteps = useWorkflowStore((s) => (s.currentWorkflow?.workflow?.activities?.length ?? 0) === 0)

@@ -35,6 +35,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
     activeEdgeButtonHandle,
     activeEdgeId,
     executionStatus,
+    isVersionLoading = false,
     copiedRunActivityIds,
     retryPreviewPointIds = EMPTY_RETRY_PREVIEW_POINT_IDS,
     onNodeClick,
@@ -194,7 +195,8 @@ export function BuilderFlow(props: BuilderFlowProps) {
     },
   })
 
-  const resolvedOnNodeClick = !canEdit && !isExecutionView ? undefined : onNodeClick
+  // While a previous version loads, a click would open a step of the latest draft instead.
+  const resolvedOnNodeClick = (!canEdit && !isExecutionView) || isVersionLoading ? undefined : onNodeClick
 
   return (
     <ActiveExecutionContext.Provider value={isActiveExecution}>
@@ -203,6 +205,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
         readOnlyProp={readOnlyProp}
         effectiveExecutionStatus={effectiveExecutionStatus}
         isReadOnly={isReadOnly}
+        isVersionLoading={isVersionLoading}
         nodes={nodes}
         retryPreviewNodeIds={retryPreviewNodeIds}
         edges={edges}
@@ -219,7 +222,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
         isValidConnection={isValidConnection}
         disableDeleteKey={disableDeleteKey}
         disableSpacePanning={disableSpacePanning}
-        onLayout={onLayout}
+        onLayout={isReadOnly ? undefined : onLayout}
       />
     </ActiveExecutionContext.Provider>
   )

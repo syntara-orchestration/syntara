@@ -169,9 +169,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_create_and_update_persist_generated_schemas(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         definition = _workflow_definition()
 
         workflow, version, validation_result = await service.create_workflow(
@@ -209,9 +209,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_form_preparation_is_included_in_validation_metrics(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         events: list[str] = []
 
         @contextmanager
@@ -259,9 +259,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_legacy_definition_without_schema_is_not_retroactively_changed(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         definition = _workflow_definition()
         definition["triggers"][0]["parameters"]["form_definition"] = {
             "fields": [
@@ -313,9 +313,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_publish_with_inline_definition_prepares_response_schemas(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         definition = _workflow_definition()
 
         workflow, initial_version, _validation_result = await service.create_workflow(
@@ -351,9 +351,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_malformed_node_type_returns_validation_findings(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
 
         workflow, _initial_version, initial_validation = await service.create_workflow(
             name=f"malformed-form-node-{test_project_id.hex[:8]}",
@@ -384,9 +384,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_large_generated_schema_fails_fast_on_create(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         definition = _large_static_option_workflow_definition()
 
         create_request = WorkflowCreate.model_validate(
@@ -412,9 +412,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_large_generated_schema_fails_fast_on_update(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         workflow, _initial_version, _validation_result = await service.create_workflow(
             name=f"large-form-update-{test_project_id.hex[:8]}",
             description=None,
@@ -444,9 +444,9 @@ class TestWorkflowFormResponseSchemaPersistence:
 
     @pytest.mark.asyncio
     async def test_large_generated_schema_fails_fast_on_inline_publish(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, allow_all_evaluator
     ) -> None:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         workflow, initial_version, _validation_result = await service.create_workflow(
             name=f"large-form-publish-{test_project_id.hex[:8]}",
             description=None,

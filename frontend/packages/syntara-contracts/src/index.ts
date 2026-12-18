@@ -10,6 +10,7 @@ import * as FilesAPI from './files-api.js'
 import * as FormsAPI from './forms-api.js'
 import * as IdentityProvidersAPI from './identity-providers-api.js'
 import * as IntegrationsAPI from './integrations-api.js'
+import * as StepTypesAPI from './step-types-api.js'
 import * as PoliciesAPI from './policies-api.js'
 import * as ProjectsAPI from './projects-api.js'
 import * as RoleAssignmentsAPI from './role-assignments-api.js'
@@ -33,6 +34,7 @@ export {
   FormsAPI,
   IdentityProvidersAPI,
   IntegrationsAPI,
+  StepTypesAPI,
   PoliciesAPI,
   ProjectsAPI,
   RoleAssignmentsAPI,
@@ -45,4 +47,5 @@ export {
 }
 
 export * from './interfaces.js'
+export { RegistryStepId, type RegistryStepIdUnion } from './registry-step-ids.js'
 export { type OutputFieldDef, NODE_OUTPUT_SCHEMAS, getNodeOutputSchema } from './node-output-schemas.js'

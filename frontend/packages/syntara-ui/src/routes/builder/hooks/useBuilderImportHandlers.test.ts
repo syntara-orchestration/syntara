@@ -71,6 +71,39 @@ describe('useBuilderImportHandlers', () => {
       expect(params.markDirty).toHaveBeenCalled()
       expect(setPendingImport).toHaveBeenCalledWith(null)
     })
+
+    it('refuses the import and applies nothing when getImportRefusal returns a message', () => {
+      const description = 'Step-type permissions are unavailable.'
+      const getImportRefusal = vi.fn(() => ({ description }))
+      const params = createParams({ getImportRefusal })
+      const setPendingImport = vi.fn()
+      const { result } = renderHook(() => useBuilderImportHandlers(params, mockPendingImport, setPendingImport))
+
+      act(() => result.current.handleImportCurrent())
+
+      expect(getImportRefusal).toHaveBeenCalledWith(mockPendingImport)
+      expect(params.showError).toHaveBeenCalledWith({
+        title: 'Cannot import into this workflow',
+        description,
+      })
+      expect(result.current.stepTypeDenial).toBeUndefined()
+      expect(mockReplaceWorkflowContent).not.toHaveBeenCalled()
+      expect(params.markDirty).not.toHaveBeenCalled()
+      expect(setPendingImport).not.toHaveBeenCalled()
+    })
+
+    it('applies the import when getImportRefusal allows it', () => {
+      const getImportRefusal = vi.fn(() => null)
+      const params = createParams({ getImportRefusal })
+      const setPendingImport = vi.fn()
+      const { result } = renderHook(() => useBuilderImportHandlers(params, mockPendingImport, setPendingImport))
+
+      act(() => result.current.handleImportCurrent())
+
+      expect(params.showError).not.toHaveBeenCalled()
+      expect(mockReplaceWorkflowContent).toHaveBeenCalled()
+      expect(setPendingImport).toHaveBeenCalledWith(null)
+    })
   })
 
   describe('handleImportNew', () => {
@@ -187,6 +220,35 @@ describe('useBuilderImportHandlers', () => {
         title: 'Import failed',
         description: 'Network failure',
       })
+    })
+
+    it('uses the current-workflow refusal copy when the server denies the same import', () => {
+      const description =
+        "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
+      const params = createParams({ getImportRefusal: () => ({ description, isWriteDenied: true }) })
+      const { result } = renderHook(() => useBuilderImportHandlers(params, mockPendingImport, vi.fn()))
+
+      act(() => result.current.handleImportCurrent())
+      expect(result.current.stepTypeDenial).toEqual({
+        title: 'Cannot import into this workflow',
+        description,
+        isWriteDenied: true,
+      })
+
+      act(() => result.current.handleImportNew())
+      expect(result.current.stepTypeDenial).toBeUndefined()
+      const createCall = vi.mocked(params.createWorkflow).mock.calls[0]
+      const onError = createCall[1]?.onError as (error: unknown) => void
+      act(() => onError({ data: { code: 'NODE_KIND_WRITE_DENIED', is_project_scoped: true } }))
+
+      expect(result.current.stepTypeDenial).toEqual({
+        title: 'Cannot import as a new workflow',
+        description,
+        isWriteDenied: true,
+      })
+      expect(params.showError).not.toHaveBeenCalled()
+      expect(mockReplaceWorkflowContent).not.toHaveBeenCalled()
+      expect(params.setLocation).not.toHaveBeenCalled()
     })
   })
 

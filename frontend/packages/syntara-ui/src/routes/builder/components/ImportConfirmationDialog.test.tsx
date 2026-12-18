@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -11,6 +11,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof ImportConfi
     onClose: vi.fn(),
     onImportCurrent: vi.fn(),
     onImportNew: vi.fn(),
+    onClearDenial: vi.fn(),
     workflowName: 'My Workflow',
     isDirty: false,
     isPending: false,
@@ -41,6 +42,24 @@ describe('ImportConfirmationDialog', () => {
 
     expect(screen.getByRole('radio', { name: /Import as new workflow/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Import into current workflow/ })).not.toBeChecked()
+  })
+
+  it('offers a permissions link and a close button in the denial toast', async () => {
+    const user = userEvent.setup()
+    const { props } = renderDialog({
+      stepTypeDenial: {
+        title: 'Cannot import into this workflow',
+        description: "This workflow includes one or more steps that your assigned policies don't allow you to write.",
+        isWriteDenied: true,
+      },
+    })
+    const dialog = within(screen.getByRole('dialog', { name: 'Import workflow?' }))
+    expect(dialog.getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    await user.click(dialog.getByRole('button', { name: /close danger alert/i }))
+    expect(props.onClearDenial).toHaveBeenCalledOnce()
   })
 
   it('calls onImportNew when Import is clicked with default selection', async () => {

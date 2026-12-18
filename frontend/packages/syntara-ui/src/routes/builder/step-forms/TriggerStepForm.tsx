@@ -31,7 +31,7 @@ import { useSynForm } from '../../../hooks/useSynForm'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useEffectiveFormDefinitionServerValidationErrors } from '../hooks/useEffectiveFormDefinitionServerValidationErrors'
 import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useStepEditorAutoSubmit'
-import { useIsVersionView } from '../VersionViewContext'
+import { useIsStepFormReadOnly } from '../VersionViewContext'
 
 import { buildTriggerFormDefaults } from './buildTriggerFormDefaults'
 import { EdaFields } from './EdaTriggerFields'
@@ -260,7 +260,7 @@ function TriggerFormFields({
     success_message?: { message?: string }
   }
 }>) {
-  const isVersionView = useIsVersionView()
+  const isVersionView = useIsStepFormReadOnly()
   const {
     control,
     register,

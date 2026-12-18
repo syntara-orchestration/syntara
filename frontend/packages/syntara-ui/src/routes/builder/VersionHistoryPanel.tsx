@@ -53,7 +53,7 @@ type VersionHistoryPanelProps = Readonly<{
   versions: WorkflowVersion[]
   onClose: () => void
   onSelectVersion: (version: number) => void
-  onRestoreVersion: (version: number, createdAt: string) => void
+  onRestoreVersion: (version: WorkflowVersion) => void
   onExportVersion: (version: number) => void
   onOpenInNewWindow: (version: number) => void
   onPublishVersion: (version: number) => void
@@ -66,6 +66,9 @@ type VersionHistoryPanelProps = Readonly<{
   selectedVersion?: number | null
   canEdit?: boolean
   editTooltip?: string
+  canCreate?: boolean
+  createTooltip?: string
+  projectId?: string
   publishedVersionName?: string | null
   paginationFooterProps?: PaginationFooterProps
   qolLayout?: boolean
@@ -94,6 +97,9 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
     selectedVersion,
     canEdit = true,
     editTooltip,
+    canCreate = canEdit,
+    createTooltip,
+    projectId,
     publishedVersionName,
     paginationFooterProps,
     qolLayout = false,
@@ -101,7 +107,6 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
 
   const groups = useMemo(() => groupVersionsByDate(versions), [versions])
   const [openKebabVersionId, setOpenKebabVersionId] = useState<string | null>(null)
-
   const selectedRef = useRef<HTMLSpanElement>(null)
   const scrollToSelected = useCallback(() => {
     const li = selectedRef.current?.closest('li')
@@ -141,7 +146,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
                   key={version.id}
                   version={version}
                   onSelect={() => onSelectVersion(version.version)}
-                  onRestore={() => onRestoreVersion(version.version, version.created_at)}
+                  onRestore={() => onRestoreVersion(version)}
                   onExport={() => onExportVersion(version.version)}
                   onOpenInNewWindow={() => onOpenInNewWindow(version.version)}
                   onPublish={() => onPublishVersion(version.version)}
@@ -149,6 +154,9 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
                   hasRunHistory={executedVersionNumbers.has(version.version)}
                   onEdit={() => onEditVersion(version)}
                   onDuplicate={() => onDuplicateVersion(version)}
+                  canCreate={canCreate}
+                  createTooltip={createTooltip}
+                  projectId={projectId}
                   isSelected={isActive}
                   isKebabOpen={openKebabVersionId === version.id}
                   onKebabToggle={() => setOpenKebabVersionId(nextOpenKebabVersionId(openKebabVersionId, version.id))}

@@ -1,7 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 
-import { AlertProvider } from '../providers/alerts/AlertProvider'
 import { BrandProvider } from '../providers/brand/BrandProvider'
 import { FeatureFlagsProvider } from '../providers/feature-flags-provider'
 import { ColorSchemeProvider } from '../providers/theme/ColorSchemeProvider'
@@ -33,9 +32,7 @@ export default function App() {
         <BrandProvider>
           <DocLinkProvider>
             <ColorSchemeProvider>
-              <AlertProvider>
-                <AppRouter />
-              </AlertProvider>
+              <AppRouter />
             </ColorSchemeProvider>
           </DocLinkProvider>
         </BrandProvider>

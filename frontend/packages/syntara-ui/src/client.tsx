@@ -10,6 +10,7 @@ import type {
   FormsAPI,
   IdentityProvidersAPI,
   IntegrationsAPI,
+  StepTypesAPI,
   SettingsAPI,
   ToolManagerAPI,
   UsersAPI,
@@ -143,6 +144,11 @@ settingsFetchClient.use(interfaceTagMiddleware)
 settingsFetchClient.use(authMiddleware)
 export { settingsFetchClient }
 export const settingsClient = createClient(settingsFetchClient)
+
+const stepTypesFetchClient = createFetchClient<StepTypesAPI.paths>({ baseUrl: '/api/v1/' })
+stepTypesFetchClient.use(interfaceTagMiddleware)
+stepTypesFetchClient.use(authMiddleware)
+export const stepTypesClient = createClient(stepTypesFetchClient)
 
 // integrationsFetchClient is exported for use in components that call the API directly inside
 // useQueries queryFn callbacks, where hooks (integrationsClient.useQuery) cannot be used.
