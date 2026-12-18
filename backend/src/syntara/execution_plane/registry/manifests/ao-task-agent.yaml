@@ -39,12 +39,12 @@ spec:
           type: integer
           default: 0
           minimum: 0
-          description: Maximum number of model calls allowed for one task agent run. 0 means no limit.
+          description: Maximum number of model calls for one invocation. 0 means no limit.
         max_tool_calls:
           type: integer
           default: 0
           minimum: 0
-          description: Maximum total MCP tool calls allowed for one task agent run. 0 means no limit.
+          description: Maximum MCP tool calls for one invocation. 0 means no limit.
   output:
     kind: inline
     value:

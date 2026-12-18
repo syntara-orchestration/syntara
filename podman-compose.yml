@@ -179,6 +179,12 @@ services:
 
       - APP_TEMPORAL_ADDRESS=temporal:7233
       - APP_EP_API_URL=https://execution-plane-api:8443
+      # Optional image overrides consumed by the Execution Plane plugin seeder.
+      - RELATED_IMAGE_SCRIPT_PYTHON
+      - RELATED_IMAGE_SCRIPT_BASH
+      - RELATED_IMAGE_TASK_AGENT
+      - RELATED_IMAGE_AAP_WF
+      - RELATED_IMAGE_AAP_JOB
       - APP_TEMPORAL_NAMESPACE=default
       - APP_CACHE_HOST=redis
       - APP_CACHE_PASSWORD=${APP_CACHE_PASSWORD:-cache}

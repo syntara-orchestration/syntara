@@ -13,7 +13,7 @@ import structlog
 import yaml
 from sqlalchemy.dialects.postgresql import insert
 
-from syntara.core.config.base import get_settings
+from syntara.core.config.base import DEFAULT_AGENT_RUNTIME_IMAGE
 from syntara.execution_plane.registry.models import (
     ExecutionPlaneCredentialRecipe,
     ExecutionPlaneIntegrationType,
@@ -50,8 +50,8 @@ _PLUGIN_SEEDS = (
         NodeType.AGENTIC,
         "syntara.ao-task-agent.ao-task-agent",
         "ao-task-agent.yaml",
-        None,
-        "quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel",
+        "RELATED_IMAGE_TASK_AGENT",
+        DEFAULT_AGENT_RUNTIME_IMAGE,
         "ao-task-agent-resolved-execution.json",
     ),
     (
@@ -68,7 +68,7 @@ _PLUGIN_SEEDS = (
         NodeType.AAP_JOB_TEMPLATE,
         "syntara.aap-job.aap-job",
         "aap-job.yaml",
-        "RELATED_IMAGE_AO_AAP_JOB",
+        "RELATED_IMAGE_AAP_JOB",
         "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel",
         "aap-job-resolved-execution.json",
     ),
@@ -117,11 +117,7 @@ def _load_resolved_execution(filename: str | None, expected_identity: str) -> di
     return document
 
 
-def _resolve_image_reference(name: str, image_env_var: str | None, default: str) -> str:
-    if name == "ao-task-agent":
-        return get_settings().agent_runtime_image
-    if image_env_var is None:
-        return default
+def _resolve_image_reference(image_env_var: str, default: str) -> str:
     return os.environ.get(image_env_var) or default
 
 
@@ -180,7 +176,7 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
             "node_type": node_type,
             "step_identity": step_identity,
             "manifest": _load_manifest(filename, name),
-            "image_reference": _resolve_image_reference(name, image_env_var, image_reference),
+            "image_reference": _resolve_image_reference(image_env_var, image_reference),
             "resolved_execution": _load_resolved_execution(resolved_filename, step_identity),
             "created_at": now,
             "updated_at": now,

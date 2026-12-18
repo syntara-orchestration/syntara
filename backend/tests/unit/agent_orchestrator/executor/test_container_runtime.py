@@ -19,6 +19,7 @@ from syntara.agent_orchestrator.executor import container_runtime as runtime
 from syntara.agent_orchestrator.models.agent_state import AgentStateFactory
 from syntara.agent_orchestrator.models.context_data import InvocationContextData, InvocationMetadata
 from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.core.config.base import DEFAULT_AGENT_RUNTIME_IMAGE
 from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 
@@ -91,9 +92,10 @@ def test_container_runtime_requires_workflow_activity_context() -> None:
     assert not runtime.container_runtime_enabled(InvocationContextData(execution_id=str(uuid4())))
 
 
-def test_agent_image_must_be_pinned_to_a_sha256_digest() -> None:
+def test_agent_image_must_be_pinned_to_a_sha256_digest_or_use_packaged_default() -> None:
     digest = "registry.example/agent@sha256:" + "a" * 64
     assert runtime._validated_agent_image(digest) == digest
+    assert runtime._validated_agent_image(DEFAULT_AGENT_RUNTIME_IMAGE) == DEFAULT_AGENT_RUNTIME_IMAGE
     for image in ("registry.example/agent:latest", "registry.example/agent@sha256:bad", None):
         with pytest.raises(ApplicationError) as error:
             runtime._validated_agent_image(image)
@@ -191,6 +193,69 @@ async def test_submit_and_wait_rejects_invalid_receipt_and_terminal_failed_work(
     with pytest.raises(ApplicationError) as error:
         await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentFailed"
+
+
+@pytest.mark.asyncio
+async def test_submit_and_wait_retries_temporary_poll_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation()
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
+    client = SimpleNamespace(
+        submit_command=AsyncMock(
+            return_value=SimpleNamespace(resource=SimpleNamespace(kind="work_item", resource_id=work_id))
+        ),
+        get_work_item=AsyncMock(
+            side_effect=[
+                ExecutionPlaneUnavailableError(status_code=503),
+                {"status": WorkItemStatus.COMPLETED.value, "result": {"output": {"content": "ok"}}},
+            ]
+        ),
+        cancel_work_items=AsyncMock(),
+    )
+    _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
+    monkeypatch.setattr(runtime, "_POLL_INITIAL_BACKOFF_SECONDS", 0.001)
+
+    result = await runtime._submit_and_wait(
+        invocation,
+        ctx,
+        {},
+        deadline=asyncio.get_running_loop().time() + 1,
+    )
+
+    assert result == {"output": {"content": "ok"}}
+    assert client.get_work_item.await_count == 2
+    client.cancel_work_items.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_submit_and_wait_cancels_work_when_poll_retries_reach_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = _context()
+    invocation = _invocation()
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
+    client = SimpleNamespace(
+        submit_command=AsyncMock(
+            return_value=SimpleNamespace(resource=SimpleNamespace(kind="work_item", resource_id=work_id))
+        ),
+        get_work_item=AsyncMock(side_effect=ExecutionPlaneUnavailableError(status_code=502)),
+        cancel_work_items=AsyncMock(),
+    )
+    _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
+    monkeypatch.setattr(runtime, "_POLL_INITIAL_BACKOFF_SECONDS", 0.001)
+    monkeypatch.setattr(runtime, "_POLL_MAX_BACKOFF_SECONDS", 0.002)
+
+    with pytest.raises(ApplicationError) as error:
+        await runtime._submit_and_wait(
+            invocation,
+            ctx,
+            {},
+            deadline=asyncio.get_running_loop().time() + 0.01,
+        )
+
+    assert error.value.type == "AgentRuntimeTimeout"
+    assert client.get_work_item.await_count > 0
+    client.cancel_work_items.assert_awaited_once()
 
 
 @pytest.mark.asyncio

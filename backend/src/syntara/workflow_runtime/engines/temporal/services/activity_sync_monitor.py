@@ -234,6 +234,7 @@ class ActivitySyncMonitorMixin:
                 wait_for_final_partial_result = activity_def.get("type") in (
                     NodeType.SCRIPT_PYTHON,
                     NodeType.SCRIPT_BASH,
+                    NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
                 )
                 probe_requests.put_nowait(
                     DescribeProbeRequest(

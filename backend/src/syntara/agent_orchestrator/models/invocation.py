@@ -166,6 +166,16 @@ class Invocation(UserOwnedResource, table=True):
         sa_column=Column(Integer, nullable=False, server_default="0"),
         exclude=True,
     )
+    agent_operation_attempt: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default="0"),
+        exclude=True,
+    )
+    last_model_turn_index: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default="0"),
+        exclude=True,
+    )
 
     # Model identification
     model_name: str | None = Field(

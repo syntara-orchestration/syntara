@@ -3765,6 +3765,63 @@ class TestScheduleDescribeProbe:
         assert queue.empty()
 
     @pytest.mark.asyncio
+    async def test_aap_callback_final_partial_output_is_persisted(self) -> None:
+        """A callback-delivered AAP snapshot reaches the monitored step output."""
+
+        def pending_activity(details: dict[str, Any]) -> Mock:
+            pa = Mock()
+            pa.activity_id = "aap-workflow"
+            pa.state = STARTED_STATE
+            payload = Mock()
+            payload.data = json.dumps(details)
+            pa.heartbeat_details.payloads = [payload]
+            pa.last_heartbeat_time = Mock()
+            return pa
+
+        descriptions = []
+        for details in (
+            {"stop_monitor": True},
+            {
+                "stop_monitor": True,
+                "partial_output": {
+                    "workflow_job_id": 42,
+                    "workflow_job_url": "https://aap.example.com/jobs/workflow/42",
+                },
+                "partial_result_attempt_generation": 1,
+                "partial_result_invocation_id": "invoke-aap",
+                "partial_result_sequence": 1,
+            },
+        ):
+            description = Mock()
+            description.raw_description.pending_activities = [pending_activity(details)]
+            descriptions.append(description)
+
+        mock_handle = AsyncMock()
+        mock_handle.describe.side_effect = descriptions
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
+            new_callable=AsyncMock,
+        ):
+            await self._run_probe_coordinator(
+                handle=mock_handle,
+                queue=queue,
+                activity_id="aap-workflow",
+                scheduled_event_id=11,
+                wait_for_final_partial_result=True,
+                stop_after_describes=2,
+            )
+
+        assert isinstance(await queue.get(), SyntheticActivityStarted)
+        snapshot = await queue.get()
+        assert isinstance(snapshot, SyntheticPartialOutput)
+        assert snapshot.partial_output == {
+            "workflow_job_id": 42,
+            "workflow_job_url": "https://aap.example.com/jobs/workflow/42",
+        }
+
+    @pytest.mark.asyncio
     async def test_probe_remains_registered_while_activity_is_pending_without_heartbeats(self) -> None:
         """An activity stays monitored until it stops or disappears from Temporal."""
         from syntara.workflow_runtime.engines.temporal.services.activity_sync_probe import _DescribeProbeState
@@ -4385,6 +4442,35 @@ class TestProcessHistoryEvent:
             activity_id="my-activity",
             scheduled_event_id=10,
             wait_for_final_partial_result=False,
+        )
+
+    @pytest.mark.asyncio
+    async def test_aap_workflow_probe_waits_for_callback_partial_output(self) -> None:
+        """AAP workflow probing stays active until its callback publishes a final snapshot."""
+        event = self._create_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+            event_id=11,
+            activity_id="aap-workflow",
+        )
+        self.metadata.pending_activity_updates[11] = {"activity_id": "aap-workflow"}
+        self.metadata.activity_definitions_map["aap-workflow"] = {"type": NodeType.AAP_WORKFLOW_JOB_TEMPLATE}
+
+        with (
+            patch.object(self.service, "_process_activity_event"),
+            patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=11),
+        ):
+            await self.service._process_history_event(
+                event,
+                self.metadata,
+                self.mock_handle,
+                self.probe_requests,
+            )
+
+        request = await self.probe_requests.get()
+        assert request == DescribeProbeRequest(
+            activity_id="aap-workflow",
+            scheduled_event_id=11,
+            wait_for_final_partial_result=True,
         )
 
     @pytest.mark.asyncio

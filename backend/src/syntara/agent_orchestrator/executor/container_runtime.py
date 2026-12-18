@@ -31,7 +31,7 @@ from syntara.agent_orchestrator.utils.context_helpers import extract_execution_i
 from syntara.agent_orchestrator.utils.token_usage import aggregate_token_usage
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.cache.stream import StreamClient
-from syntara.core.config.base import get_settings
+from syntara.core.config.base import DEFAULT_AGENT_RUNTIME_IMAGE, get_settings
 from syntara.core.database.session import AsyncSessionLocal
 from syntara.execution_plane.client import EP_AUDIENCE, EP_CLIENT_ID, ExecutionPlaneHttpClient
 from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
@@ -50,10 +50,14 @@ logger = structlog.stdlib.get_logger(__name__)
 _PLUGIN_NAME = "ao-task-agent"
 _STEP_IDENTITY = "syntara.ao-task-agent.ao-task-agent"
 _DIGEST_PINNED_IMAGE = re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
+_POLL_INITIAL_BACKOFF_SECONDS = 0.5
+_POLL_MAX_BACKOFF_SECONDS = 10.0
 
 
 def _validated_agent_image(image: object) -> str:
-    """Reject stale or mutable registry references before submitting agent work."""
+    """Accept the packaged default or a digest-pinned image before submitting work."""
+    if image == DEFAULT_AGENT_RUNTIME_IMAGE:
+        return DEFAULT_AGENT_RUNTIME_IMAGE
     if not isinstance(image, str) or _DIGEST_PINNED_IMAGE.fullmatch(image) is None:
         raise ApplicationError(
             "AO Task Agent Action image must use an immutable sha256 digest",
@@ -414,8 +418,18 @@ async def _submit_and_wait(  # noqa: C901, PLR0912, PLR0915 -- keeps submit, rec
             except ExecutionPlaneRejectedError as rejection:
                 if rejection.status_code != HTTPStatus.CONFLICT:
                     raise
+            poll_backoff = _POLL_INITIAL_BACKOFF_SECONDS
             while asyncio.get_running_loop().time() < deadline:
-                work = await client.get_work_item(work_item_id=work_item_id)
+                try:
+                    work = await client.get_work_item(work_item_id=work_item_id)
+                except ExecutionPlaneUnavailableError:
+                    remaining = deadline - asyncio.get_running_loop().time()
+                    if remaining <= 0:
+                        break
+                    await asyncio.sleep(min(poll_backoff, remaining))
+                    poll_backoff = min(poll_backoff * 2, _POLL_MAX_BACKOFF_SECONDS)
+                    continue
+                poll_backoff = _POLL_INITIAL_BACKOFF_SECONDS
                 status = str(work.get("status", ""))
                 if status == WorkItemStatus.COMPLETED.value:
                     value = work.get("result")
