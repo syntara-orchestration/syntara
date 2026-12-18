@@ -216,6 +216,18 @@ describe('AAPResourcePickers', () => {
     expect(screen.queryByRole('link', { name: /view job template in aap/i })).not.toBeInTheDocument()
   })
 
+  it('shows a warning when the saved template name cannot be resolved', () => {
+    const browser = createMockBrowser({ templateResolutionStatus: 'notFound' })
+
+    render(
+      <TestWrapper defaultValues={{ organization_name: 'Org 1', job_template_name: 'Missing Template' }}>
+        <AAPResourcePickers browser={browser} />
+      </TestWrapper>
+    )
+
+    expect(screen.getByText(/No job template with this name was found/i)).toBeInTheDocument()
+  })
+
   it('maps organizations to options correctly', () => {
     const browser = createMockBrowser()
 

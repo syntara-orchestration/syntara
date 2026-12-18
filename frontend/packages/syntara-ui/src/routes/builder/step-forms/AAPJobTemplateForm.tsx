@@ -53,13 +53,17 @@ function AAPFormFields({
   const isVersionView = useIsVersionView()
   const { control, setValue, getValues } = useFormContext<AAPJobTemplateFormData>()
 
-  const expressionMode = Boolean(useWatch({ name: 'use_input_variables' }))
+  const expressionMode = Boolean(useWatch({ control, name: 'use_input_variables' }))
+  const organizationName = useWatch({ control, name: 'organization_name' }) ?? ''
+  const jobTemplateName = useWatch({ control, name: 'job_template_name' }) ?? ''
+  const jobTemplateId = useWatch({ control, name: 'job_template_id' })
 
   const browser = useAAPBrowser(
     selectedCredentialId,
     {
-      organization: initialData?.organization_name,
-      jobTemplateId: initialData?.job_template_id,
+      organization: organizationName || initialData?.organization_name,
+      templateId: jobTemplateId ?? initialData?.job_template_id,
+      templateName: expressionMode ? undefined : jobTemplateName,
     },
     undefined,
     selectedIntegrationId
@@ -96,6 +100,23 @@ function AAPFormFields({
     // getValues is stable from react-hook-form, no need to include in deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [browser.templateDetail, setValue])
+
+  useEffect(() => {
+    if (expressionMode || browser.loadingTemplates) return
+    const savedName = getValues('job_template_name')
+    if (!savedName || getValues('job_template_id')) return
+    const match = browser.jobTemplates.find((template) => template.name === savedName)
+    if (!match) return
+    browser.selectJobTemplate(match.id)
+    setValue('job_template_id', match.id)
+  }, [browser, expressionMode, getValues, setValue])
+
+  useEffect(() => {
+    if (expressionMode || browser.loadingTemplateDetail) return
+    const detail = browser.templateDetail
+    if (!detail || getValues('job_template_id') === detail.id) return
+    setValue('job_template_id', detail.id)
+  }, [browser.templateDetail, browser.loadingTemplateDetail, expressionMode, getValues, setValue])
 
   const parametersContent = (
     <Stack hasGutter>
