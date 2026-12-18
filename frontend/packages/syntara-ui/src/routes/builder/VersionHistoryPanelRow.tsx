@@ -81,6 +81,15 @@ type VersionKebabMenuProps = Readonly<{
   editTooltip?: string
 }>
 
+function duplicateActionTooltip(
+  canCreate: boolean,
+  createTooltip: string | undefined,
+  disabledTooltip: { content: string } | undefined
+): { content: string } | undefined {
+  if (!canCreate && createTooltip) return { content: createTooltip }
+  return disabledTooltip
+}
+
 function VersionKebabMenu({
   version,
   isOpen,
@@ -158,7 +167,7 @@ function VersionKebabMenu({
             onClick={canCreate ? () => onDuplicate() : undefined}
             icon={<RhUiDuplicateIcon />}
             isAriaDisabled={!canCreate}
-            tooltipProps={!canCreate && createTooltip ? { content: createTooltip } : disabledTooltip}
+            tooltipProps={duplicateActionTooltip(canCreate, createTooltip, disabledTooltip)}
           >
             Duplicate as new workflow
           </DropdownItem>

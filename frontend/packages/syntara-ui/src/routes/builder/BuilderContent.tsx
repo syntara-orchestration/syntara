@@ -179,11 +179,11 @@ export function BuilderContent(props: BuilderContentProps) {
                   />
                 </SynReactFlowViewportGuard>
                 <BuilderDialogs
-                {...dialogProps}
-                canRun={builderPermissions.canRun}
-                runTooltip={builderPermissions.tooltips.run}
-                conflictDialogProps={authoring.conflictDialogProps}
-              />
+                  {...dialogProps}
+                  canRun={builderPermissions.canRun}
+                  runTooltip={builderPermissions.tooltips.run}
+                  conflictDialogProps={authoring.conflictDialogProps}
+                />
                 <BlockedRunCopyDialog
                   blockedRunCopy={session.executionCopyToEditor.blockedRunCopy}
                   onConfirm={session.executionCopyToEditor.confirmBlockedRunCopy}

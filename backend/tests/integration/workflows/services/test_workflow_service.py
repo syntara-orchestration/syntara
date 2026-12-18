@@ -1594,7 +1594,15 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
         test_db_session.add(account)
         await test_db_session.flush()
         evaluator = MagicMock()
-        evaluator.evaluate.return_value = {"allow": True}
+        scripted = {"result": {"allow": True}}
+
+        def _evaluate(authz_input: object, *args: object, **kwargs: object) -> dict[str, bool]:
+            # Step-type write checks stay allowed; the binding recheck under test drives the script.
+            if isinstance(authz_input, dict) and authz_input.get("resource", {}).get("type") == "step_type":
+                return {"allow": True, "deny": False}
+            return dict(scripted["result"])
+
+        evaluator.evaluate.side_effect = _evaluate
         service = WorkflowService(test_db_session, test_user, opa_client=evaluator)
         definition = self._create_workflow_definition()
         definition["triggers"][0].update(
@@ -1609,12 +1617,12 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
                 description=None,
                 labels={},
             )
-            evaluator.evaluate.return_value = {"allow": False, "deny": True}
+            scripted["result"] = {"allow": False, "deny": True}
             clear_authz_cache()
             with pytest.raises(AuthorizationDeniedError):
                 await service.publish_workflow_version(workflow_id=workflow.id, version=1)
             assert workflow.published_version_id is None
-            evaluator.evaluate.return_value = {"allow": True}
+            scripted["result"] = {"allow": True}
             clear_authz_cache()
             _, published, _ = await service.publish_workflow_version(workflow_id=workflow.id, version=1)
             assert workflow.published_version_id == published.id
