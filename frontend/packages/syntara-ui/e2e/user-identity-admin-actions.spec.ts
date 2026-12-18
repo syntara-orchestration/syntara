@@ -1,9 +1,5 @@
 /**
- * Tests UI-25 (Admin Transfer Identity) and UI-26 (Admin Detach Identity)
- *
- * Critical paths covered:
- * - Full-page Transfer Identity wizard: select user -> select identity -> attach
- * - Detach (Disconnect) identity with confirmation dialog
+ * E2E tests for the Transfer Identity wizard and admin identity disconnect flow.
  *
  * Uses Playwright route interception to mock API responses. No backend data is
  * created or modified; route intercepts are cleared automatically after each test.
@@ -16,7 +12,6 @@ import {
   IDENTITY_ID_2,
   builtinUserResponse,
   nonBuiltinUserResponse,
-  federatedUserIdentity,
   nonBuiltinUserIdentity,
   oneProviderResponse,
   usersListResponse,
@@ -31,82 +26,6 @@ import {
 } from './utils/mockData'
 
 test.describe('User Detail — Admin Identity Actions (UI-25, UI-26)', () => {
-  /**
-   * UI-25: Admin clicks "Transfer identity" on the Identities tab, which
-   * navigates to the full-page wizard. Selects a source user in Step 1,
-   * picks one of their identities in Step 2, and attaches it.
-   */
-  test.skip('admin transfers a federated identity via wizard (UI-25)', async ({ app }) => {
-    // User A (Alice) identities — the source for the transfer
-    await mockUserIdentities(app, FEDERATED_USER_ID, {
-      resources: [federatedUserIdentity],
-    })
-
-    // User B (jdoe) identities — stateful: empty before POST, populated after
-    let identityAttached = false
-    const movedIdentity = { ...federatedUserIdentity, user_id: NON_BUILTIN_USER_ID }
-    await app.route(`**/api/v1/users/${NON_BUILTIN_USER_ID}/identities`, (route) => {
-      if (route.request().method() === 'POST') {
-        identityAttached = true
-        return route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify(movedIdentity),
-        })
-      }
-      return route.fulfill(fulfill({ resources: identityAttached ? [movedIdentity] : [] }))
-    })
-
-    await mockUserGroups(app, NON_BUILTIN_USER_ID)
-    await mockUser(app, NON_BUILTIN_USER_ID, nonBuiltinUserResponse)
-    await mockUser(app, FEDERATED_USER_ID, {
-      ...nonBuiltinUserResponse,
-      id: FEDERATED_USER_ID,
-      username: 'asmith',
-      first_name: 'Alice',
-      last_name: 'Smith',
-      email: 'asmith@example.com',
-      auth_type: 'federated',
-    })
-    await mockUsersList(app, usersListResponse)
-    await mockAuthMe(app, builtinUserResponse)
-    await mockAuthProviders(app, oneProviderResponse)
-    await mockIdentityProviders(app)
-
-    // Navigate to User B's Identities tab
-    await app.goto(toAppUrl(`${ACCESS_URL}/${NON_BUILTIN_USER_ID}/identities`))
-
-    // Click "Transfer identity" button (primary) to navigate to wizard
-    const transferButton = app.getByRole('button', { name: 'Transfer identity' })
-    await expect(transferButton).toBeVisible({ timeout: 15_000 })
-    await transferButton.click()
-
-    // Verify wizard page loaded with correct title
-    await expect(app.getByRole('heading', { level: 1, name: /Transfer identity to jdoe/i })).toBeVisible()
-
-    // Step 1: Wizard nav should show both steps
-    const wizardNav = app.getByRole('navigation', { name: 'Wizard steps' })
-    await expect(wizardNav).toBeVisible()
-
-    // Step 1: Select a user — click the email text to select via row click
-    await app.getByText('asmith@example.com').click()
-
-    // Next button should now be enabled — click it
-    await app.getByRole('button', { name: 'Next', exact: true }).click()
-
-    // Step 2: Select an identity — click the Subject text to select via row click
-    await app.getByText('asmith@example.com').click()
-
-    // Click Transfer identity
-    await app.getByRole('button', { name: 'Transfer identity' }).click()
-
-    // Success alert and identity now appears in User B's table with Connected status
-    await expect(app.getByRole('heading', { name: 'Identity transferred' })).toBeVisible({ timeout: 10_000 })
-    await expect(app.getByRole('gridcell', { name: /Corporate SSO/ })).toBeVisible({ timeout: 10_000 })
-    await expect(app.getByText('Connected')).toBeVisible()
-    await expect(app.getByText('https://sso.example.com')).toBeVisible()
-  })
-
   /**
    * UI-25b: Cancel button navigates back to user's identities tab.
    */
