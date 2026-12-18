@@ -246,6 +246,89 @@ class TestUserLabelsNotCondition:
         assert result["allow"] is False
 
 
+class TestStoredConditionValueShapes:
+    """A stored condition value that is not an object of strings fails closed for its statement only.
+
+    The create and update endpoints refuse such values, but statements written
+    before that check exist can still be stored, so evaluation must complete
+    for every statement around them: a deny still applies and an allow never
+    grants, and other policies are evaluated as usual.
+    """
+
+    def test_deny_with_non_object_user_labels_not_still_denies(self, opa_evaluate):
+        policies = [
+            allow_policy("allow-cred-read", ["credential:read"]),
+            deny_policy("deny-non-object", ["credential:read"], conditions={"user_labels_not": "x"}),
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="credential", effective_policies=policies))
+        assert result["allow"] is False
+        assert result["deny"] is True
+
+    def test_deny_with_non_object_resource_labels_not_still_denies(self, opa_evaluate):
+        policies = [
+            allow_policy("allow-cred-read", ["credential:read"]),
+            deny_policy("deny-non-object", ["credential:read"], conditions={"resource_labels_not": ["a"]}),
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="credential", effective_policies=policies))
+        assert result["allow"] is False
+        assert result["deny"] is True
+
+    def test_deny_with_non_string_label_values_still_denies(self, opa_evaluate):
+        policies = [
+            allow_policy("allow-cred-read", ["credential:read"]),
+            deny_policy("deny-non-strings", ["credential:read"], conditions={"user_labels_not": {"team": ["ops"]}}),
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="credential", effective_policies=policies))
+        assert result["allow"] is False
+        assert result["deny"] is True
+
+    def test_allow_with_non_object_user_labels_not_never_grants(self, opa_evaluate):
+        policies = [
+            allow_policy("allow-non-object", ["credential:read"], conditions={"user_labels_not": "x"}),
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="credential", effective_policies=policies))
+        assert result["allow"] is False
+        assert result["deny"] is False
+
+    def test_other_policies_are_evaluated_around_a_non_object_condition(self, opa_evaluate):
+        """A statement with an unusable condition value must not affect its neighbours."""
+        policies = [
+            allow_policy("allow-wf-read", ["workflow:read"]),
+            allow_policy("allow-non-object", ["workflow:read"], conditions={"user_labels_not": "x"}),
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="workflow", effective_policies=policies))
+        assert result["allow"] is True
+
+    def test_non_object_conditions_entry_fails_closed_per_statement(self, opa_evaluate):
+        """Conditions that are not an object at all resolve per statement: deny applies, allow never grants."""
+        policies = [
+            {
+                "name": "allow-bad",
+                "effect": "allow",
+                "actions": ["workflow:read"],
+                "scope": "any",
+                "conditions": "user_labels_not",
+            },
+            allow_policy("allow-wf-read", ["workflow:read"]),
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="workflow", effective_policies=policies))
+        assert result["allow"] is True
+
+        policies = [
+            allow_policy("allow-cred-read", ["credential:read"]),
+            {
+                "name": "deny-bad",
+                "effect": "deny",
+                "actions": ["credential:read"],
+                "scope": "any",
+                "conditions": "user_labels_not",
+            },
+        ]
+        result = opa_evaluate(build_opa_input(action="read", resource_type="credential", effective_policies=policies))
+        assert result["allow"] is False
+        assert result["deny"] is True
+
+
 class TestGroupLabelConditions:
     """Allow execution:run only when group tier=premium."""
 

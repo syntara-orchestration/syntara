@@ -11,6 +11,7 @@ import structlog
 
 import syntara
 from syntara.authz import _rego_runtime
+from syntara.authz.condition_shapes import is_label_mapping
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -20,6 +21,10 @@ _NOT_CONDITION_KEYS: dict[str, tuple[str, str]] = {
     "user_labels_not": ("user", "labels"),
     "resource_labels_not": ("resource", "labels"),
 }
+
+#: Conditions that make a statement unmatchable, so an allow-effect statement
+#: whose conditions cannot be evaluated never grants access.
+_UNMATCHABLE_CONDITIONS: dict[str, Any] = {"__not_condition_failed__": {"__impossible__": "__never__"}}
 
 #: Input key the authorization engine sets (from
 #: ``AuthzRequest.include_denying_statements``) when the caller needs the
@@ -33,8 +38,34 @@ def _wants_denied_statements(authz_input: dict[str, Any]) -> bool:
 
 
 def _has_not_conditions(policies: list[dict[str, Any]]) -> bool:
-    """Check whether any policy uses a ``*_not`` condition key."""
-    return any(not_key in (policy.get("conditions") or {}) for policy in policies for not_key in _NOT_CONDITION_KEYS)
+    """Check whether any policy needs ``*_not`` condition resolution.
+
+    True when a policy carries a ``*_not`` condition key or conditions that
+    are not an object; both are resolved per statement in
+    :func:`_resolve_not_conditions`, failing closed.
+    """
+    for policy in policies:
+        conditions = policy.get("conditions")
+        if conditions is None or conditions == {}:
+            continue
+        if not isinstance(conditions, dict):
+            return True
+        if any(not_key in conditions for not_key in _NOT_CONDITION_KEYS):
+            return True
+    return False
+
+
+def _fail_closed_for_statement(policy: dict[str, Any]) -> None:
+    """Make a statement whose conditions cannot be evaluated fail closed.
+
+    A deny-effect statement keeps applying (its conditions are dropped); an
+    allow-effect statement is made unmatchable so it never grants access.
+    Only this statement changes: the policies around it are evaluated as usual.
+    """
+    if policy.get("effect") == "allow":
+        policy["conditions"] = copy.deepcopy(_UNMATCHABLE_CONDITIONS)
+    else:
+        policy["conditions"] = {}
 
 
 def _resolve_not_conditions(authz_input: dict[str, Any]) -> dict[str, Any]:
@@ -45,6 +76,11 @@ def _resolve_not_conditions(authz_input: dict[str, Any]) -> dict[str, Any]:
     each ``*_not`` condition against the actual input and either removes it
     (condition passes — no label matches) or marks the policy as unmatchable
     (condition fails — a label matches the excluded value).
+
+    A condition value that is not an object of strings, and conditions that
+    are not an object at all, cannot be evaluated: the statement then fails
+    closed (see :func:`_fail_closed_for_statement`) instead of raising, so a
+    stored statement with an unusable shape never breaks evaluation.
     """
     policies = authz_input.get("effective_policies")
     if not policies or not _has_not_conditions(policies):
@@ -54,7 +90,11 @@ def _resolve_not_conditions(authz_input: dict[str, Any]) -> dict[str, Any]:
 
     for policy in result["effective_policies"]:
         conditions = policy.get("conditions")
-        if not conditions:
+        if conditions is None or conditions == {}:
+            continue
+
+        if not isinstance(conditions, dict):
+            _fail_closed_for_statement(policy)
             continue
 
         for not_key, (input_section, label_field) in _NOT_CONDITION_KEYS.items():
@@ -62,9 +102,16 @@ def _resolve_not_conditions(authz_input: dict[str, Any]) -> dict[str, Any]:
             if not not_labels:
                 continue
 
+            if not is_label_mapping(not_labels):
+                # The excluded labels cannot be read, so the statement's
+                # condition cannot be evaluated: fail closed for it only.
+                if policy.get("effect") == "allow":
+                    conditions.update(copy.deepcopy(_UNMATCHABLE_CONDITIONS))
+                continue
+
             actual_labels = result.get(input_section, {}).get(label_field, {})
             if any(actual_labels.get(k) == v for k, v in not_labels.items()):
-                conditions["__not_condition_failed__"] = {"__impossible__": "__never__"}
+                conditions.update(copy.deepcopy(_UNMATCHABLE_CONDITIONS))
 
     return result
 

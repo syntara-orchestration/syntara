@@ -181,5 +181,21 @@ class DenyEffectNotAllowedError(SyntaraError):
     """Raised when a deny statement targets an ineligible action or scope."""
 
 
+def _invalid_condition_handler(request: Request, exc: SyntaraError) -> JSONResponse:
+    return create_problem_details_response(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        problem_type=PROBLEM_TYPES["validation_error"],
+        title="Invalid Policy Condition",
+        detail=exc.message,
+        code="INVALID_POLICY_CONDITION",
+        instance=str(request.url),
+    )
+
+
+@fastapi_exception(handler=_invalid_condition_handler)
+class InvalidConditionError(SyntaraError):
+    """Raised when a policy statement condition value has an unusable shape."""
+
+
 class InvalidNodeKindError(InvalidResourceActionError):
     """Raised when step-type policy selectors are invalid."""

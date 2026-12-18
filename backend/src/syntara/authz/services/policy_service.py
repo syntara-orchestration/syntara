@@ -10,10 +10,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.authz.audit.policy_lifecycle import PolicyLifecycleEvent
+from syntara.authz.condition_shapes import validate_condition_shapes
 from syntara.authz.deny_eligibility import validate_deny_statements
 from syntara.authz.exceptions import (
     BuiltinProtectionError,
     DenyEffectNotAllowedError,
+    InvalidConditionError,
     InvalidNodeKindError,
     InvalidResourceActionError,
     PolicyNameConflictError,
@@ -76,7 +78,7 @@ class PolicyService(BaseService):
 
     @staticmethod
     def _validate_resource_actions(statements: list[dict[str, Any]]) -> None:
-        """Reject unregistered resource:action pairs and invalid step-type labels."""
+        """Reject unregistered resource:action pairs and unusable conditions."""
         from syntara.authz.resource_actions import validate_statements  # noqa: PLC0415
         from syntara.workflows.node_kinds import validate_node_kind_statements  # noqa: PLC0415
 
@@ -87,6 +89,10 @@ class PolicyService(BaseService):
         error = validate_node_kind_statements(statements)
         if error:
             raise InvalidNodeKindError(error)
+        for statement in statements:
+            error = validate_condition_shapes(statement.get("conditions"))
+            if error:
+                raise InvalidConditionError(error)
 
     @staticmethod
     def _validate_deny_effect(statements: list[dict[str, Any]]) -> None:
