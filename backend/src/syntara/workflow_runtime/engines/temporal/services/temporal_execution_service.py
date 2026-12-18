@@ -23,7 +23,7 @@ from syntara.workflow_runtime.engines.models.responses import (
 )
 from syntara.workflow_runtime.engines.temporal.client_interceptor import WorkflowAuthClientInterceptor
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.validators.workflow_definition import validate_temporal_loop_suffixes
+from syntara.workflows.validators.workflow_definition import validate_reserved_activity_ids
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -133,8 +133,8 @@ class TemporalExecutionService:
                 raise SafeValueError(msg)  # noqa: TRY301
 
             # Draft and test executions can run without publication, so enforce
-            # this identity constraint again at the execution boundary.
-            validate_temporal_loop_suffixes(workflow_def)
+            # reserved ID rules again at the execution boundary.
+            validate_reserved_activity_ids(workflow_def)
 
             for node in workflow_def.get("nodes", []):
                 node_type = node.get("type")

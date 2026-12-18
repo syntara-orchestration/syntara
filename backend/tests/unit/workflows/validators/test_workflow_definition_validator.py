@@ -129,8 +129,8 @@ class TestValidWorkflowDefinition:
         validator.validate_workflow_definition(definition)
 
 
-class TestTemporalLoopSuffixNodeIds:
-    """Canvas node IDs cannot end with a suffix reserved for loop iterations."""
+class TestReservedActivityIds:
+    """Workflow IDs must not conflict with reserved Temporal activity IDs."""
 
     @pytest.mark.parametrize("node_id", ["step_iter_2", "step_iter_1_iter_3"])
     def test_collect_findings_reports_reserved_suffix(self, validator: WorkflowValidator, node_id: str) -> None:
@@ -167,6 +167,35 @@ class TestTemporalLoopSuffixNodeIds:
 
         with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
             validator.validate_workflow_definition(definition)
+
+    def test_node_id_with_reserved_internal_prefix_is_reported_and_rejected(self, validator: WorkflowValidator) -> None:
+        node_id = "__internal__prepare"
+        definition = _definition_with_node_id(node_id)
+
+        result = validator.collect_findings(definition)
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == node_id
+        assert finding.field_path == "id"
+        assert "reserved internal activity prefix" in finding.message
+
+        with pytest.raises(SafeValueError, match="reserved internal activity prefix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_trigger_id_with_reserved_internal_prefix_is_reported(self, validator: WorkflowValidator) -> None:
+        trigger_id = "__internal__trigger"
+        result = validator.collect_findings(_definition_with_trigger_id(trigger_id))
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.node_id == trigger_id
+        assert finding.field_path == "id"
+        assert "reserved internal activity prefix" in finding.message
 
 
 class TestMissingSchemaVersion:

@@ -129,8 +129,8 @@ def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[Valida
     return findings
 
 
-def _check_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
-    """Find node or trigger IDs that history sync could mistake for loop-qualified IDs."""
+def _check_reserved_activity_ids(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
+    """Find node or trigger IDs that conflict with Temporal activity ID conventions."""
     findings: list[ValidationFinding] = []
     nodes = workflow_definition.get("nodes", [])
     if not isinstance(nodes, list):
@@ -141,26 +141,41 @@ def _check_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> list[V
         if not isinstance(node, dict):
             continue
         node_id = node.get("id")
-        if not isinstance(node_id, str) or not _RESERVED_TEMPORAL_NODE_ID_SUFFIX_RE.search(node_id):
+        if not isinstance(node_id, str):
             continue
-        findings.append(
-            ValidationFinding(
-                severity=ValidationSeverity.error,
-                category=ValidationCategory.schema_violation,
-                message=(
-                    f"Node ID '{node_id}' ends with a reserved loop iteration suffix. "
-                    "Choose an ID that does not end with '_iter_N'."
-                ),
-                node_id=node_id,
-                field_path="id",
+        if node_id.startswith("__internal__"):
+            findings.append(
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.schema_violation,
+                    message=(
+                        f"Node or trigger ID '{node_id}' starts with the reserved internal activity prefix "
+                        "'__internal__'. "
+                        "Choose a different ID."
+                    ),
+                    node_id=node_id,
+                    field_path="id",
+                )
             )
-        )
+        if _RESERVED_TEMPORAL_NODE_ID_SUFFIX_RE.search(node_id):
+            findings.append(
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.schema_violation,
+                    message=(
+                        f"Node or trigger ID '{node_id}' ends with a reserved loop iteration suffix. "
+                        "Choose an ID that does not end with '_iter_N'."
+                    ),
+                    node_id=node_id,
+                    field_path="id",
+                )
+            )
     return findings
 
 
-def validate_temporal_loop_suffixes(workflow_definition: dict[str, Any]) -> None:
-    """Raise when an ID would be ambiguous with a generated loop activity ID."""
-    findings = _check_temporal_loop_suffixes(workflow_definition)
+def validate_reserved_activity_ids(workflow_definition: dict[str, Any]) -> None:
+    """Raise when a node or trigger ID conflicts with Temporal activity ID conventions."""
+    findings = _check_reserved_activity_ids(workflow_definition)
     if findings:
         raise SafeValueError(findings[0].message)
 
@@ -1013,7 +1028,7 @@ class WorkflowValidator:
         self._validate_required_fields(workflow_definition)
         self._validate_definition_limits(workflow_definition)
         self._validate_against_schema(workflow_definition)
-        validate_temporal_loop_suffixes(workflow_definition)
+        validate_reserved_activity_ids(workflow_definition)
         node_ids = _extract_node_ids(workflow_definition)
         self._validate_graph_structure(workflow_definition, node_ids)
         self._validate_template_expressions(workflow_definition, node_ids)
@@ -1157,7 +1172,7 @@ class WorkflowValidator:
             return limit_findings
 
         findings.extend(self._collect_schema_findings(workflow_definition))
-        findings.extend(_check_temporal_loop_suffixes(workflow_definition))
+        findings.extend(_check_reserved_activity_ids(workflow_definition))
 
         # Skip graph traversal only when nodes/edges are structurally unusable
         # (not lists), not merely because schema errors exist — both schema
