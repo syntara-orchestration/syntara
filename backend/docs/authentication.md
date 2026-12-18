@@ -18,9 +18,27 @@ For machine-to-machine authentication (OAuth 2.0 client credentials grant), see 
 ### Login (`POST /api/v1/auth/login`)
 
 1. Client sends `{ "username": "...", "password": "..." }`.
-2. The username is normalized to lowercase before lookup.
+2. The username is normalized before lookup (see [Username normalization](#username-normalization)).
 3. Server verifies credentials against the `users` table (`password_hash` column, Argon2id).
 4. On success the server returns an access token in the response body and sets the `ao_refresh_token` HttpOnly cookie.
+
+### Username normalization
+
+Local usernames are stored and compared in one normalized form, so a name that only differs by padding, invisible characters, or compatibility forms cannot be stored as a separate account. Create, update, and password login all apply the same steps, in this order:
+
+1. Unicode NFKC (fullwidth and mathematical letters, ligatures, and no-break spaces fold to plain characters, decomposed accents compose).
+2. Remove invisible characters: control characters, Unicode default-ignorable characters (zero-width spaces, bidi marks, soft hyphens, variation selectors), and symbols that draw as blank space.
+3. Lowercase.
+4. NFKC again.
+5. Trim surrounding whitespace and collapse inner whitespace runs to one space.
+
+A name that is empty after these steps, or longer than 255 characters, is rejected with 422. A lookalike of an existing name gets 409. Homoglyphs from other scripts (for example Cyrillic letters shaped like Latin ones) are not folded.
+
+The admin tools (`find_user_by_username`, `_lookup_local_user`) only lowercase, so an admin can still find an account by its exact stored name.
+
+#### Upgrading
+
+The `normalize_stored_usernames` migration rewrites every stored username into normalized form during `alembic upgrade`, so existing accounts keep signing in. When the normalized name is already taken, the row is renamed to `<name>-<first 8 hex digits of its id>` instead, oldest account first. A name with nothing visible left becomes `user-<id prefix>`. The migration logs every renamed account (id and new username) at warning level, so operators can tell those users their new username. The migration cannot be reverted: the original values are not kept.
 
 ### Refresh (`POST /api/v1/auth/refresh`)
 

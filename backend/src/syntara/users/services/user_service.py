@@ -37,6 +37,7 @@ from syntara.core.models.user_identity import UserIdentity
 from syntara.core.models.user_schemas import (
     UserListResponse,
     UserRead,
+    normalize_username_or_raise,
 )
 from syntara.core.queries.user_queries import get_user_by_id
 from syntara.core.services import BaseService
@@ -212,9 +213,10 @@ class UsersService(BaseService):
 
         Raises:
             UserUsernameConflictError: If username already exists
+            SafeValueError: If the username has no visible characters after normalization
 
         """
-        username = username.lower()
+        username = normalize_username_or_raise(username)
 
         user = User(
             id=uuid4(),
@@ -414,6 +416,7 @@ class UsersService(BaseService):
         Raises:
             UserNotFoundError: If user not found
             UserUsernameConflictError: If new username conflicts
+            SafeValueError: If the username has no visible characters after normalization
 
         """
         target_user = await self.get_user_by_id(user_id)
@@ -515,7 +518,7 @@ class UsersService(BaseService):
         """Build a dict of fields to update on the user model."""
         updates: dict[str, Any] = {}
         if username is not None:
-            updates["username"] = strip_control_chars(username).lower()
+            updates["username"] = normalize_username_or_raise(username)
         if first_name is not None:
             updates["first_name"] = strip_control_chars(first_name)
         if last_name is not UNSET:

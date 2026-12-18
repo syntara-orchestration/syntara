@@ -18,7 +18,9 @@ class UserUpdate:
     All fields are optional for partial updates.
 
         Attributes:
-            username (None | str | Unset): Update username
+            username (None | str | Unset): Update username. Stored in normalized form: Unicode NFKC, invisible characters
+                removed, lowercased, surrounding whitespace trimmed and inner whitespace collapsed. The 255-character limit also
+                applies to the normalized value.
             first_name (None | str | Unset): Update first name
             last_name (None | str | Unset): Update last name
             email (None | str | Unset): Update email address

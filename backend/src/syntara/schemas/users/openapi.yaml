@@ -1380,7 +1380,7 @@ components:
           type: string
           minLength: 1
           maxLength: 255
-          description: Unique username
+          description: 'Unique username. Stored in normalized form: Unicode NFKC, invisible characters removed, lowercased, surrounding whitespace trimmed and inner whitespace collapsed. The 255-character limit also applies to the normalized value.'
           title: Username
         email:
           anyOf:
@@ -1439,7 +1439,7 @@ components:
               minLength: 1
               maxLength: 255
             - type: 'null'
-          description: Update username
+          description: 'Update username. Stored in normalized form: Unicode NFKC, invisible characters removed, lowercased, surrounding whitespace trimmed and inner whitespace collapsed. The 255-character limit also applies to the normalized value.'
           title: Username
         first_name:
           anyOf:

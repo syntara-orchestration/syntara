@@ -86,7 +86,7 @@ from syntara.core.config.base import get_encryption_key, get_settings
 from syntara.core.constants import FieldLimits
 from syntara.core.database.session import get_db
 from syntara.core.lib.encryption import SecretEncryptor, key_from_string
-from syntara.core.lib.sanitization import strip_control_chars
+from syntara.core.lib.sanitization import normalize_username, strip_control_chars
 from syntara.core.models import Group, User, UserIdentity
 from syntara.core.models.group import user_groups, user_idp_groups
 from syntara.core.models.principal import PrincipalType
@@ -166,7 +166,26 @@ async def login(
     """
     settings = get_settings()
 
-    username = body.username.lower()
+    # Bound the input before normalizing: the login body has no length
+    # limit of its own, usernames cannot exceed the field limit, and the
+    # normalizer scans per character, so an oversized value would give an
+    # unauthenticated caller a cheap way to occupy the event loop. Audit it
+    # like any other unknown user, with the username truncated.
+    if len(body.username) > FieldLimits.NAME_MAX_LENGTH:
+        AuditEventDispatcher.dispatch(
+            LoginAttemptEvent(
+                username=body.username[: FieldLimits.NAME_MAX_LENGTH],
+                method=LoginMethod.PASSWORD,
+                error_type=LoginErrorReason.UNKNOWN_USER,
+            )
+        )
+        raise AuthenticationRequiredError
+
+    # Normalize (NFKC, drop invisible characters, lowercase, trim) before
+    # lookup: a padded, zero-width, or compatibility-form username must
+    # resolve to the plain stored name, never to a lookalike row planted under
+    # a spoofed name.
+    username = normalize_username(body.username)
     client_host = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
 
