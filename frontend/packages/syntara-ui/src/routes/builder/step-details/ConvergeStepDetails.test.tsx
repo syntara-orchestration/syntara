@@ -92,7 +92,7 @@ describe('ConvergeStepDetails Component', () => {
       expect.objectContaining({
         type: 'converge',
         name: 'Test Converge',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
         parameters: expect.objectContaining({
           strategy: 'all',
         }),
@@ -226,7 +226,7 @@ describe('ConvergeStepDetails Component', () => {
       expect(mockUpdateActivity).toHaveBeenCalledWith(
         'converge-1',
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
           parameters: expect.objectContaining({
             strategy: 'any',
             n_required: 3,

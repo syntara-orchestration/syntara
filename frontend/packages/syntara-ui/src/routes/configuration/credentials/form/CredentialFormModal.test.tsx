@@ -370,7 +370,7 @@ describe('CredentialFormModal', () => {
     await user.click(screen.getByRole('button', { name: 'Create credential' }))
 
     await waitFor(() => expect(mockMutate).toHaveBeenCalled())
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vi.fn() call args are typed any; assertions are runtime checks
     const callArgs = mockMutate.mock.calls[0][0]
     expect(callArgs).toHaveProperty('body.name', 'New Token')
     expect(callArgs).toHaveProperty('body.credential_type_id', 'type-1')
@@ -533,7 +533,7 @@ describe('CredentialFormModal', () => {
     await user.click(screen.getByRole('button', { name: 'Create credential' }))
 
     await waitFor(() => expect(mockMutate).toHaveBeenCalled())
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vi.fn() call args are typed any; assertions are runtime checks
     const callArgs = mockMutate.mock.calls[0][0]
     expect(callArgs).toHaveProperty('body.project_id', 'proj-1')
   })
@@ -550,7 +550,7 @@ describe('CredentialFormModal', () => {
     await user.click(screen.getByRole('button', { name: 'Create credential' }))
 
     await waitFor(() => expect(mockMutate).toHaveBeenCalled())
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vi.fn() call args are typed any; assertions are runtime checks
     const callArgs = mockMutate.mock.calls[0][0]
     expect(callArgs).toHaveProperty('body.project_id', 'proj-2')
   })

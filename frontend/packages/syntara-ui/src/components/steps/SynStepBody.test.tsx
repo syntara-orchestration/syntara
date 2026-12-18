@@ -117,7 +117,7 @@ describe('SynStepBody', () => {
     it('stops mousedown propagation on StackItem', () => {
       const parentMouseDownHandler = vi.fn()
       render(
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- wrapper div observes event propagation, not an interactive control
         <div onMouseDown={parentMouseDownHandler}>
           <SynStepExpandedContext.Provider value={[true, vi.fn()]}>
             <SynStepBody>

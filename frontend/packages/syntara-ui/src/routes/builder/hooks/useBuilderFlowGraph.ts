@@ -225,7 +225,7 @@ export function useBuilderFlowGraph({
     const finalNodes = applyLoopBackNodeTypes(nodes, loopBackNodeIds)
 
     return { nodes: finalNodes, edges }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- activities come from currentWorkflow; workflowVersion and inputs deps already cover store changes
   }, [
     workflowVersion,
     currentWorkflow?.inputs,

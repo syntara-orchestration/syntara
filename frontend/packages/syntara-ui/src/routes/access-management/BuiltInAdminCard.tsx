@@ -51,7 +51,7 @@ export function BuiltInAdminCard({ userId, isEnabled, canToggle, onToggle }: Rea
             ) : (
               <Tooltip content={BUILTIN_ADMIN_TOGGLE_DISABLED_REASON}>
                 {/* role="group" makes the span interactive so keyboard users can discover the tooltip */}
-                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- span wraps the switch so keyboard focus can reach the tooltip */}
                 <span tabIndex={0}>{adminSwitch}</span>
               </Tooltip>
             )}

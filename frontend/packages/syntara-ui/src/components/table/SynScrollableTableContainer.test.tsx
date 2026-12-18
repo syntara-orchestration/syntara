@@ -141,7 +141,7 @@ describe('SynScrollableTableContainer', () => {
 
     const pageStack = screen.getByRole('region', { name: 'Fixture page stack' })
     const stcRoot = screen.getByTestId('scrollable-table-container-root')
-    /* eslint-disable testing-library/no-node-access */
+    /* eslint-disable testing-library/no-node-access -- STC root has no accessible role; parent check needs DOM traversal */
     expect(stcRoot.parentElement).not.toBe(pageStack)
     /* eslint-enable testing-library/no-node-access */
     expect(within(stcRoot).getByRole('grid')).toBeInTheDocument()

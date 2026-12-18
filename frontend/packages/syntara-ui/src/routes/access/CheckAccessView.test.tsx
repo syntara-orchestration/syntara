@@ -316,7 +316,7 @@ describe('CheckAccessView', () => {
     await waitFor(() => {
       expect(mockMutate).toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
           body: expect.objectContaining({
             action: 'read',
             resource_type: 'project',

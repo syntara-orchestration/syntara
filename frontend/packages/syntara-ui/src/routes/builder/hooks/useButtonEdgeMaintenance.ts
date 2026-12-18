@@ -400,7 +400,7 @@ export function useButtonEdgeMaintenance({
     // Note: We depend on signatures (realNodeIds, realEdgesSignature, buttonEdgesSignature)
     // instead of raw nodes/edges arrays to avoid unnecessary re-runs when references change
     // but content is the same. Signatures are computed from the actual node/edge data.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps use content signatures instead of raw node/edge array references
   }, [
     realNodeIds,
     realEdgesSignature,

@@ -46,7 +46,7 @@ function TextInputField({
   )
 }
 
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity -- prompt fields branch per ask_*_on_launch flag in one form section
 export function AAPWorkflowTemplatePromptFields(props: AAPWorkflowTemplatePromptFieldsProps) {
   const {
     templateDetail,

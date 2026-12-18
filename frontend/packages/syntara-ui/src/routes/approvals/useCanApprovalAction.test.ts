@@ -12,7 +12,7 @@ vi.mock('../../client', () => ({
 
 vi.mock('../access/accessClient', () => ({
   accessFetchClient: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- mock passthrough forwards any-typed args to the spy
     POST: (...args: any[]) => mockPost(...args),
   },
 }))

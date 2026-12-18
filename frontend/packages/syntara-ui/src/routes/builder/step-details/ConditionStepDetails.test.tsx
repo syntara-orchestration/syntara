@@ -75,7 +75,7 @@ describe('ConditionStepDetails Component', () => {
         id: 'condition-1',
         type: 'condition',
         name: 'Updated Condition',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expect.objectContaining returns any
         parameters: expect.objectContaining({
           condition: 'true',
         }),

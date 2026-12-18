@@ -3,7 +3,7 @@ import { Button, Content, ContentVariants, Flex, FlexItem, Stack, StackItem } fr
 import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
 import type { BaseStepFormProps } from '../registry/StepRegistry'
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- form collects no fields; empty type documents the data shape
 type GenericStepFormData = {
   // No data needed - this form just triggers the step to be added
 }

@@ -86,7 +86,7 @@ function mockClients({ integrations = mockIntegrations, isPending = false } = {}
   vi.mocked(integrationsClient.useQuery).mockReturnValue({
     data: { resources: integrations },
     isPending,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock query result; component reads data and isPending
   } as any)
 
   vi.mocked(fetchAllIntegrationModels).mockImplementation((integrationId: string) => {

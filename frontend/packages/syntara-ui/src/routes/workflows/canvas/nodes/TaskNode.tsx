@@ -105,7 +105,7 @@ export function TaskStepComponent(props: NodeProps<TaskNode>) {
   )
 }
 
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity -- details render branches per executor type (HTTP, AAP templates, agentic, script)
 export function TaskActivityDetails(
   props: Readonly<{
     data: TaskActivity

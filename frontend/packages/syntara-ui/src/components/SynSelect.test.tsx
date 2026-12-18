@@ -83,7 +83,7 @@ function getOpenMenu() {
   const listbox = screen.getByRole('listbox')
   // PatternFly puts scrollable/className on the Menu root and maxMenuHeight on MenuContent.
   // neither has an accessible role of its own.
-  /* eslint-disable testing-library/no-node-access */
+  /* eslint-disable testing-library/no-node-access -- PF Menu root exposes no accessible role; structural check needs DOM traversal */
   const menu = listbox.closest('.pf-v6-c-menu')
   expect(menu).toBeInstanceOf(HTMLElement)
   return menu as HTMLElement
@@ -91,7 +91,7 @@ function getOpenMenu() {
 }
 
 function getMenuContentMaxHeight(menu: HTMLElement) {
-  /* eslint-disable testing-library/no-node-access */
+  /* eslint-disable testing-library/no-node-access -- PF MenuContent exposes no accessible role; maxMenuHeight is structural */
   const content = menu.querySelector('.pf-v6-c-menu__content')
   /* eslint-enable testing-library/no-node-access */
   expect(content).toBeInstanceOf(HTMLElement)

@@ -94,7 +94,7 @@ function AAPFormFields({
     // applyDefaultValues calls applyResourceDefaults, applyScalarDefaults, applyExtraVarsDefaults, and applyLabelsDefaults
     applyDefaultValues(detail, templateChanged, getValues, setValue)
     // getValues is stable from react-hook-form, no need to include in deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- getValues is stable from react-hook-form, so it is omitted from deps
   }, [browser.templateDetail, setValue])
 
   const parametersContent = (

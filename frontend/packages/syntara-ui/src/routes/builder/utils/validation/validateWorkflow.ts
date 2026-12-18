@@ -75,7 +75,7 @@ export function validateWorkflow(
       warnings.push(...ruleResults.filter((e) => e.severity === 'warning'))
     } catch (error) {
       // If a validation rule itself throws an error, catch it and report it
-      // eslint-disable-next-line no-console
+      // eslint-disable-next-line no-console -- a throwing rule is reported as a validation error, not a crash
       console.error('Validation rule failed:', error)
       errors.push({
         id: `rule-error-${generateUUID()}`,

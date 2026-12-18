@@ -13,7 +13,7 @@ import type { EdgeConnection } from '../types/edge'
  * @param _edges - Array of edge connections (unused in v2 — edges are saved separately)
  * @returns Activities unchanged
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature parity with the save pipeline; edges are saved separately in v2
 export function buildNestedConditionStructure(activities: Activity[], _edges: EdgeConnection[]): Activity[] {
   return [...activities]
 }

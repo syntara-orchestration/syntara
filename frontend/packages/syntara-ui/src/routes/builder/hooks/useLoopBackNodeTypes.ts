@@ -30,7 +30,7 @@ export function applyLoopBackNodeTypes(nodes: NodeType[], loopBackNodeIds: Set<s
         }
       } else if (!shouldBeReversed && currentReverseHandles) {
         hasChanges = true
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- destructure strips __reverseHandles; the binding is intentionally unused
         const { __reverseHandles: _reverseHandles, ...restMetadata } =
           (node.data as ActivityWithMetadata).metadata ?? {}
         return {

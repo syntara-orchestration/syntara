@@ -167,7 +167,7 @@ function mockUseQuery(
       ? { data: overrides.singleCredential, isPending: false, error: null }
       : { data: null, isPending: false, error: null }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-rolled mock response typed as any to satisfy the client query signature
   vi.mocked(credentialsClient.useQuery).mockImplementation((_method: string, path: string): any => {
     if (path === '/credentials/{credential_id}') {
       return singleCredResponse

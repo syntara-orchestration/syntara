@@ -267,7 +267,7 @@ function useAAPBrowserResults(
   templateType: AAPBrowserTemplateType
 ) {
   return useMemo(
-    // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+    // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- result object maps every query to a labeled slot; templateType ternaries push it over threshold
     () => ({
       organizations: resultsOf(queries.orgsQuery),
       jobTemplates: templateType === 'job' ? resultsOf(queries.jobTemplatesQuery) : [],

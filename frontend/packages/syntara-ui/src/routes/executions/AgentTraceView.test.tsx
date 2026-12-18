@@ -1,7 +1,28 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
+
+vi.mock('../../components/details/shiki-service-loader', () => ({
+  getLoadedShikiService: () => ({
+    highlightCode: vi.fn((source: string) =>
+      Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))
+    ),
+    highlightCodeSync: vi.fn((source: string) => source.split('\n').map((line) => [{ content: line, style: {} }])),
+    isShikiReady: () => true,
+    preloadShiki: vi.fn(() => Promise.resolve()),
+  }),
+  loadShikiService: vi.fn(() =>
+    Promise.resolve({
+      highlightCode: vi.fn((source: string) =>
+        Promise.resolve(source.split('\n').map((line) => [{ content: line, style: {} }]))
+      ),
+      highlightCodeSync: vi.fn((source: string) => source.split('\n').map((line) => [{ content: line, style: {} }])),
+      isShikiReady: () => true,
+      preloadShiki: vi.fn(() => Promise.resolve()),
+    })
+  ),
+}))
 
 import type { AgentTrace } from './agentTraceTypes'
 import { extractAgentTrace } from './agentTraceTypes'
@@ -187,6 +208,9 @@ describe('AgentTraceView', () => {
 
     const { container } = render(<AgentTraceView agentTrace={trace} />)
     await waitFor(() => expect(screen.getByRole('code')).toHaveTextContent('"incident_id": "INC-4520"'))
+    await act(async () => {
+      await Promise.resolve()
+    })
     const results = await axe(container)
     expect(results).toHaveNoViolations()
   })

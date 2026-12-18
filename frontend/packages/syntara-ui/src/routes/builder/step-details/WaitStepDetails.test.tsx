@@ -102,7 +102,7 @@ describe('WaitStepDetails', () => {
 
     it('shows generic error message for non-Error throws', async () => {
       mockUpdateActivity.mockImplementation(() => {
-        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- non-Error throw exercises the generic-error branch
         throw { unexpected: true }
       })
 
