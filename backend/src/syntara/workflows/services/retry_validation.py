@@ -649,6 +649,14 @@ def _retry_selection_reason(
         # below may otherwise populate unrelated replacement UI on a rejection.
         return reason, normalized, [], [], False
 
+    if is_default_selection:
+        retryable_points = [
+            point
+            for point in normalized
+            if _converge_reason(snapshot_def, [point], failed_activities, completed, successors) is None
+        ]
+        normalized = retryable_points or normalized
+
     version_reason, sanitized, auto_included, final_selection = _version_reason(
         normalized,
         snapshot,
