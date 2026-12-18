@@ -220,19 +220,24 @@ async def test_step_types_are_evaluated_against_one_policy_resolution():
 
 
 async def test_unknown_types_are_validation_findings_not_authorization_questions():
-    """Unregistered type strings never reach the evaluator and raise no denial."""
+    """Unregistered type strings raise no denial and skip resolution entirely."""
     db = AsyncMock()
     db.scalar.return_value = "payments"
     user = User(id=uuid4(), username="author")
     definition = {"triggers": [{"type": "zz_1"}, {"type": "zz_2"}], "nodes": [{"type": "yy_1"}]}
     with (
-        patch("syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])),
-        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])),
+        patch(
+            "syntara.workflows.node_permissions.resolve_effective_policies", AsyncMock(return_value=[])
+        ) as resolve_policies,
+        patch("syntara.workflows.node_permissions.resolve_user_groups", AsyncMock(return_value=[])) as resolve_groups,
         patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock()) as authorize,
         patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
     ):
         await check_node_kind_write_permission(
             db, MagicMock(), user, [definition], project_id=uuid4(), operation="save workflow"
         )
+    resolve_policies.assert_not_awaited()
+    resolve_groups.assert_not_awaited()
+    db.scalar.assert_not_awaited()
     authorize.assert_not_awaited()
     dispatch.assert_not_called()

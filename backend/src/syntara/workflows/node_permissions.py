@@ -99,9 +99,12 @@ async def check_node_kind_write_permission(
 
     The caller's effective policies and groups are resolved once and shared by
     every kind; type strings the product does not register are validation
-    findings and never reach the evaluator.
+    findings and never reach the evaluator, and a definition with no registered
+    kind has nothing to check, so the write proceeds without resolution work.
     """
     kinds = [kind for kind in step_types_in_definitions(list(definitions)) if kind in REGISTERED_NODE_KINDS]
+    if not kinds:
+        return
     project_name = await db.scalar(select(Project.name).where(Project.id == project_id)) if project_id else None
     if not project_name:
         msg = "Cannot verify step-type write permission without a workflow project"
