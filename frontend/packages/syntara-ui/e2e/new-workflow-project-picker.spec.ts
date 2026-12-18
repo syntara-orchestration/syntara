@@ -50,8 +50,11 @@ test.describe('New workflow project picker @pr-check', () => {
       await app.goto(toAppUrl('/workflows'))
 
       await openProjectDropdown(app)
-      await expect(app.getByRole('option', { name: /^built-in(\s|$)/ }).first()).toBeVisible()
-      await expect(app.getByRole('option', { name: new RegExp(`^${customProjectName}(\\s|$)`) }).first()).toBeVisible()
+      const workflowsProjectList = app.getByRole('listbox')
+      await expect(workflowsProjectList.getByRole('option', { name: /^built-in(\s|$)/ })).toBeVisible()
+      await expect(
+        workflowsProjectList.getByRole('option', { name: new RegExp(`^${customProjectName}(\\s|$)`) }),
+      ).toBeVisible()
       await app.keyboard.press('Escape')
 
       await app.getByRole('link', { name: 'Create workflow' }).click()
