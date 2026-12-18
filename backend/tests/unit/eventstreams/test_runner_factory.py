@@ -73,8 +73,15 @@ async def test_factory_uses_runtime_identity_and_retains_group(monkeypatch: pyte
         await factory.connection_revision(context.snapshot)
 
 
-@pytest.mark.parametrize("skip_verification", [False, True])
-@pytest.mark.parametrize("protocol", list(KafkaSecurityProtocol))
+@pytest.mark.parametrize(
+    ("protocol", "skip_verification"),
+    [
+        (protocol, skip)
+        for protocol in KafkaSecurityProtocol
+        for skip in (False, True)
+        if protocol != KafkaSecurityProtocol.SASL_SSL or not skip
+    ],
+)
 async def test_factory_reuses_existing_authentication_and_tls(monkeypatch, protocol, *, skip_verification):
     context = connection_context()
     context.session.__aenter__.return_value = context.session

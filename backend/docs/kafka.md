@@ -15,7 +15,9 @@ A Kafka Integration holds the cluster address and transport security. The suppor
 | `sasl_mechanism` | `PLAIN`, `SCRAM-SHA-256` (default), or `SCRAM-SHA-512`. |
 | `allow_plaintext` | Must be `true` for `PLAINTEXT`. |
 | `ca_certificate` | Optional PEM-encoded CA (certificate authority) bundle. |
-| `insecure_skip_tls_verify` | Off by default. When on, `ca_certificate` is cleared. |
+| `insecure_skip_tls_verify` | Off by default. SASL and mTLS require broker certificate verification. This option is available for SSL without client credentials; when on, `ca_certificate` is cleared. |
+
+Kafka uses strict X.509 checks with the system trust store. An explicit Kafka CA bundle can accept legacy CA certificates for non-mTLS connections while still verifying the broker certificate and hostname.
 
 A runtime credential reference is required in every mode. The Integration management credential is used only for connector validation. It is never a runtime fallback.
 
@@ -40,7 +42,7 @@ Subscribe parameters are flat. The transport comes from the selected Integration
 | `start` | No | object | Reading defaults. See the table below. |
 | `group_id` | No | string or null | 1–512 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`. Null or omitted uses a generated group. |
 | `payload_mode` | No | string | `data` (default) or `message`. See [Decoding](#decoding). |
-| `input_schema` | No | object | JSON (JavaScript Object Notation) Schema Draft-07. Validates only `payload`. `$ref` is rejected and regex patterns are checked for ReDoS (regular expression denial of service). |
+| `input_schema` | No | object | JSON Schema Draft-07 for `payload`. Subscription schemas reject `$ref`, `pattern`, and `patternProperties`. |
 | `filter` | No | object | `{"expression": "<CEL>"}`. CEL (Common Expression Language). Maximum 16,384 characters. Empty means no filter. See [CEL filtering](filtering.md). |
 
 | Start field | Values | Default | Applies to |

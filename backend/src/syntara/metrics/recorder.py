@@ -32,7 +32,7 @@ from syntara.metrics.store import MetricsStore
 from syntara.metrics.types import ComponentLabel, MetricRecord, MetricsSummary, MetricType
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator, Iterator
 
     from prometheus_client import CollectorRegistry
 
@@ -213,7 +213,7 @@ class MetricsRecorder:
 
         kafka = metric_type in KAFKA_METRIC_TYPES
         observer = self._kafka_observer if kafka and self.kafka_observation_active else None
-        store_locally = self._store_enabled and (not kafka or self._kafka_observer is None)
+        store_locally = self._store_enabled and observer is None
         if store_locally or observer is not None:
             record = MetricRecord(
                 metric_type=metric_type,
@@ -274,7 +274,7 @@ class MetricsRecorder:
         self,
         metric_type: MetricType,
         labels: dict[str, str] | None = None,
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """Context manager that records the elapsed wall-clock time as a metric.
 
         Example::

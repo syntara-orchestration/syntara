@@ -107,6 +107,22 @@ async def test_producer_tracks_configuration_and_credential_edits(resource: str)
     assert (await context.provider.resolve_revision(context.snapshot)).digest != before.digest
 
 
+async def test_resolve_connection_uses_one_secret_read_for_the_authorized_binding() -> None:
+    context = connection_context()
+
+    revision, connection = await context.provider.resolve_connection(context.snapshot)
+
+    context.secrets.retrieve_secret.assert_awaited_once_with(context.credential.secret_id)
+    assert revision.integration_id == context.integration.id
+    assert revision.credential_id == context.credential.id
+    assert revision.secret_updated_at == NOW
+    assert connection.sasl_plain_username is not None
+    assert connection.sasl_plain_username.get_secret_value() == "PRIVATE_USER"
+    assert connection.sasl_plain_password is not None
+    assert connection.sasl_plain_password.get_secret_value() == "PRIVATE_PASSWORD"
+    assert connection.has_ssl_context()
+
+
 @pytest.mark.parametrize("resource", ["integration", "credential"])
 async def test_disabled_runtime_resources_block(resource: str) -> None:
     context = connection_context()
@@ -158,7 +174,8 @@ async def test_project_scoped_integration_requires_assignment() -> None:
     context.integration.scope = IntegrationScope.PROJECT
     context.session.exec.return_value.first.return_value = None
     with pytest.raises(SafeValueError, match="outside"):
-        await context.provider.resolve_revision(context.snapshot)
+        await context.provider.resolve_connection(context.snapshot)
+    context.secrets.retrieve_secret.assert_not_awaited()
     context.session.exec.return_value.first.return_value = UUID(int=5)
     assert await context.provider.resolve_revision(context.snapshot)
 

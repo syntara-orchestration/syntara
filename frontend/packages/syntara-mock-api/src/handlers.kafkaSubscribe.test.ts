@@ -31,8 +31,8 @@ const body = {
   topic: 'orders',
 }
 
-function preflight(username: string, parameters: object = body) {
-  return fetch(`${baseUrl}/api/v1/workflows/${workflow?.id}/event_subscriptions/test`, {
+function preflight(username: string, parameters: object = body, workflowId = workflow?.id) {
+  return fetch(`${baseUrl}/api/v1/workflows/${workflowId}/event_subscriptions/test`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -43,7 +43,7 @@ function preflight(username: string, parameters: object = body) {
 }
 
 describe('Kafka subscription preflight mock', () => {
-  it.each(['admin', 'user'])(
+  it.each(['admin', 'demo', 'project-admin', 'project-user'])(
     'permits %s to check a valid binding without claiming READ/group permissions',
     async (username) => {
       expect(workflow).toBeDefined()
@@ -59,8 +59,29 @@ describe('Kafka subscription preflight mock', () => {
     }
   )
 
-  it.each(['viewer', 'auditor'])('denies %s', async (username) => {
+  it.each(['viewer', 'auditor', 'user', 'unknown-persona'])('denies %s', async (username) => {
     expect((await preflight(username)).status).toBe(403)
+  })
+
+  it.each(['project-admin', 'project-user'])('denies %s outside the assigned project', async (username) => {
+    const otherWorkflow = workflows.find((item) => item.project_id !== 'p-001')
+    expect(otherWorkflow).toBeDefined()
+    expect((await preflight(username, body, otherWorkflow?.id)).status).toBe(403)
+  })
+
+  it('accepts only project integrations assigned to the workflow project', async () => {
+    const index = integrations.findIndex((item) => item.id === body.integration_id)
+    const integration = integrations[index]
+    if (!integration) throw new Error('Missing Kafka test integration')
+
+    try {
+      integrations[index] = { ...integration, scope: 'project', project_ids: ['p-002'] }
+      expect((await preflight('admin')).status).toBe(422)
+      integrations[index] = { ...integration, scope: 'project', project_ids: ['p-001', 'p-002'] }
+      expect((await preflight('admin')).status).toBe(200)
+    } finally {
+      integrations[index] = integration
+    }
   })
 
   it.each([

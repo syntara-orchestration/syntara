@@ -118,7 +118,7 @@ async def test_shared_preparation_bounds_sessions_and_rechecks_closed_admission(
     entered = []
     release = asyncio.Event()
 
-    async def prepare(session, *_args: object) -> PreparedExecution:
+    async def prepare(session, *_args: object, **_kwargs: object) -> PreparedExecution:
         entered.append(session)
         assert len(sessions.active) <= 2
         await release.wait()

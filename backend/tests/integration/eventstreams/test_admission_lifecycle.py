@@ -58,9 +58,13 @@ async def test_admission_race_only_closes_database_gate_on_storage_failure(
     original = processing._preparation.prepare_delivery
 
     async def prepare_then_change(
-        candidate_snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, candidate: WorkflowEventEnvelope
+        candidate_snapshot: SubscriptionSnapshot,
+        identity: DeliveryIdentity,
+        candidate: WorkflowEventEnvelope,
+        *,
+        payload_validated: bool = False,
     ) -> PreparedExecution:
-        prepared = await original(candidate_snapshot, identity, candidate)
+        prepared = await original(candidate_snapshot, identity, candidate, payload_validated=payload_validated)
         assert isinstance(prepared, PreparedExecution)
         if change == "storage":
             monkeypatch.setattr(

@@ -120,6 +120,13 @@ def test_shared_evaluation_outcomes(client: TestClient, expression, value, outco
     assert response.json() == {"outcome": outcome, "error_code": error_code}
 
 
+def test_filter_test_rejects_oversized_input(client: TestClient) -> None:
+    response = client.post(_URL, json={"expression": "input.size() > 0", "input": "x" * (256 * 1024)})
+
+    assert response.status_code == 200
+    assert response.json() == {"outcome": "evaluation_error", "error_code": "filter_invalid_input"}
+
+
 @pytest.mark.parametrize(
     "expression", ["input ==", "other.value", "unknown(input)", 'has(input["field"])', "true && 1", "42", "'text'"]
 )

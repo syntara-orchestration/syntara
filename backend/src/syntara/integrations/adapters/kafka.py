@@ -87,6 +87,9 @@ class KafkaAdapter:
 
     def _ssl_context(self) -> ssl.SSLContext:
         if self._config.insecure_skip_tls_verify:
+            if self._config.security_protocol == KafkaSecurityProtocol.SASL_SSL:
+                msg = "SASL_SSL requires broker certificate verification."
+                raise KafkaAuthenticationConfigurationError(msg)
             # Explicit, documented opt-in (see class docstring and
             # IntegrationSecurityMixin). Same reviewed pattern already used
             # for Postgres connections in core/database/ssl.py; validate()
@@ -95,12 +98,13 @@ class KafkaAdapter:
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE  # NOSONAR
             return context
-        context = ssl.create_default_context()  # NOSONAR
-        # Accept legacy broker CAs that omit keyUsage while keeping chain and
-        # hostname verification enabled.
+        if not self._config.ca_certificate:
+            context = ssl.create_default_context()  # NOSONAR
+            context.verify_flags |= ssl.VERIFY_X509_STRICT
+            return context
+        context = ssl.create_default_context(cadata=self._config.ca_certificate)  # NOSONAR
+        # Allow legacy certificates only under the explicitly configured trust anchor.
         context.verify_flags &= ~ssl.VERIFY_X509_STRICT
-        if self._config.ca_certificate:
-            context.load_verify_locations(cadata=self._config.ca_certificate)
         return context
 
     def connection_ssl_context(self, resolved_credential: Mapping[str, object]) -> ssl.SSLContext | None:

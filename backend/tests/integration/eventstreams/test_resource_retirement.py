@@ -16,6 +16,7 @@ from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
 from syntara.eventstreams.services.subscription_service import EventSubscriptionService, lock_source_lifecycle
 from syntara.integrations.models.integration import Integration, IntegrationScope
+from syntara.projects.service import ProjectService
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.services.workflow_service import WorkflowService
 
@@ -34,6 +35,37 @@ async def retire(context, *, disable_workflow: bool = False):
             workflow = await session.get(Workflow, context.snapshot.workflow_id)
             workflow.is_enabled = False
             workflow.published_version_id = None
+
+
+@pytest.mark.usefixtures("ep_deletion_acknowledged")
+@pytest.mark.parametrize("retired", [False, True])
+async def test_project_delete_requires_subscription_retirement(delivery_context, *, retired):
+    context = delivery_context
+    project_id = uuid4()
+    snapshot = context.snapshot
+    async with context.session_factory() as session, session.begin():
+        session.add(Project(id=project_id, name=f"event-project-{project_id}"))
+        await session.flush()
+        workflow = await session.get(Workflow, snapshot.workflow_id)
+        subscription = await session.get(EventSubscription, snapshot.subscription_id)
+        credential = await session.get(Credential, snapshot.runtime_credential_id)
+        workflow.project_id = subscription.project_id = credential.project_id = project_id
+
+    if retired:
+        await retire(context, disable_workflow=True)
+
+    async with context.session_factory() as session:
+        workflow = await session.get(Workflow, snapshot.workflow_id)
+        actor = await session.get(User, workflow.created_by)
+        service = ProjectService(session, actor)
+        if retired:
+            await service.delete_project(project_id)
+            assert await session.get(Project, project_id) is None
+            assert await session.get(EventSubscription, snapshot.subscription_id) is None
+        else:
+            with pytest.raises(EventSubscriptionInUseError):
+                await service.delete_project(project_id)
+            assert await session.get(Project, project_id) is not None
 
 
 async def test_shared_integration_cleanup_preserves_other_projects_subscription(delivery_context):
