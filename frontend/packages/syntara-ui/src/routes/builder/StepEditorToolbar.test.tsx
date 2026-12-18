@@ -6,26 +6,17 @@ import { StepEditorToolbar } from './StepEditorToolbar'
 
 describe('StepEditorToolbar', () => {
   it('renders documentation link when docLink is set', () => {
-    render(
-      <StepEditorToolbar
-        closeAriaLabel="Close"
-        docLink="https://example.com/docs"
-        isStepEditorQolEnabled={false}
-        mode="edit"
-        showClose
-      />
-    )
+    render(<StepEditorToolbar closeAriaLabel="Close" docLink="https://example.com/docs" mode="edit" showClose />)
 
     const link = screen.getByRole('link', { name: /Documentation/i })
     expect(link).toHaveAttribute('href', 'https://example.com/docs')
   })
 
-  it('shows header actions in read-only mode when QoL is enabled', () => {
+  it('shows header actions in read-only mode when provided', () => {
     render(
       <StepEditorToolbar
         closeAriaLabel="Close step editor"
         headerActions={<button type="button">Reset view</button>}
-        isStepEditorQolEnabled
         mode="edit"
         readOnly
         showClose
@@ -36,17 +27,8 @@ describe('StepEditorToolbar', () => {
     expect(screen.getByRole('button', { name: 'Close step editor' })).toBeInTheDocument()
   })
 
-  it('hides header actions in read-only mode when QoL is disabled', () => {
-    render(
-      <StepEditorToolbar
-        closeAriaLabel="Close step editor"
-        headerActions={<button type="button">Reset view</button>}
-        isStepEditorQolEnabled={false}
-        mode="edit"
-        readOnly
-        showClose
-      />
-    )
+  it('hides header actions when not provided', () => {
+    render(<StepEditorToolbar closeAriaLabel="Close step editor" mode="edit" readOnly showClose />)
 
     expect(screen.queryByRole('button', { name: 'Reset view' })).not.toBeInTheDocument()
   })
@@ -60,14 +42,7 @@ describe('StepEditorToolbar', () => {
         <form id="step-form" data-testid="step-form">
           <input type="text" />
         </form>
-        <StepEditorToolbar
-          closeAriaLabel="Cancel"
-          formId="step-form"
-          isStepEditorQolEnabled={false}
-          mode="edit"
-          onClose={onClose}
-          showClose
-        />
+        <StepEditorToolbar closeAriaLabel="Cancel" formId="step-form" mode="edit" onClose={onClose} showClose />
       </>
     )
 
@@ -87,14 +62,7 @@ describe('StepEditorToolbar', () => {
     render(
       <>
         <div id="not-a-form" />
-        <StepEditorToolbar
-          closeAriaLabel="Cancel"
-          formId="not-a-form"
-          isStepEditorQolEnabled={false}
-          mode="edit"
-          onClose={onClose}
-          showClose
-        />
+        <StepEditorToolbar closeAriaLabel="Cancel" formId="not-a-form" mode="edit" onClose={onClose} showClose />
       </>
     )
 
@@ -108,13 +76,7 @@ describe('StepEditorToolbar', () => {
     const onClose = vi.fn()
 
     render(
-      <StepEditorToolbar
-        closeAriaLabel="Cancel without saving"
-        isStepEditorQolEnabled={false}
-        mode="edit"
-        onClose={onClose}
-        showClose
-      />
+      <StepEditorToolbar closeAriaLabel="Cancel without saving" mode="edit" onClose={onClose} showClose />
     )
 
     await user.click(screen.getByRole('button', { name: 'Cancel without saving' }))
@@ -126,15 +88,7 @@ describe('StepEditorToolbar', () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
 
-    render(
-      <StepEditorToolbar
-        closeAriaLabel="Cancel"
-        isStepEditorQolEnabled={false}
-        mode="add"
-        onClose={onClose}
-        showClose
-      />
-    )
+    render(<StepEditorToolbar closeAriaLabel="Cancel" mode="add" onClose={onClose} showClose />)
 
     await user.click(screen.getByRole('button', { name: 'Create' }))
 

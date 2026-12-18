@@ -34,8 +34,12 @@ export function StepEditorLayoutHeaderRow({
   toolbarProps,
 }: StepEditorLayoutHeaderRowProps) {
   return (
-    <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
-      <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0 }}>
+    <Flex
+      justifyContent={{ default: 'justifyContentSpaceBetween' }}
+      alignItems={{ default: 'alignItemsCenter' }}
+      style={{ gap: 'var(--pf-t--global--spacer--sm)', minWidth: 0 }}
+    >
+      <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0, overflow: 'hidden' }}>
         <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
           {headerIcon ? (
             <FlexItem

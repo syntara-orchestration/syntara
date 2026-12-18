@@ -147,7 +147,6 @@ export function StepEditorLayout({
                 docLink,
                 formId,
                 headerActions,
-                isStepEditorQolEnabled,
                 mode,
                 onClose,
                 readOnly,

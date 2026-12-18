@@ -24,7 +24,6 @@ export type StepEditorToolbarProps = Readonly<{
   docLink?: string
   formId?: string
   headerActions?: ReactNode
-  isStepEditorQolEnabled: boolean
   mode: 'add' | 'edit'
   onClose?: () => void
   readOnly?: boolean
@@ -36,13 +35,12 @@ export function StepEditorToolbar({
   docLink,
   formId,
   headerActions,
-  isStepEditorQolEnabled,
   mode,
   onClose,
   readOnly,
   showClose,
 }: StepEditorToolbarProps) {
-  const showHeaderActions = Boolean(headerActions) && (!readOnly || isStepEditorQolEnabled)
+  const showHeaderActions = Boolean(headerActions)
   const handleUpdateClick = () => {
     if (formId) {
       const element = document.getElementById(formId)

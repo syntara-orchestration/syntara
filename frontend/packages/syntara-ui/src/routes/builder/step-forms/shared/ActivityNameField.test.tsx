@@ -32,7 +32,7 @@ describe('ActivityNameField', () => {
   it('uses inline title field in QoL header layout', () => {
     render(<TestHarness layout="qol" />)
 
-    expect(screen.getByRole('button', { name: 'Name, edit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit Run script name' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
   })
 
@@ -57,7 +57,7 @@ describe('ActivityNameField', () => {
     render(<TestHarness layout="legacy" />)
 
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Name, edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit Run script name' })).not.toBeInTheDocument()
   })
 
   it('uses SynTextField in version view even when QoL layout is active', () => {
@@ -66,6 +66,6 @@ describe('ActivityNameField', () => {
     render(<TestHarness layout="qol" />)
 
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Name, edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit Run script name' })).not.toBeInTheDocument()
   })
 })

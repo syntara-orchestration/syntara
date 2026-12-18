@@ -61,17 +61,18 @@ export async function clickCanvasStepToOpenEditor(stepElement: Locator, stepName
  * `workflow_builder_qol` shows the title in the QoL header (inline title button + h2).
  */
 export async function expectStepEditorOpenForStep(page: Page, stepName: string) {
-  await expect(page.getByTestId('step-editor-panel')).toBeVisible({ timeout: 5_000 })
-  const nameTextbox = page.getByRole('textbox', { name: 'Name', exact: true })
-  if (await nameTextbox.isVisible()) {
-    await expect(nameTextbox).toHaveValue(stepName, { timeout: 5_000 })
-    return
-  }
-  const qolHeader = page.getByTestId('step-editor-qol-header')
-  await expect(qolHeader).toBeVisible({ timeout: 5_000 })
-  await expect(qolHeader.getByRole('heading', { name: stepName, exact: true, level: 2 })).toBeVisible({
-    timeout: 5_000,
-  })
+  const panel = page.getByTestId('step-editor-panel')
+  await expect(panel).toBeVisible({ timeout: 5_000 })
+  const nameTextbox = panel.getByRole('textbox', { name: 'Name', exact: true })
+  const titleHeading = panel.getByRole('heading', { name: stepName, exact: true, level: 2 })
+
+  await expect(async () => {
+    if (await nameTextbox.isVisible()) {
+      await expect(nameTextbox).toHaveValue(stepName)
+      return
+    }
+    await expect(titleHeading).toBeVisible()
+  }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] })
 }
 
 /**

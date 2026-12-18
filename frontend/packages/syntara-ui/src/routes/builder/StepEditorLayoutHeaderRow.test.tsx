@@ -5,7 +5,6 @@ import { StepEditorLayoutHeaderRow } from './StepEditorLayoutHeaderRow'
 
 const baseToolbarProps = {
   closeAriaLabel: 'Cancel without saving',
-  isStepEditorQolEnabled: false,
   mode: 'edit' as const,
   showClose: true,
 }

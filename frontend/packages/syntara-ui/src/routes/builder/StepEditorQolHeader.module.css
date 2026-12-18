@@ -19,11 +19,13 @@
 }
 
 .workflowSegment {
-  flex: 0 1 auto;
+  flex: 0 1 38%;
+  max-width: min(38%, 20rem);
 }
 
 .titleSegment {
-  flex: 1 1 12rem;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .divider {

@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactElement } from 'react'
 import { useController, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
 
 import styles from './StepEditorInlineTitleField.module.css'
+import { buildStepEditorInlineTitleEditAriaLabel } from './stepEditorInlineTitleA11y'
 
 function readNameFieldValue(value: unknown): string {
   return typeof value === 'string' ? value : ''
@@ -44,16 +45,27 @@ export function StepEditorInlineTitleField<T extends FieldValues & { name?: stri
     requestAnimationFrame(() => inputRef.current?.select())
   }, [rawValue])
 
-  const confirmEdit = useCallback(() => {
-    setIsEditing(false)
-    focusButton()
-  }, [focusButton])
+  const finishEditing = useCallback(
+    (restoreFocusToButton: boolean) => {
+      setIsEditing(false)
+      if (restoreFocusToButton) {
+        focusButton()
+      }
+    },
+    [focusButton]
+  )
+
+  const confirmEdit = useCallback(
+    (restoreFocusToButton = false) => {
+      finishEditing(restoreFocusToButton)
+    },
+    [finishEditing]
+  )
 
   const discardEdit = useCallback(() => {
     field.onChange(valueAtEditStart)
-    setIsEditing(false)
-    focusButton()
-  }, [field, focusButton, valueAtEditStart])
+    finishEditing(true)
+  }, [field, finishEditing, valueAtEditStart])
 
   if (isEditing) {
     return (
@@ -62,11 +74,11 @@ export function StepEditorInlineTitleField<T extends FieldValues & { name?: stri
         id={fieldId}
         value={rawValue}
         onChange={(_event, value) => field.onChange(value)}
-        onBlur={confirmEdit}
+        onBlur={() => confirmEdit(false)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault()
-            confirmEdit()
+            confirmEdit(true)
           }
           if (event.key === 'Escape') {
             event.preventDefault()
@@ -92,7 +104,7 @@ export function StepEditorInlineTitleField<T extends FieldValues & { name?: stri
       variant="plain"
       className={styles.titleButton}
       onClick={startEditing}
-      aria-label={`${label}, edit`}
+      aria-label={buildStepEditorInlineTitleEditAriaLabel(rawValue)}
     >
       <span className={styles.titleClamp}>{title}</span>
     </Button>
@@ -100,7 +112,7 @@ export function StepEditorInlineTitleField<T extends FieldValues & { name?: stri
 
   if (rawValue.trim().length > 0) {
     return (
-      <Tooltip content={rawValue.trim()} trigger="mouseenter" entryDelay={300}>
+      <Tooltip content={rawValue.trim()} trigger={['mouseenter', 'focus']} entryDelay={300}>
         {button as ReactElement}
       </Tooltip>
     )

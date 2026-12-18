@@ -466,7 +466,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     triggerIndex: isTriggerNode ? triggerIndex : undefined,
     disabled: getNodeDisabledState(node),
   })
-  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, { onClose, resetViewAction })
+  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, { onClose, readOnly, resetViewAction })
   const { headerActions, iconDescriptor, showInputPanel, formId, tabBarAction, panelHeadingText } =
     getStepDetailsPanelDisplay({
       mode,

@@ -1,14 +1,29 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { StepEditorQolHeader } from './StepEditorQolHeader'
+import { StepEditorInlineTitleField } from './step-forms/shared/StepEditorInlineTitleField'
+
+type FormValues = { name: string }
+
+function EditableTitleSlot() {
+  const methods = useForm<FormValues>({ defaultValues: { name: 'Run script' } })
+  return (
+    <FormProvider {...methods}>
+      <StepEditorInlineTitleField control={methods.control} fieldId="qol-step-name" ariaLabel="Name" />
+    </FormProvider>
+  )
+}
 
 describe('StepEditorQolHeader', () => {
   it('shows workflow label and read-only step title', () => {
     render(<StepEditorQolHeader workflowName="Deploy to Production" stepTitleText="Run script" readOnly />)
 
-    expect(screen.getByTestId('step-editor-qol-header')).toBeInTheDocument()
-    expect(screen.getByTestId('step-editor-workflow-name')).toHaveTextContent('Deploy to Production')
+    expect(screen.getByRole('group', { name: 'Step editor header' })).toBeInTheDocument()
+    expect(screen.getByText('Deploy to Production')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
   })
 
@@ -16,7 +31,7 @@ describe('StepEditorQolHeader', () => {
     const longName = 'Production deployment workflow name exceeds limit'
     render(<StepEditorQolHeader workflowName={longName} stepTitleText="Run script" readOnly />)
 
-    expect(screen.getByTestId('step-editor-workflow-name')).toHaveTextContent(longName)
+    expect(screen.getByText(longName)).toBeVisible()
   })
 
   it('shows read-only title instead of slot when readOnly', () => {
@@ -51,5 +66,18 @@ describe('StepEditorQolHeader', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'Named step', level: 2 })).toBeVisible()
+  })
+
+  it('has no axe violations with inline title editing active', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <StepEditorQolHeader workflowName="My workflow" stepTitleText="Run script" stepTitleSlot={<EditableTitleSlot />} />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Edit Run script name' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeVisible()
+
+    const results = await axe(container)
+    expect(results).toHaveNoViolations()
   })
 })
