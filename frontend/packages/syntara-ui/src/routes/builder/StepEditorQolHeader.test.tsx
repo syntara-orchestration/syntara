@@ -44,4 +44,12 @@ describe('StepEditorQolHeader', () => {
 
     expect(screen.getByRole('button', { name: 'Edit me' })).toBeInTheDocument()
   })
+
+  it('renders read-only title when headingId is provided', () => {
+    render(
+      <StepEditorQolHeader workflowName="My workflow" stepTitleText="Named step" readOnly headingId="step-title-id" />
+    )
+
+    expect(screen.getByRole('heading', { name: 'Named step', level: 2 })).toBeVisible()
+  })
 })
