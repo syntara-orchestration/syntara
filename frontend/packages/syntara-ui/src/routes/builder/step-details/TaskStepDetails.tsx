@@ -195,6 +195,7 @@ type TaskStepDetailsProps = {
   readonly onClose: () => void
   readonly onHeaderContentChange: (content: ReactNode | null) => void
   readonly projectId?: string
+  readonly projectName?: string | null
 }
 
 type AAPTaskProps = {
@@ -317,6 +318,7 @@ export function TaskStepDetails({
   onClose,
   onHeaderContentChange,
   projectId,
+  projectName,
 }: Readonly<TaskStepDetailsProps>) {
   const { showError } = useAlerts()
   // Use action accessor - component won't re-render when store state changes
@@ -330,6 +332,7 @@ export function TaskStepDetails({
         onClose={onClose}
         onHeaderContentChange={onHeaderContentChange}
         projectId={projectId}
+        projectName={projectName}
       />
     )
   }
@@ -338,7 +341,6 @@ export function TaskStepDetails({
   if (taskData.type === ActivityTypeEnum.APPROVAL) {
     return null
   }
-
   // In v2, activity.type IS the executor directly
   const executor = taskData.type
 

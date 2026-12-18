@@ -23,6 +23,7 @@ type RenderAddStepContentParams = {
   sourceNodeId?: string | null
   replacementNodeId?: string | null
   projectId?: string
+  projectName?: string | null
   onConnect?: (sourceId: string, targetId: string) => void
   onClose: () => void
   onStepAdded?: () => void
@@ -149,7 +150,8 @@ function createStep(params: {
 }
 
 export function renderAddStepContent(params: RenderAddStepContentParams): ReactNode {
-  const { stepTypeId, stepSubtypeId, sourceNodeId, replacementNodeId, projectId, onClose, onStepAdded } = params
+  const { stepTypeId, stepSubtypeId, sourceNodeId, replacementNodeId, projectId, projectName, onClose, onStepAdded } =
+    params
   const selectedStepType = stepTypeId ? StepRegistry.get(stepTypeId) : undefined
   const selectedStepSubtype = selectedStepType?.subtypes?.find((subtype) => subtype.id === stepSubtypeId)
 
@@ -193,6 +195,7 @@ export function renderAddStepContent(params: RenderAddStepContentParams): ReactN
       }
       onHeaderContentChange={params.onHeaderContentChange}
       projectId={projectId}
+      projectName={projectName}
     />
   )
 }
