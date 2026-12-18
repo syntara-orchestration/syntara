@@ -149,6 +149,7 @@ type ProjectSelectorSyncEffectsParams = {
   initialProjectId?: string | null
   clearSelectionOnMount?: boolean
   excludeBuiltinProject?: boolean
+  requireProject?: boolean
   selectedProjectId: string | null
   setSelectedProjectId: (id: string | null, name?: string | null) => void
   isInitialPage: boolean
@@ -164,6 +165,7 @@ function useProjectSelectorSyncEffects({
   initialProjectId,
   clearSelectionOnMount,
   excludeBuiltinProject = false,
+  requireProject = false,
   selectedProjectId,
   setSelectedProjectId,
   isInitialPage,
@@ -192,7 +194,7 @@ function useProjectSelectorSyncEffects({
       !projectsQueryIsFetching &&
       projects.length > 0 &&
       !projects.some((p) => p.id === selectedProjectId) &&
-      (!userExplicitlySelected || excludeBuiltinProject)
+      ((!userExplicitlySelected && !excludeBuiltinProject) || (excludeBuiltinProject && requireProject))
     ) {
       setSelectedProjectId(null)
     }
@@ -204,6 +206,7 @@ function useProjectSelectorSyncEffects({
     isInitialPage,
     projectsQueryIsFetching,
     excludeBuiltinProject,
+    requireProject,
   ])
 
   useEffect(() => {
@@ -263,6 +266,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     initialProjectId,
     clearSelectionOnMount,
     excludeBuiltinProject,
+    requireProject,
     selectedProjectId,
     setSelectedProjectId,
     isInitialPage,

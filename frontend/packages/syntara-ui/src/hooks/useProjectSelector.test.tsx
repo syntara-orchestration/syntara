@@ -367,6 +367,59 @@ describe('useProjectSelector', () => {
       expect(mockSetSelectedProjectId).not.toHaveBeenCalled()
     })
 
+    it('does not clear workflows built-in when another hook excludes builtin without requireProject (e.g. builder)', () => {
+      resetExplicitSelectionFlag()
+      mockSelectedProjectId = 'p-builtin'
+      const allProjects = [
+        ...sampleProjects,
+        {
+          id: 'p-builtin',
+          name: 'built-in',
+          description: 'System project',
+          labels: {},
+          is_default: false,
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-01T00:00:00Z',
+        },
+      ]
+      mockQueryResponse = {
+        data: makePaginatedData(allProjects),
+        isPending: false,
+        isFetching: false,
+      }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+
+      renderHook(() => useProjectSelector(), { wrapper })
+      mockSetSelectedProjectId.mockClear()
+
+      mockQueryResponse = {
+        data: makePaginatedData(sampleProjects),
+        isPending: false,
+        isFetching: false,
+      }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+
+      renderHook(() => useProjectSelector({ excludeBuiltinProject: true, requireProject: false }), { wrapper })
+
+      expect(mockSetSelectedProjectId).not.toHaveBeenCalledWith(null)
+    })
+
+    it('clears built-in selection when import dialog requires a project and excludes builtin', async () => {
+      mockSelectedProjectId = 'p-builtin'
+      mockQueryResponse = {
+        data: makePaginatedData(sampleProjects),
+        isPending: false,
+        isFetching: false,
+      }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+
+      renderHook(() => useProjectSelector({ excludeBuiltinProject: true, requireProject: true }), { wrapper })
+
+      await waitFor(() => {
+        expect(mockSetSelectedProjectId).toHaveBeenCalledWith(null)
+      })
+    })
+
     it('does not clear an explicitly selected project even if it is not in the current list', async () => {
       const user = userEvent.setup()
       renderSelector()
