@@ -15,6 +15,8 @@ export const STEP_TYPES_QUERY_PATH = '/step_types' as const
 type UseStepTypesQueryOptions = {
   /** Skip the request (for example while no project is selected yet). */
   enabled?: boolean
+  /** Fail fast instead of retrying: the builder gates authoring on the error state. */
+  retry?: boolean
 }
 
 /**
@@ -43,7 +45,7 @@ export function useStepTypesQuery(projectId: string | null | undefined, options?
     'get',
     STEP_TYPES_QUERY_PATH,
     { params: { query: { project_id: projectId ?? '' } } },
-    { enabled }
+    { enabled, retry: options?.retry }
   )
 
   const nodeKinds = useMemo<NodeKind[]>(() => query.data ?? [], [query.data])

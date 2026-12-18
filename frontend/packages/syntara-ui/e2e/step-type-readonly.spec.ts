@@ -36,30 +36,36 @@ async function createWaitWorkflow(app: Page, name: string, projectId?: string) {
   return { id: workflow.id, versionNumber: workflow.current_version }
 }
 
-async function denyWaitSteps(app: Page) {
-  await app.route('**/api/v1/authz/can_i', async (route) => {
-    const body = route.request().postDataJSON() as {
-      resource_type?: string
-      resource_labels?: { kind?: string }
-    }
-    if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'wait') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          allowed: false,
-          denied: true,
-          denied_by: 'no-waits',
-          denial_reason: 'policy_deny',
-          denied_scope: 'project',
-          denied_project: 'payments',
-          is_project_scoped: true,
-        }),
-      })
+type StepTypePermissionRead = {
+  kind: string
+  can_write: boolean
+  blocked_by?: { kind: string; label: string; is_project_scoped?: boolean } | null
+}
+
+/**
+ * The builder reads every step-type write verdict from one GET /step_types
+ * request, so a denied kind is mocked by rewriting that response.
+ */
+async function denyStepType(app: Page, kind: string, label: string, projectId?: string) {
+  await app.route('**/api/v1/step_types*', async (route) => {
+    const requestedProjectId = new URL(route.request().url()).searchParams.get('project_id')
+    if (projectId !== undefined && requestedProjectId !== projectId) {
+      await route.continue()
       return
     }
-    await route.continue()
+    const response = await route.fetch()
+    const stepTypes = (await response.json()) as StepTypePermissionRead[]
+    const denied = stepTypes.find((stepType) => stepType.kind === kind)
+    if (denied) {
+      denied.can_write = false
+      denied.blocked_by = { kind, label, is_project_scoped: true }
+    }
+    await route.fulfill({ status: response.status(), json: stepTypes })
   })
+}
+
+async function denyWaitSteps(app: Page) {
+  await denyStepType(app, 'wait', 'Wait')
 }
 
 async function expectWaitFormIsViewOnly(app: Page) {
@@ -83,32 +89,19 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       await publishWorkflowViaApi(app, workflow.id, workflow.versionNumber)
 
       let permissionCheckUnavailable = true
-      await app.route('**/api/v1/authz/can_i', async (route) => {
-        const body = route.request().postDataJSON() as {
-          resource_type?: string
-          resource_labels?: { kind?: string }
-        }
-        if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'wait') {
-          if (permissionCheckUnavailable) {
-            await route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable' } })
-            return
-          }
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              allowed: false,
-              denied: true,
-              denied_by: 'no-waits',
-              denial_reason: 'policy_deny',
-              denied_scope: 'project',
-              denied_project: 'payments',
-              is_project_scoped: true,
-            }),
-          })
+      await app.route('**/api/v1/step_types*', async (route) => {
+        if (permissionCheckUnavailable) {
+          await route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable' } })
           return
         }
-        await route.continue()
+        const response = await route.fetch()
+        const stepTypes = (await response.json()) as StepTypePermissionRead[]
+        const wait = stepTypes.find((stepType) => stepType.kind === 'wait')
+        if (wait) {
+          wait.can_write = false
+          wait.blocked_by = { kind: 'wait', label: 'Wait', is_project_scoped: true }
+        }
+        await route.fulfill({ status: response.status(), json: stepTypes })
       })
 
       await openWorkflowInBuilder(app, workflowName, workflow.id)
@@ -266,34 +259,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       const allowedWorkflow = await createWaitWorkflow(app, allowedWorkflowName, allowedProject.id)
       allowedWorkflowId = allowedWorkflow.id
 
-      await app.route('**/api/v1/authz/can_i', async (route) => {
-        const body = route.request().postDataJSON() as {
-          resource_type?: string
-          resource_labels?: { kind?: string }
-          resource_project?: string
-        }
-        if (
-          body.resource_type === 'step_type' &&
-          body.resource_labels?.kind === 'wait' &&
-          body.resource_project === deniedProject.id
-        ) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              allowed: false,
-              denied: true,
-              denied_by: 'no-waits',
-              denial_reason: 'policy_deny',
-              denied_scope: 'project',
-              denied_project: 'payments',
-              is_project_scoped: true,
-            }),
-          })
-          return
-        }
-        await route.continue()
-      })
+      await denyStepType(app, 'wait', 'Wait', deniedProject.id)
 
       await app.goto(toAppUrl('/workflows'))
       const projectSelector = app.getByRole('combobox', { name: 'Project' })

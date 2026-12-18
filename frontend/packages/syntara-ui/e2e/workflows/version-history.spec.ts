@@ -134,13 +134,19 @@ test.describe('Version History Panel @pr-check', () => {
       const unsavedName = `${name}-draft`
       await workflowName.fill(unsavedName)
 
-      await app.route('**/api/v1/authz/can_i', async (route) => {
-        const body = route.request().postDataJSON() as { resource_type?: string; resource_labels?: { kind?: string } }
-        if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'script_python') {
-          await route.fulfill({ json: { allowed: false, is_project_scoped: true } })
-        } else {
-          await route.continue()
+      await app.route('**/api/v1/step_types*', async (route) => {
+        const response = await route.fetch()
+        const stepTypes = (await response.json()) as Array<{
+          kind: string
+          can_write: boolean
+          blocked_by?: { kind: string; label: string; is_project_scoped?: boolean } | null
+        }>
+        const script = stepTypes.find((stepType) => stepType.kind === 'script_python')
+        if (script) {
+          script.can_write = false
+          script.blocked_by = { kind: 'script_python', label: 'Python Script', is_project_scoped: true }
         }
+        await route.fulfill({ status: response.status(), json: stepTypes })
       })
 
       await openVersionHistory(app)

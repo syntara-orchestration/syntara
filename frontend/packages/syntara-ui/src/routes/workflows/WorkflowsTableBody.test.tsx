@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stepTypesClient } from '../../client'
 import { accessFetchClient } from '../access/accessClient'
 
 import type { WorkflowRowActionCallbacks } from './workflowRowActions'
@@ -17,6 +18,7 @@ vi.mock('../access/accessClient', () => ({
 vi.mock('../../client', () => ({
   authMiddleware: { onRequest: vi.fn() },
   interfaceTagMiddleware: { onRequest: vi.fn() },
+  stepTypesClient: { useQuery: vi.fn() },
 }))
 
 vi.mock('../access-management/useProjectPermissions', () => ({
@@ -74,6 +76,15 @@ describe('WorkflowsTableBody', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
+    // The step-types registry answers permissive for every kind it does not
+    // list; an empty registry would read as "check unavailable" and fail closed.
+    vi.mocked(stepTypesClient.useQuery).mockReturnValue({
+      data: [{ kind: 'manual_trigger', can_write: true }],
+      isPending: false,
+      isSuccess: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    })
   })
 
   describe('GroupedWorkflowsTableBody', () => {
@@ -221,13 +232,19 @@ describe('WorkflowsTableBody', () => {
 
     it('disables authoring menu actions for a blocked workflow type while preserving run, history, and export', async () => {
       const user = userEvent.setup()
-      vi.mocked(accessFetchClient.POST).mockImplementation((_path, options) => {
-        const body = Reflect.get(options, 'body') as {
-          resource_type?: string
-          resource_labels?: { kind?: string }
-        }
-        const allowed = body?.resource_type === 'step_type' ? body.resource_labels?.kind !== 'script_bash' : true
-        return Promise.resolve({ data: { allowed } })
+      vi.mocked(stepTypesClient.useQuery).mockReturnValue({
+        data: [
+          { kind: 'manual_trigger', can_write: true },
+          {
+            kind: 'script_bash',
+            can_write: false,
+            blocked_by: { kind: 'script_bash', label: 'Bash Script', is_project_scoped: false },
+          },
+        ],
+        isPending: false,
+        isSuccess: true,
+        isFetching: false,
+        refetch: vi.fn(),
       })
       const workflow: Workflow = {
         ...baseWorkflow,
@@ -256,7 +273,14 @@ describe('WorkflowsTableBody', () => {
       )
       expect(screen.getByRole('menuitem', { name: /View run history/ })).not.toHaveAttribute('aria-disabled', 'true')
       expect(screen.getByRole('menuitem', { name: /Export workflow/ })).not.toHaveAttribute('aria-disabled', 'true')
-      expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
+      // Step-type verdicts come from the one registry request, not per-kind can_i calls.
+      expect(stepTypesClient.useQuery).toHaveBeenCalledWith(
+        'get',
+        '/step_types',
+        { params: { query: { project_id: 'proj-1' } } },
+        expect.objectContaining({ enabled: true, retry: false })
+      )
+      expect(accessFetchClient.POST).not.toHaveBeenCalledWith('/authz/can_i', {
         body: {
           action: 'write',
           resource_type: 'step_type',

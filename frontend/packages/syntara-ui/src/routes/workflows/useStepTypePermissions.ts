@@ -1,9 +1,7 @@
-import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
-import type { BlockedStepType } from '../../hooks/useStepTypesQuery'
+import { useStepTypesQuery, type BlockedStepType } from '../../hooks/useStepTypesQuery'
 import { areStepTypeDenialsProjectScoped, workflowStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
-import { accessFetchClient } from '../access/accessClient'
 
 const STEP_TYPE_LABELS: Record<string, string> = {
   manual_trigger: 'Manual trigger',
@@ -74,6 +72,15 @@ export function getStepTypesFromDefinition(definition: Record<string, unknown> |
   return [...types].sort((a, b) => a.localeCompare(b))
 }
 
+/**
+ * Whether the caller may author every step type a workflow uses, in its project.
+ *
+ * The verdicts come from one `GET /step_types` request for the project, which
+ * covers every registered step type, so the number of requests does not grow
+ * with the number of types in the workflow. A type the registry doesn't know
+ * is a validation problem (the API flags it), not a permission decision: it
+ * neither blocks authoring nor needs a check of its own.
+ */
 export function useStepTypePermissions(
   stepTypes: string[] | null | undefined,
   resourceProject: string | undefined,
@@ -81,47 +88,37 @@ export function useStepTypePermissions(
 ): StepTypePermissions {
   const enabled = options.enabled !== false
   const hasContext = stepTypes !== null && stepTypes !== undefined
+  const canCheck = enabled && hasContext && Boolean(resourceProject)
   const kinds = useMemo(() => [...new Set(stepTypes ?? [])].sort((a, b) => a.localeCompare(b)), [stepTypes])
-  const queries = useQueries({
-    queries: kinds.map((kind) => {
-      const body = {
-        action: 'write',
-        resource_type: 'step_type',
-        resource_labels: { kind },
-        ...(resourceProject ? { resource_project: resourceProject } : {}),
-      }
-      return {
-        queryKey: ['authz', 'can_i', body] as const,
-        queryFn: () => accessFetchClient.POST('/authz/can_i', { body }),
-        enabled: enabled && hasContext && Boolean(resourceProject),
-        staleTime: 0,
-        retry: false,
-      }
-    }),
+  const { query, nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(resourceProject, {
+    enabled: canCheck,
+    retry: false,
   })
 
-  const canCheck = enabled && hasContext && Boolean(resourceProject)
-  const isChecking = canCheck && queries.some((query) => query.isPending || query.isFetching)
-  // A query has a usable decision once it settled without an error and returned
-  // an explicit allow or deny. openapi-fetch sets `error` on any non-ok response,
-  // so a successful query with no error always carries the decision payload.
-  const hasDecision = (query: (typeof queries)[number]) =>
-    !query.isError && query.data?.error === undefined && typeof query.data?.data?.allowed === 'boolean'
-  const isError = enabled && (!canCheck || (!isChecking && queries.some((query) => !hasDecision(query))))
-  const blockedStepTypes = enabled
-    ? kinds.flatMap((kind, index) => {
-        const decision = queries[index].data?.data
-        return decision?.allowed === false
-          ? [{ kind, label: getStepTypeDisplayName(kind), is_project_scoped: decision.is_project_scoped === true }]
-          : []
-      })
-    : []
+  // A refetch of an unavailable registry counts as checking, so the retry
+  // action gives in-flight feedback instead of leaving the error state up.
+  const isChecking = canCheck && (isLoading || (isUnavailable && query.isFetching))
+  const isError = enabled && (!canCheck || (!isChecking && isUnavailable))
+  const blockedStepTypes =
+    canCheck && !isChecking && !isError
+      ? kinds.flatMap((kind) => {
+          const verdict = nodeKindByKind.get(kind)
+          if (verdict?.can_write !== false) return []
+          return [
+            {
+              kind,
+              label: verdict.blocked_by?.label ?? getStepTypeDisplayName(kind),
+              is_project_scoped: verdict.blocked_by?.is_project_scoped === true,
+            },
+          ]
+        })
+      : []
   const retry = async () => {
     if (!hasContext || !resourceProject) {
       await options.retryContext?.()
       return
     }
-    await Promise.all(queries.map((query) => query.refetch()))
+    await query.refetch()
   }
 
   return {

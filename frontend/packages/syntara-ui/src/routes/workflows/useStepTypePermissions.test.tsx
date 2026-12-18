@@ -1,10 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { createElement } from 'react'
-import type { ReactNode } from 'react'
+import { act, renderHook } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
+import { stepTypesClient } from '../../client'
 import { accessFetchClient } from '../access/accessClient'
 
 import { getStepTypePermissionMessage, useStepTypePermissions } from './useStepTypePermissions'
@@ -18,6 +17,13 @@ vi.mock('../access/accessClient', () => ({
   accessFetchClient: { POST: vi.fn() },
 }))
 
+vi.mock('../../client', () => ({
+  stepTypesClient: { useQuery: vi.fn() },
+}))
+
+const mockUseQuery = vi.mocked(stepTypesClient.useQuery)
+const mockPost = vi.mocked(accessFetchClient.POST)
+
 function createWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -25,46 +31,136 @@ function createWrapper() {
   }
 }
 
+type RegistryKind = {
+  kind: string
+  category: string
+  can_write: boolean
+  blocked_by?: { kind: string; label: string; is_project_scoped?: boolean } | null
+}
+
+function mockRegistry(
+  kinds: RegistryKind[],
+  {
+    isSuccess = true,
+    isPending = false,
+    isFetching = false,
+    refetch,
+  }: {
+    isSuccess?: boolean
+    isPending?: boolean
+    isFetching?: boolean
+    refetch?: ReturnType<typeof vi.fn>
+  } = {}
+) {
+  mockUseQuery.mockReturnValue({
+    data: kinds,
+    isSuccess,
+    isPending,
+    isFetching,
+    refetch: refetch ?? vi.fn().mockResolvedValue({}),
+  })
+}
+
+const scriptBashBlocked: RegistryKind = {
+  kind: 'script_bash',
+  category: 'action',
+  can_write: false,
+  blocked_by: { kind: 'script_bash', label: 'Bash Script', is_project_scoped: false },
+}
+
+const waitAllowed: RegistryKind = {
+  kind: 'wait',
+  category: 'flow_control',
+  can_write: true,
+  blocked_by: null,
+}
+
+function manyUnknownKinds(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `zz_${index}`)
+}
+
 describe('useStepTypePermissions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('checks distinct types in the concrete project and returns display labels', async () => {
-    vi.mocked(accessFetchClient.POST).mockImplementation((_path, options) => {
-      const body = Reflect.get(options, 'body') as { resource_labels?: { kind?: string } }
-      const kind = body.resource_labels?.kind
-      return Promise.resolve({ data: { allowed: kind !== 'script_bash' } })
-    })
+  it('checks every step type in the project with one registry request', () => {
+    mockRegistry([scriptBashBlocked, waitAllowed])
 
-    const { result } = renderHook(() => useStepTypePermissions(['script_bash', 'wait', 'script_bash'], 'project-1'), {
-      wrapper: createWrapper(),
-    })
+    const { result } = renderHook(
+      () => useStepTypePermissions(['script_bash', 'wait', ...manyUnknownKinds(2000)], 'project-1'),
+      { wrapper: createWrapper() }
+    )
 
-    await waitFor(() => expect(result.current.isChecking).toBe(false))
-
-    expect(result.current.canAuthor).toBe(false)
+    expect(mockUseQuery).toHaveBeenCalledTimes(1)
+    expect(mockUseQuery).toHaveBeenCalledWith(
+      'get',
+      '/step_types',
+      { params: { query: { project_id: 'project-1' } } },
+      { enabled: true, retry: false }
+    )
+    expect(mockPost).not.toHaveBeenCalled()
     expect(result.current.blockedStepTypes).toEqual([
       { kind: 'script_bash', label: 'Bash Script', is_project_scoped: false },
     ])
-    expect(accessFetchClient.POST).toHaveBeenCalledTimes(2)
-    expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
-      body: {
-        action: 'write',
-        resource_type: 'step_type',
-        resource_labels: { kind: 'script_bash' },
-        resource_project: 'project-1',
-      },
-    })
+    expect(result.current.canAuthor).toBe(false)
+    expect(result.current.isChecking).toBe(false)
+    expect(result.current.isError).toBe(false)
   })
 
-  it('treats an empty summary as valid and missing context as an error', async () => {
-    const { result: emptyResult } = renderHook(() => useStepTypePermissions([], 'project-1'), {
+  it('treats unknown step types as validation problems, not permission denials', () => {
+    mockRegistry([waitAllowed])
+
+    const { result } = renderHook(() => useStepTypePermissions(['wait', ...manyUnknownKinds(2000)], 'project-1'), {
       wrapper: createWrapper(),
     })
 
+    expect(result.current.blockedStepTypes).toEqual([])
+    expect(result.current.canAuthor).toBe(true)
+    expect(result.current.isError).toBe(false)
+    expect(mockUseQuery).toHaveBeenCalledTimes(1)
+  })
+
+  it('is checking while the registry request is in flight and fails closed when it is unavailable', () => {
+    mockRegistry([], { isSuccess: false, isPending: true })
+
+    const { result: pendingResult } = renderHook(() => useStepTypePermissions(['wait'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
+    expect(pendingResult.current.isChecking).toBe(true)
+    expect(pendingResult.current.isError).toBe(false)
+    expect(pendingResult.current.canAuthor).toBe(false)
+
+    mockRegistry([], { isSuccess: false })
+    const { result: failedResult } = renderHook(() => useStepTypePermissions(['wait'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
+    expect(failedResult.current.isChecking).toBe(false)
+    expect(failedResult.current.isError).toBe(true)
+    expect(failedResult.current.canAuthor).toBe(false)
+    expect(failedResult.current.blockedStepTypes).toEqual([])
+  })
+
+  it('shows the checking state while a failed registry request is retried', () => {
+    mockRegistry([], { isSuccess: false, isFetching: true })
+
+    const { result } = renderHook(() => useStepTypePermissions(['wait'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.isChecking).toBe(true)
+    expect(result.current.isError).toBe(false)
+    expect(result.current.canAuthor).toBe(false)
+    expect(getStepTypePermissionMessage(result.current)).toBe('Checking step-type permissions.')
+  })
+
+  it('treats an empty type summary as valid and missing context as an error', async () => {
+    mockRegistry([waitAllowed])
+
+    const { result: emptyResult } = renderHook(() => useStepTypePermissions([], 'project-1'), {
+      wrapper: createWrapper(),
+    })
     expect(emptyResult.current.canAuthor).toBe(true)
-    expect(accessFetchClient.POST).not.toHaveBeenCalled()
 
     const retryContext = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => useStepTypePermissions(null, 'project-1', { retryContext }), {
@@ -72,105 +168,99 @@ describe('useStepTypePermissions', () => {
     })
     expect(result.current.isError).toBe(true)
     expect(result.current.canAuthor).toBe(false)
-    await act(async () => result.current.retry())
+    expect(mockUseQuery).toHaveBeenCalledWith('get', '/step_types', expect.anything(), { enabled: false, retry: false })
+    await act(async () => {
+      await result.current.retry()
+    })
     expect(retryContext).toHaveBeenCalledOnce()
   })
 
-  it('can retry a failed permission query', async () => {
-    vi.mocked(accessFetchClient.POST)
-      .mockRejectedValueOnce(new Error('temporary failure'))
-      .mockResolvedValue({ data: { allowed: true } })
+  it('retries the single registry request', async () => {
+    const refetch = vi.fn().mockResolvedValue({})
+    mockRegistry([waitAllowed], { refetch })
 
-    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-2'), {
+    const { result } = renderHook(() => useStepTypePermissions(['wait'], 'project-1'), {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isError).toBe(true))
     await act(async () => result.current.retry())
-
-    await waitFor(() => expect(result.current.canAuthor).toBe(true))
-    expect(accessFetchClient.POST).toHaveBeenCalledTimes(2)
-  })
-  it.each([
-    ['HTTP 503', { error: { detail: 'Unavailable' }, response: new Response(null, { status: 503 }) }],
-    ['missing decision', { response: new Response(null, { status: 204 }) }],
-  ])('keeps authoring blocked after %s and retries the check', async (_name, response) => {
-    vi.mocked(accessFetchClient.POST)
-      .mockResolvedValueOnce(response)
-      .mockResolvedValueOnce({ data: { allowed: true } })
-    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
-      wrapper: createWrapper(),
-    })
-
-    await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(result.current.canAuthor).toBe(false)
-    expect(result.current.blockedStepTypes).toEqual([])
-    await act(async () => result.current.retry())
-
-    await waitFor(() => expect(result.current.canAuthor).toBe(true))
+    expect(refetch).toHaveBeenCalledOnce()
+    expect(mockPost).not.toHaveBeenCalled()
   })
 
   it.each([
     {
-      denial_reason: 'policy_deny',
-      denied: true,
-      denied_by: 'no-scripts',
-      denied_scope: 'project',
-      denied_project: 'payments',
+      label: 'project-scoped denial',
+      blocked_by: { kind: 'script_bash', label: 'Bash Script', is_project_scoped: true },
+      expectedMessage: SCOPED_DENIAL_MESSAGE,
     },
     {
-      denial_reason: 'policy_deny',
-      denied: true,
-      denied_by: 'no-scripts',
-      denied_scope: 'project',
-      is_project_scoped: true,
+      label: 'system-wide denial',
+      blocked_by: { kind: 'script_bash', label: 'Bash Script', is_project_scoped: false },
+      expectedMessage: STEP_TYPE_DENIAL_MESSAGE,
     },
-    { denial_reason: 'policy_deny', denied: true, denied_by: 'no-scripts', denied_scope: 'any' },
-    { denied: false, denied_by: '', denial_reason: 'no_matching_allow', denied_project: 'payments' },
-  ])('explains a blocked decision without policy details: %j', async (decision) => {
-    vi.mocked(accessFetchClient.POST).mockResolvedValue({
-      data: { allowed: false, ...decision },
-    })
+  ])('explains a $label without policy details', ({ blocked_by, expectedMessage }) => {
+    mockRegistry([{ kind: 'script_bash', category: 'action', can_write: false, blocked_by }])
+
     const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
       wrapper: createWrapper(),
     })
-    await waitFor(() => expect(result.current.isChecking).toBe(false))
+
     expect(result.current.blockedStepTypes).toEqual([
-      { kind: 'script_bash', label: 'Bash Script', is_project_scoped: decision.is_project_scoped === true },
+      { kind: 'script_bash', label: 'Bash Script', is_project_scoped: blocked_by.is_project_scoped === true },
     ])
-    expect(getStepTypePermissionMessage(result.current)).toBe(
-      decision.is_project_scoped === true ? SCOPED_DENIAL_MESSAGE : STEP_TYPE_DENIAL_MESSAGE
-    )
+    expect(result.current.isProjectScoped).toBe(blocked_by.is_project_scoped === true)
+    expect(getStepTypePermissionMessage(result.current)).toBe(expectedMessage)
   })
 
-  it('uses generic copy when the workflow has project-scoped and system-wide denials', async () => {
-    vi.mocked(accessFetchClient.POST)
-      .mockResolvedValueOnce({ data: { allowed: false, is_project_scoped: true } })
-      .mockResolvedValueOnce({ data: { allowed: false, is_project_scoped: false } })
+  it('falls back to a display name when a blocked kind carries no reason', () => {
+    mockRegistry([{ kind: 'script_bash', category: 'action', can_write: false, blocked_by: null }])
+
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.blockedStepTypes).toEqual([
+      { kind: 'script_bash', label: 'Bash Script', is_project_scoped: false },
+    ])
+  })
+
+  it('uses generic copy when the workflow has project-scoped and system-wide denials', () => {
+    mockRegistry([
+      {
+        kind: 'script_bash',
+        category: 'action',
+        can_write: false,
+        blocked_by: { kind: 'script_bash', label: 'Bash Script', is_project_scoped: true },
+      },
+      {
+        kind: 'wait',
+        category: 'flow_control',
+        can_write: false,
+        blocked_by: { kind: 'wait', label: 'Wait', is_project_scoped: false },
+      },
+    ])
+
     const { result } = renderHook(() => useStepTypePermissions(['script_bash', 'wait'], 'project-1'), {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isChecking).toBe(false))
     expect(result.current.blockedStepTypes).toHaveLength(2)
+    expect(result.current.isProjectScoped).toBe(false)
     expect(getStepTypePermissionMessage(result.current)).toBe(STEP_TYPE_DENIAL_MESSAGE)
   })
 
-  it('updates both ways after policy or assignment cache invalidation', async () => {
-    let allowed = false
-    vi.mocked(accessFetchClient.POST).mockImplementation(() => Promise.resolve({ data: { allowed } }))
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
-      wrapper: ({ children }) => createElement(QueryClientProvider, { client: queryClient }, children),
+  it('skips the request while the hook is disabled', () => {
+    mockRegistry([waitAllowed])
+
+    const { result } = renderHook(() => useStepTypePermissions(['wait'], 'project-1', { enabled: false }), {
+      wrapper: createWrapper(),
     })
-    await waitFor(() => expect(result.current.isChecking).toBe(false))
-    expect(result.current.canAuthor).toBe(false)
-    allowed = true
-    act(() => invalidateAuthzCaches(queryClient))
-    await waitFor(() => expect(result.current.canAuthor).toBe(true))
-    allowed = false
-    act(() => invalidateAuthzCaches(queryClient))
-    await waitFor(() => expect(result.current.canAuthor).toBe(false))
+
+    expect(mockUseQuery).toHaveBeenCalledWith('get', '/step_types', expect.anything(), { enabled: false, retry: false })
+    expect(result.current.canAuthor).toBe(true)
+    expect(result.current.isChecking).toBe(false)
+    expect(result.current.isError).toBe(false)
   })
 })
 
