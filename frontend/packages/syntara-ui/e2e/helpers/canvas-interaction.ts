@@ -57,20 +57,38 @@ export async function clickCanvasStepToOpenEditor(stepElement: Locator, stepName
 }
 
 /**
+ * Assert the step editor is open for `stepName`. Legacy layout uses the Name textbox;
+ * `workflow_builder_qol` shows the title in the QoL header (inline title button + h2).
+ */
+export async function expectStepEditorOpenForStep(page: Page, stepName: string) {
+  const panel = page.getByTestId('step-editor-panel')
+  await expect(panel).toBeVisible({ timeout: 5_000 })
+  const nameTextbox = panel.getByRole('textbox', { name: 'Name', exact: true })
+  const titleHeading = panel.getByRole('heading', { name: stepName, exact: true, level: 2 })
+
+  await expect(async () => {
+    if (await nameTextbox.isVisible()) {
+      await expect(nameTextbox).toHaveValue(stepName)
+      return
+    }
+    await expect(titleHeading).toBeVisible()
+  }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] })
+}
+
+/**
  * Click a workflow step on the React Flow canvas and wait for its editor to open.
  *
  * Retrying the open matches {@link openStepForEditing} in `workflows.ts`: under CI load
  * the click can land while the viewport is still transforming. The success condition is
- * the editor showing this step — the Name field carries the clicked step's name.
+ * the editor showing this step's name (Name field or QoL header title).
  */
 export async function clickStep(page: Page, stepName: string) {
   await layoutCanvas(page)
   const node = canvasStepNode(page, stepName)
-  const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(async () => {
     await expect(node).toBeVisible({ timeout: 5_000 })
     await clickCanvasStepToOpenEditor(node, stepName)
-    await expect(nameInput).toHaveValue(stepName, { timeout: 5_000 })
+    await expectStepEditorOpenForStep(page, stepName)
   }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
 }
 

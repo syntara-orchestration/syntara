@@ -21,17 +21,23 @@ vi.mock('../StepDetailsPanel', async () => {
       docLink,
       readOnly,
       readOnlyReason,
+      workflowDisplayName,
+      onRunStep,
     }: {
       mode: string
       docLink?: string
       readOnly?: boolean
       readOnlyReason?: string
+      workflowDisplayName?: string
+      onRunStep?: () => void
     }) => (
       <div data-testid="step-details-panel">
         {mode}
         {readOnly ? <span data-testid="read-only">read-only</span> : null}
         {readOnlyReason ? <span data-testid="read-only-reason">{readOnlyReason}</span> : null}
         {docLink ? <span data-testid="doc-link">{docLink}</span> : null}
+        {workflowDisplayName ? <span data-testid="workflow-display-name">{workflowDisplayName}</span> : null}
+        <span data-testid="on-run-step">{onRunStep ? 'defined' : 'undefined'}</span>
         <span data-testid="fields-disabled">{String(useIsVersionView())}</span>
       </div>
     ),
@@ -129,6 +135,23 @@ describe('StepEditorOverlay', () => {
   it('keeps step form fields editable when canEdit is true', () => {
     render(<StepEditorOverlay {...baseProps} canEdit />)
     expect(screen.getByTestId('fields-disabled')).toHaveTextContent('false')
+  })
+
+  it('passes workflowDisplayName through to the details panel', () => {
+    render(<StepEditorOverlay {...baseProps} workflowDisplayName="Deploy workflow" />)
+    expect(screen.getByTestId('workflow-display-name')).toHaveTextContent('Deploy workflow')
+  })
+
+  it('omits onRunStep when the panel is read-only', () => {
+    const onRunStep = vi.fn()
+    render(<StepEditorOverlay {...baseProps} canEdit={false} onRunStep={onRunStep} />)
+    expect(screen.getByTestId('on-run-step')).toHaveTextContent('undefined')
+  })
+
+  it('passes onRunStep when the panel is editable', () => {
+    const onRunStep = vi.fn()
+    render(<StepEditorOverlay {...baseProps} onRunStep={onRunStep} />)
+    expect(screen.getByTestId('on-run-step')).toHaveTextContent('defined')
   })
 
   it('falls back to builder docLink when step type is unknown', () => {

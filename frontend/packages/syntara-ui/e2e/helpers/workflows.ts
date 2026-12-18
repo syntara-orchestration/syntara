@@ -8,7 +8,8 @@ import {
 } from '../utils/api'
 
 import { clickAddConnectedStep } from './add-connected-step'
-import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible } from './canvas-interaction'
+// prettier-ignore
+import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible, expectStepEditorOpenForStep } from './canvas-interaction'
 import { clickSaveAndWait } from './workflow-save'
 
 export { createBasicWorkflowViaApi, publishWorkflowViaApi }
@@ -137,11 +138,10 @@ export async function openStepForEditing(page: Page, stepName: string) {
   const node = canvasStepNode(page, stepName)
   await waitForUIReady(page)
 
-  const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(async () => {
     await expect(node).toBeVisible({ timeout: 5_000 })
     await clickCanvasStepToOpenEditor(node, stepName)
-    await expect(nameInput).toHaveValue(stepName, { timeout: 5_000 })
+    await expectStepEditorOpenForStep(page, stepName)
   }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
 }
 
