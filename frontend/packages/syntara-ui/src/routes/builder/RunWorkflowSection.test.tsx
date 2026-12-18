@@ -12,7 +12,6 @@ describe('RunWorkflowSection', () => {
     canCreate: true,
     canRun: true,
     canDelete: true,
-    canUnpublish: true,
     isLoading: false,
     tooltips: { edit: '', save: '', publish: '', unpublish: '', run: 'No run permission', delete: '', create: '' },
   }

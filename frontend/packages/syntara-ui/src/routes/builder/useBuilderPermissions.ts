@@ -8,7 +8,6 @@ export type BuilderPermissions = {
   canCreate: boolean
   canRun: boolean
   canDelete: boolean
-  canUnpublish: boolean
   isLoading: boolean
   stepTypePermissionError?: boolean
   stepTypePermissionLoading?: boolean
@@ -30,9 +29,7 @@ export type BuilderPermissions = {
  * Aggregates permission checks for the workflow builder.
  *
  * For new workflows `canEdit` reflects `workflow:create`;
- * for existing workflows it reflects `workflow:update`. `canUnpublish` follows `canEdit`
- * here (RBAC only); the builder session also gates it and `canDelete` on the workflow's
- * step-type summary, which counts the published version the API enforces for them.
+ * for existing workflows it reflects `workflow:update`.
  * All values default to `false` (safe-false) until the checks resolve,
  * so the builder starts in read-only mode until permissions confirm edit access.
  *
@@ -71,7 +68,6 @@ export function useBuilderPermissions(
       canCreate: isBuiltin ? false : canCreate,
       canRun,
       canDelete: isBuiltin ? false : canDelete,
-      canUnpublish: canEdit,
       isLoading,
       tooltips: {
         edit: editTooltip,

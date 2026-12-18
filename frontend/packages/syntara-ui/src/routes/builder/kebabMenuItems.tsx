@@ -140,19 +140,19 @@ export function ImportMenuItem({ canEdit, editTooltip, importFileRef, closeKebab
 }
 
 export type UnpublishMenuItemProps = Readonly<{
-  canUnpublish: boolean
+  canEdit: boolean
   unpublishTooltip: string
   onUnpublish: () => void
   closeKebab: () => void
 }>
 
-export function UnpublishMenuItem({ canUnpublish, unpublishTooltip, onUnpublish, closeKebab }: UnpublishMenuItemProps) {
+export function UnpublishMenuItem({ canEdit, unpublishTooltip, onUnpublish, closeKebab }: UnpublishMenuItemProps) {
   return (
     <DropdownItem
-      isAriaDisabled={!canUnpublish}
-      tooltipProps={canUnpublish ? undefined : { content: unpublishTooltip }}
+      isAriaDisabled={!canEdit}
+      tooltipProps={canEdit ? undefined : { content: unpublishTooltip }}
       onClick={
-        canUnpublish
+        canEdit
           ? () => {
               onUnpublish()
               closeKebab()
@@ -204,7 +204,6 @@ export type KebabMenuActionsGroupProps = Readonly<{
   canEdit: boolean
   canCreate: boolean
   canDelete: boolean
-  canUnpublish: boolean
   tooltips: BuilderPermissions['tooltips']
   handleVerify: (onValid?: () => void) => void
   handleDuplicate: () => void
@@ -221,7 +220,6 @@ export function KebabMenuActionsGroup({
   canEdit,
   canCreate,
   canDelete,
-  canUnpublish,
   tooltips,
   handleVerify,
   handleDuplicate,
@@ -262,7 +260,7 @@ export function KebabMenuActionsGroup({
         />
         {showExistingWorkflowItems && publishedVersionId != null && (
           <UnpublishMenuItem
-            canUnpublish={canUnpublish}
+            canEdit={canEdit}
             unpublishTooltip={tooltips.unpublish}
             onUnpublish={onUnpublish}
             closeKebab={closeKebab}

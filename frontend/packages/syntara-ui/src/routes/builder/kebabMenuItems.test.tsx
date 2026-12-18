@@ -230,21 +230,14 @@ describe('ImportMenuItem', () => {
 
 describe('UnpublishMenuItem', () => {
   it('renders unpublish menu item', () => {
-    render(
-      <UnpublishMenuItem canUnpublish unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />
-    )
+    render(<UnpublishMenuItem canEdit unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />)
 
     expect(screen.getByRole('menuitem', { name: /Unpublish workflow/i })).toBeInTheDocument()
   })
 
-  it('disables unpublish when canUnpublish is false', () => {
+  it('disables unpublish when canEdit is false', () => {
     render(
-      <UnpublishMenuItem
-        canUnpublish={false}
-        unpublishTooltip="No permission"
-        onUnpublish={vi.fn()}
-        closeKebab={vi.fn()}
-      />
+      <UnpublishMenuItem canEdit={false} unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />
     )
 
     expect(screen.getByRole('menuitem', { name: /Unpublish workflow/i })).toHaveAttribute('aria-disabled', 'true')
@@ -256,12 +249,7 @@ describe('UnpublishMenuItem', () => {
     const closeKebab = vi.fn()
 
     render(
-      <UnpublishMenuItem
-        canUnpublish
-        unpublishTooltip="No permission"
-        onUnpublish={onUnpublish}
-        closeKebab={closeKebab}
-      />
+      <UnpublishMenuItem canEdit unpublishTooltip="No permission" onUnpublish={onUnpublish} closeKebab={closeKebab} />
     )
 
     await user.click(screen.getByRole('menuitem', { name: /Unpublish workflow/i }))
@@ -273,7 +261,7 @@ describe('UnpublishMenuItem', () => {
   it('has no accessibility violations', async () => {
     const { container } = render(
       <div role="menu">
-        <UnpublishMenuItem canUnpublish unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />
+        <UnpublishMenuItem canEdit unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />
       </div>
     )
 
@@ -325,7 +313,6 @@ describe('KebabMenuActionsGroup', () => {
     canEdit: true,
     canCreate: true,
     canDelete: true,
-    canUnpublish: true,
     tooltips: {
       edit: 'No edit',
       save: 'No save',
@@ -445,7 +432,7 @@ describe('KebabMenuActionsGroup', () => {
     expect(mockClick).not.toHaveBeenCalled()
   })
 
-  it('does not call handlers when canUnpublish is false for unpublish', async () => {
+  it('does not call handlers when canEdit is false for unpublish', async () => {
     const user = userEvent.setup()
     const onUnpublish = vi.fn()
 
@@ -454,7 +441,7 @@ describe('KebabMenuActionsGroup', () => {
         {...defaultProps}
         showExistingWorkflowItems
         publishedVersionId="ver-1"
-        canUnpublish={false}
+        canEdit={false}
         onUnpublish={onUnpublish}
       />
     )
@@ -528,7 +515,6 @@ describe('KebabMenuActionsGroup', () => {
         canEdit={false}
         canCreate={false}
         canDelete={false}
-        canUnpublish={false}
         tooltips={tooltips}
       />
     )

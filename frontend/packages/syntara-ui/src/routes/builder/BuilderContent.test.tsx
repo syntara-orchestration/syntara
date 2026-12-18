@@ -3574,11 +3574,11 @@ describe('BuilderContent', () => {
     })
   })
 
-  describe('Step-type gating follows the saved draft', () => {
-    it('checks step-type permissions against the draft definition, not the published version summary', async () => {
-      // The published version has a script_python step, so the workflow summary step_types
-      // include it; the saved draft (the surface the builder edits) does not.
-      const workflow = {
+  describe('Step-type gating follows the workflow summary, Duplicate the draft', () => {
+    // The published version has a script_python step, so the workflow summary step_types
+    // include it; the latest draft (what Duplicate copies) does not.
+    const workflowWithPublishedDeniedType = () =>
+      ({
         ...createWorkflowWithNodes(),
         published_version_id: 'version-1',
         published_version_number: 1,
@@ -3596,23 +3596,82 @@ describe('BuilderContent', () => {
             $defs: {},
           },
         },
-      } as unknown as WorkflowWithVersion
+      }) as unknown as WorkflowWithVersion
+
+    const deniedSummaryPermissions = {
+      canAuthor: false,
+      blockedStepTypes: [{ kind: 'script_python', label: 'Script' }],
+      isChecking: false,
+      isError: false,
+      retry: vi.fn().mockResolvedValue(undefined),
+    }
+
+    /** Denies the summary check (whose step_types include the published script_python), allows the draft check. */
+    function mockSummaryDenied() {
+      vi.mocked(useStepTypePermissions).mockImplementation((stepTypes) =>
+        (stepTypes ?? []).includes('script_python') ? deniedSummaryPermissions : mockStepTypePermissions
+      )
+    }
+
+    afterEach(() => {
+      vi.mocked(useStepTypePermissions).mockImplementation(() => mockStepTypePermissions)
+    })
+
+    it('opens the builder read-only while Duplicate stays enabled', async () => {
+      mockSummaryDenied()
+      const workflow = workflowWithPublishedDeniedType()
 
       await renderBuilder({ workflow, isNew: false, workflowId: 'workflow-1' })
 
-      // The draft's own step types drive the authoring gate...
-      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
-        ['manual_trigger', 'wait'],
-        expect.anything(),
-        expect.anything()
-      )
-      // ...while the summary (which also counts the published version) is still checked for
-      // the actions the API enforces against it: unpublish and delete.
+      // The authoring surface follows the workflow's summary step types, which count the
+      // published version the API checks on every write: the banner is up, the name and
+      // Save are locked, even though the draft itself has no denied step type.
+      expect(
+        screen.getByText(
+          (_, element) =>
+            element?.textContent ===
+            "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
+        )
+      ).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
+
+      // Duplicate copies the draft, whose step types contain no denial, so it stays enabled.
+      const user = userEvent.setup()
+      await user.click(screen.getByLabelText('Workflow actions'))
+      const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
+      expect(duplicateItem).not.toHaveAttribute('aria-disabled', 'true')
+
+      // Both checks ran: the summary for the authoring surface, the draft for Duplicate.
       expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
         ['manual_trigger', 'script_python', 'wait'],
         expect.anything(),
         expect.anything()
       )
+      expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
+        ['manual_trigger', 'wait'],
+        expect.anything(),
+        expect.anything()
+      )
+    })
+
+    it('keeps Duplicate disabled when the draft itself contains the denied step type', async () => {
+      mockSummaryDenied()
+      const workflow = workflowWithPublishedDeniedType()
+      const draftNodes = workflow.version.workflow_definition.nodes as {
+        id: string
+        name: string
+        type: string
+        parameters: Record<string, unknown>
+      }[]
+      draftNodes.push({ id: 'p1', name: 'p1', type: 'script_python', parameters: {} })
+
+      await renderBuilder({ workflow, isNew: false, workflowId: 'workflow-1' })
+
+      const user = userEvent.setup()
+      await user.click(screen.getByLabelText('Workflow actions'))
+      const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
+      expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
     })
   })
 
