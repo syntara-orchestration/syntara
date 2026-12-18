@@ -20,7 +20,11 @@ from syntara.core.config.base import get_settings
 from syntara.core.database.session import get_db
 from syntara.core.lib.encryption import EncryptionError
 from syntara.core.models.principal import service_principal_id
-from syntara.credentials.audit.credential import CredentialWorkloadResolvedEvent
+from syntara.credentials.audit.credential import (
+    CredentialWorkloadRequestedEvent,
+    CredentialWorkloadResolutionFailedEvent,
+    CredentialWorkloadResolvedEvent,
+)
 from syntara.execution_plane import bridge
 from syntara.execution_plane.commands import credentials as command_credentials
 from syntara.execution_plane.commands.activity_resolution import (
@@ -28,7 +32,7 @@ from syntara.execution_plane.commands.activity_resolution import (
     CredentialRuntimeContextResolutionStrategy,
 )
 from syntara.execution_plane.commands.context import AOCommandContext
-from syntara.execution_plane.commands.errors import CommandResourceStateError
+from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.workflow_core.models import ConditionNodeParameters
@@ -227,13 +231,46 @@ async def test_workload_credential_command_resolves_bound_generic_node(
     assert response.json()["result"]["credential"] == {"token": "resolved-token"}
     assert resolved["credential_ref"] == payload.credential_ref
     assert resolved["project_id"] == expected.execution.project_id
-    dispatch.assert_called_once()
-    event = dispatch.call_args.args[0]
-    assert isinstance(event, CredentialWorkloadResolvedEvent)
-    assert event.credential_id == payload.credential_ref
-    assert event.work_item_id == payload.work_item_id
-    assert event.message_id == message.message_id
-    assert event.service_identity == message.source_id
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialWorkloadRequestedEvent,
+        CredentialWorkloadResolvedEvent,
+    ]
+    for event in (call.args[0] for call in dispatch.call_args_list):
+        assert event.credential_id == payload.credential_ref
+        assert event.work_item_id == payload.work_item_id
+        assert event.message_id == message.message_id
+        assert event.service_identity == message.source_id
+
+
+@pytest.mark.asyncio
+async def test_workload_credential_command_audits_refused_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+    command_context: AOCommandContext,
+) -> None:
+    message, payload = workload_command()
+    dispatch = MagicMock()
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", dispatch)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(None)
+
+    with pytest.raises(CommandResourceNotFoundError):
+        await handler.handle(message, payload, command_context)
+
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialWorkloadRequestedEvent,
+        CredentialWorkloadResolutionFailedEvent,
+    ]
+    requested, failed = (call.args[0] for call in dispatch.call_args_list)
+    assert requested.credential_id == payload.credential_ref
+    assert requested.work_item_id == payload.work_item_id
+    assert requested.message_id == message.message_id
+    assert requested.service_identity == message.source_id
+    assert failed.credential_id == payload.credential_ref
+    assert failed.work_item_id == payload.work_item_id
+    assert failed.message_id == message.message_id
+    assert failed.service_identity == message.source_id
+    assert failed.error_type == "CommandResourceNotFoundError"
+    assert failed.reason == "CommandResourceNotFoundError"
 
 
 @pytest.mark.asyncio

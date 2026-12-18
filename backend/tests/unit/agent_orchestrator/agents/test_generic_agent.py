@@ -44,6 +44,7 @@ class TestGenericAgentLLMIntegration:
             response_metadata={},
         )
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -86,7 +87,7 @@ class TestGenericAgentLLMIntegration:
             yield AIMessageChunk(content="éé")
             yield AIMessageChunk(content="x")
 
-        mock_llm_with_tools.astream = stream_response
+        mock_llm.astream = stream_response
         mock_llm.bind_tools.return_value = mock_llm_with_tools
         mock_llm.model_name = "test-model"
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -166,6 +167,7 @@ class TestGenericAgentLLMIntegration:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Test answer", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -205,6 +207,7 @@ class TestGenericAgentLLMIntegration:
             usage_metadata={"input_tokens": 12, "output_tokens": 8, "total_tokens": 20},
         )
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-opus-4.6"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -245,6 +248,7 @@ class TestGenericAgentLLMIntegration:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.side_effect = RuntimeError("Invalid API key")
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -276,6 +280,7 @@ class TestGenericAgentLLMIntegration:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.side_effect = RuntimeError("Rate limit exceeded")
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -307,6 +312,7 @@ class TestGenericAgentLLMIntegration:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.side_effect = TimeoutError("Request timed out")
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -343,6 +349,7 @@ class TestGenericAgentContextInjection:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Hello Jane!", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -477,6 +484,7 @@ class TestGenericAgentToolLoopReEntry:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Hello!", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -512,6 +520,7 @@ class TestGenericAgentPromptEngineering:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Test response", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -551,6 +560,7 @@ class TestGenericAgentPromptEngineering:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Done", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "test-model"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -587,6 +597,7 @@ class TestGenericAgentPromptEngineering:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Done", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "test-model"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -619,6 +630,7 @@ class TestGenericAgentPromptEngineering:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -654,6 +666,7 @@ class TestGenericAgentPromptEngineering:
             tool_calls=[{"name": "get_greeting", "args": {"name": "jimmy"}, "id": "call_1"}],
         )
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -684,6 +697,7 @@ class TestGenericAgentPromptEngineering:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = None  # Malformed response
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -720,6 +734,7 @@ class TestGenericAgentLogging:
         mock_llm_with_tools = AsyncMock()
         mock_llm_with_tools.ainvoke.return_value = AIMessage(content="Test response", response_metadata={})
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "anthropic/claude-3.5-sonnet"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -823,6 +838,7 @@ class TestTokenUsageLogAccumulation:
             response_metadata={},
         )
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "test-model"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -859,6 +875,7 @@ class TestTokenUsageLogAccumulation:
             response_metadata={},
         )
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_llm_with_tools.ainvoke
         mock_llm.model_name = "test-model"
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])

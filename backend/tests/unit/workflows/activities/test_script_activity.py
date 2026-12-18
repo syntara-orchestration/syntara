@@ -259,6 +259,38 @@ class TestScriptActivityDispatch:
         assert invocation["timeout_seconds"] == 17
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("environment_value", "environment_string"),
+        [
+            (5, "5"),
+            (5.25, "5.25"),
+            (True, "true"),
+            (False, "false"),
+            ({"key": "value"}, '{"key": "value"}'),
+            (["value"], '["value"]'),
+        ],
+    )
+    async def test_template_environment_values_are_coerced_before_dispatch(
+        self, environment_value: object, environment_string: str
+    ) -> None:
+        with pytest.raises(CompletionDeferred):
+            await activity_module.execute_bash_script_activity(
+                {"code": "echo hello", "environment": {"N": environment_value}},
+                None,
+                EXECUTION_ID,
+                NODE_ID,
+            )
+
+        payload = _FakeEPClient.submissions[0].command.payload
+        assert isinstance(payload, dict)
+        invocation = payload["invocation"]
+        assert isinstance(invocation, dict)
+        assert invocation["inputs"] == {
+            "code": "echo hello",
+            "environment": {"N": environment_string},
+        }
+
+    @pytest.mark.asyncio
     async def test_temporal_retry_reuses_work_item_id(self, mock_activity_context: MagicMock) -> None:
         """Task attempts share an identity without an AO row lookup."""
         for attempt in (1, 2):
