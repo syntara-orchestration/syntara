@@ -110,6 +110,41 @@ def _literal_extra_var_credential_ids(bindings: object) -> set[str]:
     return {value for value in bindings.values() if isinstance(value, str) and not TEMPLATE_PATTERN.search(value)}
 
 
+def _connection_credential_ids(connections: list[dict[str, Any]] | None) -> set[str]:
+    """Return the credential IDs of Task Agent integration_connections."""
+    return {cred_id for conn in (connections or []) if (cred_id := conn.get("credential_id"))}
+
+
+def _binding_credential_ids(node_id: object, bindings: list[Any] | None) -> set[str]:
+    """Return the credential refs of credential_bindings, logging and skipping malformed entries."""
+    cred_ids: set[str] = set()
+    for binding in bindings or []:
+        if not isinstance(binding, dict):
+            logger.warning(
+                "Invalid credential binding shape",
+                node_id=node_id,
+                binding_type=type(binding).__name__,
+            )
+            continue
+        if cred_id := binding.get("credential_ref"):
+            cred_ids.add(str(cred_id))
+    return cred_ids
+
+
+def _unreachable_recipe_id(bindings: Iterable[object], recipe_ids: tuple[str, ...]) -> str | None:
+    """Return the first concrete binding recipe the node plugin cannot request, else None."""
+    for binding in bindings:
+        recipe_id = binding.get("credential_recipe_id") if isinstance(binding, dict) else None
+        if (
+            isinstance(recipe_id, str)
+            and recipe_id
+            and recipe_id not in recipe_ids
+            and not TEMPLATE_PATTERN.search(recipe_id)
+        ):
+            return recipe_id
+    return None
+
+
 def _findings_with_empty_workflow_error(
     result: ValidationResult,
     definition: dict[str, Any],
@@ -439,19 +474,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             params = node.get("parameters", {})
             if cred_id := params.get("credential_id"):
                 cred_ids.add(cred_id)
-            for conn in params.get("integration_connections") or []:
-                if cred_id := conn.get("credential_id"):
-                    cred_ids.add(cred_id)
-            for binding in params.get("credential_bindings") or []:
-                if not isinstance(binding, dict):
-                    logger.warning(
-                        "Invalid credential binding shape",
-                        node_id=node.get("id"),
-                        binding_type=type(binding).__name__,
-                    )
-                    continue
-                if cred_id := binding.get("credential_ref"):
-                    cred_ids.add(str(cred_id))
+            cred_ids.update(_connection_credential_ids(params.get("integration_connections")))
+            cred_ids.update(_binding_credential_ids(node.get("id"), params.get("credential_bindings")))
             cred_ids.update(_literal_extra_var_credential_ids(params.get("extra_var_credentials")))
         return cred_ids
 
@@ -519,16 +543,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             except ValueError as error:
                 msg = f"Node '{node_name}' has an invalid Execution Plane plugin contract: {error}"
                 raise SafeValueError(msg) from error
-            for binding in bindings:
-                recipe_id = binding.get("credential_recipe_id") if isinstance(binding, dict) else None
-                if (
-                    isinstance(recipe_id, str)
-                    and recipe_id
-                    and recipe_id not in recipe_ids
-                    and not TEMPLATE_PATTERN.search(recipe_id)
-                ):
-                    msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
-                    raise SafeValueError(msg)
+            if recipe_id := _unreachable_recipe_id(bindings, recipe_ids):
+                msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
+                raise SafeValueError(msg)
 
     async def _check_credential_use_permission(
         self,
