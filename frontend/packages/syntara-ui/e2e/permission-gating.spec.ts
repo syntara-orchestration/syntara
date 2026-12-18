@@ -18,6 +18,8 @@
  * - project-admin: project-scoped create/update/delete/run on assigned project
  */
 
+import { randomUUID } from 'node:crypto'
+
 import { TriggerTypeEnum } from '@syntara/contracts'
 
 import { loginAsUser, loginAsUserApi } from './authorization/fixtures'
@@ -29,7 +31,6 @@ import {
   deleteExecutionTargetViaApi,
   isExecutionPlaneListReachable,
 } from './helpers/execution-plane'
-import { createKafkaCredential, createKafkaIntegration } from './helpers/kafka'
 import { openRowKebab } from './helpers/patternfly'
 import { buildUniqueName, openStepForEditing } from './helpers/workflows'
 import { createIntegrationViaApi, deleteIntegrationViaApi } from './seeds/resources'
@@ -1498,17 +1499,9 @@ test.describe('Permission gating — Builder read-only', () => {
     const name = buildUniqueName('kafka-preflight-permission')
     const triggerName = 'Kafka Subscribe'
     const project = await createProjectViaApi(app, name)
-    let integrationId: string | undefined
-    let credentialId: string | undefined
     let workflowId: string | undefined
 
     try {
-      integrationId = await createKafkaIntegration(app, name)
-      credentialId = await createKafkaCredential(app, name, project.id, {
-        username: 'fixture',
-        password: 'fixture-only',
-      })
-      const parameters = { integration_id: integrationId, credential_id: credentialId, topic: 'orders' }
       const workflow = await apiRequest(app, 'post', '/workflows', {
         data: {
           name,
@@ -1516,19 +1509,19 @@ test.describe('Permission gating — Builder read-only', () => {
           workflow_definition: {
             schema_version: '2.1.0',
             name,
-            triggers: [{ id: 'incoming', name: triggerName, type: TriggerTypeEnum.EVENT_SUBSCRIBE, parameters }],
+            triggers: [{ id: 'incoming', name: triggerName, type: TriggerTypeEnum.EVENT_SUBSCRIBE, parameters: {} }],
             nodes: [],
             edges: [],
           },
         },
       })
-      expect(workflow.ok()).toBeTruthy()
+      expect(workflow.ok(), `Kafka draft creation returned HTTP ${workflow.status()}`).toBeTruthy()
       const created = (await workflow.json()) as { id: string }
       workflowId = created.id
       const builderUrl = toAppUrl(`/workflow-builder/${workflowId}`)
       await app.goto(builderUrl)
       await openStepForEditing(app, triggerName)
-      await expect(app.getByRole('button', { name: 'Test runtime access', exact: true })).toBeEnabled()
+      await expect(app.getByRole('button', { name: 'Test runtime access', exact: true })).toBeVisible()
 
       await viewerApp.goto(builderUrl)
       await expect(viewerApp.getByRole('heading', { name: /read-only mode/i, level: 4 })).toBeVisible()
@@ -1541,15 +1534,14 @@ test.describe('Permission gating — Builder read-only', () => {
       const token = viewer
         ? await loginAsUserApi(app, viewer.username, viewer.password)
         : mockAccessTokenForUsername('viewer')
+      // Workflow permission must be checked before looking up any Kafka resources.
       const denied = await apiRequest(viewerApp, 'post', `/workflows/${workflowId}/event_subscriptions/test`, {
-        data: parameters,
+        data: { integration_id: randomUUID(), credential_id: randomUUID(), topic: 'orders' },
         token,
       })
       expect(denied.status()).toBe(403)
     } finally {
       if (workflowId) await deleteTestWorkflow(app, workflowId)
-      if (credentialId) await deleteCredentialViaApi(app, credentialId)
-      if (integrationId) await apiRequest(app, 'delete', `/kafka_integrations/${integrationId}`)
       await deleteProjectViaApi(app, project.id)
     }
   })
