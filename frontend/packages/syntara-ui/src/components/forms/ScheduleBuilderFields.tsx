@@ -39,8 +39,18 @@ const intervalLabelHelp = <FieldHelpPopover headerContent="Interval" helpText={I
 
 export type ScheduleBuilderFieldsProps = Readonly<{
   value?: string
+  /**
+   * Called with the rebuilt repeating interval whenever the user edits a schedule
+   * field or picks a timezone. Emission happens only on user events: mounting the
+   * component or changing the `value`/`timezone` props externally does not re-emit.
+   */
   onChange?: (interval: string) => void
   timezone?: string
+  /**
+   * Called when the user picks a timezone from the built-in timezone select.
+   * Like `onChange`, this fires only on user events — externally driven `timezone`
+   * prop changes are not echoed back and do not re-emit the interval.
+   */
   onTimezoneChange?: (tz: string) => void
   required?: boolean
   error?: boolean
@@ -209,10 +219,10 @@ function StartDateTimeField({
   )
 }
 
-function buildEndDateValidators(startDate: string): ((date: Date) => string)[] {
+function buildEndDateValidators(startDate: string, endDate: string): ((date: Date) => string)[] {
   return [
     (date: Date) => {
-      if (!startDate) return ''
+      if (!startDate || !endDate) return ''
       const start = new Date(`${startDate}T00:00:00`)
       return date < start ? 'End date must be on or after the start date.' : ''
     },
@@ -224,7 +234,7 @@ function EndDateField({
   startDate,
   dispatch,
 }: Readonly<{ endDate: string; startDate: string; dispatch: DispatchBuilder }>) {
-  const validators = useMemo(() => buildEndDateValidators(startDate), [startDate])
+  const validators = useMemo(() => buildEndDateValidators(startDate, endDate), [endDate, startDate])
   const endBeforeStart = Boolean(endDate && startDate && endDate < startDate)
 
   return (
@@ -369,8 +379,16 @@ export function ScheduleBuilderFields({
   error = false,
   errorMessage,
 }: ScheduleBuilderFieldsProps) {
-  const { state, dispatch } = useScheduleBuilder(value, timezone, onChange)
+  const { state, dispatch, emitTimezoneChange } = useScheduleBuilder(value, timezone, onChange)
   const { startDate, startTime, endDate, frequency, intervalCount } = state
+  const handleTimezoneChange = useCallback(
+    (nextTimezone: string) => {
+      if (!onTimezoneChange) return
+      onTimezoneChange(nextTimezone)
+      if (nextTimezone !== timezone) emitTimezoneChange(nextTimezone)
+    },
+    [emitTimezoneChange, onTimezoneChange, timezone]
+  )
 
   return (
     <Stack hasGutter data-testid="schedule-builder-fields">
@@ -379,7 +397,7 @@ export function ScheduleBuilderFields({
         startTime={startTime}
         timezone={timezone}
         dispatch={dispatch}
-        onTimezoneChange={onTimezoneChange}
+        onTimezoneChange={handleTimezoneChange}
         required={required}
         error={error}
         errorMessage={errorMessage}

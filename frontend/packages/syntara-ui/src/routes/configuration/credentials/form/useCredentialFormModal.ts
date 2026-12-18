@@ -9,7 +9,7 @@ import { useSelectableProjects } from '../../../access/useAllProjects'
 import type { Credential } from '../credentialConstants'
 
 import { submitCredentialFormModal } from './credentialFormModalSubmit'
-import type { CredentialFormData } from './credentialFormSchema'
+import { credentialFormSchema, type CredentialFormData } from './credentialFormSchema'
 import {
   buildExclusiveGroups,
   computeInitialGroupIndex,
@@ -21,10 +21,10 @@ import {
 import { useCredentialFormModalQueries } from './useCredentialFormModalQueries'
 
 type UseCredentialFormModalOptions = {
-  form: ReturnType<typeof useSynForm<CredentialFormData>>
   isOpen: boolean
   credentialToEdit?: Credential | null
   isEditMode: boolean
+  onClose: () => void
   preSelectedTypeId?: string
   defaultProjectId?: string
   /** When set (e.g. inline create from CredentialSelector), limits type list and default type. */
@@ -33,17 +33,36 @@ type UseCredentialFormModalOptions = {
   onSuccess?: () => void
 }
 
+function getCredentialFormDefaults(
+  credentialToEdit: Credential | null | undefined,
+  defaultProjectId: string | undefined,
+  preSelectedTypeId: string | undefined
+): CredentialFormData {
+  return {
+    name: credentialToEdit?.name ?? '',
+    description: credentialToEdit?.description ?? '',
+    project_id: credentialToEdit?.project_id ?? defaultProjectId ?? '',
+    credential_type_id: credentialToEdit?.credential_type_id ?? preSelectedTypeId ?? '',
+    inputs: credentialToEdit?.inputs ?? {},
+  }
+}
+
 export function useCredentialFormModal({
-  form,
   isOpen,
   credentialToEdit,
   isEditMode,
+  onClose,
   preSelectedTypeId,
   defaultProjectId,
   compatibleTypeNames,
   onCreated,
   onSuccess,
 }: UseCredentialFormModalOptions) {
+  const form = useSynForm({
+    schema: credentialFormSchema,
+    defaultValues: getCredentialFormDefaults(credentialToEdit, defaultProjectId, preSelectedTypeId),
+    onClose,
+  })
   const { showAlert } = useAlerts()
   const { projects, isLoading: isLoadingProjects, error: projectsError } = useSelectableProjects()
   const [touchedSecrets, setTouchedSecrets] = useState<Set<string>>(() => new Set())
@@ -221,6 +240,7 @@ export function useCredentialFormModal({
   )
 
   return {
+    form,
     handleSubmit,
     handleClose,
     onSubmit,
