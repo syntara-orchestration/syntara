@@ -10,7 +10,7 @@ Tests cover:
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import event, insert
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -606,6 +606,24 @@ async def test_service_account_does_not_inherit_owner_allows(seeded_db: AsyncSes
     await seeded_db.flush()
     seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
 
+    # A real step-type write allow must not reach the service account either.
+    step_allow = Policy(
+        name="sa-owner:step-write:any",
+        statements=[
+            {"name": "sa-owner:step-write:any", "effect": "allow", "actions": ["step_type:write"], "scope": "any"}
+        ],
+        is_builtin=False,
+        labels={},
+    )
+    seeded_db.add(step_allow)
+    await seeded_db.flush()
+    step_role = Role(
+        name=f"owner-step-role-{uuid4().hex[:8]}", is_builtin=False, policy_names=[step_allow.name], labels={}
+    )
+    seeded_db.add(step_role)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=step_role.name))
+
     sa = _make_service_account(test_user.id)
     seeded_db.add(sa)
     await seeded_db.commit()
@@ -613,8 +631,15 @@ async def test_service_account_does_not_inherit_owner_allows(seeded_db: AsyncSes
     owner_policies = await resolve_effective_policies(seeded_db, test_user.id)
     assert policy.name in {p["name"] for p in owner_policies}
 
+    owner_step_policies = await resolve_effective_policies(seeded_db, test_user.id, action_filter="step_type:write")
+    assert step_allow.name in {p["name"] for p in owner_step_policies}
+
     sa_policies = await resolve_effective_policies(seeded_db, sa.id)
-    assert policy.name not in {p["name"] for p in sa_policies}
+    names = {p["name"] for p in sa_policies}
+    assert policy.name not in names
+    assert step_allow.name not in names
+    # The service account keeps its own built-in step-author allow.
+    assert "step_type:write:any" in names
 
 
 @pytest.mark.asyncio
@@ -651,3 +676,165 @@ async def test_service_account_inherits_step_type_deny_through_service_account_c
     policies = await resolve_effective_policies(seeded_db, child_sa.id, action_filter="step_type:write")
     names = {p["name"] for p in policies}
     assert f"step_type:write:project:deny:http_request@{project.name}" in names
+
+
+@pytest.mark.asyncio
+async def test_service_account_ownership_cycle_still_reaches_user(seeded_db: AsyncSession, test_user: User) -> None:
+    """Backward updated_by links cannot loop the ownership walk: the visited set ends it."""
+    role = Role(
+        name=f"no-script-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=["step_type:write:any:deny:script_bash"],
+        labels={},
+    )
+    seeded_db.add(role)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
+
+    sa_a = _make_service_account(test_user.id)
+    seeded_db.add(sa_a)
+    await seeded_db.flush()
+    sa_b = _make_service_account(sa_a.id, updated_by=sa_a.id)
+    seeded_db.add(sa_b)
+    # Close the loop: each account's updated_by points back at the other.
+    sa_a.updated_by = sa_b.id
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, sa_b.id, action_filter="step_type:write")
+    assert "step_type:write:any:deny:script_bash" in {p["name"] for p in policies}
+
+
+@pytest.mark.asyncio
+async def test_service_account_inherits_denies_from_created_by_and_updated_by(
+    seeded_db: AsyncSession, test_user: User
+) -> None:
+    """The service account acts for both its creator and its last administrator."""
+    creator = User(username=f"sa-creator-{uuid4().hex[:6]}", first_name="Creator")
+    admin = User(username=f"sa-admin-{uuid4().hex[:6]}", first_name="Admin")
+    seeded_db.add_all([creator, admin])
+    await seeded_db.flush()
+
+    global_deny = Role(
+        name=f"no-python-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=["step_type:write:any:deny:script_python"],
+        labels={},
+    )
+    seeded_db.add(global_deny)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=creator.id, role_name=global_deny.name))
+
+    project = Project(name=f"multi-owner-{uuid4().hex[:6]}", labels={})
+    seeded_db.add(project)
+    await seeded_db.flush()
+    project_deny = Role(
+        name=f"no-http-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=["step_type:write:project:deny:http_request"],
+        labels={},
+    )
+    seeded_db.add(project_deny)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=admin.id, role_name=project_deny.name, project_id=project.id))
+
+    sa = _make_service_account(creator.id, updated_by=admin.id)
+    seeded_db.add(sa)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, sa.id, action_filter="step_type:write")
+    names = {p["name"] for p in policies}
+    assert "step_type:write:any:deny:script_python" in names
+    assert f"step_type:write:project:deny:http_request@{project.name}" in names
+
+
+@pytest.mark.asyncio
+async def test_service_account_does_not_inherit_denies_for_other_actions(
+    seeded_db: AsyncSession, test_user: User
+) -> None:
+    """Denies for other actions stay the owner's; only step-type write denies are inherited."""
+    policy = Policy(
+        name="sa-owner:workflow:deny",
+        statements=[
+            {"name": "sa-owner:workflow:deny", "effect": "deny", "actions": ["workflow:write"], "scope": "any"}
+        ],
+        is_builtin=False,
+        labels={},
+    )
+    seeded_db.add(policy)
+    await seeded_db.flush()
+    role = Role(
+        name=f"deny-other-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=[policy.name, "step_type:write:any:deny:script_bash"],
+        labels={},
+    )
+    seeded_db.add(role)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
+
+    sa = _make_service_account(test_user.id)
+    seeded_db.add(sa)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, sa.id, action_filter="step_type:write")
+    names = {p["name"] for p in policies}
+    assert "step_type:write:any:deny:script_bash" in names
+    assert policy.name not in names
+
+
+@pytest.mark.asyncio
+async def test_service_account_owner_without_step_type_denies(seeded_db: AsyncSession, test_user: User) -> None:
+    """An owner with no step-type denies adds nothing; an unset updated_by is skipped."""
+    sa = ServiceAccount(
+        id=uuid4(),
+        name=f"sa-{uuid4().hex[:8]}",
+        created_by=test_user.id,
+    )
+    seeded_db.add(sa)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, sa.id, action_filter="step_type:write")
+    assert not [p for p in policies if p["effect"] == "deny"]
+
+
+@pytest.mark.asyncio
+async def test_non_step_type_filter_skips_owner_inheritance(seeded_db: AsyncSession, test_user: User) -> None:
+    """Resolving for another resource does not run the ownership lookup."""
+    role = Role(
+        name=f"no-script-{uuid4().hex[:8]}",
+        is_builtin=False,
+        policy_names=["step_type:write:any:deny:script_bash"],
+        labels={},
+    )
+    seeded_db.add(role)
+    await seeded_db.flush()
+    seeded_db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
+
+    sa = _make_service_account(test_user.id)
+    seeded_db.add(sa)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, sa.id, action_filter="workflow:read")
+    names = {p["name"] for p in policies}
+    assert "step_type:write:any:deny:script_bash" not in names
+
+
+@pytest.mark.asyncio
+async def test_user_principal_runs_no_service_account_query(seeded_db: AsyncSession, test_user: User) -> None:
+    """Resolving a plain user skips the service-account ownership lookup entirely."""
+    statements: list[str] = []
+
+    def _capture(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        statements.append(statement)
+
+    connection = await seeded_db.connection()
+    sync_connection = connection.sync_connection
+    event.listen(sync_connection, "before_cursor_execute", _capture)
+    try:
+        await resolve_effective_policies(seeded_db, test_user.id, action_filter="step_type:write")
+    finally:
+        event.remove(sync_connection, "before_cursor_execute", _capture)
+
+    # The capture works: the resolution did query, and checked the principal row.
+    assert any("principals" in s for s in statements)
+    assert not any("service_accounts" in s for s in statements)
