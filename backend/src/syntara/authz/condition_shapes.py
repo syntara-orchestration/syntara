@@ -1,7 +1,5 @@
 """Shape rules for policy statement label conditions."""
 
-from typing import Any
-
 #: Condition keys whose value must be an object of strings, whatever the
 #: statement's actions. The evaluator compares these values against labels,
 #: which are objects of strings.
@@ -20,15 +18,19 @@ def is_label_mapping(value: object) -> bool:
     )
 
 
-def validate_condition_shapes(conditions: dict[str, Any] | None) -> str | None:
-    """Return an error string when a label condition value is not an object of strings.
+def validate_condition_shapes(conditions: object) -> str | None:
+    """Return an error string when conditions or a label condition value has an unusable shape.
 
     Applies to every statement, whatever its actions: a value of another shape
     cannot be evaluated against labels, so it is refused when a policy is
-    created or updated.
+    created or updated.  Conditions that are not an object at all are refused
+    too: the evaluator fails such a statement closed, so creating one could
+    only ever produce a statement that never grants.
     """
     if not conditions:
         return None
+    if not isinstance(conditions, dict):
+        return "Conditions must be an object"
     for key in LABEL_CONDITION_KEYS:
         value = conditions.get(key)
         if value is None:

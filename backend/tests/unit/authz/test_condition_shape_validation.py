@@ -101,6 +101,29 @@ async def test_direct_service_call_refuses_non_object_condition(
     session.commit.assert_not_called()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("conditions", [["kind"], "kind"])
+async def test_direct_service_call_refuses_non_object_conditions(
+    policy_client: tuple[TestClient, PolicyService, AsyncMock],
+    conditions: object,
+) -> None:
+    """Callers that bypass the routes get the same refusal for conditions that are not an object."""
+    _, service, session = policy_client
+    with pytest.raises(InvalidConditionError, match="Conditions must be an object"):
+        await service.create_policy(
+            "policy",
+            [
+                {
+                    "effect": "allow",
+                    "scope": "any",
+                    "actions": ["workflow:read"],
+                    "conditions": conditions,
+                }
+            ],
+        )
+    session.commit.assert_not_called()
+
+
 @pytest.mark.parametrize("method", ["POST", "PATCH", "PUT"])
 def test_object_of_strings_conditions_are_accepted(
     policy_client: tuple[TestClient, PolicyService, AsyncMock],
