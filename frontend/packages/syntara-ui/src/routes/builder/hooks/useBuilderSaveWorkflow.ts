@@ -234,6 +234,20 @@ async function completeSave(
   }
 }
 
+function getSaveGateError(input: {
+  currentWorkflow: WorkflowDefinition | null
+  willPatchExisting: boolean
+  selectedProjectId: string | undefined
+}): AlertMessage | null {
+  if (!input.currentWorkflow) {
+    return { title: 'Failed to save workflow', description: 'No workflow to save' }
+  }
+  if (!input.willPatchExisting && !input.selectedProjectId) {
+    return { title: 'Project required', description: 'Select a project to save this workflow.' }
+  }
+  return null
+}
+
 type ProcessSaveResultContext = {
   willPatchExisting: boolean
   isNew: boolean
@@ -328,7 +342,11 @@ async function processSaveResult(
 
 export function useBuilderSaveWorkflow(
   params: UseBuilderSaveWorkflowParams
-): (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean> {
+): (options?: {
+  expectedVersionOverride?: number
+  blockOnWarnings?: boolean
+  descriptionOverride?: string
+}) => Promise<boolean> {
   const {
     currentWorkflow,
     workflowName,
@@ -363,32 +381,43 @@ export function useBuilderSaveWorkflow(
     [defaults?.continueOnFailure]
   )
 
-  const getWorkflowDefinition = useCallback(() => {
-    const { edges, nodePositions, currentWorkflow: freshWorkflow } = useWorkflowStore.getState()
-    const activities = freshWorkflow?.workflow.activities ?? []
-    const triggers = freshWorkflow?.triggers ?? []
+  const getWorkflowDefinition = useCallback(
+    (descriptionForDefinition: string = workflowDescription) => {
+      const { edges, nodePositions, currentWorkflow: freshWorkflow } = useWorkflowStore.getState()
+      const activities = freshWorkflow?.workflow.activities ?? []
+      const triggers = freshWorkflow?.triggers ?? []
 
-    return buildWorkflowDefinition({
-      workflowName: workflowName,
-      workflowDescription: workflowDescription,
-      activities: activities,
-      triggers: triggers,
-      edges,
-      nodePositions,
-    })
-  }, [workflowName, workflowDescription])
+      return buildWorkflowDefinition({
+        workflowName: workflowName,
+        workflowDescription: descriptionForDefinition,
+        activities: activities,
+        triggers: triggers,
+        edges,
+        nodePositions,
+      })
+    },
+    [workflowName, workflowDescription]
+  )
 
   return useCallback(
-    async (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
+    async (options?: {
+      expectedVersionOverride?: number
+      blockOnWarnings?: boolean
+      descriptionOverride?: string
+    }): Promise<boolean> => {
       const effectiveExpectedVersion = options?.expectedVersionOverride ?? expectedVersion
+      const descriptionToSave = options?.descriptionOverride ?? workflowDescription
       const willPatchExisting = Boolean(workflowId && !isNew)
-      if (!currentWorkflow) {
-        showError({ title: 'Failed to save workflow', description: 'No workflow to save' })
-        return false
-      }
-      if (!willPatchExisting && !selectedProject?.id) {
-        showError({ title: 'Project required', description: 'Select a project to save this workflow.' })
-        if (onMissingProjectForCreate) onMissingProjectForCreate()
+      const gateError = getSaveGateError({
+        currentWorkflow,
+        willPatchExisting,
+        selectedProjectId: selectedProject?.id,
+      })
+      if (gateError) {
+        showError(gateError)
+        if (gateError.title === 'Project required' && onMissingProjectForCreate) {
+          onMissingProjectForCreate()
+        }
         return false
       }
 
@@ -397,11 +426,11 @@ export function useBuilderSaveWorkflow(
           ? getNextDefaultWorkflowName(workflowsListResources)
           : workflowName
 
-      const workflowDef = getWorkflowDefinition()
+      const workflowDef = getWorkflowDefinition(descriptionToSave)
       workflowDef.name = nameToSave
       const { createPayload, patchPayload } = buildSavePayloads({
         nameToSave,
-        workflowDescription,
+        workflowDescription: descriptionToSave,
         workflowDef,
         selectedProjectId: selectedProject?.id ?? '',
         expectedVersion: effectiveExpectedVersion,

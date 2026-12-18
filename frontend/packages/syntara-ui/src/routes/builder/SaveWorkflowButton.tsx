@@ -1,4 +1,4 @@
-import { Button, Icon, Timestamp, Tooltip } from '@patternfly/react-core'
+import { Button, Icon, Timestamp, Tooltip, type ButtonProps } from '@patternfly/react-core'
 import { RhUiSaveFillIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 
@@ -14,7 +14,12 @@ type SaveWorkflowButtonProps = Readonly<{
   onSave: () => void
   canEdit: boolean
   editTooltip: string
+  /** Project-scoped can_i still in flight; keep focusable but block save. */
+  isCheckingProjectPermissions?: boolean
   isStepEditorOpen?: boolean
+  controlSize?: ButtonProps['size']
+  /** Visible button label. Defaults to "Save". */
+  label?: string
 }>
 
 export function SaveWorkflowButton({
@@ -25,9 +30,12 @@ export function SaveWorkflowButton({
   onSave,
   canEdit,
   editTooltip,
+  isCheckingProjectPermissions = false,
   isStepEditorOpen,
+  controlSize,
+  label = 'Save',
 }: SaveWorkflowButtonProps) {
-  const isDisabled = !canEdit || isPending || (!isDirty && !isNew) || !!isStepEditorOpen
+  const isDisabled = !canEdit || isCheckingProjectPermissions || isPending || (!isDirty && !isNew) || !!isStepEditorOpen
   const lastSavedDate = toDisplayDate(lastSavedAt)
   const lastSavedText = lastSavedDate ? (
     <>
@@ -38,9 +46,14 @@ export function SaveWorkflowButton({
     </>
   ) : null
 
+  // Classic header keeps the longer tooltip; QoL compact toolbar (`sm`) uses the short label.
+  const cleanStateTooltip = controlSize === 'sm' ? label : 'Save workflow'
+
   let disabledTooltip: ReactNode
   if (!canEdit) {
     disabledTooltip = editTooltip
+  } else if (isCheckingProjectPermissions) {
+    disabledTooltip = 'Checking permissions for this project.'
   } else if (isStepEditorOpen && lastSavedText) {
     disabledTooltip = (
       <>
@@ -52,13 +65,14 @@ export function SaveWorkflowButton({
   } else if (isStepEditorOpen) {
     disabledTooltip = 'Finish editing the current step before saving'
   } else {
-    disabledTooltip = lastSavedText ?? 'Save workflow'
+    disabledTooltip = lastSavedText ?? cleanStateTooltip
   }
 
-  const enabledTooltip = lastSavedText ?? 'Save workflow'
+  const enabledTooltip = lastSavedText ?? cleanStateTooltip
 
   const button = (
     <Button
+      size={controlSize}
       variant="plain"
       onClick={!isDisabled ? onSave : undefined}
       isLoading={isPending}
@@ -70,7 +84,7 @@ export function SaveWorkflowButton({
       }
       iconPosition="start"
     >
-      {isPending ? 'Saving...' : 'Save'}
+      {isPending ? 'Saving...' : label}
     </Button>
   )
 

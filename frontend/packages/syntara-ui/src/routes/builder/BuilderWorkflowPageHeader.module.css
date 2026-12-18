@@ -18,3 +18,351 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.titleSlotSingleRow {
+  flex-wrap: nowrap;
+}
+
+.titleSlotSingleRow .workflowName {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  max-width: min(24ch, 40vw);
+}
+
+.titleSlotQolToolbar {
+  /* Definite width inside the capped pill so the name flex item can shrink. */
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/*
+ * Name tracks content inside the JS-allotted pill (min 8ch); long names ellipsize
+ * when the pill hits leftover max. Project truncates in the remaining space.
+ */
+.titleSlotQolToolbar .workflowName {
+  flex: 1 1 0;
+  min-width: 8ch;
+  max-width: 100%;
+  width: auto;
+  overflow: hidden;
+}
+
+.titleSlotQolToolbar .workflowNameInsetInput {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  /* Flush name text to the pill start inset; no trailing pad before the info control. */
+  --pf-v6-c-form-control--PaddingInlineStart--base: 0;
+  --pf-v6-c-form-control--PaddingInlineEnd--base: 0;
+  --pf-v6-c-form-control__input--PaddingInlineStart: 0;
+  --pf-v6-c-form-control__input--PaddingInlineEnd: 0;
+}
+
+.titleSlotQolToolbar .workflowNameInsetInput > :global(input) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline-start: 0;
+  padding-inline-end: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Prefer the start of the name when truncated; blur handler also resets scrollLeft. */
+  direction: ltr;
+  text-align: left;
+}
+
+/*
+ * Ellipsis blocks caret scrolling in many browsers. While editing, clip + allow
+ * horizontal scroll so the caret (and what you're typing) stays in view.
+ */
+.titleSlotQolToolbar .workflowNameInsetInput:focus-within > :global(input),
+.titleSlotQolToolbar .workflowNameInsetInput > :global(input:focus) {
+  text-overflow: clip;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.titleSlotQolToolbar .workflowNameInsetInput:focus-within > :global(input)::-webkit-scrollbar,
+.titleSlotQolToolbar .workflowNameInsetInput > :global(input:focus)::-webkit-scrollbar {
+  display: none;
+}
+
+/* Inset name lives on the pill surface — no nested focus box, only a light fill. */
+.titleSlotQolToolbar .workflowNameInsetInput:focus,
+.titleSlotQolToolbar .workflowNameInsetInput:focus-within,
+.titleSlotQolToolbar .workflowNameInsetInput:focus-visible {
+  outline: none;
+  box-shadow: none;
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+}
+
+.titleSlotProjectItem {
+  flex: 0 0 auto;
+  min-width: auto;
+  max-width: none;
+  width: auto;
+}
+
+/*
+ * QoL: project control hugs content. The *name* uses a fixed 18ch budget before
+ * ellipsis (see .projectSavedPlainValue / typeahead input) so truncate length is stable.
+ */
+.titleSlotQolToolbar .titleSlotProjectItem {
+  flex: 0 0 auto;
+  align-self: center;
+  width: max-content;
+  min-width: 0;
+  max-width: none;
+  overflow: visible;
+  line-height: var(--pf-t--global--font--line-height--body);
+}
+
+.titleSlotQolToolbar .titleSlotInsetDivider {
+  flex-shrink: 0;
+}
+
+.titleSlotInsetDivider {
+  display: flex;
+  align-self: center;
+  align-items: center;
+}
+
+.titleSlotInsetDivider :global(.pf-v6-c-divider.pf-m-vertical) {
+  height: var(--pf-t--global--spacer--lg);
+}
+
+.titleSlotQolToolbar .titleSlotInsetDivider {
+  /* Tighten around the | so gapXs + xs matches the prototype more closely than gapMd + sm. */
+  padding-inline: var(--pf-t--global--spacer--xs);
+}
+
+.titleSlotSingleRow :global(.pf-v6-c-label) {
+  margin-block: 0;
+  font-size: var(--pf-t--global--font--size--body--sm);
+  line-height: var(--pf-t--global--font--line-height--body);
+}
+
+.workflowNameInsetInput {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--floating--default);
+  --pf-v6-c-form-control--FontSize: var(--pf-t--global--font--size--heading--h4);
+  --pf-v6-c-form-control--LineHeight: 1;
+  --pf-v6-c-form-control--PaddingBlockStart--base: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control--PaddingBlockEnd--base: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control__input--PaddingBlockStart: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control__input--PaddingBlockEnd: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control--PaddingInlineStart--base: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-form-control--PaddingInlineEnd--base: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-form-control__input--PaddingInlineStart: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-form-control__input--PaddingInlineEnd: var(--pf-t--global--spacer--xs);
+  min-block-size: calc(var(--pf-t--global--spacer--control--vertical--compact) * 2 + 1lh);
+  --pf-v6-c-form-control--BorderWidth: 0;
+  --pf-v6-c-form-control--BorderColor: transparent;
+  --pf-v6-c-form-control--before--BorderWidth: 0;
+  --pf-v6-c-form-control--before--BorderStyle: none;
+  --pf-v6-c-form-control--after--BorderWidth: 0;
+  --pf-v6-c-form-control--after--BorderStyle: none;
+  --pf-v6-c-form-control--OutlineOffset: 0;
+  align-items: center;
+  box-shadow: none;
+  border-radius: var(--pf-t--global--border--radius--small);
+  transition: background-color var(--pf-t--global--motion--duration--fade--short)
+    var(--pf-t--global--motion--timing-function--default);
+}
+
+.workflowNameInsetInput:hover:not(:disabled) {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+}
+
+.workflowNameInsetInput:focus,
+.workflowNameInsetInput:focus-within,
+.workflowNameInsetInput:focus-visible {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+  outline: var(--pf-t--global--border--width--box--clicked) solid var(--pf-t--global--border--color--clicked);
+  /* Keep the ring on the control itself — offset against the pill looks like a second outer outline. */
+  outline-offset: 0;
+}
+
+.workflowNameInsetInput > :global(input) {
+  font-size: inherit;
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+  line-height: inherit;
+  min-block-size: 0;
+  padding-inline-start: var(--pf-t--global--spacer--xs);
+  padding-inline-end: var(--pf-t--global--spacer--xs);
+}
+
+/* Single focus ring on the form-control chrome — suppress the nested input outline. */
+.workflowNameInsetInput > :global(input:focus),
+.workflowNameInsetInput > :global(input:focus-visible) {
+  outline: none;
+}
+
+.projectExternalLabel {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--body--default);
+  line-height: var(--pf-t--global--font--line-height--body);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+  margin-block: 0;
+  padding-block: 0;
+}
+
+/* Space between "Project:" and the name / typeahead value. */
+.titleSlotQolToolbar .projectExternalLabel {
+  margin-inline-end: 0.25em;
+}
+
+.projectSavedPlainText {
+  display: inline;
+  white-space: nowrap;
+  font-size: var(--pf-t--global--font--size--body--default);
+  line-height: var(--pf-t--global--font--line-height--body);
+  margin-block: 0;
+  padding-block: 0;
+  max-width: none;
+}
+
+.titleSlotQolToolbar .projectSavedPlainText {
+  display: inline-flex;
+  align-items: center;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+  /* Body line-height so descenders are not clipped by ellipsis overflow. */
+  line-height: var(--pf-t--global--font--line-height--body);
+}
+
+.projectSavedPlainValue {
+  color: var(--pf-t--global--text--color--regular);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+}
+
+/* Fixed name budget — same visible characters before ellipsis for every project. */
+.titleSlotQolToolbar .projectSavedPlainValue {
+  display: inline-block;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: var(--pf-t--global--font--line-height--body);
+  vertical-align: middle;
+}
+
+/* PF Content defaults to block + vertical margin — keep the toolbar label flush. */
+.projectSelectorWithExternalLabel :global(.pf-v6-c-content),
+.titleSlotProjectItem :global(.pf-v6-c-content) {
+  display: inline;
+  margin-block: 0;
+  margin-inline: 0;
+  padding-block: 0;
+  line-height: var(--pf-t--global--font--line-height--body);
+  max-width: none;
+}
+
+.titleSlotQolToolbar .titleSlotProjectItem :global(.pf-v6-c-content) {
+  display: inline-flex;
+  align-items: center;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+  line-height: var(--pf-t--global--font--line-height--body);
+}
+
+.projectSelectorWithExternalLabel {
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+}
+
+/* Keep external label + typeahead on one baseline with the caret.
+ * "Project:" stays a normal label — only the typeahead value/chevron mute when locked. */
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-menu-toggle.pf-m-typeahead) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: calc(var(--pf-t--global--spacer--control--vertical--compact) * 2 + 1lh);
+}
+
+.projectSelectorHideInternalPrefix {
+  /* Hug value + caret; name field itself is capped at 18ch (stable truncate length). */
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: 2.75rem;
+  max-width: none;
+  overflow: visible;
+}
+
+/* QoL renders "Project:" outside the typeahead; hide the in-toggle prefix row. */
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-input-group__item:has(.pf-v6-c-input-group__text)) {
+  display: none;
+}
+
+/*
+ * Masthead selector sets an inline minWidth sized for the in-toggle "Project:" prefix.
+ * With the prefix external, hug the value + caret; shrink/ellipsis only at the project max.
+ */
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-menu-toggle) {
+  min-width: 0 !important;
+  width: max-content;
+  max-width: 100%;
+  column-gap: 0;
+  gap: 0;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-menu-toggle.pf-m-typeahead .pf-v6-c-menu-toggle__button) {
+  --pf-v6-c-menu-toggle__button--toggle-icon--PaddingInlineEnd: 0;
+  --pf-v6-c-menu-toggle__button--PaddingInlineEnd: 0;
+  flex: 0 0 auto;
+  padding-inline-end: 0;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-menu-toggle__controls) {
+  flex: 0 0 auto;
+  margin-inline-start: 0;
+  margin-inline-end: 0;
+  padding-inline-start: var(--pf-t--global--spacer--xs);
+  padding-inline-end: 0;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-menu-toggle__toggle-icon) {
+  flex-shrink: 0;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  width: max-content;
+  overflow: hidden;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group__main),
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group__text-input) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group__text-input) {
+  field-sizing: content;
+  /* Same 18ch name budget as .projectSavedPlainValue — not a % of the pill. */
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--pf-t--global--font--line-height--body);
+}
+
+.workflowNameInsetInput:focus,
+.workflowNameInsetInput:focus-visible {
+  --pf-v6-c-form-control--before--BorderWidth: 0;
+  --pf-v6-c-form-control--after--BorderWidth: 0;
+  --pf-v6-c-form-control--before--BorderStyle: none;
+  --pf-v6-c-form-control--after--BorderStyle: none;
+  box-shadow: none;
+}
+
+/* Keep PF focus chrome off; outline comes from .workflowNameInsetInput:focus-within above. */

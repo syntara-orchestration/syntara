@@ -71,6 +71,23 @@ describe('SaveWorkflowButton', () => {
     expect(screen.getByRole('button', { name: /save/i })).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('is aria-disabled while project permissions are checking', async () => {
+    render(<SaveWorkflowButton {...defaultProps} isCheckingProjectPermissions />)
+    const button = screen.getByRole('button', { name: /save/i })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    const user = userEvent.setup()
+    await user.hover(button)
+    expect(await screen.findByText('Checking permissions for this project.')).toBeInTheDocument()
+  })
+
+  it('does not call onSave while project permissions are checking', async () => {
+    const onSave = vi.fn()
+    render(<SaveWorkflowButton {...defaultProps} onSave={onSave} isCheckingProjectPermissions />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it('has no accessibility violations', async () => {
     const { container } = render(<SaveWorkflowButton {...defaultProps} />)
     expect(await axe(container)).toHaveNoViolations()
@@ -94,6 +111,20 @@ describe('SaveWorkflowButton', () => {
     const user = userEvent.setup()
     await user.hover(screen.getByRole('button', { name: /save/i }))
     expect(await screen.findByText(/Finish editing the current step before saving/)).toBeInTheDocument()
+  })
+
+  it('keeps the classic "Save workflow" tooltip when controlSize is unset', async () => {
+    render(<SaveWorkflowButton {...defaultProps} isDirty={false} isNew={false} />)
+    const user = userEvent.setup()
+    await user.hover(screen.getByRole('button', { name: /save/i }))
+    expect(await screen.findByText('Save workflow')).toBeInTheDocument()
+  })
+
+  it('uses the short Save tooltip for the compact QoL toolbar', async () => {
+    render(<SaveWorkflowButton {...defaultProps} isDirty={false} isNew={false} controlSize="sm" />)
+    const user = userEvent.setup()
+    await user.hover(screen.getByRole('button', { name: /save/i }))
+    expect(await screen.findByRole('tooltip', { name: 'Save' })).toBeInTheDocument()
   })
 
   it.each([

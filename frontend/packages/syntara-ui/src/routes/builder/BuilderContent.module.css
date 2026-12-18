@@ -30,3 +30,103 @@
 .filledMinHeight {
   min-height: 0;
 }
+
+/*
+ * 8px inset: cancel CompassContent glass padding with negative margins, then sm padding.
+ * width must be 100% + both inline paddings — width:100% + only margin-inline-start shifts
+ * the box left and leaves md+sm on the right (left looked correct; right did not).
+ * Top needs an extra -sm: block-start margin alone does not cancel the glass inset the way
+ * block-end does (bottom was already correct).
+ * Canvas↔Add Step: Flex `gapSm`.
+ */
+.qolBuilderShell {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-self: stretch;
+  width: calc(
+    100% + var(--pf-v6-c-compass__content--PaddingInlineStart, 0px) +
+      var(--pf-v6-c-compass__content--PaddingInlineEnd, 0px)
+  );
+  max-width: none;
+  max-height: none;
+  min-height: calc(
+    100% + var(--pf-v6-c-compass__content--PaddingBlockStart, 0px) +
+      var(--pf-v6-c-compass__content--PaddingBlockEnd, 0px) + var(--pf-t--global--spacer--sm)
+  );
+  /* Fill CompassContent so the canvas tracks window resize; negative margins still bleed into padding. */
+  height: 100%;
+  min-width: 0;
+  padding: var(--pf-t--global--spacer--sm);
+  margin-block-start: calc(
+    -1 * (var(--pf-v6-c-compass__content--PaddingBlockStart, 0px) + var(--pf-t--global--spacer--sm))
+  );
+  margin-block-end: calc(-1 * var(--pf-v6-c-compass__content--PaddingBlockEnd, 0px));
+  margin-inline-start: calc(-1 * var(--pf-v6-c-compass__content--PaddingInlineStart, 0px));
+  margin-inline-end: calc(-1 * var(--pf-v6-c-compass__content--PaddingInlineEnd, 0px));
+}
+
+.qolBuilderShell > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Only at supported widths — display:flex here overrode SynReactFlowViewportGuard display:none. */
+@media (min-width: 1024px) {
+  .qolViewportGuardContent {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .qolViewportGuardContent > :global(.pf-v6-l-stack) {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
+.qolPageBody {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Inset lives on qolBuilderShell; keep gapSm on the Flex for canvas↔Add Step. */
+.qolCanvasFlex {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.qolCanvasFlex .canvasFlexItem {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.qolCanvasHost {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  /* Keep the absolute toolbar from expanding page scroll when the left pill is tight. */
+  overflow: hidden;
+}
+
+/* Canvas stack only — do not flex the absolutely positioned floating toolbar. */
+.qolCanvasHost > *:last-child {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

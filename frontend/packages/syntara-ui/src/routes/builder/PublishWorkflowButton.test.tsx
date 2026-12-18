@@ -27,6 +27,14 @@ describe('PublishWorkflowButton', () => {
     expect(screen.getByRole('button', { name: /Publish workflow/i })).toBeInTheDocument()
   })
 
+  it('supports a short visible label while keeping the Publish workflow accessible name', () => {
+    render(<PublishWorkflowButton {...defaultProps} label="Publish" />)
+
+    const button = screen.getByRole('button', { name: 'Publish workflow' })
+    expect(button).toHaveTextContent('Publish')
+    expect(button).toHaveAttribute('aria-label', 'Publish workflow')
+  })
+
   it('button is enabled when canEdit is true, no errors, and not verifying', () => {
     render(<PublishWorkflowButton {...defaultProps} />)
 

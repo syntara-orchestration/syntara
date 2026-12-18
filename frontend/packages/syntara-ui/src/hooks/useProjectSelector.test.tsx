@@ -10,6 +10,7 @@ import { accessClient } from '../routes/access/accessClient'
 import type { ProjectRead } from '../routes/access/types'
 
 import { handleTypeaheadChange, projectSelectorUx } from './projectSelectorUtils'
+import { resetProjectTypeaheadFocusLoop } from './projectTypeaheadFocus'
 import { resetExplicitSelectionFlag, useProjectSelector } from './useProjectSelector'
 
 // ── Mocks ─────────────────────────────────────────────────────────────────
@@ -149,8 +150,14 @@ describe('useProjectSelector', () => {
     vi.clearAllMocks()
     queryClient.clear()
     resetExplicitSelectionFlag()
+    resetProjectTypeaheadFocusLoop()
     mockRefetch.mockResolvedValue({ data: { resources: [], next: null, prev: null, total: 0 } })
-    vi.mocked(accessClient.useQuery).mockImplementation(() => mockQueryResponse)
+    vi.mocked(accessClient.useQuery).mockImplementation((method: string, path: string) => {
+      if (method === 'get' && path === '/projects/{project_id}') {
+        return { data: undefined, isPending: false, isFetching: false, refetch: mockRefetch, error: null }
+      }
+      return mockQueryResponse
+    })
     vi.mocked(accessClient.useMutation).mockImplementation(() => ({
       mutate: mockMutate,
       isPending: false,
@@ -220,11 +227,19 @@ describe('useProjectSelector', () => {
     it('syncs initialProjectId to the store on mount', () => {
       renderHook(() => useProjectSelector({ initialProjectId: 'proj-2' }), { wrapper })
 
-      expect(mockSetSelectedProjectId).toHaveBeenCalledWith('proj-2')
+      expect(mockSetSelectedProjectId).toHaveBeenCalledWith('proj-2', null)
     })
 
     it('does not sync when initialProjectId is null', () => {
       renderHook(() => useProjectSelector({ initialProjectId: null }), { wrapper })
+
+      expect(mockSetSelectedProjectId).not.toHaveBeenCalled()
+    })
+
+    it('does not re-seed when the store already has the same project id', () => {
+      mockSelectedProjectId = 'proj-2'
+      mockSelectedProjectName = 'Beta'
+      renderHook(() => useProjectSelector({ initialProjectId: 'proj-2' }), { wrapper })
 
       expect(mockSetSelectedProjectId).not.toHaveBeenCalled()
     })
@@ -245,10 +260,41 @@ describe('useProjectSelector', () => {
       renderHook(() => useProjectSelector({ initialProjectId: 'nonexistent-id' }), { wrapper })
 
       await waitFor(() => {
-        expect(mockSetSelectedProjectId).toHaveBeenCalledWith('nonexistent-id')
+        expect(mockSetSelectedProjectId).toHaveBeenCalledWith('nonexistent-id', null)
       })
 
       expect(mockSetSelectedProjectId).not.toHaveBeenCalledWith(null)
+    })
+
+    it('looks up the project name by id when it is missing from the first page', async () => {
+      mockSelectedProjectId = 'proj-only-page-2'
+      mockSelectedProjectName = null
+      mockQueryResponse = {
+        data: makePaginatedData(sampleProjects),
+        isPending: false,
+        isFetching: false,
+      }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+
+      vi.mocked(accessClient.useQuery).mockImplementation((method: string, path: string) => {
+        if (method === 'get' && path === '/projects/{project_id}') {
+          return {
+            data: { id: 'proj-only-page-2', name: 'Omega' },
+            isPending: false,
+            isFetching: false,
+            refetch: mockRefetch,
+            error: null,
+          }
+        }
+        return mockQueryResponse
+      })
+
+      const { result } = renderHook(() => useProjectSelector({ initialProjectId: 'proj-only-page-2' }), { wrapper })
+
+      await waitFor(() => {
+        expect(result.current.selectedProjectDisplayName).toBe('Omega')
+      })
+      expect(result.current.selectedProject).toBeNull()
     })
   })
 
@@ -510,6 +556,24 @@ describe('useProjectSelector', () => {
       expect(screen.getByText(projectSelectorUx.togglePrefixLabel)).toBeInTheDocument()
     })
 
+    it('omits the in-toggle Project: prefix when hideTogglePrefixLabel is set', () => {
+      renderSelector({ hideTogglePrefixLabel: true })
+      expect(screen.queryByText(projectSelectorUx.togglePrefixLabel)).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Project' })).toBeInTheDocument()
+    })
+
+    it('does not focus or open when the selector is disabled', async () => {
+      const user = userEvent.setup()
+      renderSelector({ isDisabled: true })
+
+      const input = screen.getByRole('textbox', { name: 'Project' })
+      expect(input).toBeDisabled()
+
+      await user.click(input)
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(input).not.toHaveFocus()
+    })
+
     it('shows "All projects" in toggle when no project selected', () => {
       renderSelector()
 
@@ -542,6 +606,19 @@ describe('useProjectSelector', () => {
       expect(screen.getByRole('option', { name: /Beta/i })).toBeInTheDocument()
       expect(screen.getByText('Second project')).toBeInTheDocument()
       expect(screen.getByRole('option', { name: 'Create project' })).toBeInTheDocument()
+    })
+
+    it('opens from the focused typeahead with Enter and moves into options with ArrowDown', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+
+      const input = screen.getByRole('textbox', { name: 'Project' })
+      input.focus()
+      await user.keyboard('{Enter}')
+      expect(screen.getByRole('option', { name: /All projects/i })).toBeInTheDocument()
+
+      await user.keyboard('{ArrowDown}')
+      expect(screen.getByRole('option', { name: /All projects/i })).toHaveFocus()
     })
 
     it('hides "All projects" option when requireProject is true', async () => {
@@ -618,6 +695,146 @@ describe('useProjectSelector', () => {
       await user.click(screen.getByRole('option', { name: /Beta/i }))
 
       expect(mockSetSelectedProjectId).toHaveBeenCalledWith('proj-2', 'Beta')
+    })
+
+    it('returns focus to the Project field after selecting an option', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+
+      await user.click(screen.getByDisplayValue('All projects'))
+      await user.click(screen.getByRole('option', { name: /Beta/i }))
+
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: 'Project' })).toHaveFocus()
+      })
+    })
+
+    it('returns focus to the Project field after keyboard ArrowDown + Enter selection', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+      const projectField = screen.getByRole('textbox', { name: 'Project' })
+
+      projectField.focus()
+      await user.keyboard('{Enter}')
+      expect(screen.getAllByRole('listbox').length).toBeGreaterThan(0)
+      await user.keyboard('{ArrowDown}')
+      expect(screen.getByRole('option', { name: /All projects/i })).toHaveFocus()
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: 'Project' })).toHaveFocus()
+      })
+    })
+
+    it('returns focus after a second keyboard selection following tab away and back', async () => {
+      const user = userEvent.setup()
+
+      function Host() {
+        const { ProjectSelector } = useProjectSelector()
+        return (
+          <div>
+            <button type="button">Outside</button>
+            {ProjectSelector}
+          </div>
+        )
+      }
+
+      render(<Host />, { wrapper })
+      const projectField = () => screen.getByRole('textbox', { name: 'Project' })
+      const outsideButton = screen.getByRole('button', { name: 'Outside' })
+
+      // First selection (blank → Alpha)
+      projectField().focus()
+      await user.keyboard('{Enter}')
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(projectField()).toHaveFocus()
+      })
+      expect(mockSetSelectedProjectId).toHaveBeenCalled()
+
+      // Leave the field, then return via click — project already chosen (tooltip path).
+      await user.click(outsideButton)
+      expect(outsideButton).toHaveFocus()
+      await user.click(projectField())
+
+      // Second selection (Alpha → Beta); label re-render must not drop focus.
+      await waitFor(() => {
+        expect(screen.getAllByRole('listbox').length).toBeGreaterThan(0)
+      })
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => {
+        expect(projectField()).toHaveFocus()
+      })
+      // Focus must still hold after the closed toggle shows the new project name.
+      await waitFor(() => {
+        expect(projectField()).toHaveDisplayValue(/Beta|Alpha|All projects/i)
+      })
+      expect(projectField()).toHaveFocus()
+    })
+
+    it('returns focus to the Project field after closing with Escape', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+      const projectField = screen.getByRole('textbox', { name: 'Project' })
+
+      await user.click(screen.getByDisplayValue('All projects'))
+      expect(screen.getAllByRole('listbox').length).toBeGreaterThan(0)
+      projectField.focus()
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(projectField).toHaveFocus()
+      })
+    })
+
+    it('returns focus to the Project field after Escape from a focused menu option', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+      const projectField = screen.getByRole('textbox', { name: 'Project' })
+
+      projectField.focus()
+      await user.keyboard('{Enter}')
+      await user.keyboard('{ArrowDown}')
+      expect(screen.getByRole('option', { name: /All projects/i })).toHaveFocus()
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: 'Project' })).toHaveFocus()
+      })
+    })
+
+    it('does not steal focus back to Project when dismissing by clicking another control', async () => {
+      const user = userEvent.setup()
+
+      function Host() {
+        const { ProjectSelector } = useProjectSelector()
+        return (
+          <div>
+            <button type="button">Outside</button>
+            {ProjectSelector}
+          </div>
+        )
+      }
+
+      render(<Host />, { wrapper })
+      const projectField = screen.getByRole('textbox', { name: 'Project' })
+      const outsideButton = screen.getByRole('button', { name: 'Outside' })
+
+      await user.click(projectField)
+      expect(screen.getAllByRole('listbox').length).toBeGreaterThan(0)
+      await user.click(outsideButton)
+
+      await waitFor(() => {
+        expect(outsideButton).toHaveFocus()
+      })
+      expect(projectField).not.toHaveFocus()
     })
 
     it('selects "All projects" to clear selection', async () => {

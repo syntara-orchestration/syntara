@@ -16,6 +16,7 @@ type RunMenuToggleProps = Readonly<{
   isRunDisabled: boolean
   onClick: (() => void) | undefined
   keepFocusableWhenDisabled?: boolean
+  controlSize?: 'sm'
 }>
 
 function RunMenuToggle({
@@ -24,12 +25,14 @@ function RunMenuToggle({
   isRunDisabled,
   onClick,
   keepFocusableWhenDisabled = false,
+  controlSize,
 }: RunMenuToggleProps) {
   const useNativeDisabled = isRunDisabled && !keepFocusableWhenDisabled
   const showDisabledVisual = isRunDisabled && keepFocusableWhenDisabled
   return (
     <MenuToggle
       ref={toggleRef}
+      size={controlSize}
       variant="plainText"
       onClick={onClick}
       isExpanded={isExpanded}
@@ -57,6 +60,7 @@ export type RunWorkflowSectionProps = Readonly<{
   dispatch: Dispatch<BuilderAction>
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean
+  controlSize?: 'sm'
 }>
 
 const NO_TRIGGERS_TOOLTIP = 'At least one trigger step needs to be placed on the canvas for this workflow to run'
@@ -100,6 +104,7 @@ export function RunWorkflowSection({
   dispatch,
   builderPermissions,
   isStepEditorOpen,
+  controlSize,
 }: RunWorkflowSectionProps) {
   const [isRunDropdownOpen, setIsRunDropdownOpen] = useState(false)
   const hasTriggers = (triggers?.length ?? 0) > 0
@@ -132,11 +137,12 @@ export function RunWorkflowSection({
           isRunDisabled={isRunDisabled}
           keepFocusableWhenDisabled={isRunDisabled && Boolean(runTooltipContent)}
           onClick={!isRunDisabled ? () => setIsRunDropdownOpen((prev) => !prev) : undefined}
+          controlSize={controlSize}
         />
       )
       return wrapMenuToggleWithTooltip(isRunDisabled, runTooltipContent, toggle)
     },
-    [isRunDropdownOpen, isRunDisabled, runTooltipContent]
+    [controlSize, isRunDropdownOpen, isRunDisabled, runTooltipContent]
   )
 
   if (hasMultipleTriggers) {
@@ -166,6 +172,7 @@ export function RunWorkflowSection({
 
   const runButton = (
     <Button
+      size={controlSize}
       variant="plain"
       isAriaDisabled={isRunDisabled}
       className={isRunDisabled ? styles.runActionDisabled : undefined}

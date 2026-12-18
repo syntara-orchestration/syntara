@@ -1,4 +1,4 @@
-import { Button, Icon } from '@patternfly/react-core'
+import { Button, Icon, type ButtonProps } from '@patternfly/react-core'
 import { RhUiPublishIcon } from '@patternfly/react-icons'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
@@ -13,6 +13,9 @@ type PublishWorkflowButtonProps = Readonly<{
   handleVerify: (onValid?: () => void) => void
   onPublishClick: () => void
   isStepEditorOpen?: boolean
+  controlSize?: ButtonProps['size']
+  /** Visible label. QoL floating toolbar uses a short label; classic header keeps the full phrase. */
+  label?: string
 }>
 
 export function PublishWorkflowButton({
@@ -25,6 +28,8 @@ export function PublishWorkflowButton({
   handleVerify,
   onPublishClick,
   isStepEditorOpen,
+  controlSize,
+  label = 'Publish workflow',
 }: PublishWorkflowButtonProps) {
   const hasErrors = validationErrorCount > 0
   const canPublish = canEdit && !hasNoSteps && !hasErrors && !isVerifying && !hasNoChanges && !isStepEditorOpen
@@ -46,9 +51,11 @@ export function PublishWorkflowButton({
   return (
     <DisabledWithTooltip isDisabled={!canPublish} content={tooltipContent} position="bottom">
       <Button
+        size={controlSize}
         variant="primary"
         isLoading={isVerifying}
         isAriaDisabled={!canPublish}
+        aria-label={label === 'Publish workflow' ? undefined : 'Publish workflow'}
         onClick={canPublish ? () => handleVerify(() => onPublishClick()) : undefined}
         icon={
           <Icon isInline>
@@ -57,7 +64,7 @@ export function PublishWorkflowButton({
         }
         iconPosition="start"
       >
-        Publish workflow
+        {label}
       </Button>
     </DisabledWithTooltip>
   )

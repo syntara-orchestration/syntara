@@ -79,3 +79,39 @@ export function handleTypeaheadChange({
   updateFilter(val)
   if (!isOpen) setIsOpen(true)
 }
+
+function isVisibleMenu(el: HTMLElement): boolean {
+  const style = window.getComputedStyle(el)
+  return style.display !== 'none' && style.visibility !== 'hidden'
+}
+
+/**
+ * Moves focus from the typeahead input into the open PatternFly Select menu so
+ * ArrowUp/ArrowDown can walk options (PF skips this for `variant="typeahead"`).
+ *
+ * Prefer the listbox controlled by an expanded toggle under `toggleRoot` (portal-safe
+ * via `aria-controls`) so we do not grab an unrelated visible listbox on the page.
+ */
+export function focusOpenTypeaheadMenuOption(key: 'ArrowDown' | 'ArrowUp', toggleRoot?: HTMLElement | null): void {
+  let menu: HTMLElement | null = null
+  if (toggleRoot) {
+    const expanded = toggleRoot.querySelector('[aria-expanded="true"]')
+    const controlsId = expanded?.getAttribute('aria-controls')
+    if (controlsId) {
+      const controlled = document.getElementById(controlsId)
+      if (controlled) menu = controlled
+    }
+  }
+  if (!menu) {
+    const menus = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]'))
+    menu = menus.find(isVisibleMenu) ?? menus.at(-1) ?? null
+  }
+  if (!menu) return
+
+  const focusableElements = Array.from(menu.querySelectorAll<HTMLElement>('li'))
+    .map((li) => li.querySelector<HTMLElement>('button:not(:disabled), a:not([aria-disabled="true"])'))
+    .filter((el): el is HTMLElement => el !== null)
+
+  const target = key === 'ArrowDown' ? focusableElements[0] : focusableElements.at(-1)
+  target?.focus()
+}
