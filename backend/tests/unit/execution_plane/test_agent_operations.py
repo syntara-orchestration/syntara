@@ -130,18 +130,19 @@ async def test_handler_dispatches_authorized_operation(monkeypatch: pytest.Monke
     ],
 )
 async def test_reserves_configured_call_budget(operation: str, limit_name: str, counter_name: str) -> None:
-    ctx = _context(input_data={limit_name: 2})
+    ctx = _context(input_data={limit_name: 200})
     session = SimpleNamespace(
         exec=AsyncMock(return_value=SimpleNamespace(rowcount=1)),
         commit=AsyncMock(),
     )
 
     await operations.AgentOperationCommandHandler._reserve_operation_budget(
-        cast("Any", session), _invocation(ctx), ctx, operation
+        cast("Any", session), _invocation(ctx), ctx, operation, attempt_number=1, turn_index=1
     )
 
     statement = session.exec.await_args.args[0]
     assert counter_name in str(statement)
+    assert 200 in statement.compile().params.values()
     session.commit.assert_awaited_once()
 
 
@@ -159,7 +160,7 @@ async def test_rejects_callback_when_configured_budget_is_exhausted(operation: s
 
     with pytest.raises(CommandResourceStateError):
         await operations.AgentOperationCommandHandler._reserve_operation_budget(
-            cast("Any", session), _invocation(ctx), ctx, operation
+            cast("Any", session), _invocation(ctx), ctx, operation, attempt_number=1, turn_index=1
         )
 
     session.commit.assert_not_awaited()
@@ -170,16 +171,54 @@ async def test_rejects_callback_when_configured_budget_is_exhausted(operation: s
     ("operation", "limit_name"),
     [("model", "max_model_calls"), ("tool", "max_tool_calls")],
 )
-async def test_zero_budget_means_unlimited(operation: str, limit_name: str) -> None:
+async def test_zero_budget_tracks_progress_without_limiting_calls(operation: str, limit_name: str) -> None:
     ctx = _context(input_data={limit_name: 0})
-    session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
+    session = cast("Any", SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(rowcount=1)), commit=AsyncMock()))
 
     await operations.AgentOperationCommandHandler._reserve_operation_budget(
-        cast("Any", session), _invocation(ctx), ctx, operation
+        cast("Any", session), _invocation(ctx), ctx, operation, attempt_number=1, turn_index=1
     )
 
-    session.exec.assert_not_awaited()
-    session.commit.assert_not_awaited()
+    statement = session.exec.await_args.args[0]
+    assert "agent_operation_attempt" in str(statement)
+    assert "model_call_count" not in str(statement.whereclause)
+    assert "tool_call_count" not in str(statement.whereclause)
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_call_budget_allows_turn_indices_above_previous_server_cap() -> None:
+    ctx = _context(input_data={"max_model_calls": 0})
+    session = cast("Any", SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(rowcount=1)), commit=AsyncMock()))
+
+    await operations.AgentOperationCommandHandler._reserve_operation_budget(
+        cast("Any", session), _invocation(ctx), ctx, "model", attempt_number=1, turn_index=101
+    )
+
+    statement = session.exec.await_args.args[0]
+    assert 101 in statement.compile().params.values()
+
+
+@pytest.mark.asyncio
+async def test_rejects_duplicate_operation_attempt() -> None:
+    ctx = _context(input_data={"max_model_calls": 4})
+    session = SimpleNamespace(
+        exec=AsyncMock(side_effect=[SimpleNamespace(rowcount=1), SimpleNamespace(rowcount=0)]),
+        commit=AsyncMock(),
+    )
+    invocation = _invocation(ctx)
+
+    await operations.AgentOperationCommandHandler._reserve_operation_budget(
+        cast("Any", session), invocation, ctx, "model", attempt_number=1, turn_index=1
+    )
+    with pytest.raises(CommandResourceStateError):
+        await operations.AgentOperationCommandHandler._reserve_operation_budget(
+            cast("Any", session), invocation, ctx, "model", attempt_number=1, turn_index=1
+        )
+
+    assert session.exec.await_count == 2
+    session.commit.assert_awaited_once()
+    assert "last_model_turn_index" in str(session.exec.await_args_list[0].args[0])
 
 
 @pytest.mark.asyncio
@@ -189,7 +228,7 @@ async def test_rejects_invalid_call_budget() -> None:
 
     with pytest.raises(CommandResourceStateError):
         await operations.AgentOperationCommandHandler._reserve_operation_budget(
-            cast("Any", session), _invocation(ctx), ctx, "model"
+            cast("Any", session), _invocation(ctx), ctx, "model", attempt_number=1, turn_index=1
         )
 
 
@@ -341,9 +380,15 @@ async def test_resolve_operation_dispatches_and_closes_provider_client(
     mock = AsyncMock(return_value={"content": "ok"})
     method = "_model_turn" if operation == "agent.model.turn" else "_mcp_call"
     monkeypatch.setattr(handler, method, mock)
-    payload = _operation(work_item_id=uuid4(), invocation_id=invocation.id, operation=operation)
+    payload = _operation(
+        work_item_id=uuid4(),
+        invocation_id=invocation.id,
+        operation=operation,
+        payload={"turn_index": 1},
+    )
+    session = cast("Any", SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(rowcount=1)), commit=AsyncMock()))
 
-    result = await handler._resolve_operation(cast("Any", SimpleNamespace()), invocation, ctx, payload)
+    result = await handler._resolve_operation(session, invocation, ctx, payload, attempt_number=1)
 
     assert result == {"content": "ok"}
     mock.assert_awaited_once()
@@ -365,6 +410,7 @@ async def test_resolve_operation_rejects_uninitialized_and_unknown_operation(
             invocation,
             ctx,
             _operation(work_item_id=uuid4(), invocation_id=invocation.id),
+            attempt_number=1,
         )
 
     http_client = SimpleNamespace(aclose=AsyncMock())
@@ -374,7 +420,13 @@ async def test_resolve_operation_rejects_uninitialized_and_unknown_operation(
     payload_values["operation"] = "other"
     payload = AgentOperation.model_construct(**payload_values)
     with pytest.raises(CommandResourceStateError):
-        await handler._resolve_operation(cast("Any", SimpleNamespace()), invocation, ctx, payload)
+        await handler._resolve_operation(
+            cast("Any", SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(rowcount=1)), commit=AsyncMock())),
+            invocation,
+            ctx,
+            payload,
+            attempt_number=1,
+        )
     http_client.aclose.assert_awaited_once()
 
 
@@ -471,7 +523,7 @@ async def test_model_turn_without_selected_tools_does_not_bind_empty_list(monkey
 
 
 @pytest.mark.asyncio
-async def test_model_turn_preserves_long_text_returned_by_provider_callback(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_model_turn_rejects_oversized_assistant_content(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _context()
     invocation = _invocation(ctx)
     long_answer = "x" * 10_001
@@ -481,16 +533,14 @@ async def test_model_turn_preserves_long_text_returned_by_provider_callback(monk
     monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
 
-    result = await operations.AgentOperationCommandHandler._model_turn(
-        cast("ChatOpenAI", llm),
-        [],
-        ctx,
-        invocation,
-        {"turn_index": 1, "messages": [{"role": "user", "content": "Return a long answer"}]},
-    )
-
-    assert result["content"] == long_answer
-    assert result["assistant_message"]["content"] == long_answer
+    with pytest.raises(CommandResourceStateError):
+        await operations.AgentOperationCommandHandler._model_turn(
+            cast("ChatOpenAI", llm),
+            [],
+            ctx,
+            invocation,
+            {"turn_index": 1, "messages": [{"role": "user", "content": "Return a long answer"}]},
+        )
 
 
 @pytest.mark.asyncio
@@ -669,6 +719,37 @@ async def test_mcp_call_runs_selected_tool_and_preserves_result_text() -> None:
         activity_id=ctx.activity_id,
         activity_name=ctx.activity_name,
     )
+
+
+@pytest.mark.asyncio
+async def test_mcp_call_enforces_serialized_argument_size_boundary() -> None:
+    handler = operations.AgentOperationCommandHandler()
+    ctx = _context()
+    invocation = _invocation(ctx)
+
+    async def call_with_arguments(arguments: dict[str, object]) -> object:
+        tool_node = SimpleNamespace(
+            ainvoke=AsyncMock(
+                return_value={"messages": [ToolMessage(content="done", tool_call_id="call-1", name="lookup")]}
+            )
+        )
+        orchestration = SimpleNamespace(_create_tool_node=MagicMock(return_value=tool_node))
+        return await handler._mcp_call(
+            cast("OrchestrationService", orchestration),
+            [_tool()],
+            invocation,
+            ctx,
+            {"handle": "tool-1", "arguments": arguments, "tool_call_id": "call-1", "turn_index": 1},
+        )
+
+    exact_boundary: dict[str, object] = {"x": "a" * (operations._MAX_TOOL_ARGUMENTS_BYTES - 8)}
+    result = await call_with_arguments(exact_boundary)
+    assert isinstance(result, dict)
+    assert result["content"] == "done"
+
+    oversized: dict[str, object] = {"x": "a" * (operations._MAX_TOOL_ARGUMENTS_BYTES - 7)}
+    with pytest.raises(CommandResourceStateError):
+        await call_with_arguments(oversized)
 
 
 @pytest.mark.asyncio

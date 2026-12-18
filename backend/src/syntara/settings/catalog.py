@@ -630,7 +630,8 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
         value_type=SettingValueType.INTEGER,
         default_value=0,
         description=(
-            "Global maximum number of model calls for one task-agent run. A step-level value overrides this setting."
+            "Configured maximum number of model calls for one task-agent run. "
+            "A step-level value overrides this setting."
         ),
         helper_text="0 = no limit. Minimum: 0.",
         validation_schema={"min": 0},
@@ -642,7 +643,7 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
         value_type=SettingValueType.INTEGER,
         default_value=0,
         description=(
-            "Global maximum total number of MCP tool calls for one task-agent run. "
+            "Configured maximum total number of MCP tool calls for one task-agent run. "
             "A step-level value overrides this setting."
         ),
         helper_text="0 = no limit. Minimum: 0.",

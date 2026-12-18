@@ -31,6 +31,8 @@ from sqlalchemy.engine import URL, make_url
 from syntara.core.constants import RequestLimits, RetrieverServiceDefaults
 from syntara.core.exceptions import SafeValueError
 
+DEFAULT_AGENT_RUNTIME_IMAGE = "quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel"
+
 # =============================================================================
 # LLM Provider Configuration
 # =============================================================================
@@ -1781,15 +1783,6 @@ class WorkflowClientSettings(BaseSettings):
         ge=0,
     )
 
-    agent_runtime_image: str = Field(
-        default="quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel",
-        description=(
-            "Container image reference seeded for the AO Task Agent Action. Overrides the packaged "
-            "development default must use a customer-controlled registry reference pinned by sha256 digest."
-        ),
-        min_length=1,
-    )
-
     workflow_client_initial_backoff_seconds: float = Field(
         default=1.0,
         description="Initial delay before first retry in seconds",
@@ -1858,12 +1851,6 @@ class WorkflowClientSettings(BaseSettings):
                 f"must be >= workflow_client_initial_backoff_seconds ({self.workflow_client_initial_backoff_seconds})"
             )
             raise SafeValueError(msg)
-        packaged_default = "quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel"
-        if self.agent_runtime_image != packaged_default and not re.fullmatch(
-            r"[^@\s]+@sha256:[0-9a-f]{64}", self.agent_runtime_image
-        ):
-            message = "APP_AGENT_RUNTIME_IMAGE must use an immutable sha256 digest"
-            raise SafeValueError(message)
         return self
 
 

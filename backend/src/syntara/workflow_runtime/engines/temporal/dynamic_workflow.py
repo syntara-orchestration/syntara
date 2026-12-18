@@ -118,9 +118,9 @@ def _use_aap_workflow_ep_dispatch() -> bool:
     The Execution Plane is the only supported executor for AAP workflow
     nodes: every new history dispatches to it. Pre-patch histories keep the
     legacy in-process activity so the scheduled Activity type matches the
-    existing history (replay determinism). The patch marker is recorded in
-    each new history by ``workflow.patched``, so a code rollback replays
-    patched histories deterministically as well.
+    existing history (replay determinism). The patch marker lets new code
+    replay old histories. It does not let old code replay histories created by
+    this version, so rollback requires draining those workflow executions.
     """
     if not workflow.in_workflow():
         return True
