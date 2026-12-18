@@ -1535,7 +1535,58 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             previous_definition=live_definition,
         )
 
-    async def publish_workflow_version(  # noqa: C901, PLR0912, PLR0915
+    async def _heal_empty_tool_selection_version(
+        self, workflow: Workflow, target_version: WorkflowVersion
+    ) -> WorkflowVersion:
+        """Return the version to publish, healing an empty SELECTED tool strategy first.
+
+        Publishing a version saved before the empty-SELECTED healing existed:
+        rewrite the broken shape into a new version instead of failing with
+        a misleading schema finding. The non-mutating detector keeps healthy
+        publishes copy-free; the deepcopy protects the stored version, which
+        is an immutable snapshot.
+        """
+        stored_definition = target_version.workflow_definition
+        if not (isinstance(stored_definition, dict) and has_empty_tool_selection(stored_definition)):
+            return target_version
+        healed_definition = deepcopy(stored_definition)
+        canonicalize_empty_tool_selections(healed_definition)
+        return await self._create_and_flush_version(
+            workflow,
+            target_version,
+            healed_definition,
+            "Heal empty tool selection strategy",
+        )
+
+    async def _validate_inline_publish_definition(
+        self,
+        workflow_definition: dict[str, Any] | None,
+        project_id: UUID | None,
+        previous_definition: dict[str, Any] | None,
+    ) -> list[ValidationFinding]:
+        """Validate an inline definition published atomically, returning stale tool findings.
+
+        Nothing to check (and no findings) without an inline definition or a project.
+        At this point the target version already holds the new definition, so a
+        diff-based previous credential set would be empty and skip the check: all
+        credentials in the new definition are candidates for the credential:use check
+        (safe and correct).
+        """
+        if workflow_definition is None or project_id is None:
+            return []
+        await self._validate_credential_references(workflow_definition, project_id)
+        await self._validate_credential_binding_recipes(workflow_definition)
+        await self._validate_no_secret_url_conflicts(workflow_definition)
+        return await validate_workflow_references(
+            self.session,
+            workflow_definition,
+            project_id,
+            user=self.user,
+            evaluator=self.opa_client,
+            previous_definition=previous_definition,
+        )
+
+    async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
         version: int,
@@ -1577,21 +1628,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 workflow, target_version, workflow_definition, change_description
             )
         else:
-            # Publishing a version saved before the empty-SELECTED healing existed:
-            # rewrite the broken shape into a new version instead of failing with
-            # a misleading schema finding. The non-mutating detector keeps healthy
-            # publishes copy-free; the deepcopy protects the stored version, which
-            # is an immutable snapshot.
-            stored_definition = target_version.workflow_definition
-            if isinstance(stored_definition, dict) and has_empty_tool_selection(stored_definition):
-                healed_definition = deepcopy(stored_definition)
-                canonicalize_empty_tool_selections(healed_definition)
-                target_version = await self._create_and_flush_version(
-                    workflow,
-                    target_version,
-                    healed_definition,
-                    "Heal empty tool selection strategy",
-                )
+            target_version = await self._heal_empty_tool_selection_version(workflow, target_version)
 
         definition = target_version.workflow_definition
         system_cof = await get_system_continue_on_failure()
@@ -1603,24 +1640,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
 
-        stale_tool_findings: list[ValidationFinding] = []
-        if workflow_definition is not None and workflow.project_id is not None:
-            # Inline definition provided (atomic save-and-publish). At this point
-            # target_version already points to the newly created version, so its
-            # workflow_definition equals workflow_definition — diff-based previous_cred_ids
-            # would be empty and skip the check. Pass None to treat all credentials in the
-            # new definition as candidates for the credential:use check (safe and correct).
-            await self._validate_credential_references(workflow_definition, workflow.project_id)
-            await self._validate_credential_binding_recipes(workflow_definition)
-            await self._validate_no_secret_url_conflicts(workflow_definition)
-            stale_tool_findings = await validate_workflow_references(
-                self.session,
-                workflow_definition,
-                workflow.project_id,
-                user=self.user,
-                evaluator=self.opa_client,
-                previous_definition=previous_definition,
-            )
+        stale_tool_findings = await self._validate_inline_publish_definition(
+            workflow_definition, workflow.project_id, previous_definition
+        )
 
         await self._validate_publish_account_bindings(workflow, target_version)
 
