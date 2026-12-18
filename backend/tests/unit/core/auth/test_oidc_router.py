@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.responses import RedirectResponse
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 
 from syntara.audit.dispatcher import AuditEventDispatcher
@@ -306,6 +307,7 @@ class TestOidcAuthorize:
 
         assert response.status_code == 302
         assert response.headers["location"] == "https://idp.example.com/oauth/authorize?..."
+        assert "X-API-Deprecation-Notice" not in response.headers
         mock_svc.store_oidc_state.assert_called_once_with(
             provider_id=provider.id,
             nonce="nonce-xyz",
@@ -396,6 +398,18 @@ class TestOidcAuthorize:
 
         call_kwargs = mock_svc.build_authorization_url.call_args.kwargs
         assert call_kwargs["redirect_uri"] == "https://app.example.com/auth/callback"
+
+    @pytest.mark.asyncio
+    async def test_link_flow_includes_deprecation_notice(self) -> None:
+        """The compatibility link flow should advertise its deprecation."""
+        provider_id = uuid4()
+        response = RedirectResponse("https://idp.example.com/authorize", status_code=302)
+
+        with patch("syntara.auth.router._build_oidc_authorize_redirect", AsyncMock(return_value=response)):
+            result = await oidc_authorize(provider_id, _make_request(), AsyncMock(), flow="link")
+
+        assert result.headers["X-API-Deprecation-Notice"]
+        assert result.headers["Link"].endswith('; rel="deprecation"')
 
 
 # =============================================================================
@@ -1358,6 +1372,7 @@ class TestResolveOidcUser:
         with pytest.raises(OIDCError, match="already associated with an existing account") as exc_info:
             await _resolve_oidc_user(db, user_claims, provider)
         assert exc_info.value.error_code == OIDCErrorCode.EMAIL_ALREADY_LINKED
+        assert "identity linking is deprecated and unsupported" in str(exc_info.value)
 
     @pytest.mark.asyncio
     async def test_raises_when_no_sub_claim(self) -> None:
@@ -2502,6 +2517,8 @@ class TestOidcCallbackLinkFlow:
 
         assert response.status_code == 302
         assert "/settings/identities" in response.headers["location"]
+        assert "deprecated and unsupported" in response.headers["X-API-Deprecation-Notice"]
+        assert response.headers["Link"].endswith('; rel="deprecation"')
 
     @pytest.mark.asyncio
     async def test_link_flow_error_redirects_with_link_error(self) -> None:
@@ -2535,6 +2552,7 @@ class TestOidcCallbackLinkFlow:
         location = response.headers["location"]
         assert "link_error=" in location
         assert "settings/identities" in location
+        assert "deprecated and unsupported" in response.headers["X-API-Deprecation-Notice"]
 
     @pytest.mark.asyncio
     async def test_unexpected_exception_returns_generic_error(self) -> None:
