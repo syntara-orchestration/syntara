@@ -26,6 +26,7 @@ from syntara.credentials.models.credential_type import CredentialType
 from syntara.credentials.services.credential_service import (
     CredentialService,
     _extract_credential_node_names,
+    _get_node_credential_ids,
     _get_secret_field_ids,
     _mask_all_secrets,
     _validate_field_constraints,
@@ -384,8 +385,9 @@ class TestGetCredential:
         mock_session.exec.return_value = mock_result
 
         service = CredentialService(mock_session, mock_user, mock_secret_service)
+        credential_id = uuid4()
         with pytest.raises(CredentialNotFoundError):
-            await service.get_credential(uuid4())
+            await service.get_credential(credential_id)
 
 
 class TestUpdateCredential:
@@ -1626,6 +1628,47 @@ class TestFetchLatestExecutions:
         result = await service._fetch_latest_executions([uuid4()])
 
         assert result == {}
+
+
+def test_extract_credential_node_names_includes_extra_var_credentials() -> None:
+    credential_id = uuid4()
+    definition = {
+        "nodes": [
+            {
+                "id": "aap_job",
+                "name": "Run survey JT",
+                "type": "aap_job_template",
+                "parameters": {
+                    "job_template_id": 8,
+                    "extra_var_credentials": {"var2": str(credential_id)},
+                },
+            },
+            {
+                "id": "other",
+                "name": "Other",
+                "type": "aap_job_template",
+                "parameters": {
+                    "job_template_id": 9,
+                    "extra_var_credentials": {"var2": str(uuid4())},
+                },
+            },
+        ]
+    }
+
+    assert _extract_credential_node_names(definition, str(credential_id)) == ["Run survey JT"]
+
+
+@pytest.mark.parametrize("malformed_bindings", ["${trigger.bindings}", ["not", "a", "map"], 7])
+def test_get_node_credential_ids_ignores_non_dict_extra_var_credentials(malformed_bindings: object) -> None:
+    """A malformed binding map must not crash usage lookups or hide the node's other references."""
+    credential_id = str(uuid4())
+    node = {
+        "id": "aap_job",
+        "type": "aap_job_template",
+        "parameters": {"credential_id": credential_id, "extra_var_credentials": malformed_bindings},
+    }
+
+    assert _get_node_credential_ids(node) == {credential_id}
 
 
 def test_extract_credential_node_names_includes_credential_bindings() -> None:

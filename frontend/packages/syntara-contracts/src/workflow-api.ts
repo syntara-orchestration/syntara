@@ -1588,6 +1588,13 @@ export interface components {
         [key: string]: unknown
       }
       /**
+       * Extra Var Credentials
+       * @description Map of extra_vars variable name to Syntara credential UUID. At launch the variable's value is resolved from the credential, so stored inputs, API responses and audit events only ever show it redacted. A bound variable must not also carry a literal value in extra_vars.
+       */
+      extra_var_credentials?: {
+        [key: string]: string
+      }
+      /**
        * Limit
        * @description Limit job execution to specific hosts
        */
@@ -1714,6 +1721,13 @@ export interface components {
        */
       extra_vars?: {
         [key: string]: unknown
+      }
+      /**
+       * Extra Var Credentials
+       * @description Map of extra_vars variable name to Syntara credential UUID. At launch the variable's value is resolved from the credential, so stored inputs, API responses and audit events only ever show it redacted. A bound variable must not also carry a literal value in extra_vars.
+       */
+      extra_var_credentials?: {
+        [key: string]: string
       }
       /**
        * Limit

@@ -1179,3 +1179,93 @@ class TestCredentialLeakageRegression:
 
             # The activity result MUST still contain the harmless stats artifact
             assert result["output"]["artifacts"]["stats"]["deployed"] == 5
+
+
+class TestLaunchBodySecretExtraVars:
+    """Credential-backed extra_vars reach the workflow job launch payload."""
+
+    @pytest.mark.asyncio
+    async def test_secret_values_override_literals_in_launch_body(self, mock_activity_context: object) -> None:
+        launch_response = create_http_response(200, {"id": 888, "url": "/api/v2/workflow_jobs/888/"})
+        status_response = create_workflow_workflow_job_status_response(workflow_job_id=888)
+        post_mock = AsyncMock(return_value=launch_response)
+
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+        ):
+            activity_config = build_activity_config(
+                workflow_job_template_id=7,
+                extra_vars={"version": "1.0.0"},
+                extra_var_credentials={"var2": "550e8400-e29b-41d4-a716-446655440001"},
+            )
+            activity_config["_resolved_extra_var_credentials"] = {"var2": "s3cret-answer"}
+
+            await execute_aap_workflow_job_template_activity(activity_config, None)
+
+        launch_body = post_mock.call_args.kwargs["json"]
+        assert launch_body["extra_vars"] == {"version": "1.0.0", "var2": "s3cret-answer"}
+        assert "extra_var_credentials" not in launch_body
+        assert "_resolved_extra_var_credentials" not in launch_body
+
+    @pytest.mark.asyncio
+    async def test_secret_values_present_without_literal_extra_vars(self, mock_activity_context: object) -> None:
+        launch_response = create_http_response(200, {"id": 888, "url": "/api/v2/workflow_jobs/888/"})
+        status_response = create_workflow_workflow_job_status_response(workflow_job_id=888)
+        post_mock = AsyncMock(return_value=launch_response)
+
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+        ):
+            activity_config = build_activity_config(
+                workflow_job_template_id=7,
+                extra_var_credentials={"var2": "550e8400-e29b-41d4-a716-446655440001"},
+            )
+            activity_config["_resolved_extra_var_credentials"] = {"var2": "s3cret-answer"}
+
+            await execute_aap_workflow_job_template_activity(activity_config, None)
+
+        launch_body = post_mock.call_args.kwargs["json"]
+        assert launch_body["extra_vars"] == {"var2": "s3cret-answer"}
+
+    @pytest.mark.asyncio
+    async def test_launch_logging_does_not_leak_secret_values(self, mock_activity_context: object) -> None:
+        from structlog.testing import capture_logs
+
+        launch_response = create_http_response(200, {"id": 888, "url": "/api/v2/workflow_jobs/888/"})
+        status_response = create_workflow_workflow_job_status_response(workflow_job_id=888)
+        post_mock = AsyncMock(return_value=launch_response)
+
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+            capture_logs() as logs,
+        ):
+            activity_config = build_activity_config(workflow_job_template_id=7)
+            activity_config["_resolved_extra_var_credentials"] = {"var2": "s3cret-answer"}
+
+            await execute_aap_workflow_job_template_activity(activity_config, None)
+
+        for event in logs:
+            assert "s3cret-answer" not in str(event), f"secret leaked in log event: {event}"
+
+    @pytest.mark.asyncio
+    async def test_config_validation_failure_does_not_log_secret(self, mock_activity_context: object) -> None:
+        """Pydantic's input repr must never echo the side channel into logs."""
+        from structlog.testing import capture_logs
+        from temporalio.exceptions import ApplicationError
+
+        with capture_logs() as logs, pytest.raises(ApplicationError):
+            # Built raw: the model must be invalid inside the activity's validation
+            # while the dict itself carries the side channel.
+            activity_config = {
+                "workflow_job_template_id": -1,
+                "_resolved_integration": _DEFAULT_RESOLVED_INTEGRATION,
+                "_resolved_extra_var_credentials": {"var2": "s3cret-answer"},
+            }
+
+            await execute_aap_workflow_job_template_activity(activity_config, None)
+
+        for event in logs:
+            assert "s3cret-answer" not in str(event), f"secret leaked in log event: {event}"

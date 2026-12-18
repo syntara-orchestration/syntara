@@ -11,14 +11,17 @@ Covers _check_credential_use_permission and _validate_credential_project_scope:
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.core.exceptions import SafeValueError
+from syntara.workflow_core.constants import SECRET_VALUE_CREDENTIAL_TYPE_NAME
 from syntara.workflows.services.workflow_service import WorkflowService
+
+_PROJECT_ID = UUID("6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f")
 
 
 def _make_service(
@@ -189,11 +192,12 @@ class TestValidateCredentialProjectScope:  # noqa: D101
         infrastructure.all.return_value = [cred_id]
         session.exec.side_effect = [in_project, infrastructure]
 
+        definition = self._def_with_cred(str(cred_id))
         with (
             patch("syntara.workflows.services.workflow_service.authorize") as authorize,
             pytest.raises(SafeValueError, match="reserved for platform infrastructure"),
         ):
-            await svc._validate_credential_project_scope(self._def_with_cred(str(cred_id)), project_id=project_id)
+            await svc._validate_credential_project_scope(definition, project_id=project_id)
 
         authorize.assert_not_called()
 
@@ -207,6 +211,10 @@ class TestExtractCredentialIds:
             ({"credential_id": "cred-node"}, {"cred-node"}),
             ({"integration_connections": [{"credential_id": "cred-conn"}]}, {"cred-conn"}),
             ({"credential_bindings": [{"credential_ref": "cred-binding"}]}, {"cred-binding"}),
+            ({"extra_var_credentials": {"var2": "cred-bound-var"}}, {"cred-bound-var"}),
+            # Template expressions are resolved at runtime; the save-time DB scope
+            # check cannot resolve them, so they are not collected.
+            ({"extra_var_credentials": {"var2": "${trigger.cred}"}}, set()),
         ],
     )
     def test_extracts_each_reference_shape(self, node_parameters: dict[str, object], expected: set[str]) -> None:
@@ -248,6 +256,16 @@ class TestExtractCredentialIds:
 
         assert WorkflowService._extract_credential_ids(definition) == set()
 
+    @pytest.mark.parametrize("malformed_bindings", ["${trigger.bindings}", ["not", "a", "map"], 7])
+    def test_ignores_non_dict_extra_var_credentials(self, malformed_bindings: object) -> None:
+        definition = {
+            "nodes": [
+                {"id": "n1", "parameters": {"credential_id": "cred-node", "extra_var_credentials": malformed_bindings}}
+            ]
+        }
+
+        assert WorkflowService._extract_credential_ids(definition) == {"cred-node"}
+
 
 class TestValidateCredentialBindingRecipes:  # noqa: D101
     @staticmethod
@@ -278,6 +296,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
     async def test_rejects_recipe_unreachable_from_plugin(self) -> None:
         svc, _session = _make_service()
 
+        definition = self._definition("other.plugin.token")
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
@@ -289,7 +308,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
             ),
             pytest.raises(SafeValueError, match=r"Node 'Run script'.*other\.plugin\.token"),
         ):
-            await svc._validate_credential_binding_recipes(self._definition("other.plugin.token"))
+            await svc._validate_credential_binding_recipes(definition)
 
     @pytest.mark.asyncio
     async def test_accepts_recipe_reachable_from_plugin(self) -> None:
@@ -343,6 +362,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
     async def test_rejects_bindings_when_plugin_has_no_recipes(self) -> None:
         svc, _session = _make_service()
 
+        definition = self._definition("future.plugin.token")
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
@@ -354,12 +374,13 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
             ),
             pytest.raises(SafeValueError, match=r"Node 'Run script'.*future\.plugin\.token"),
         ):
-            await svc._validate_credential_binding_recipes(self._definition("future.plugin.token"))
+            await svc._validate_credential_binding_recipes(definition)
 
     @pytest.mark.asyncio
     async def test_rejects_bindings_when_plugin_is_not_registered(self) -> None:
         svc, _session = _make_service()
 
+        definition = self._definition("future.plugin.token")
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
@@ -367,12 +388,13 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
             ),
             pytest.raises(SafeValueError, match="no registered Execution Plane plugin"),
         ):
-            await svc._validate_credential_binding_recipes(self._definition("future.plugin.token"))
+            await svc._validate_credential_binding_recipes(definition)
 
     @pytest.mark.asyncio
     async def test_rejects_bindings_when_plugin_contract_is_invalid(self) -> None:
         svc, _session = _make_service()
 
+        definition = self._definition("future.plugin.token")
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
@@ -384,7 +406,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
             ),
             pytest.raises(SafeValueError, match="invalid Execution Plane plugin contract"),
         ):
-            await svc._validate_credential_binding_recipes(self._definition("future.plugin.token"))
+            await svc._validate_credential_binding_recipes(definition)
 
 
 class TestCredentialBindingRecipeValidationPaths:
@@ -398,6 +420,7 @@ class TestCredentialBindingRecipeValidationPaths:
         validator = MagicMock()
         validator.collect_findings.return_value = MagicMock(error_count=0, warning_count=0, findings=[])
 
+        project_id = uuid4()
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", validator),
             patch("syntara.core.queries.project_queries.assert_project_alive", AsyncMock()),
@@ -406,7 +429,7 @@ class TestCredentialBindingRecipeValidationPaths:
             patch.object(svc, "_validate_credential_binding_recipes", AsyncMock(side_effect=sentinel)),
             pytest.raises(RuntimeError, match="credential recipe validation invoked"),
         ):
-            await svc.create_workflow("workflow", None, {}, definition, uuid4())
+            await svc.create_workflow("workflow", None, {}, definition, project_id)
 
     @pytest.mark.asyncio
     async def test_create_workflow_version_validates_binding_recipes(self) -> None:
@@ -441,6 +464,7 @@ class TestCredentialBindingRecipeValidationPaths:
         validator = MagicMock()
         validator.collect_findings.return_value = MagicMock(error_count=0, warning_count=0, findings=[])
 
+        workflow_id = uuid4()
         with (
             patch.object(svc, "_get_workflow_for_update", AsyncMock(return_value=workflow)),
             patch.object(svc, "_check_expected_version", AsyncMock()),
@@ -452,7 +476,7 @@ class TestCredentialBindingRecipeValidationPaths:
             patch.object(svc, "_validate_credential_binding_recipes", AsyncMock(side_effect=sentinel)),
             pytest.raises(RuntimeError, match="credential recipe validation invoked"),
         ):
-            await svc.publish_workflow_version(uuid4(), version=1, workflow_definition=definition)
+            await svc.publish_workflow_version(workflow_id, version=1, workflow_definition=definition)
 
 
 class TestPublishWorkflowVersionCredentialCheck:  # noqa: D101
@@ -616,3 +640,187 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
         }
         with pytest.raises(SafeValueError, match="Slack hook"):
             await svc._validate_no_secret_url_conflicts(definition)
+
+
+class TestValidateExtraVarCredentials:
+    """Save-time checks for AAP extra_var_credentials bindings."""
+
+    @staticmethod
+    def _definition(bindings: object, *, node_type: str = "aap_job_template") -> dict[str, object]:
+        return {
+            "schema_version": "2.1.0",
+            "nodes": [
+                {
+                    "id": "n1",
+                    "name": "Run survey JT",
+                    "type": node_type,
+                    "parameters": {"job_template_id": 8, "extra_var_credentials": bindings},
+                }
+            ],
+            "edges": [],
+            "triggers": [],
+        }
+
+    @staticmethod
+    def _rows(session: AsyncMock, rows: list[tuple[object, str]]) -> None:
+        db_result = MagicMock()
+        db_result.all.return_value = rows
+        session.exec.return_value = db_result
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("node_type", ["aap_job_template", "aap_workflow_job_template"])
+    async def test_rejects_credential_of_another_type(self, node_type: str) -> None:
+        cred_id = uuid4()
+        svc, session = _make_service()
+        self._rows(session, [(cred_id, "Bearer Token")])
+
+        definition = self._definition({"var2": str(cred_id)}, node_type=node_type)
+        with pytest.raises(SafeValueError, match="var2"):
+            await svc._validate_extra_var_credentials(definition, project_id=_PROJECT_ID)
+
+    @pytest.mark.asyncio
+    async def test_accepts_secret_value_credentials_in_one_query(self) -> None:
+        cred_a, cred_b = uuid4(), uuid4()
+        svc, session = _make_service()
+        self._rows(session, [(cred_a, SECRET_VALUE_CREDENTIAL_TYPE_NAME), (cred_b, SECRET_VALUE_CREDENTIAL_TYPE_NAME)])
+
+        await svc._validate_extra_var_credentials(
+            self._definition({"var2": str(cred_a), "other": str(cred_b)}), project_id=_PROJECT_ID
+        )
+
+        assert session.exec.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_type_query_is_limited_to_the_workflow_project(self) -> None:
+        """Another project's credential must not reveal its type: it is left to the scope check."""
+        svc, session = _make_service()
+        self._rows(session, [])
+
+        await svc._validate_extra_var_credentials(self._definition({"var2": str(uuid4())}), project_id=_PROJECT_ID)
+
+        statement = session.exec.await_args.args[0]
+        compiled = statement.compile()
+        assert "credentials.project_id" in str(compiled)
+        assert _PROJECT_ID in compiled.params.values()
+
+    @pytest.mark.asyncio
+    async def test_unknown_credential_left_to_project_scope_check(self) -> None:
+        """Missing credentials get the generic scope error, not a type error that confirms existence."""
+        svc, session = _make_service()
+        self._rows(session, [])
+
+        await svc._validate_extra_var_credentials(self._definition({"var2": str(uuid4())}), project_id=_PROJECT_ID)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "bindings",
+        [
+            pytest.param({"var2": "${trigger.credential_id}"}, id="template-value"),
+            pytest.param({"var2": "not-a-uuid"}, id="non-uuid-value"),
+            pytest.param({" var2 ": "550e8400-e29b-41d4-a716-446655440001"}, id="padded-name"),
+            pytest.param({"": "550e8400-e29b-41d4-a716-446655440001"}, id="empty-name"),
+            pytest.param("${trigger.bindings}", id="whole-field-template"),
+            pytest.param(["550e8400-e29b-41d4-a716-446655440001"], id="list"),
+        ],
+    )
+    async def test_rejects_invalid_shapes_before_querying(self, bindings: object) -> None:
+        svc, session = _make_service()
+
+        definition = self._definition(bindings)
+        with pytest.raises(SafeValueError, match="extra_var_credentials"):
+            await svc._validate_extra_var_credentials(definition, project_id=_PROJECT_ID)
+
+        session.exec.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_ignores_non_aap_nodes_and_empty_maps(self) -> None:
+        svc, session = _make_service()
+        definition = self._definition({})
+        definition["nodes"].append(  # type: ignore[attr-defined]
+            {"id": "n2", "type": "http_request", "parameters": {"extra_var_credentials": "ignored"}}
+        )
+
+        await svc._validate_extra_var_credentials(definition, project_id=_PROJECT_ID)
+
+        session.exec.assert_not_awaited()
+
+
+class TestExtraVarCredentialValidationPaths:
+    """All workflow save and inline-publish paths run the binding check before the scope check."""
+
+    _SENTINEL_MESSAGE = "extra var credential validation invoked"
+
+    def _binding_check(self) -> AsyncMock:
+        return AsyncMock(side_effect=RuntimeError(self._SENTINEL_MESSAGE))
+
+    @staticmethod
+    def _validator() -> MagicMock:
+        validator = MagicMock()
+        validator.collect_findings.return_value = MagicMock(error_count=0, warning_count=0, findings=[])
+        return validator
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_validates_extra_var_credentials(self) -> None:
+        svc, _session = _make_service()
+        definition = TestValidateExtraVarCredentials._definition({"var2": str(uuid4())})
+        scope_check = AsyncMock()
+
+        project_id = uuid4()
+        with (
+            patch("syntara.workflows.services.workflow_service.workflow_validator", self._validator()),
+            patch("syntara.core.queries.project_queries.assert_project_alive", AsyncMock()),
+            patch.object(svc.session, "get", AsyncMock(return_value=None)),
+            patch.object(svc, "_validate_credential_project_scope", scope_check),
+            patch.object(svc, "_validate_extra_var_credentials", self._binding_check()),
+            pytest.raises(RuntimeError, match=self._SENTINEL_MESSAGE),
+        ):
+            await svc.create_workflow("workflow", None, {}, definition, project_id)
+
+        scope_check.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_version_validates_extra_var_credentials(self) -> None:
+        svc, _session = _make_service()
+        workflow = MagicMock()
+        workflow.project_id = uuid4()
+        workflow.current_version = 1
+        definition = TestValidateExtraVarCredentials._definition({"var2": str(uuid4())})
+        scope_check = AsyncMock()
+
+        with (
+            patch("syntara.workflows.services.workflow_service.workflow_validator", self._validator()),
+            patch.object(svc, "_get_version_or_none", AsyncMock(return_value=None)),
+            patch.object(svc, "_validate_credential_project_scope", scope_check),
+            patch.object(svc, "_validate_extra_var_credentials", self._binding_check()),
+            pytest.raises(RuntimeError, match=self._SENTINEL_MESSAGE),
+        ):
+            await svc.create_workflow_version(workflow, definition, "change")
+
+        scope_check.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_inline_publish_validates_extra_var_credentials(self) -> None:
+        svc, _session = _make_service()
+        workflow = MagicMock()
+        workflow.is_builtin = False
+        workflow.project_id = uuid4()
+        definition = TestValidateExtraVarCredentials._definition({"var2": str(uuid4())})
+        target_version = MagicMock()
+        target_version.workflow_definition = definition
+        scope_check = AsyncMock()
+
+        workflow_id = uuid4()
+        with (
+            patch.object(svc, "_get_workflow_for_update", AsyncMock(return_value=workflow)),
+            patch.object(svc, "_check_expected_version", AsyncMock()),
+            patch.object(svc, "_get_version_or_none", AsyncMock(return_value=target_version)),
+            patch.object(svc, "_create_and_flush_version", AsyncMock(return_value=target_version)),
+            patch("syntara.workflows.services.workflow_service.get_system_continue_on_failure", AsyncMock()),
+            patch("syntara.workflows.services.workflow_service.workflow_validator", self._validator()),
+            patch.object(svc, "_validate_credential_project_scope", scope_check),
+            patch.object(svc, "_validate_extra_var_credentials", self._binding_check()),
+            pytest.raises(RuntimeError, match=self._SENTINEL_MESSAGE),
+        ):
+            await svc.publish_workflow_version(workflow_id, version=1, workflow_definition=definition)
+
+        scope_check.assert_not_awaited()

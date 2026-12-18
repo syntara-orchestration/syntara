@@ -116,4 +116,70 @@ describe('aapJobTemplateSchema', () => {
     const result = aapJobTemplateSchema.safeParse({ name: 'Incomplete Step', use_input_variables: true })
     expect(result.success).toBe(true)
   })
+
+  it('accepts valid credential binding rows', () => {
+    const result = aapJobTemplateSchema.safeParse({
+      ...validBase,
+      extra_var_credentials: [{ variable: 'var2', credentialId: 'cred-uuid-1' }],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('accepts incomplete binding rows (permissive schema for incomplete steps)', () => {
+    const result = aapJobTemplateSchema.safeParse({
+      ...validBase,
+      extra_var_credentials: [{ variable: '', credentialId: '' }],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('rejects duplicate bound variables', () => {
+    const result = aapJobTemplateSchema.safeParse({
+      ...validBase,
+      extra_var_credentials: [
+        { variable: 'var2', credentialId: 'cred-uuid-1' },
+        { variable: 'var2', credentialId: 'cred-uuid-2' },
+      ],
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      const messages = result.error.issues.map((issue) => issue.message).join(' ')
+      expect(messages).toContain('bound more than once')
+    }
+  })
+
+  it('rejects a bound variable that also has a literal in extra_vars', () => {
+    const result = aapJobTemplateSchema.safeParse({
+      ...validBase,
+      extra_vars: '{"var2": "literal-value"}',
+      extra_var_credentials: [{ variable: 'var2', credentialId: 'cred-uuid-1' }],
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      const messages = result.error.issues.map((issue) => issue.message).join(' ')
+      expect(messages).toContain('must not also have a literal in extra_vars')
+    }
+  })
+
+  it('rejects a row with a credential but no variable name', () => {
+    const result = aapJobTemplateSchema.safeParse({
+      ...validBase,
+      extra_var_credentials: [{ variable: '  ', credentialId: 'cred-uuid-1' }],
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.message).join(' ')).toContain('Enter the variable name')
+    }
+  })
+
+  it('rejects a row with a variable name but no credential', () => {
+    const result = aapJobTemplateSchema.safeParse({
+      ...validBase,
+      extra_var_credentials: [{ variable: 'var2', credentialId: '' }],
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.message).join(' ')).toContain('Pick a Secret Value credential')
+    }
+  })
 })

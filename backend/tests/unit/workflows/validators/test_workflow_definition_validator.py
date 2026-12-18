@@ -62,8 +62,9 @@ class TestValidWorkflowDefinition:
 
     @pytest.mark.parametrize("node_type", ["script", "script_python", "script_bash"])
     def test_v2_0_script_nodes_fail(self, validator: WorkflowValidator, node_type: str) -> None:
+        definition = _definition("2.0.0", node_type)
         with pytest.raises(SafeValueError, match=r"schema_version|schema validation failed"):
-            validator.validate_workflow_definition(_definition("2.0.0", node_type))
+            validator.validate_workflow_definition(definition)
 
     def test_http_request_credential_bindings_pass(self, validator: WorkflowValidator) -> None:
         definition = _valid_definition()
@@ -128,6 +129,66 @@ class TestMissingSchemaVersion:
     def test_none_schema_version_raises(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {"schema_version": None, "triggers": [], "nodes": [], "edges": []}
         with pytest.raises(SafeValueError):
+            validator.validate_workflow_definition(definition)
+
+
+class TestExtraVarCredentials:
+    """extra_var_credentials bindings are validated by executor schemas."""
+
+    @pytest.mark.parametrize(
+        ("node_type", "parameters"),
+        [
+            ("aap_job_template", {"job_template_id": 1}),
+            ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
+        ],
+    )
+    def test_extra_var_credentials_pass(
+        self, validator: WorkflowValidator, node_type: str, parameters: dict[str, Any]
+    ) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = node_type
+        definition["nodes"][0]["parameters"] = {
+            **parameters,
+            "extra_var_credentials": {"var2": "550e8400-e29b-41d4-a716-446655440001"},
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert not result.findings, [f.message for f in result.findings]
+
+    @pytest.mark.parametrize(
+        ("node_type", "parameters"),
+        [
+            ("aap_job_template", {"job_template_id": 1}),
+            ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "bindings",
+        [
+            pytest.param({" var2 ": "550e8400-e29b-41d4-a716-446655440001"}, id="padded-name"),
+            pytest.param({"var2 ": "550e8400-e29b-41d4-a716-446655440001"}, id="trailing-space-name"),
+            pytest.param({"": "550e8400-e29b-41d4-a716-446655440001"}, id="empty-name"),
+            pytest.param({"   ": "550e8400-e29b-41d4-a716-446655440001"}, id="blank-name"),
+            pytest.param({"var2": "not-a-uuid"}, id="non-uuid-value"),
+            pytest.param({"var2": "${trigger.credential_id}"}, id="template-value"),
+        ],
+    )
+    def test_invalid_binding_shapes_rejected(
+        self,
+        validator: WorkflowValidator,
+        node_type: str,
+        parameters: dict[str, Any],
+        bindings: dict[str, str],
+    ) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = node_type
+        definition["nodes"][0]["parameters"] = {**parameters, "extra_var_credentials": bindings}
+
+        result = validator.collect_findings(definition)
+
+        assert result.error_count > 0, "expected a schema finding for the binding map"
+        with pytest.raises(SafeValueError, match="extra_var_credentials"):
             validator.validate_workflow_definition(definition)
 
 
@@ -1489,3 +1550,45 @@ class TestWebhookServiceAccountSchemaFindings:
         sa_errors = [f for f in result.findings if f.field_path == "parameters.authorized_service_account_ids"]
         assert len(sa_errors) == 1
         assert sa_errors[0].node_id == "eda_trigger_1"
+
+
+class TestExtraVarCredentialsConflict:
+    """A bound variable must not also carry a literal in extra_vars."""
+
+    @pytest.mark.parametrize(
+        ("node_type", "parameters"),
+        [
+            ("aap_job_template", {"job_template_id": 1}),
+            ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
+        ],
+    )
+    def test_conflicting_literal_rejected(
+        self, validator: WorkflowValidator, node_type: str, parameters: dict[str, Any]
+    ) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = node_type
+        definition["nodes"][0]["parameters"] = {
+            **parameters,
+            "extra_vars": {"var2": "literal-value"},
+            "extra_var_credentials": {"var2": "550e8400-e29b-41d4-a716-446655440001"},
+        }
+
+        result = validator.collect_findings(definition)
+
+        messages = [f.message for f in result.findings]
+        assert any("bound to credentials" in message for message in messages), messages
+        with pytest.raises(SafeValueError, match="bound to credentials"):
+            validator.validate_workflow_definition(definition)
+
+    def test_disjoint_literals_and_bindings_accepted(self, validator: WorkflowValidator) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = "aap_job_template"
+        definition["nodes"][0]["parameters"] = {
+            "job_template_id": 1,
+            "extra_vars": {"other": "plain"},
+            "extra_var_credentials": {"var2": "550e8400-e29b-41d4-a716-446655440001"},
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert not result.findings, [f.message for f in result.findings]

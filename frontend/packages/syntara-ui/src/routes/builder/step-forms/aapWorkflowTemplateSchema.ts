@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { validateExtraVars } from './shared/aapSchemaUtils'
+import { validateExtraVarCredentials, validateExtraVars } from './shared/aapSchemaUtils'
 import { optionalNumber } from './shared/formSchemaUtils'
 import { stepSettingsSchema } from './shared/stepSettingsSchema'
 
@@ -36,12 +36,14 @@ export const aapWorkflowTemplateSchema = z
     tags: z.string().optional(),
     skip_tags: z.string().optional(),
     labels: z.array(z.string()).optional(),
+    extra_var_credentials: z.array(z.object({ variable: z.string(), credentialId: z.string() })).optional(),
     settings: stepSettingsSchema.optional(),
     // Local UI mode: persisted in step parameters so reopen restores the toggle
     use_input_variables: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     validateExtraVars(data.extra_vars, ctx)
+    validateExtraVarCredentials(data.extra_var_credentials, data.extra_vars, ctx)
   })
 
 export type AAPWorkflowTemplateFormData = z.infer<typeof aapWorkflowTemplateSchema>

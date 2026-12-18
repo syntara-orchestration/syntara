@@ -18,8 +18,16 @@ from temporalio.worker import (
 
 
 def _input_has_credentials(args: Sequence[Any]) -> bool:
-    """Check if activity args contain resolved credentials."""
-    return bool(args) and isinstance(args[0], dict) and "_resolved_credentials" in args[0]
+    """Check if activity args contain resolved credentials.
+
+    Covers both the API-auth channel ``_resolved_credentials`` and the
+    extra_vars binding channel ``_resolved_extra_var_credentials``: AAP nodes
+    may carry only the latter (authentication falls back to settings).
+    """
+    if not bool(args) or not isinstance(args[0], dict):
+        return False
+    first_arg: dict[str, Any] = args[0]
+    return "_resolved_credentials" in first_arg or "_resolved_extra_var_credentials" in first_arg
 
 
 def _mark_error_details(exc: ApplicationError) -> None:

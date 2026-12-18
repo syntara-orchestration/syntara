@@ -22,8 +22,13 @@ with workflow.unsafe.imports_passed_through():
 
     from syntara.core.exceptions import SafeValueError
     from syntara.execution_plane.utils import execution_plane_supported_node_types
+    from syntara.workflow_core.constants import (
+        SECRET_VALUE_CREDENTIAL_TYPE_NAME,
+        SECRET_VALUE_INJECTOR_KEY,
+    )
     from syntara.workflow_core.models import ActivityName
     from syntara.workflow_core.utils.credential_scrubber import (
+        REDACTED,
         scrub_credential_values,
         scrub_credentials,
     )
@@ -681,12 +686,34 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
     def _record_input_history(self, node: ActivityNode, resolved_parameters: dict[str, Any]) -> None:
         """Keep resolved inputs available to iteration-specific sync queries."""
-        self.node_inputs[node.id] = copy.deepcopy(resolved_parameters)
-        self.activity_input_history.setdefault(node.id, []).append(copy.deepcopy(resolved_parameters))
+        recorded = self._recorded_input(node, resolved_parameters)
+        self.node_inputs[node.id] = recorded
+        self.activity_input_history.setdefault(node.id, []).append(copy.deepcopy(recorded))
         history_activity_id = self._history_activity_id(node)
         if history_activity_id is not None:
-            self.activity_input_history.setdefault(history_activity_id, []).append(copy.deepcopy(resolved_parameters))
-        self._record_occurrence_aliases(node.id, inputs=self.node_inputs[node.id])
+            self.activity_input_history.setdefault(history_activity_id, []).append(copy.deepcopy(recorded))
+        self._record_occurrence_aliases(node.id, inputs=recorded)
+
+    def _recorded_input(self, node: ActivityNode, resolved_parameters: dict[str, Any]) -> dict[str, Any]:
+        """Build the copy recorded as this node's input.
+
+        For AAP nodes with credential-backed extra_vars, the bound variables are
+        recorded as redacted: their values are resolved from credentials at launch
+        and must never appear in recorded inputs, stored activity data, API
+        responses or audit events. Bindings are read from the resolved parameters
+        so retry input overrides are honored.
+        """
+        bindings = resolved_parameters.get("extra_var_credentials")
+        recorded = copy.deepcopy(resolved_parameters)
+        if node.type not in self._AAP_NODE_TYPES or not isinstance(bindings, dict) or not bindings:
+            return recorded
+        extra_vars = recorded.get("extra_vars")
+        if not isinstance(extra_vars, dict):
+            extra_vars = {}
+            recorded["extra_vars"] = extra_vars
+        for var_name in bindings:
+            extra_vars[var_name] = REDACTED
+        return recorded
 
     def _inputs_recorded_for_current_occurrence(self, node: ActivityNode) -> bool:
         """Return True if this loop occurrence already published inputs.
@@ -2296,25 +2323,75 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         If the node's parameters has a credential_id, calls the credential resolution
         activity to decrypt and inject resolved credentials into the parameters.
+
+        AAP nodes may also bind extra_vars variables to Secret Value credentials.
+        Bound variables are resolved into the internal ``_resolved_extra_var_credentials``
+        side channel: the payload codec encrypts that key in event history and the
+        activity merges the values into the launch payload, so the decrypted values
+        never sit under extra_vars in workflow state.
         """
         credential_id = resolved_parameters.get("credential_id")
-        if not credential_id:
-            return
+        if credential_id:
+            credential_map = {node.id: credential_id}
+            resolved_creds = await workflow.execute_activity(
+                resolve_workflow_credentials,
+                args=[credential_map, self._project_id],
+                activity_id=f"__internal__resolve_credentials_{node.id}",
+                start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
+            )
 
-        credential_map = {node.id: credential_id}
+            if node.id in resolved_creds:
+                cred_data = resolved_creds[node.id]
+                resolved_parameters["_resolved_credentials"] = cred_data
+                for val in cred_data.get("_secret_values", []):
+                    if isinstance(val, str):
+                        self._secret_values.add(val)
+
+        bindings = resolved_parameters.get("extra_var_credentials")
+        if node.type in self._AAP_NODE_TYPES and isinstance(bindings, dict) and bindings:
+            await self._resolve_extra_var_credentials(node, resolved_parameters, dict(bindings))
+
+    async def _resolve_extra_var_credentials(
+        self,
+        node: ActivityNode,
+        resolved_parameters: dict[str, Any],
+        bindings: dict[str, str],
+    ) -> None:
+        """Resolve credential-backed extra_vars values into the encrypted side channel."""
+        request_map = {f"{node.id}::extra_var::{var}": cred for var, cred in bindings.items()}
         resolved_creds = await workflow.execute_activity(
             resolve_workflow_credentials,
-            args=[credential_map, self._project_id],
-            activity_id=f"__internal__resolve_credentials_{node.id}",
+            args=[request_map, self._project_id],
+            activity_id=f"__internal__resolve_extra_var_credentials_{node.id}",
             start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
         )
 
-        if node.id in resolved_creds:
-            cred_data = resolved_creds[node.id]
-            resolved_parameters["_resolved_credentials"] = cred_data
-            for val in cred_data.get("_secret_values", []):
-                if isinstance(val, str):
-                    self._secret_values.add(val)
+        values: dict[str, str] = {}
+        for var_name in bindings:
+            request_key = f"{node.id}::extra_var::{var_name}"
+            cred_data = resolved_creds.get(request_key)
+            if not isinstance(cred_data, dict):
+                msg = f"No credential resolved for variable '{var_name}' on node '{node.id}'"
+                raise ApplicationError(msg, type="ConfigError", non_retryable=True)
+
+            type_name = cred_data.get("credential_type_name")
+            if type_name != SECRET_VALUE_CREDENTIAL_TYPE_NAME:
+                msg = (
+                    f"Variable '{var_name}' is bound to a '{type_name}' credential; "
+                    f"extra_vars bindings require a '{SECRET_VALUE_CREDENTIAL_TYPE_NAME}' credential."
+                )
+                raise ApplicationError(msg, type="ConfigError", non_retryable=True)
+
+            injector_vars = cred_data.get("extra_vars")
+            value = injector_vars.get(SECRET_VALUE_INJECTOR_KEY) if isinstance(injector_vars, dict) else None
+            if not isinstance(value, str) or not value:
+                msg = f"Credential for variable '{var_name}' on node '{node.id}' has no secret value set"
+                raise ApplicationError(msg, type="ConfigError", non_retryable=True)
+
+            values[var_name] = value
+            self._secret_values.add(value)
+
+        resolved_parameters["_resolved_extra_var_credentials"] = values
 
     _AAP_NODE_TYPES: ClassVar[frozenset[str]] = frozenset(
         {NodeType.AAP_JOB_TEMPLATE, NodeType.AAP_WORKFLOW_JOB_TEMPLATE}
@@ -2380,6 +2457,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     def _scrub_activity_credentials(resolved_parameters: dict[str, Any]) -> None:
         """Remove resolved credentials and integration data from parameters after execution."""
         resolved_parameters.pop("_resolved_credentials", None)
+        resolved_parameters.pop("_resolved_extra_var_credentials", None)
         resolved_parameters.pop("_resolved_integration", None)
         scrubbed = scrub_credentials(resolved_parameters)
         resolved_parameters.clear()

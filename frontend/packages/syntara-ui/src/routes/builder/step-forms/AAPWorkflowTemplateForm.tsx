@@ -12,6 +12,7 @@ import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/use
 import { hasExpressionValue } from '../utils/aapHelpers'
 import { useIsVersionView } from '../VersionViewContext'
 
+import { AAPBoundVarsField } from './AAPBoundVarsField'
 import { AAPWorkflowTemplatePromptFields } from './AAPWorkflowTemplatePromptFields'
 import { AAPWorkflowTemplateResourcePickers } from './AAPWorkflowTemplateResourcePickers'
 import { aapWorkflowTemplateSchema, type AAPWorkflowTemplateFormData } from './aapWorkflowTemplateSchema'
@@ -204,6 +205,8 @@ function AAPFormFields({
                 />
               </>
             )}
+            {/* Bindings apply in both modes; hidden rows would still be validated and saved. */}
+            <AAPBoundVarsField isVersionView={isVersionView} projectId={projectId} />
           </Stack>
         </fieldset>
       </StackItem>
@@ -236,6 +239,7 @@ export function AAPWorkflowTemplateForm(props: Readonly<AAPWorkflowTemplateFormP
     labels: [],
     settings: {},
     ...initialData,
+    extra_var_credentials: Array.isArray(initialData?.extra_var_credentials) ? initialData.extra_var_credentials : [],
     use_input_variables:
       initialData?.use_input_variables === true ||
       hasExpressionValue(

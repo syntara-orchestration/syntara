@@ -202,12 +202,12 @@ class TestAAPJobTemplateExecution:
         launch_response = create_http_response(200, {"id": 456, "url": "/api/v2/jobs/456/"})
         failed_status_response = create_job_status_response(job_id=456, status="failed")
 
+        activity_config = build_activity_config(job_template_id=99)
         with (
             patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
             patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=failed_status_response),
             pytest.raises(ApplicationError) as exc_info,
         ):
-            activity_config = build_activity_config(job_template_id=99)
             await execute_aap_job_template_activity(activity_config, None)
 
         assert exc_info.value.type == "AAPJobExecutionError"
@@ -219,12 +219,12 @@ class TestAAPJobTemplateExecution:
         launch_response = create_http_response(200, {"id": 456, "url": "/api/v2/jobs/456/"})
         failed_status_response = create_job_status_response(job_id=456, status="failed")
 
+        activity_config = build_activity_config(job_template_id=99)
         with (
             patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
             patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=failed_status_response),
             pytest.raises(ApplicationError) as exc_info,
         ):
-            activity_config = build_activity_config(job_template_id=99)
             await execute_aap_job_template_activity(activity_config, None)
 
         # ApplicationError details contain the output dict with job_url
@@ -1778,3 +1778,122 @@ class TestCredentialLeakageRegression:
 
             # The activity result MUST still contain the harmless stats artifact
             assert result["output"]["artifacts"]["stats"]["deployed"] == 5
+
+
+class TestLaunchBodySecretExtraVars:
+    """Credential-backed extra_vars reach the launch payload via the side channel."""
+
+    @staticmethod
+    def _run_to_success() -> tuple[AsyncMock, httpx.Response]:
+        launch_response = create_http_response(200, {"id": 777, "url": "/api/v2/jobs/777/"})
+        status_response = create_job_status_response(job_id=777)
+        post_mock = AsyncMock(return_value=launch_response)
+        return post_mock, status_response
+
+    @pytest.mark.asyncio
+    async def test_secret_values_override_literals_in_launch_body(self, mock_activity_context: object) -> None:
+        post_mock, status_response = self._run_to_success()
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+        ):
+            activity_config = build_activity_config(
+                job_template_id=42,
+                extra_vars={"version": "1.0.0"},
+                extra_var_credentials={"var2": "550e8400-e29b-41d4-a716-446655440001"},
+            )
+            activity_config["_resolved_extra_var_credentials"] = {"var2": "s3cret-answer"}
+
+            await execute_aap_job_template_activity(activity_config, None)
+
+        launch_body = post_mock.call_args.kwargs["json"]
+        assert launch_body["extra_vars"] == {"version": "1.0.0", "var2": "s3cret-answer"}
+        # The binding map itself never travels to the controller.
+        assert "extra_var_credentials" not in launch_body
+        assert "_resolved_extra_var_credentials" not in launch_body
+
+    @pytest.mark.asyncio
+    async def test_secret_values_present_without_literal_extra_vars(self, mock_activity_context: object) -> None:
+        post_mock, status_response = self._run_to_success()
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+        ):
+            activity_config = build_activity_config(
+                job_template_id=42,
+                extra_var_credentials={"var2": "550e8400-e29b-41d4-a716-446655440001"},
+            )
+            activity_config["_resolved_extra_var_credentials"] = {"var2": "s3cret-answer"}
+
+            await execute_aap_job_template_activity(activity_config, None)
+
+        launch_body = post_mock.call_args.kwargs["json"]
+        assert launch_body["extra_vars"] == {"var2": "s3cret-answer"}
+
+    @pytest.mark.asyncio
+    async def test_without_side_channel_extra_vars_stay_literal(self, mock_activity_context: object) -> None:
+        post_mock, status_response = self._run_to_success()
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+        ):
+            activity_config = build_activity_config(job_template_id=42, extra_vars={"var2": "plain"})
+
+            await execute_aap_job_template_activity(activity_config, None)
+
+        launch_body = post_mock.call_args.kwargs["json"]
+        assert launch_body["extra_vars"] == {"var2": "plain"}
+
+    @pytest.mark.asyncio
+    async def test_side_channel_as_json_string_is_parsed(self, mock_activity_context: object) -> None:
+        post_mock, status_response = self._run_to_success()
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+        ):
+            activity_config = build_activity_config(job_template_id=42)
+            # Temporal may hand nested payloads back as JSON strings.
+            activity_config["_resolved_extra_var_credentials"] = '{"var2": "s3cret-answer"}'
+
+            await execute_aap_job_template_activity(activity_config, None)
+
+        launch_body = post_mock.call_args.kwargs["json"]
+        assert launch_body["extra_vars"] == {"var2": "s3cret-answer"}
+
+    @pytest.mark.asyncio
+    async def test_launch_logging_does_not_leak_secret_values(self, mock_activity_context: object) -> None:
+        from structlog.testing import capture_logs
+
+        post_mock, status_response = self._run_to_success()
+        with (
+            patch("httpx.AsyncClient.post", new=post_mock),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+            capture_logs() as logs,
+        ):
+            activity_config = build_activity_config(job_template_id=42)
+            activity_config["_resolved_extra_var_credentials"] = {"var2": "s3cret-answer"}
+
+            await execute_aap_job_template_activity(activity_config, None)
+
+        for event in logs:
+            assert "s3cret-answer" not in str(event), f"secret leaked in log event: {event}"
+
+    @pytest.mark.asyncio
+    async def test_config_validation_failure_does_not_log_secret(self, mock_activity_context: object) -> None:
+        """Pydantic's input repr must never echo the side channel into logs."""
+        from structlog.testing import capture_logs
+        from temporalio.exceptions import ApplicationError
+
+        with capture_logs() as logs, pytest.raises(ApplicationError):
+            # Built raw: the model must be valid enough to construct the dict,
+            # invalid enough to fail inside the activity's validation.
+            activity_config = {
+                "job_template_id": -1,
+                "_resolved_integration": _DEFAULT_RESOLVED_INTEGRATION,
+                "_resolved_extra_var_credentials": {"var2": "s3cret-answer"},
+            }
+
+            await execute_aap_job_template_activity(activity_config, None)
+
+        for event in logs:
+            assert "s3cret-answer" not in str(event), f"secret leaked in log event: {event}"

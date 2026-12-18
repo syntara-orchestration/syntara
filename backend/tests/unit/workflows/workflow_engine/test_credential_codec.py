@@ -177,3 +177,36 @@ class TestCredentialPayloadCodec:
 
         # Different nonces should produce different ciphertext
         assert result1[0].data != result2[0].data
+
+    @pytest.mark.asyncio
+    async def test_encode_encrypts_extra_var_credentials_side_channel(self) -> None:
+        """The binding side channel must ride encrypted in Temporal history."""
+        codec = CredentialPayloadCodec(_TEST_KEY)
+        payload = _make_json_payload(
+            {
+                "job_template_id": 8,
+                "extra_vars": {"var2": "[REDACTED]"},
+                "_resolved_extra_var_credentials": {"var2": "s3cret-answer"},
+            }
+        )
+
+        result = await codec.encode([payload])
+
+        assert result[0].metadata["encoding"] == b"binary/encrypted"
+        with pytest.raises((json.JSONDecodeError, UnicodeDecodeError)):
+            json.loads(result[0].data)
+
+    @pytest.mark.asyncio
+    async def test_encode_encrypts_side_channel_arriving_as_json_string(self) -> None:
+        """Temporal may hand nested payloads back as JSON strings; still encrypted."""
+        codec = CredentialPayloadCodec(_TEST_KEY)
+        payload = _make_json_payload(
+            {
+                "job_template_id": 8,
+                "_resolved_extra_var_credentials": '{"var2": "s3cret-answer"}',
+            }
+        )
+
+        result = await codec.encode([payload])
+
+        assert result[0].metadata["encoding"] == b"binary/encrypted"

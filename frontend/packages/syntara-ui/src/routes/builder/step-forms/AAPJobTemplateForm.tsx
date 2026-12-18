@@ -12,6 +12,7 @@ import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/use
 import { resolveJobTemplateUseInputVariables } from '../utils/aapHelpers'
 import { useIsVersionView } from '../VersionViewContext'
 
+import { AAPBoundVarsField } from './AAPBoundVarsField'
 import { applyDefaultValues, sanitizeArrayField } from './aapFormHelpers'
 import { aapJobTemplateSchema, type AAPJobTemplateFormData } from './aapJobTemplateSchema'
 import { PromptOnLaunchFields } from './AAPPromptOnLaunchFields'
@@ -227,6 +228,8 @@ function AAPFormFields({
                 </StackItem>
               </>
             )}
+            {/* Bindings apply in both modes; hidden rows would still be validated and saved. */}
+            <AAPBoundVarsField isVersionView={isVersionView} projectId={projectId} />
           </Stack>
         </fieldset>
       </StackItem>
@@ -247,6 +250,9 @@ export function AAPJobTemplateForm(props: Readonly<AAPStepFormProps>) {
         ...props.initialData,
         job_credentials: sanitizeArrayField(props.initialData.job_credentials),
         labels: Array.isArray(props.initialData.labels) ? props.initialData.labels : [],
+        extra_var_credentials: Array.isArray(props.initialData.extra_var_credentials)
+          ? props.initialData.extra_var_credentials
+          : [],
       }
     : undefined
 
@@ -265,6 +271,7 @@ export function AAPJobTemplateForm(props: Readonly<AAPStepFormProps>) {
     verbosity: '',
     job_credentials: [],
     labels: [],
+    extra_var_credentials: [],
     job_type: '',
     diff_mode: false,
     settings: {},

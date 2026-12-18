@@ -42,7 +42,8 @@ from syntara.integrations.lib.infrastructure_credentials import (
 )
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import TEMPLATE_PATTERN
+from syntara.workflow_core.constants import SECRET_VALUE_CREDENTIAL_TYPE_NAME
+from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType, extra_var_credentials_error
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -95,6 +96,53 @@ logger = structlog.stdlib.get_logger(__name__)
 # Strong refs so the event loop does not GC detached schedule-delete tasks.
 _pending_schedule_delete_tasks: set[asyncio.Task[None]] = set()
 _SCHEDULE_DELETE_TASK_PREFIX = "delete-scheduled-triggers-"
+_AAP_NODE_TYPES = frozenset({NodeType.AAP_JOB_TEMPLATE.value, NodeType.AAP_WORKFLOW_JOB_TEMPLATE.value})
+
+
+def _literal_extra_var_credential_ids(bindings: object) -> set[str]:
+    """Return the literal credential IDs in an AAP extra_var_credentials map.
+
+    Non-dict maps and template values yield nothing here; the save-time
+    binding check rejects both with a 400.
+    """
+    if not isinstance(bindings, dict):
+        return set()
+    return {value for value in bindings.values() if isinstance(value, str) and not TEMPLATE_PATTERN.search(value)}
+
+
+def _connection_credential_ids(connections: list[dict[str, Any]] | None) -> set[str]:
+    """Return the credential IDs of Task Agent integration_connections."""
+    return {cred_id for conn in (connections or []) if (cred_id := conn.get("credential_id"))}
+
+
+def _binding_credential_ids(node_id: object, bindings: list[Any] | None) -> set[str]:
+    """Return the credential refs of credential_bindings, logging and skipping malformed entries."""
+    cred_ids: set[str] = set()
+    for binding in bindings or []:
+        if not isinstance(binding, dict):
+            logger.warning(
+                "Invalid credential binding shape",
+                node_id=node_id,
+                binding_type=type(binding).__name__,
+            )
+            continue
+        if cred_id := binding.get("credential_ref"):
+            cred_ids.add(str(cred_id))
+    return cred_ids
+
+
+def _unreachable_recipe_id(bindings: Iterable[object], recipe_ids: tuple[str, ...]) -> str | None:
+    """Return the first concrete binding recipe the node plugin cannot request, else None."""
+    for binding in bindings:
+        recipe_id = binding.get("credential_recipe_id") if isinstance(binding, dict) else None
+        if (
+            isinstance(recipe_id, str)
+            and recipe_id
+            and recipe_id not in recipe_ids
+            and not TEMPLATE_PATTERN.search(recipe_id)
+        ):
+            return recipe_id
+    return None
 
 
 def _findings_with_empty_workflow_error(
@@ -415,25 +463,20 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         - node.parameters.credential_id (HTTP request, AAP, etc.)
         - node.parameters.integration_connections[].credential_id (Task Agent)
         - node.parameters.credential_bindings[].credential_ref
+        - node.parameters.extra_var_credentials values (AAP bound variables)
+
+        Template expression values and non-dict binding maps are not collected:
+        ``_validate_extra_var_credentials`` rejects both with a 400 before the
+        scope check runs.
         """
         cred_ids: set[str] = set()
         for node in workflow_definition.get("nodes", []):
             params = node.get("parameters", {})
             if cred_id := params.get("credential_id"):
                 cred_ids.add(cred_id)
-            for conn in params.get("integration_connections") or []:
-                if cred_id := conn.get("credential_id"):
-                    cred_ids.add(cred_id)
-            for binding in params.get("credential_bindings") or []:
-                if not isinstance(binding, dict):
-                    logger.warning(
-                        "Invalid credential binding shape",
-                        node_id=node.get("id"),
-                        binding_type=type(binding).__name__,
-                    )
-                    continue
-                if cred_id := binding.get("credential_ref"):
-                    cred_ids.add(str(cred_id))
+            cred_ids.update(_connection_credential_ids(params.get("integration_connections")))
+            cred_ids.update(_binding_credential_ids(node.get("id"), params.get("credential_bindings")))
+            cred_ids.update(_literal_extra_var_credential_ids(params.get("extra_var_credentials")))
         return cred_ids
 
     async def _validate_credential_project_scope(
@@ -500,16 +543,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             except ValueError as error:
                 msg = f"Node '{node_name}' has an invalid Execution Plane plugin contract: {error}"
                 raise SafeValueError(msg) from error
-            for binding in bindings:
-                recipe_id = binding.get("credential_recipe_id") if isinstance(binding, dict) else None
-                if (
-                    isinstance(recipe_id, str)
-                    and recipe_id
-                    and recipe_id not in recipe_ids
-                    and not TEMPLATE_PATTERN.search(recipe_id)
-                ):
-                    msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
-                    raise SafeValueError(msg)
+            if recipe_id := _unreachable_recipe_id(bindings, recipe_ids):
+                msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
+                raise SafeValueError(msg)
 
     async def _check_credential_use_permission(
         self,
@@ -592,6 +628,67 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 msg = (
                     f"Node '{node_name}' has both an explicit URL and a Secret URL credential. "
                     "Remove the URL from node parameters or use a different credential type."
+                )
+                raise SafeValueError(msg)
+
+    async def _validate_credential_references(
+        self,
+        workflow_definition: dict[str, Any],
+        project_id: UUID,
+        previous_credential_ids: set[str] | None = None,
+    ) -> None:
+        """Check credential references of a definition being saved or published.
+
+        The extra_var_credentials check runs first, so the project scope and
+        credential:use check that follows sees every credential a run can resolve.
+        """
+        await self._validate_extra_var_credentials(workflow_definition, project_id=project_id)
+        await self._validate_credential_project_scope(workflow_definition, project_id, previous_credential_ids)
+
+    async def _validate_extra_var_credentials(self, workflow_definition: dict[str, Any], *, project_id: UUID) -> None:
+        """Reject malformed AAP extra_var_credentials maps and non-Secret Value credentials.
+
+        The map must hold literal credential UUIDs under trimmed, non-empty
+        variable names, so the credential:use check that follows sees every
+        credential a run can resolve. Each bound credential must be of the
+        Secret Value type: checked here so a wrong binding fails at save
+        rather than at launch (the runtime check stays as a backstop).
+        Credentials that do not exist, or belong to another project, are left
+        to ``_validate_credential_project_scope`` and its generic message, so
+        this check never reveals the type of a credential outside the project.
+        """
+        bound: dict[str, tuple[str, str]] = {}
+        for node in workflow_definition.get("nodes", []):
+            if node.get("type") not in _AAP_NODE_TYPES:
+                continue
+            params = node.get("parameters") or {}
+            if "extra_var_credentials" not in params:
+                continue
+            node_name = node.get("name") or node.get("id", "unknown")
+            bindings = params["extra_var_credentials"]
+            if error := extra_var_credentials_error(bindings):
+                msg = f"Node '{node_name}': {error}"
+                raise SafeValueError(msg)
+            for var_name, credential_id in bindings.items():
+                bound.setdefault(credential_id, (node_name, var_name))
+
+        if not bound:
+            return
+
+        stmt = (
+            select(Credential.id, CredentialType.name)
+            .join(CredentialType, Credential.credential_type_id == CredentialType.id)  # type: ignore[arg-type]
+            .where(Credential.id.in_(list(bound)))  # type: ignore[attr-defined]
+            .where(Credential.project_id == project_id)
+        )
+        result = await self.session.exec(stmt)
+        for cred_id, type_name in result.all():
+            if type_name != SECRET_VALUE_CREDENTIAL_TYPE_NAME:
+                node_name, var_name = bound[str(cred_id)]
+                msg = (
+                    f"Node '{node_name}' binds variable '{var_name}' to a credential that is not a "
+                    f"'{SECRET_VALUE_CREDENTIAL_TYPE_NAME}' credential. extra_vars bindings require "
+                    f"a '{SECRET_VALUE_CREDENTIAL_TYPE_NAME}' credential."
                 )
                 raise SafeValueError(msg)
 
@@ -700,7 +797,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             msg = f"Cannot create workflows in built-in project '{project.name}'"
             raise BuiltinProtectionError(msg)
 
-        await self._validate_credential_project_scope(workflow_definition, project_id)
+        await self._validate_credential_references(workflow_definition, project_id)
         await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
@@ -1286,7 +1383,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             if previous_version and previous_version.workflow_definition:
                 previous_definition = previous_version.workflow_definition
                 previous_cred_ids = self._extract_credential_ids(previous_definition)
-            await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
+            await self._validate_credential_references(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(
@@ -1438,7 +1535,58 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             previous_definition=live_definition,
         )
 
-    async def publish_workflow_version(  # noqa: C901, PLR0912, PLR0915
+    async def _heal_empty_tool_selection_version(
+        self, workflow: Workflow, target_version: WorkflowVersion
+    ) -> WorkflowVersion:
+        """Return the version to publish, healing an empty SELECTED tool strategy first.
+
+        Publishing a version saved before the empty-SELECTED healing existed:
+        rewrite the broken shape into a new version instead of failing with
+        a misleading schema finding. The non-mutating detector keeps healthy
+        publishes copy-free; the deepcopy protects the stored version, which
+        is an immutable snapshot.
+        """
+        stored_definition = target_version.workflow_definition
+        if not (isinstance(stored_definition, dict) and has_empty_tool_selection(stored_definition)):
+            return target_version
+        healed_definition = deepcopy(stored_definition)
+        canonicalize_empty_tool_selections(healed_definition)
+        return await self._create_and_flush_version(
+            workflow,
+            target_version,
+            healed_definition,
+            "Heal empty tool selection strategy",
+        )
+
+    async def _validate_inline_publish_definition(
+        self,
+        workflow_definition: dict[str, Any] | None,
+        project_id: UUID | None,
+        previous_definition: dict[str, Any] | None,
+    ) -> list[ValidationFinding]:
+        """Validate an inline definition published atomically, returning stale tool findings.
+
+        Nothing to check (and no findings) without an inline definition or a project.
+        At this point the target version already holds the new definition, so a
+        diff-based previous credential set would be empty and skip the check: all
+        credentials in the new definition are candidates for the credential:use check
+        (safe and correct).
+        """
+        if workflow_definition is None or project_id is None:
+            return []
+        await self._validate_credential_references(workflow_definition, project_id)
+        await self._validate_credential_binding_recipes(workflow_definition)
+        await self._validate_no_secret_url_conflicts(workflow_definition)
+        return await validate_workflow_references(
+            self.session,
+            workflow_definition,
+            project_id,
+            user=self.user,
+            evaluator=self.opa_client,
+            previous_definition=previous_definition,
+        )
+
+    async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
         version: int,
@@ -1480,21 +1628,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 workflow, target_version, workflow_definition, change_description
             )
         else:
-            # Publishing a version saved before the empty-SELECTED healing existed:
-            # rewrite the broken shape into a new version instead of failing with
-            # a misleading schema finding. The non-mutating detector keeps healthy
-            # publishes copy-free; the deepcopy protects the stored version, which
-            # is an immutable snapshot.
-            stored_definition = target_version.workflow_definition
-            if isinstance(stored_definition, dict) and has_empty_tool_selection(stored_definition):
-                healed_definition = deepcopy(stored_definition)
-                canonicalize_empty_tool_selections(healed_definition)
-                target_version = await self._create_and_flush_version(
-                    workflow,
-                    target_version,
-                    healed_definition,
-                    "Heal empty tool selection strategy",
-                )
+            target_version = await self._heal_empty_tool_selection_version(workflow, target_version)
 
         definition = target_version.workflow_definition
         system_cof = await get_system_continue_on_failure()
@@ -1506,26 +1640,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
 
-        stale_tool_findings: list[ValidationFinding] = []
-        if workflow_definition is not None and workflow.project_id is not None:
-            # Inline definition provided (atomic save-and-publish). At this point
-            # target_version already points to the newly created version, so its
-            # workflow_definition equals workflow_definition — diff-based previous_cred_ids
-            # would be empty and skip the check. Pass None to treat all credentials in the
-            # new definition as candidates for the credential:use check (safe and correct).
-            await self._validate_credential_project_scope(
-                workflow_definition, workflow.project_id, previous_credential_ids=None
-            )
-            await self._validate_credential_binding_recipes(workflow_definition)
-            await self._validate_no_secret_url_conflicts(workflow_definition)
-            stale_tool_findings = await validate_workflow_references(
-                self.session,
-                workflow_definition,
-                workflow.project_id,
-                user=self.user,
-                evaluator=self.opa_client,
-                previous_definition=previous_definition,
-            )
+        stale_tool_findings = await self._validate_inline_publish_definition(
+            workflow_definition, workflow.project_id, previous_definition
+        )
 
         await self._validate_publish_account_bindings(workflow, target_version)
 

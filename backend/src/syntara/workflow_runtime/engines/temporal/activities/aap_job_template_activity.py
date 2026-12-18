@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import time
 from typing import Any, NoReturn
-from uuid import UUID
 
 import httpx
 import structlog
@@ -34,9 +33,12 @@ from .aap_common import (
     AAPActivityExecutionError,
     build_aap_job_url,
     lookup_resource_by_name,
+    merge_extra_var_secrets,
+    parse_audit_ids,
     poll_until_complete,
     resolve_aap_auth,
     resolve_label_ids,
+    resolved_extra_var_secrets,
 )
 from .common import HEARTBEAT_PARTIAL_OUTPUT_KEY, HEARTBEAT_STOP_MONITOR, is_retryable_http_status
 from .output_mapping import dump_output
@@ -47,8 +49,11 @@ _NODE_TYPE = "aap_job_template"
 
 
 def _validate_config(input_config: dict[str, Any]) -> AAPJobTemplateExecutorParameters:
+    # Validate a copy without the credential side channel: pydantic ignores
+    # unknown keys, and its error output echoes input content back.
+    config_data = {key: value for key, value in input_config.items() if key != "_resolved_extra_var_credentials"}
     try:
-        return AAPJobTemplateExecutorParameters.model_validate(input_config)
+        return AAPJobTemplateExecutorParameters.model_validate(config_data)
     except Exception as e:  # noqa: BLE001
         logger.warning("AAP config validation failed", error=str(e))
         msg = "Invalid configuration — check AAP job template activity settings"
@@ -81,6 +86,7 @@ def _build_launch_body(
     config: AAPJobTemplateExecutorParameters,
     inventory_id: int | None,
     instance_group_id: int | None = None,
+    extra_var_secrets: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Build request body for job launch.
 
@@ -88,6 +94,8 @@ def _build_launch_body(
         config: AAP job template configuration (with already-resolved templates)
         inventory_id: Resolved inventory ID (from direct ID or name lookup)
         instance_group_id: Resolved instance group ID (if provided)
+        extra_var_secrets: Credential-resolved values for bound extra_vars variables,
+            merged over the literal extra_vars at the last moment before launch.
 
     Returns:
         Request body dictionary with snake_case keys for AAP API
@@ -99,6 +107,7 @@ def _build_launch_body(
     if instance_group_id is not None:
         # AAP expects instance_groups as array of IDs
         body["instance_groups"] = [instance_group_id]
+    secrets = extra_var_secrets or {}
     for config_attr, api_key in _LAUNCH_BODY_FIELDS:
         value = getattr(config, config_attr)
         # For verbosity, 0 is valid (NORMAL level), so check is not None
@@ -106,6 +115,8 @@ def _build_launch_body(
         if config_attr == "verbosity":
             if value is not None:
                 body[api_key] = value
+        elif config_attr == "extra_vars" and secrets:
+            body[api_key] = merge_extra_var_secrets(value, secrets)
         elif value:  # Truthy check: skips None, [], {}, "", 0, False
             body[api_key] = value
     return body
@@ -280,6 +291,7 @@ async def _launch_aap_job(
     auth_headers: dict[str, str],
     basic_auth: httpx.BasicAuth | None,
     base_url: str,
+    secret_extra_vars: dict[str, str] | None = None,
 ) -> tuple[int, int]:
     """Launch AAP job template.
 
@@ -289,6 +301,7 @@ async def _launch_aap_job(
         auth_headers: Authentication headers
         basic_auth: Basic authentication object
         base_url: Base URL for AAP controller
+        secret_extra_vars: Credential-resolved values for bound extra_vars variables
 
     Returns:
         Tuple of (job_id, resolved_job_template_id).
@@ -317,11 +330,12 @@ async def _launch_aap_job(
         logger.info("Resolved label names to IDs", label_names=config.labels, label_ids=label_ids)
 
     # Build launch body with resolved IDs
-    body = _build_launch_body(config, inventory_id, instance_group_id)
+    body = _build_launch_body(config, inventory_id, instance_group_id, extra_var_secrets=secret_extra_vars)
     if label_ids:
         body["labels"] = label_ids
 
-    logger.debug("Launching job template with body", job_template_id=job_template_id, launch_body=body)
+    # Log keys only: extra_vars may carry credential-resolved values.
+    logger.debug("Launching job template", job_template_id=job_template_id, launch_body_keys=sorted(body))
 
     launch_url = f"{base_url}/api/controller/v2/job_templates/{job_template_id}/launch/"
     auth_param = basic_auth or httpx.USE_CLIENT_DEFAULT
@@ -380,21 +394,15 @@ async def execute_aap_job_template_activity(  # noqa: PLR0915
     job_id = None
     job_url = None
     jt_id = config.job_template_id
-    try:
-        exec_uuid = UUID(execution_id) if execution_id else None
-    except ValueError:
-        logger.warning("Invalid execution_id, audit events disabled", execution_id=execution_id)
-        exec_uuid = None
-    try:
-        actor_id = UUID(created_by_user_id) if created_by_user_id else None
-    except ValueError:
-        logger.warning("Invalid created_by_user_id, audit events disabled", created_by_user_id=created_by_user_id)
-        actor_id = None
+    exec_uuid, actor_id = parse_audit_ids(execution_id, created_by_user_id)
 
     try:
         timeout = httpx.Timeout(30.0, connect=10.0)
         async with httpx.AsyncClient(verify=verify, timeout=timeout) as client:
-            job_id, jt_id = await _launch_aap_job(client, config, auth_headers, basic_auth, base_url)
+            secret_extra_vars = resolved_extra_var_secrets(input_config)
+            job_id, jt_id = await _launch_aap_job(
+                client, config, auth_headers, basic_auth, base_url, secret_extra_vars=secret_extra_vars
+            )
             job_url = build_aap_job_url(base_url, job_id, "playbook")
             partial_output: dict[str, Any] = {"job_id": job_id, "job_url": job_url}
 

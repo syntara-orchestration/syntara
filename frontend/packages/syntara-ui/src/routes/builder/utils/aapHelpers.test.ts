@@ -5,6 +5,8 @@ import type { AAPWorkflowTemplateFormData } from '../step-forms/aapWorkflowTempl
 
 import {
   buildAAPConfig,
+  extraVarCredentialsRecordToRows,
+  extraVarCredentialsRowsToRecord,
   buildAAPWorkflowTemplateConfig,
   buildExpressionModeActivity,
   buildWorkflowExpressionModeActivity,
@@ -505,5 +507,43 @@ describe('buildWorkflowExpressionModeActivity', () => {
 
     expect(activity.parameters.use_input_variables).toBe(true)
     expect(activity.parameters).not.toHaveProperty('workflow_job_template_id')
+  })
+})
+
+describe('extra_var_credentials conversions', () => {
+  it('rows convert to the stored record and drop incomplete rows', () => {
+    const record = extraVarCredentialsRowsToRecord([
+      { variable: 'var2', credentialId: 'cred-1' },
+      { variable: '  ', credentialId: 'cred-2' },
+      { variable: 'var3', credentialId: '' },
+    ])
+    expect(record).toEqual({ var2: 'cred-1' })
+  })
+
+  it('empty and undefined rows convert to undefined', () => {
+    expect(extraVarCredentialsRowsToRecord(undefined)).toBeUndefined()
+    expect(extraVarCredentialsRowsToRecord([])).toBeUndefined()
+    expect(extraVarCredentialsRowsToRecord([{ variable: '', credentialId: '' }])).toBeUndefined()
+  })
+
+  it('stored records convert back to rows and skip malformed values', () => {
+    const rows = extraVarCredentialsRecordToRows({
+      var2: 'cred-1',
+      broken: undefined,
+      list: ['not', 'a', 'string'],
+    })
+    expect(rows).toEqual([{ variable: 'var2', credentialId: 'cred-1' }])
+  })
+
+  it('buildAAPConfig writes extra_var_credentials from rows', () => {
+    const config = buildAAPConfig(
+      makeFormData({ extra_var_credentials: [{ variable: 'var2', credentialId: 'cred-1' }] })
+    )
+    expect(config?.extraVarCredentials).toEqual({ var2: 'cred-1' })
+  })
+
+  it('buildAAPConfig omits extra_var_credentials without complete rows', () => {
+    const config = buildAAPConfig(makeFormData({ extra_var_credentials: [{ variable: '', credentialId: '' }] }))
+    expect(config?.extraVarCredentials).toBeUndefined()
   })
 })

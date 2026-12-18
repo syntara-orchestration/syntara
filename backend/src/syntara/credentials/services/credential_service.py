@@ -289,6 +289,9 @@ def _get_node_credential_ids(node: dict[str, Any]) -> set[str]:
     for binding in parameters.get("credential_bindings") or []:
         if isinstance(binding, dict) and binding.get("credential_ref") is not None:
             credential_ids.add(str(binding["credential_ref"]))
+    bindings = parameters.get("extra_var_credentials")
+    if isinstance(bindings, dict):
+        credential_ids.update(str(bound_value) for bound_value in bindings.values())
     return credential_ids
 
 
@@ -298,7 +301,8 @@ def _credential_jsonpath(credential_id: UUID) -> Any:  # noqa: ANN401
         "'$.nodes[*].parameters ? "
         f'(@.credential_id == "{credential_id}" || '
         f'exists(@.integration_connections[*] ? (@.credential_id == "{credential_id}")) || '
-        f'exists(@.credential_bindings[*] ? (@.credential_ref == "{credential_id}")))\'::jsonpath'
+        f'exists(@.credential_bindings[*] ? (@.credential_ref == "{credential_id}")) || '
+        f'exists(@.extra_var_credentials.* ? (@ == "{credential_id}")))\'::jsonpath'
     )
 
 

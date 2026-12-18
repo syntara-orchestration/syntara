@@ -34,6 +34,43 @@ TEMPLATE_PATTERN = re.compile(r"\$\{[^}]+\}")
 
 _CONFIG_VALIDATION_FAILED = "Config validation failed"
 
+# extra_var_credentials shape. Mirrored in the executor JSON schema fragments
+# (aap_job_template / aap_workflow_job_template) and shared-schemas.yaml.
+# Names: non-empty, no leading or trailing whitespace (a padded name would bind
+# the secret to a variable the playbook never reads). Values: literal canonical
+# credential UUIDs, never template expressions, so the save-time credential:use
+# check sees every credential a run can resolve.
+EXTRA_VAR_CREDENTIAL_NAME_PATTERN = r"^\S(.*\S)?$"
+CANONICAL_UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+_EXTRA_VAR_CREDENTIAL_NAME_RE = re.compile(EXTRA_VAR_CREDENTIAL_NAME_PATTERN)
+_CANONICAL_UUID_RE = re.compile(CANONICAL_UUID_PATTERN)
+
+
+def extra_var_credentials_error(bindings: object) -> str | None:
+    """Return why an extra_var_credentials map is invalid, or None when it is valid.
+
+    Shared by the executor model and the workflow save-time check so both
+    reject the same shapes with the same message. Credential IDs are never
+    echoed back: a mistyped value may be a secret pasted into the wrong field.
+    """
+    if not isinstance(bindings, dict):
+        return (
+            "extra_var_credentials must be a map of variable name to credential UUID; "
+            "template expressions are not allowed"
+        )
+    for var_name, credential_id in bindings.items():
+        if not isinstance(var_name, str) or not _EXTRA_VAR_CREDENTIAL_NAME_RE.fullmatch(var_name):
+            return (
+                f"extra_var_credentials keys must be non-empty variable names without "
+                f"leading or trailing whitespace: {var_name!r}"
+            )
+        if not isinstance(credential_id, str) or not _CANONICAL_UUID_RE.fullmatch(credential_id):
+            return (
+                f"extra_var_credentials[{var_name}] must be a literal credential UUID "
+                "(lowercase, hyphenated); template expressions are not allowed"
+            )
+    return None
+
 
 def validate_tool_selection_coherence(
     strategy: str | None,
@@ -711,6 +748,19 @@ class AAPResourceReferenceMixin(CredentialBindingsMixin, BaseModel):
         default_factory=dict,
         description="Extra variables to pass to job/workflow job",
     )
+    extra_var_credentials: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Map of extra_vars variable name to Syntara credential UUID. At launch the "
+            "variable's value is resolved from the credential, so stored inputs, API "
+            "responses and audit events only ever show it redacted. A bound variable "
+            "must not also carry a literal value in extra_vars."
+        ),
+        json_schema_extra={
+            "propertyNames": {"minLength": 1, "pattern": EXTRA_VAR_CREDENTIAL_NAME_PATTERN},
+            "additionalProperties": {"type": "string", "format": "uuid", "pattern": CANONICAL_UUID_PATTERN},
+        },
+    )
     limit: str | None = Field(
         default=None,
         description="Limit job execution to specific hosts",
@@ -740,6 +790,51 @@ class AAPResourceReferenceMixin(CredentialBindingsMixin, BaseModel):
         if v is not None:
             validate_uuid_or_template(v, info.field_name or "unknown")
         return v
+
+    @field_validator("extra_var_credentials")
+    @classmethod
+    def validate_extra_var_credentials(cls, v: object) -> object:
+        """Validate binding names and literal credential UUID values.
+
+        Whole-field template strings never reach this validator (the
+        template-aware bypass returns them first); the model validator
+        below rejects them.
+        """
+        if isinstance(v, dict) and (error := extra_var_credentials_error(v)):
+            raise SafeValueError(error)
+        return v
+
+    @model_validator(mode="after")
+    def validate_extra_var_credentials_source_of_truth(self) -> "AAPResourceReferenceMixin":
+        """Reject templated binding maps and bound variables that also appear in extra_vars.
+
+        Bindings must be literal so the save-time credential:use check sees every
+        credential a run can resolve; the template-aware bypass would otherwise
+        let a whole-field ``${...}`` map through untouched.
+
+        The credential is the single source for a bound variable's value; a literal
+        alongside the binding would be stored in cleartext in the workflow definition
+        and defeat the credential's redaction guarantees. The overlap check is
+        skipped when extra_vars arrived as a whole-field template expression: the
+        composition is only known after execution-time resolution.
+        """
+        # Declared dict types still admit whole-field template strings at
+        # runtime: the template-aware bypass skips type validation entirely.
+        bindings: object = self.extra_var_credentials
+        extra_vars: object = self.extra_vars
+        if not isinstance(bindings, dict):
+            raise SafeValueError(extra_var_credentials_error(bindings) or "invalid extra_var_credentials")
+        if not isinstance(extra_vars, dict):
+            return self
+        overlapping = set(bindings) & set(extra_vars)
+        if overlapping:
+            names = ", ".join(sorted(overlapping))
+            msg = (
+                f"extra_vars must not define values for variables bound to credentials: {names}. "
+                "Remove the literal from extra_vars and store the value on the credential."
+            )
+            raise SafeValueError(msg)
+        return self
 
     def _validate_id_or_name_reference(
         self,

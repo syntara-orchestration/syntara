@@ -118,6 +118,29 @@ export const credentialTypes: CredentialTypeRead[] = [
     labels: {},
   },
   {
+    id: 'ctype-secret-value',
+    name: 'Secret Value',
+    description: 'A single secret value for binding to a workflow variable',
+    inputs: typeInputs(
+      [
+        {
+          id: 'value',
+          type: 'string',
+          label: 'Secret Value',
+          secret: true,
+          help_text: 'The secret value injected into a bound workflow variable',
+        },
+      ],
+      ['value']
+    ),
+    injectors: typeInjectors({ secret_value: '{{value}}' }),
+    managed: true,
+    credential_count: 0,
+    created_at: '2025-06-01T09:00:00Z',
+    updated_at: '2025-06-01T09:00:00Z',
+    labels: {},
+  },
+  {
     id: 'ctype-llm',
     name: 'LLM Provider',
     description: 'API key authentication for LLM providers (OpenAI, Anthropic, etc.)',

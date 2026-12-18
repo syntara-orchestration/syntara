@@ -11,6 +11,7 @@ import re
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 import httpx
 import structlog
@@ -77,6 +78,37 @@ LABEL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9 ._-]+$")
 
 # HTTP status codes
 HTTP_CONFLICT = 409  # Resource conflict (concurrent creation)
+
+
+def parse_audit_ids(execution_id: str | None, created_by_user_id: str | None) -> tuple[UUID | None, UUID | None]:
+    """Parse the execution and actor IDs used for audit events.
+
+    An invalid value disables audit events for that ID instead of failing the launch.
+    """
+    try:
+        exec_uuid = UUID(execution_id) if execution_id else None
+    except ValueError:
+        logger.warning("Invalid execution_id, audit events disabled", execution_id=execution_id)
+        exec_uuid = None
+    try:
+        actor_id = UUID(created_by_user_id) if created_by_user_id else None
+    except ValueError:
+        logger.warning("Invalid created_by_user_id, audit events disabled", created_by_user_id=created_by_user_id)
+        actor_id = None
+    return exec_uuid, actor_id
+
+
+def resolved_extra_var_secrets(input_config: dict[str, Any]) -> dict[str, str]:
+    """Return the credential-resolved values of bound extra_vars from the encrypted side channel."""
+    return ensure_resolved_credentials_dict(input_config.get("_resolved_extra_var_credentials") or {})
+
+
+def merge_extra_var_secrets(extra_vars: dict[str, Any] | None, secrets: dict[str, str]) -> dict[str, Any]:
+    """Overlay bound extra_vars values on the literal extra_vars, at the last moment before launch.
+
+    The literals (if any) are the base and the resolved secrets win per variable.
+    """
+    return {**(extra_vars or {}), **secrets}
 
 
 def build_aap_job_url(base_url: str, job_id: int, job_type: str = "playbook") -> str:

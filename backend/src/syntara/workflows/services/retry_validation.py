@@ -568,19 +568,52 @@ def _override_reason(
         if not supplied:
             # No-op override: nothing to check, and it must not fail the retry.
             continue
-        parameters = by_id.get(node_id, {}).get("parameters")
-        existing = set(parameters) if isinstance(parameters, dict) else set()
-        if not existing:
+        reason = _override_parameter_reason(node_id, supplied, by_id.get(node_id, {}).get("parameters"))
+        if reason:
+            return reason
+    return None
+
+
+def _override_parameter_reason(
+    node_id: str,
+    supplied: dict[str, Any],
+    parameters: Any,  # noqa: ANN401
+) -> str | None:
+    """Rejection reason for one node's supplied override, or None when valid.
+
+    An override may only change values of parameters the retained version
+    declares. It may not change the extra_var_credentials map (rebinding would
+    skip the save-time credential:use check), and it may not introduce a
+    literal for a variable bound to a credential: the credential stays the
+    single source for that variable. The engine replaces each overridden
+    top-level key wholesale, so the overlap check uses the same semantics.
+    """
+    existing = set(parameters) if isinstance(parameters, dict) else set()
+    if not existing:
+        return f"node {node_id} has no input parameters in the executed workflow version; overrides cannot add new ones"
+    unknown_params = sorted(key for key in supplied if key not in existing)
+    if unknown_params:
+        return (
+            f"input parameter overrides name keys that do not exist on node {node_id}: "
+            f"{', '.join(unknown_params)}; "
+            f"existing parameters are {', '.join(sorted(existing))}"
+        )
+    # ``existing`` is non-empty, so ``parameters`` is a dict from here on.
+    stored_bindings = parameters.get("extra_var_credentials")
+    if "extra_var_credentials" in supplied and supplied["extra_var_credentials"] != stored_bindings:
+        return (
+            f"input parameter overrides cannot change extra_var_credentials on node {node_id}; "
+            "edit the workflow to change which credentials its variables are bound to"
+        )
+    # Wholesale replacement, matching the engine: no dict merge.
+    effective_bindings = supplied.get("extra_var_credentials", stored_bindings)
+    effective_vars = supplied.get("extra_vars", parameters.get("extra_vars"))
+    if isinstance(effective_bindings, dict) and isinstance(effective_vars, dict):
+        overlapping = sorted(set(effective_bindings) & set(effective_vars))
+        if overlapping:
             return (
-                f"node {node_id} has no input parameters in the executed workflow version; "
-                "overrides cannot add new ones"
-            )
-        unknown_params = sorted(key for key in supplied if key not in existing)
-        if unknown_params:
-            return (
-                f"input parameter overrides name keys that do not exist on node {node_id}: "
-                f"{', '.join(unknown_params)}; "
-                f"existing parameters are {', '.join(sorted(existing))}"
+                f"input parameter overrides must not define values for variables "
+                f"bound to credentials on node {node_id}: {', '.join(overlapping)}"
             )
     return None
 

@@ -29,6 +29,7 @@ import {
   buildAAPWorkflowTemplateConfig,
   buildExpressionModeActivity,
   buildWorkflowExpressionModeActivity,
+  extraVarCredentialsRecordToRows,
   isJobTemplateInputVariablesMode,
   isWorkflowTemplateInputVariablesMode,
   resolveJobTemplateUseInputVariables,
@@ -92,7 +93,9 @@ function hasJobTemplateConfig(config: Record<string, unknown>): config is Stored
     'use_input_variables' in config ||
     'useInputVariables' in config ||
     'extra_vars' in config ||
-    'extraVars' in config
+    'extraVars' in config ||
+    'extra_var_credentials' in config ||
+    'extraVarCredentials' in config
   )
 }
 
@@ -142,6 +145,7 @@ function buildAAPInitialData(taskName: string, config: Record<string, unknown>):
     instance_group: getField(c.instance_group_name, c.instanceGroupName, ''),
     instance_group_id: c.instance_group_id ?? c.instanceGroupId,
     labels: c.labels ?? [],
+    extra_var_credentials: extraVarCredentialsRecordToRows(c.extra_var_credentials ?? c.extraVarCredentials),
     use_input_variables: resolveJobTemplateUseInputVariables(c),
   }
 }
@@ -175,6 +179,7 @@ function buildAAPWorkflowInitialData(
     tags: (c.tags ?? '') as string,
     skip_tags: (c.skip_tags ?? c.skipTags ?? '') as string,
     labels: (c.labels ?? []) as string[],
+    extra_var_credentials: extraVarCredentialsRecordToRows(c.extra_var_credentials ?? c.extraVarCredentials),
     use_input_variables: resolveWorkflowUseInputVariables(c, {
       organizationName,
       workflowTemplateName,
