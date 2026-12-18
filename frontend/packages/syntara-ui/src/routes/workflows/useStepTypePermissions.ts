@@ -77,7 +77,7 @@ export function getStepTypesFromDefinition(definition: Record<string, unknown> |
 export function useStepTypePermissions(
   stepTypes: string[] | null | undefined,
   resourceProject: string | undefined,
-  options: { enabled?: boolean; retryContext?: () => Promise<unknown> } = {}
+  options: { enabled?: boolean; retryContext?: () => Promise<unknown>; contextLoading?: boolean } = {}
 ): StepTypePermissions {
   const enabled = options.enabled !== false
   const hasContext = stepTypes !== null && stepTypes !== undefined
@@ -101,13 +101,18 @@ export function useStepTypePermissions(
   })
 
   const canCheck = enabled && hasContext && Boolean(resourceProject)
-  const isChecking = canCheck && queries.some((query) => query.isPending || query.isFetching)
+  // While the step types themselves are still being fetched (contextLoading), the check
+  // reports "checking" rather than an error, so gated actions stay disabled with an
+  // honest message instead of a failed-check one.
+  const isChecking =
+    (enabled && options.contextLoading === true) ||
+    (canCheck && queries.some((query) => query.isPending || query.isFetching))
   // A query has a usable decision once it settled without an error and returned
   // an explicit allow or deny. openapi-fetch sets `error` on any non-ok response,
   // so a successful query with no error always carries the decision payload.
   const hasDecision = (query: (typeof queries)[number]) =>
     !query.isError && query.data?.error === undefined && typeof query.data?.data?.allowed === 'boolean'
-  const isError = enabled && (!canCheck || (!isChecking && queries.some((query) => !hasDecision(query))))
+  const isError = enabled && !isChecking && (!canCheck || queries.some((query) => !hasDecision(query)))
   const blockedStepTypes = enabled
     ? kinds.flatMap((kind, index) => {
         const decision = queries[index].data?.data

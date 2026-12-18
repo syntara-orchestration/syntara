@@ -28,10 +28,12 @@ import type { ReactNode, Ref } from 'react'
 import { AppRoute } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
+import { stepTypeProjectQualifier } from '../../utils/nodeKindDenials'
 import { toLinkedUserId, toUserReferenceName } from '../../utils/userReference'
 
 import { formatHistoryDateTime } from './historyDateUtils'
 import { resolveVersionStatusForBadge, shouldShowSecondaryVersionDatetime } from './hooks/historyRowModel'
+import { useVersionDefinitionPermissions } from './hooks/useVersionDefinitionPermissions'
 import { closeWhenDropdownCloses } from './hooks/versionHistoryHelpers'
 import styles from './VersionHistoryPanel.module.css'
 import { VersionStatusBadge } from './VersionStatusBadge'
@@ -88,6 +90,30 @@ function duplicateActionTooltip(
 ): { content: string } | undefined {
   if (!canCreate && createTooltip) return { content: createTooltip }
   return disabledTooltip
+}
+
+type VersionDefinitionPermissions = ReturnType<typeof useVersionDefinitionPermissions>
+
+/** Why a row's Duplicate is disabled by the step types of the version that row copies. */
+function duplicateVersionTooltip(permissions: VersionDefinitionPermissions): string {
+  if (permissions.isChecking) return 'Checking the selected version step types.'
+  if (permissions.isError) return 'Unable to check the selected version step types. Retry the permission check.'
+  if (permissions.blockedStepTypes.length > 0) {
+    return `You can’t duplicate this version because you don’t have permission to edit one or more steps${stepTypeProjectQualifier(permissions.isProjectScoped)}.`
+  }
+  return 'Step-type permission is required.'
+}
+
+/** Tooltip for a row's Duplicate item, preferring the RBAC create reason over the step-type one. */
+function rowDuplicateTooltip(
+  canCreate: boolean,
+  canDuplicate: boolean,
+  createTooltip: string | undefined,
+  permissions: VersionDefinitionPermissions
+): string | undefined {
+  if (!canCreate) return createTooltip
+  if (canDuplicate) return undefined
+  return duplicateVersionTooltip(permissions)
 }
 
 function VersionKebabMenu({
@@ -268,6 +294,7 @@ export function VersionHistoryPanelRow({
   canCreate = canEdit,
   createTooltip,
   editTooltip,
+  projectId,
   scrollRef,
   qolLayout = false,
 }: VersionHistoryPanelRowProps) {
@@ -275,6 +302,15 @@ export function VersionHistoryPanelRow({
   const showSecondaryDatetime = shouldShowSecondaryVersionDatetime(version.name, version.created_at)
   const rowLabel =
     version.name || (version.created_at ? formatHistoryDateTime(version.created_at) : `Version ${version.version}`)
+  // Duplicate on a version row copies that row's historical definition, so its step-type
+  // gate reads that version's own step types — not the latest draft's. The RBAC
+  // `workflow:create` check (`canCreate`) still applies; while it denies creation the
+  // per-row step-type check stays off, and the RBAC tooltip explains the disabled item.
+  const duplicatePermissions = useVersionDefinitionPermissions(version.workflow_definition, projectId, {
+    enabled: canCreate,
+  })
+  const canDuplicateVersion = canCreate && duplicatePermissions.canAuthor
+  const duplicateTooltip = rowDuplicateTooltip(canCreate, canDuplicateVersion, createTooltip, duplicatePermissions)
 
   return (
     // eslint-disable-next-line syntara/prefer-pf-list-components -- SimpleListItem renders a <button> wrapper, causing invalid nested interactive elements (https://github.com/patternfly/patternfly-react/issues/11368)
@@ -322,8 +358,8 @@ export function VersionHistoryPanelRow({
           onEdit={onEdit}
           onDuplicate={onDuplicate}
           canEdit={canEdit}
-          canCreate={canCreate}
-          createTooltip={createTooltip}
+          canCreate={canDuplicateVersion}
+          createTooltip={duplicateTooltip}
           editTooltip={editTooltip}
         />
       </div>

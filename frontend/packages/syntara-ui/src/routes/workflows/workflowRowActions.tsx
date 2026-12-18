@@ -41,6 +41,12 @@ export type BuildWorkflowRowActionsParams = {
   isBuiltinProject: boolean
   callbacks: WorkflowRowActionCallbacks
   stepTypePermissions?: StepTypePermissions
+  /**
+   * Step-type permissions of the latest draft. Duplicate copies the draft, so the duplicate
+   * action is gated on these instead of the workflow-wide summary when that summary reports
+   * a denied type (it may exist only in the published version).
+   */
+  duplicateStepTypePermissions?: StepTypePermissions
 }
 
 function actionIfAllowed(isAllowed: boolean, action: () => void): (() => void) | undefined {
@@ -54,12 +60,45 @@ function runActionTooltip(hasPublishedVersion: boolean, canRun: boolean, runPerm
   return canRun ? undefined : { content: runPermissionTooltip }
 }
 
+/**
+ * Builtin beats RBAC beats step-type denial for Duplicate, like the other authoring actions,
+ * but its step-type denial comes from the draft Duplicate copies: while the workflow-wide
+ * summary is still checking (or failed), it gates like every other action; once the summary
+ * reports a denied step type, the draft check takes over, because the type may exist only in
+ * the published version, which the copy omits.
+ */
+function buildDuplicateGate(
+  permissions: WorkflowPermissions,
+  isBuiltinProject: boolean,
+  stepTypePermissions: StepTypePermissions | undefined,
+  duplicateStepTypePermissions: StepTypePermissions | undefined
+): Pick<RowAction, 'isAriaDisabled' | 'tooltipProps'> {
+  if (isBuiltinProject) {
+    return { isAriaDisabled: true, tooltipProps: { content: builtinProjectTooltip('duplicate this workflow') } }
+  }
+  if (!permissions.canCreate) {
+    return { isAriaDisabled: true, tooltipProps: { content: permissions.tooltips.duplicate } }
+  }
+  const unionHasBlockedStepTypes = (stepTypePermissions?.blockedStepTypes.length ?? 0) > 0
+  const canDuplicate =
+    !stepTypePermissions?.isChecking &&
+    !stepTypePermissions?.isError &&
+    (!unionHasBlockedStepTypes || (duplicateStepTypePermissions?.canAuthor ?? false))
+  const denialSource =
+    unionHasBlockedStepTypes && duplicateStepTypePermissions ? duplicateStepTypePermissions : stepTypePermissions
+  return {
+    isAriaDisabled: !canDuplicate,
+    tooltipProps: canDuplicate || !denialSource ? undefined : { content: getStepTypePermissionMessage(denialSource) },
+  }
+}
+
 export function buildWorkflowRowActions({
   workflow,
   permissions,
   isBuiltinProject,
   callbacks,
   stepTypePermissions,
+  duplicateStepTypePermissions,
 }: BuildWorkflowRowActionsParams): RowAction[] {
   if (workflow.is_builtin) return []
   const canAuthor = stepTypePermissions?.canAuthor ?? true
@@ -72,19 +111,28 @@ export function buildWorkflowRowActions({
     return stepTypeTooltip
   }
 
+  const duplicateGate = buildDuplicateGate(
+    permissions,
+    isBuiltinProject,
+    stepTypePermissions,
+    duplicateStepTypePermissions
+  )
+
   const gated = (rbacAllowed: boolean) => isBuiltinProject || !rbacAllowed || !canAuthor
   const updateDisabled = gated(permissions.canUpdate)
-  const duplicateDisabled = gated(permissions.canCreate)
   const deleteDisabled = gated(permissions.canDelete)
   const hasPublishedVersion = workflow.published_version_id != null
   const runDisabled = !permissions.canRun || !hasPublishedVersion
 
   const actions: RowAction[] = []
-  if (stepTypePermissions?.isError) {
+  const erroredStepTypeChecks = [stepTypePermissions, duplicateStepTypePermissions].filter(
+    (stepTypeCheck): stepTypeCheck is StepTypePermissions => stepTypeCheck?.isError === true
+  )
+  if (erroredStepTypeChecks.length > 0) {
     actions.push({
       key: 'retry-step-type-permissions',
       title: 'Retry step-type permission check',
-      onClick: () => detachPromise(stepTypePermissions.retry()),
+      onClick: () => detachPromise(Promise.all(erroredStepTypeChecks.map((stepTypeCheck) => stepTypeCheck.retry()))),
     })
   }
   actions.push(
@@ -115,9 +163,9 @@ export function buildWorkflowRowActions({
       key: 'duplicate',
       title: <IconLabel icon={<RhUiDuplicateIcon />}>Duplicate workflow</IconLabel>,
       isDisabled: callbacks.isDuplicating,
-      isAriaDisabled: duplicateDisabled,
-      tooltipProps: tooltip('duplicate this workflow', permissions.canCreate, permissions.tooltips.duplicate),
-      onClick: actionIfAllowed(!duplicateDisabled, () => callbacks.onDuplicate(workflow)),
+      isAriaDisabled: duplicateGate.isAriaDisabled,
+      tooltipProps: duplicateGate.tooltipProps,
+      onClick: actionIfAllowed(!duplicateGate.isAriaDisabled, () => callbacks.onDuplicate(workflow)),
     },
     {
       key: 'export',

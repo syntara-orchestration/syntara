@@ -20,7 +20,7 @@ function renderWorkspace(isStepEditorOpen: boolean) {
   const session = {
     builderPermissions: { canEdit: false, canCreate: false, tooltips: { edit: '', create: '' } },
     stepTypePermissions: { canAuthor: false },
-    workflowPermissionChecks: { canEdit: true },
+    workflowPermissionChecks: { canEdit: true, canCreate: false, tooltips: { create: '' } },
     executionsQuery: { data: undefined },
     isStepEditorOpen,
     isAddStepPanelOpen: false,

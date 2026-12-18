@@ -149,6 +149,7 @@ type UseBuilderVersionPanelParams = {
   onDuplicateVersion: (version: WorkflowVersion) => void
   onVersionUpdated?: (version: number) => void
   canEdit: boolean
+  /** Plain workflow:create check; the row's own step-type gate covers the copied version. */
   canCreate: boolean
   saveTooltip: string
 }

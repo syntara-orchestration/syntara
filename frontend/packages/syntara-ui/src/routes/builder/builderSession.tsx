@@ -14,7 +14,11 @@ import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { detachPromise } from '../../utils/detachPromise'
 import { accessClient } from '../access/accessClient'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
-import { getStepTypePermissionMessage, useStepTypePermissions } from '../workflows/useStepTypePermissions'
+import {
+  getStepTypesFromDefinition,
+  getStepTypePermissionMessage,
+  useStepTypePermissions,
+} from '../workflows/useStepTypePermissions'
 
 import styles from './BuilderContent.module.css'
 import { builderReducer, getInitialBuilderState, type BuilderAction } from './builderReducer'
@@ -40,38 +44,65 @@ function useEditorPermissions({
 }) {
   const workflowPermissionChecks = useBuilderPermissions(isNew, isBuiltin, builderProjectId)
   const retryWorkflowPermissionContext = useCallback(() => invalidateWorkflowQueries(queryClient), [queryClient])
+  // The workflow's `step_types` summary (latest draft plus published version) gates the
+  // authoring surface, matching the API, which checks the published version's step types
+  // on every write. Duplicate copies the latest draft alone, so its gate reads the draft's
+  // own step types: a denied type that exists only in the published version does not
+  // disable the copy.
+  const stepTypeChecksEnabled = !isNew && Boolean(workflowId) && !isBuiltin
   const stepTypePermissions = useStepTypePermissions(workflow?.step_types, builderProjectId, {
-    enabled: !isNew && Boolean(workflowId) && !isBuiltin,
+    enabled: stepTypeChecksEnabled,
+    retryContext: retryWorkflowPermissionContext,
+  })
+  const duplicateStepTypes = useMemo(
+    () => getStepTypesFromDefinition(workflow?.version?.workflow_definition),
+    [workflow]
+  )
+  const duplicateStepTypePermissions = useStepTypePermissions(duplicateStepTypes, builderProjectId, {
+    enabled: stepTypeChecksEnabled,
     retryContext: retryWorkflowPermissionContext,
   })
   const stepTypeTooltip = getStepTypePermissionMessage(stepTypePermissions)
+  const duplicateStepTypeTooltip = getStepTypePermissionMessage(duplicateStepTypePermissions)
   const builderTooltips = useMemo(() => {
-    if (stepTypePermissions.canAuthor) return workflowPermissionChecks.tooltips
-    return {
-      edit: stepTypeTooltip,
-      save: stepTypeTooltip,
-      publish: stepTypeTooltip,
-      unpublish: stepTypeTooltip,
-      run: workflowPermissionChecks.tooltips.run,
-      delete: stepTypeTooltip,
-      create: stepTypeTooltip,
+    const tooltips = {
+      ...workflowPermissionChecks.tooltips,
+      ...(stepTypePermissions.canAuthor
+        ? {}
+        : {
+            edit: stepTypeTooltip,
+            save: stepTypeTooltip,
+            publish: stepTypeTooltip,
+            unpublish: stepTypeTooltip,
+            delete: stepTypeTooltip,
+          }),
+      ...(duplicateStepTypePermissions.canAuthor ? {} : { create: duplicateStepTypeTooltip }),
     }
-  }, [workflowPermissionChecks.tooltips, stepTypePermissions.canAuthor, stepTypeTooltip])
+    return tooltips
+  }, [
+    workflowPermissionChecks.tooltips,
+    stepTypePermissions.canAuthor,
+    duplicateStepTypePermissions.canAuthor,
+    stepTypeTooltip,
+    duplicateStepTypeTooltip,
+  ])
   const builderPermissions = useMemo(
     () => ({
       ...workflowPermissionChecks,
       canEdit: workflowPermissionChecks.canEdit && stepTypePermissions.canAuthor,
-      canCreate: workflowPermissionChecks.canCreate && stepTypePermissions.canAuthor,
+      canCreate: workflowPermissionChecks.canCreate && duplicateStepTypePermissions.canAuthor,
       canDelete: workflowPermissionChecks.canDelete && stepTypePermissions.canAuthor,
-      isLoading: workflowPermissionChecks.isLoading || stepTypePermissions.isChecking,
+      isLoading:
+        workflowPermissionChecks.isLoading || stepTypePermissions.isChecking || duplicateStepTypePermissions.isChecking,
       stepTypePermissionError: stepTypePermissions.isError,
       stepTypePermissionLoading: stepTypePermissions.isChecking,
       blockedStepTypes: stepTypePermissions.blockedStepTypes.map((stepType) => stepType.label),
       isProjectScoped: stepTypePermissions.isProjectScoped,
-      retryStepTypePermissions: stepTypePermissions.retry,
+      retryStepTypePermissions: () =>
+        Promise.all([stepTypePermissions.retry(), duplicateStepTypePermissions.retry()]).then(() => undefined),
       tooltips: builderTooltips,
     }),
-    [workflowPermissionChecks, stepTypePermissions, builderTooltips]
+    [workflowPermissionChecks, stepTypePermissions, duplicateStepTypePermissions, builderTooltips]
   )
 
   return { builderPermissions, workflowPermissionChecks, retryWorkflowPermissionContext, stepTypePermissions }
