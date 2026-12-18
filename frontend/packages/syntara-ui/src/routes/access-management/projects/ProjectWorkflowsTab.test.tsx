@@ -26,6 +26,19 @@ vi.mock('../../../client', () => ({
   },
   authMiddleware: { onRequest: vi.fn() },
   interfaceTagMiddleware: { onRequest: vi.fn() },
+  stepTypesClient: { useQuery: vi.fn() },
+}))
+
+vi.mock('../../workflows/useStepTypePermissions', () => ({
+  useStepTypePermissions: () => ({
+    canAuthor: true,
+    blockedStepTypes: [],
+    isProjectScoped: false,
+    isChecking: false,
+    isError: false,
+    retry: vi.fn(),
+  }),
+  getStepTypePermissionMessage: () => 'Step-type permission is required.',
 }))
 
 const { mockWorkflowPermissions } = vi.hoisted(() => ({
