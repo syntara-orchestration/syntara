@@ -100,7 +100,7 @@ to avoid a large, unrelated test-only move in this refactoring.
 - Test file names should clearly indicate what is being tested
   - Good: `test_user_model.py`, `test_workflows_get.py`
   - Bad: `user_tests.py`, `workflows.py`
-- No Jira references (`PROJ-123`, Jira URLs, "per the Jira ticket") in test names, docstrings, or `pytest.skip` reasons — see root `CLAUDE.md` under "No Jira References in Code or Docs". Explain the regression or edge case in plain language instead.
+- No Jira references (`PROJ-123`, Jira URLs, "per the Jira ticket") in test names, docstrings, or `pytest.skip` reasons — see root `AGENTS.md` under "No Jira References in Code or Docs". Explain the regression or edge case in plain language instead.
 
 ## Test Type Definitions
 

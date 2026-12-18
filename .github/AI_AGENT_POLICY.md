@@ -24,7 +24,7 @@ There is **no hook-based enforcement** in upstream. The replacement is
 
 | Allowed upstream | Role |
 | --- | --- |
-| `CLAUDE.md`, `AGENTS.md`, and component `CLAUDE.md` / `AGENTS.md` | On-demand agent instructions |
+| `AGENTS.md` and component `AGENTS.md` | On-demand agent instructions |
 | `.agents/skills/**` | Canonical skill documents maintainers choose to ship |
 | `.claude/skills/**` | Tracked repository symlinks to `.agents/skills/**` for Claude Code |
 | `.claude/commands/**` (when present) | Slash-command prompts as markdown |
@@ -35,6 +35,21 @@ events.
 
 Local-only hook experiments (if any) stay on the contributor machine and must
 never be committed.
+
+## Instruction loading: AGENTS.md and Claude Code version support
+
+This repository ships `AGENTS.md` files (root plus component directories) and
+no `CLAUDE.md` shims. Which clients receive project instructions depends on
+their native `AGENTS.md` support:
+
+- **Claude Code v2.1.277 or later** loads `AGENTS.md` directly when no
+  `CLAUDE.md` exists (default AGENTS.md loading). This is the supported setup;
+  contributors using Claude Code should upgrade to at least that version.
+- **Clients without native `AGENTS.md` support** (older Claude Code releases
+  and other tools that only read `CLAUDE.md`) receive **no project
+  instructions** from this repository.
+- Do not re-add `CLAUDE.md` shims to work around a missing client — that is
+  not permitted under this policy. Upgrade the client instead.
 
 ## Private local agent settings
 
@@ -54,7 +69,7 @@ Do not force-add ignored agent settings or hooks in a pull request.
 | Path | Ownership / review |
 | --- | --- |
 | This policy (`.github/AI_AGENT_POLICY.md`) | `@syntara-orchestration/syntara-leads` (see [CODEOWNERS](CODEOWNERS)) |
-| Root / component `CLAUDE.md`, `AGENTS.md` | Same reviewers as the area of the change; treat policy-affecting edits as governance |
+| Root / component `AGENTS.md` | Same reviewers as the area of the change; treat policy-affecting edits as governance |
 | `.agents/skills/**` and `.claude/skills/**` | Owning product team per [CODEOWNERS]; `.claude/skills/**` links to `.agents/skills/**`. Exception: `security-review-pr` and the `_suppressions` list in its `security_context.md` are security controls and require `@syntara-orchestration/syntara-leads` review |
 | Re-introducing hooks or shipping `settings.json` | **Not permitted** under this policy. Requires an explicit policy revision reviewed by `@syntara-orchestration/syntara-leads` |
 
@@ -135,4 +150,4 @@ Do not edit the vendored copy as the source of truth.
 ## Related contributor docs
 
 - Frontend AI workflow guide: [`frontend/docs/ai-assisted-development.md`](../frontend/docs/ai-assisted-development.md)
-- Root agent entrypoints: [`CLAUDE.md`](../CLAUDE.md), [`AGENTS.md`](../AGENTS.md)
+- Root agent entrypoint: [`AGENTS.md`](../AGENTS.md)
