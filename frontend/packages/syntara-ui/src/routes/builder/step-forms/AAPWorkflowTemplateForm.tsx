@@ -62,7 +62,7 @@ function AAPFormFields({
     {
       organization: organizationName || initialData?.organization_name,
       templateId: workflowTemplateId ?? initialData?.workflow_job_template_id,
-      templateName: expressionMode ? undefined : workflowTemplateName || initialData?.workflow_job_template_name,
+      templateName: expressionMode ? undefined : workflowTemplateName,
     },
     'workflow',
     selectedIntegrationId

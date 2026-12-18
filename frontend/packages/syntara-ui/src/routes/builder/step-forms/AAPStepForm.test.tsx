@@ -633,6 +633,11 @@ describe('AAPStepForm', () => {
     await waitFor(() => {
       expect(orgInput).toHaveValue('Engineering')
     })
+
+    await waitFor(() => {
+      const browserArgs = mockUseAAPBrowser.mock.calls.at(-1)?.[1] as { templateName?: string } | undefined
+      expect(browserArgs?.templateName).toBe('')
+    })
   })
 
   it('clears downstream values when template changes', async () => {

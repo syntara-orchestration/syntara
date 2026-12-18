@@ -24,6 +24,7 @@ describe('useAAPBrowser', () => {
       data: undefined,
       isPending: false,
       isError: false,
+      isSuccess: false,
       error: null,
       refetch: mockRefetch,
     })
@@ -402,6 +403,7 @@ describe('useAAPBrowser', () => {
             data: { results },
             isPending: false,
             isError: false,
+            isSuccess: true,
             error: null,
             refetch: mockRefetch,
           }
@@ -410,13 +412,14 @@ describe('useAAPBrowser', () => {
           data: undefined,
           isPending: false,
           isError: false,
+          isSuccess: false,
           error: null,
           refetch: mockRefetch,
         }
       })
     }
 
-    it('marks a matching saved name as unresolved until a template id is selected', async () => {
+    it('resolves a matching saved name when the template list contains it', async () => {
       mockTemplatesQuery([{ id: 42, name: 'Deploy App' }])
 
       const { result } = renderHook(() =>
@@ -424,14 +427,8 @@ describe('useAAPBrowser', () => {
       )
 
       await waitFor(() => {
-        expect(result.current.templateResolutionStatus).toBe('unresolved')
+        expect(result.current.templateResolutionStatus).toBe('resolved')
       })
-
-      act(() => {
-        result.current.selectJobTemplate(42)
-      })
-
-      expect(result.current.templateResolutionStatus).toBe('resolved')
     })
 
     it('reports notFound when the saved name is missing from the template list', async () => {
@@ -453,6 +450,7 @@ describe('useAAPBrowser', () => {
             data: undefined,
             isPending: true,
             isError: false,
+            isSuccess: false,
             error: null,
             refetch: mockRefetch,
           }
@@ -461,12 +459,52 @@ describe('useAAPBrowser', () => {
           data: undefined,
           isPending: false,
           isError: false,
+          isSuccess: false,
           error: null,
           refetch: mockRefetch,
         }
       })
 
       const { result } = renderHook(() => useAAPBrowser('test-credential-id', { templateName: 'Deploy App' }))
+
+      expect(result.current.templateResolutionStatus).toBe('unresolved')
+    })
+
+    it('stays unresolved when the template list query fails', async () => {
+      mockUseQuery.mockImplementation((_method, path) => {
+        if (path === '/proxies/aap/job_templates') {
+          return {
+            data: undefined,
+            isPending: false,
+            isError: true,
+            isSuccess: false,
+            error: new Error('network error'),
+            refetch: mockRefetch,
+          }
+        }
+        return {
+          data: undefined,
+          isPending: false,
+          isError: false,
+          isSuccess: false,
+          error: null,
+          refetch: mockRefetch,
+        }
+      })
+
+      const { result } = renderHook(() =>
+        useAAPBrowser('test-credential-id', { organization: 'Default', templateName: 'Deploy App' })
+      )
+
+      await waitFor(() => {
+        expect(result.current.templateResolutionStatus).toBe('unresolved')
+      })
+    })
+
+    it('stays unresolved when the browser is inactive', () => {
+      mockTemplatesQuery([{ id: 42, name: 'Other Template' }])
+
+      const { result } = renderHook(() => useAAPBrowser(undefined, { templateName: 'Deploy App' }))
 
       expect(result.current.templateResolutionStatus).toBe('unresolved')
     })

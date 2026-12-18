@@ -271,11 +271,17 @@ function computeTemplateResolutionStatus({
   selectedTemplateId,
   loadingTemplates,
   templates,
+  isActive,
+  templatesQuerySucceeded,
+  templatesQueryErrored,
 }: {
   templateName: string
   selectedTemplateId: number | undefined
   loadingTemplates: boolean
   templates: { name: string }[]
+  isActive: boolean
+  templatesQuerySucceeded: boolean
+  templatesQueryErrored: boolean
 }): AAPTemplateResolutionStatus {
   if (!templateName) {
     return 'idle'
@@ -283,7 +289,7 @@ function computeTemplateResolutionStatus({
   if (selectedTemplateId != null) {
     return 'resolved'
   }
-  if (loadingTemplates) {
+  if (!isActive || loadingTemplates || templatesQueryErrored || !templatesQuerySucceeded) {
     return 'unresolved'
   }
   return templates.some((template) => template.name === templateName) ? 'unresolved' : 'notFound'
@@ -304,6 +310,8 @@ function useAAPBrowserResults({
   templateType,
   templateName,
 }: UseAAPBrowserResultsParams) {
+  const templatesQuery = templateType === 'job' ? queries.jobTemplatesQuery : queries.workflowTemplatesQuery
+
   return useMemo(
     // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
     () => ({
@@ -348,16 +356,16 @@ function useAAPBrowserResults({
       templateResolutionStatus: computeTemplateResolutionStatus({
         templateName,
         selectedTemplateId,
-        loadingTemplates:
-          templateType === 'job'
-            ? queries.jobTemplatesQuery.isPending && isActive
-            : queries.workflowTemplatesQuery.isPending && isActive,
-        templates:
-          templateType === 'job' ? resultsOf(queries.jobTemplatesQuery) : resultsOf(queries.workflowTemplatesQuery),
+        loadingTemplates: templatesQuery.isPending && isActive,
+        templates: resultsOf(templatesQuery),
+        isActive,
+        templatesQuerySucceeded: templatesQuery.isSuccess,
+        templatesQueryErrored: templatesQuery.isError,
       }),
     }),
     [
       queries.orgsQuery,
+      templatesQuery,
       queries.jobTemplatesQuery,
       queries.workflowTemplatesQuery,
       queries.inventoriesQuery,
