@@ -12,12 +12,13 @@ import { useAllProjectRoles } from '../../access/useAllProjectRoles'
 
 import { AssignProjectRoleModal } from './AssignProjectRoleModal'
 
-vi.mock('../../access/accessClient', () => ({
-  accessClient: {
+vi.mock('../../access/accessClient', () => {
+  const client = {
     useQuery: vi.fn(),
     useMutation: vi.fn(),
-  },
-}))
+  }
+  return { accessClient: client }
+})
 
 vi.mock('../../../client', () => ({
   authMiddleware: { onRequest: vi.fn() },

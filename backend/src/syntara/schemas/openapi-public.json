@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.6.0",
+    "version": "1.8.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -168,7 +168,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -404,7 +404,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -667,7 +667,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -903,7 +903,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1166,7 +1166,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1402,7 +1402,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1655,7 +1655,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1908,7 +1908,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -2144,7 +2144,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -2381,7 +2381,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -25338,6 +25338,25 @@
               "title": "Include Total"
             },
             "description": "Include total count in response (expensive)"
+          },
+          {
+            "name": "available_for_project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Return readable accounts owned by this project, plus readable global accounts",
+              "title": "Available For Project"
+            },
+            "description": "Return readable accounts owned by this project, plus readable global accounts"
           },
           {
             "name": "status",
@@ -49326,16 +49345,22 @@
             "description": "Optional description of the service account's purpose"
           },
           "project_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Project Id",
-            "description": "Project to create the service account in"
+            "description": "Owning project, or null for a global service account"
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "project_id"
+          "name"
         ],
         "title": "ServiceAccountCreate",
         "description": "Schema for creating a new service account."
@@ -49438,8 +49463,15 @@
             "$ref": "#/components/schemas/ServiceAccountStatus"
           },
           "project_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Project Id"
           },
           "project_name": {
@@ -49869,6 +49901,12 @@
       },
       "ServiceAccountCredentialRotateRequest": {
         "properties": {
+          "expires_at": {
+            "description": "Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.",
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
           "grace_period_seconds": {
             "anyOf": [
               {

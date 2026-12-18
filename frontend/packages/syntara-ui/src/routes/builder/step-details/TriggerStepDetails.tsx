@@ -284,6 +284,7 @@ function mapTriggerToInitialFormData(trigger: Trigger): TriggerFormData {
 }
 
 type TriggerStepDetailsProps = Readonly<{
+  projectId?: string
   trigger: Trigger
   triggerIndex: number
   onClose: () => void
@@ -299,6 +300,7 @@ export function TriggerStepDetails({
   onHeaderContentChange,
   serverValidationErrors,
   onFormDefinitionCommitted,
+  projectId,
 }: TriggerStepDetailsProps) {
   const { showError } = useAlerts()
   // Use action accessor - component won't re-render when store state changes
@@ -351,6 +353,7 @@ export function TriggerStepDetails({
       onSubmit={handleSubmit}
       onHeaderContentChange={onHeaderContentChange}
       serverValidationErrors={formServerErrors}
+      projectId={projectId}
     />
   )
 }

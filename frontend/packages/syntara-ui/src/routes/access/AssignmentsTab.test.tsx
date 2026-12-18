@@ -44,6 +44,8 @@ vi.mock('./useProjectNameMap', () => ({
 const mockPermissionsState = {
   canAssign: true,
   canRevoke: true,
+  canAssignSystem: true,
+  canRevokeSystem: true,
   isLoading: false,
   tooltips: { assign: 'No assign permission', revoke: 'No revoke permission' },
 }
@@ -53,7 +55,7 @@ vi.mock('./useAssignmentPermissions', () => ({
 }))
 
 vi.mock('./AssignRoleDialog', () => ({
-  AssignRoleDialog: (props: { onClose: () => void; onSuccess: () => void }) => (
+  AssignRoleDialog: (props: { canAssignSystem: boolean; onClose: () => void; onSuccess: () => void }) => (
     <div data-testid="assign-role-dialog">
       <span>Add Assignment</span>
       <button onClick={props.onClose}>Close assign</button>
@@ -174,6 +176,8 @@ describe('AssignmentsTab', () => {
     vi.clearAllMocks()
     mockPermissionsState.canAssign = true
     mockPermissionsState.canRevoke = true
+    mockPermissionsState.canAssignSystem = true
+    mockPermissionsState.canRevokeSystem = true
     setupAssignmentsQuery([])
 
     vi.mocked(accessClient.useMutation).mockReturnValue({
@@ -1103,6 +1107,8 @@ describe('AssignmentsTab', () => {
 
   describe('Disabled permissions', () => {
     beforeEach(() => {
+      mockPermissionsState.canAssignSystem = false
+      mockPermissionsState.canRevokeSystem = false
       mockPermissionsState.canAssign = false
       mockPermissionsState.canRevoke = false
       setupAssignmentsQuery(sampleAssignments)
@@ -1364,6 +1370,43 @@ describe('AssignmentsTab', () => {
   })
 
   describe('Partial permission states', () => {
+    it('keeps system assignment actions disabled for a project-only assigner', async () => {
+      mockPermissionsState.canAssign = true
+      mockPermissionsState.canRevoke = true
+      mockPermissionsState.canAssignSystem = false
+      mockPermissionsState.canRevokeSystem = false
+      setupAssignmentsQuery(sampleAssignments)
+      const user = userEvent.setup()
+      render(<AssignmentsTab />, { wrapper })
+
+      const systemRow = screen.getByRole('row', { name: /bob.*Viewer.*System/i })
+      await user.click(within(systemRow).getByRole('button', { name: 'Kebab toggle' }))
+
+      expect(await screen.findByRole('menuitem', { name: /Edit assignment/i })).toHaveAttribute('aria-disabled', 'true')
+      expect(await screen.findByRole('menuitem', { name: /Delete assignment/i })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    })
+
+    it('opens the add dialog for a system-only assigner', async () => {
+      mockPermissionsState.canAssign = false
+      mockPermissionsState.canRevoke = false
+      mockPermissionsState.canAssignSystem = true
+      mockPermissionsState.canRevokeSystem = true
+      setupAssignmentsQuery(sampleAssignments)
+      const user = userEvent.setup()
+      render(<AssignmentsTab />, { wrapper })
+
+      const addButton = screen.getByRole('button', { name: /Add assignment/i })
+      expect(addButton).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(addButton)
+
+      await waitFor(() => {
+        expect(screen.getByTestId('assign-role-dialog')).toBeInTheDocument()
+      })
+    })
+
     it('disables only edit when canAssign is false but canRevoke is true', async () => {
       mockPermissionsState.canAssign = false
       mockPermissionsState.canRevoke = true

@@ -62,14 +62,18 @@ router = APIRouter(prefix="/proxies/aap", tags=["Ansible Automation Platform Pro
 _integration_scope = ProjectScopeFilter("integration", "read")
 
 
+_PRE_DECRYPT_ERROR_TYPES = frozenset({"AAPNotConfiguredError", "AAPCredentialNotAuthorizedError"})
+
+
 def _credential_used_for_audit(error_type: str | None) -> bool:
     """Whether an Orchestrator credential was resolved for this proxy request.
 
     True on success and after decrypt (auth/upstream errors). False when the
     request failed before decrypt (no/ambiguous integration, missing
-    management credential). Env-var auth is not used on this path.
+    management credential, or local permission denial). Env-var auth is not
+    used on this path.
     """
-    return error_type != "AAPNotConfiguredError"
+    return error_type not in _PRE_DECRYPT_ERROR_TYPES
 
 
 # ============================================================================
