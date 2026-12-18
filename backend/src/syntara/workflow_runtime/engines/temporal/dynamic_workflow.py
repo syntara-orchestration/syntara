@@ -958,6 +958,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not active_node_ids:
             return
 
+        # Execution Plane work items are keyed by the node's *dispatched* Temporal
+        # activity ID, which inside a loop body carries a loop-index suffix (see
+        # loop_body_temporal_activity_id / _execute_executor_node). Cancelling by
+        # the bare canvas ID would target a work item EP never received, silently
+        # leaving the real job running untouched.
+        dispatched_activity_ids = [
+            loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data)
+            for node_id in active_node_ids
+        ]
+
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
@@ -966,7 +976,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, active_node_ids, reason],
+                    args=[self.execution_id, dispatched_activity_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
@@ -1468,6 +1478,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Check if all have completed
         for node_id in loop_body_nodes:
+            # A node an ANY converge detached (still in flight when the gate fired)
+            # or that was skipped (e.g. downstream of a continue-on-failure step)
+            # has already reached a final, successful-for-the-loop outcome even
+            # though it will never get a resolver namespace entry here — don't
+            # let it block re-iteration forever.
+            if node_id in self._detached_nodes or node_id in self.skipped_nodes:
+                continue
+
             if not self.resolver.has_namespace(node_id):
                 return False
 
@@ -1538,6 +1556,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             del self.loop_body_map[node_id]
             self.loop_state.pop(node_id, None)
             self.loop_iteration_results.pop(node_id, None)
+            # A node detached by an ANY converge, or skipped (e.g. via
+            # continue-on-failure), in this iteration must not be treated as
+            # already resolved in the next one — node IDs are reused across
+            # iterations, and a fresh occurrence deserves its own race/schedule
+            # instead of being silently dropped by `_should_skip_successor`'s
+            # global `skipped_nodes` membership check.
+            self._detached_nodes.discard(node_id)
+            self.skipped_nodes.discard(node_id)
 
         workflow.logger.info(f"Cleared {len(loop_body_nodes)} loop body nodes from tracking for loop {loop_id}")
 
