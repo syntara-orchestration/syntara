@@ -237,7 +237,12 @@ async def _wait_for_temporal_event(handle: WorkflowHandle[Any, Any], event_type:
                 return
             await asyncio.sleep(0.05)
 
-    await asyncio.wait_for(wait_until_event_is_recorded(), timeout=10)
+    # Positive wait: the event only appears after any upstream real-time work
+    # (e.g. a child sub-workflow executing under auto_time_skipping_disabled)
+    # completes, so use the file-wide result budget rather than a tight 10s that
+    # flakes on a loaded runner. Larger timeout only adds patience; the poll
+    # returns as soon as the event is recorded.
+    await asyncio.wait_for(wait_until_event_is_recorded(), timeout=_WORKFLOW_RESULT_TIMEOUT)
 
 
 @activity.defn(name=ActivityName.WAIT)

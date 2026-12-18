@@ -37,8 +37,10 @@ const mockNavigate = vi.fn()
 let mockLocation = '/workflows'
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { mockCreateLink } = await import('../test/setup')
   return {
     ...actual,
+    createLink: mockCreateLink,
     Link: ({ to, children, ...rest }: { to: string; children?: React.ReactNode } & Record<string, unknown>) => (
       <a href={to} {...rest}>
         {children}

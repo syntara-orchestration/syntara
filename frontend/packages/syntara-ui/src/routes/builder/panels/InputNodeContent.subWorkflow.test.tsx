@@ -46,7 +46,6 @@ function renderInputNodeContent() {
   return render(
     <InputNodeContent
       upstreamNode={upstreamNode}
-      hasData={false}
       mergedExecutionData={null}
       triggers={undefined}
       activeView="schema"
@@ -132,7 +131,6 @@ describe('InputNodeContent for Sub-workflow steps', () => {
     render(
       <InputNodeContent
         upstreamNode={upstreamNode}
-        hasData
         mergedExecutionData={{
           invoke_child: {
             child_execution_id: 'execution-1',

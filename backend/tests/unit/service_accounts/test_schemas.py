@@ -32,9 +32,9 @@ class TestServiceAccountCreate:
         with pytest.raises(ValidationError, match="name"):
             ServiceAccountCreate(project_id=uuid4())
 
-    def test_project_id_required(self) -> None:
-        with pytest.raises(ValidationError, match="project_id"):
-            ServiceAccountCreate(name="test")
+    def test_project_id_optional(self) -> None:
+        assert ServiceAccountCreate(name="test").project_id is None
+        assert ServiceAccountCreate(name="test", project_id=None).project_id is None
 
     def test_description_optional(self) -> None:
         data = ServiceAccountCreate(name="test", project_id=uuid4())

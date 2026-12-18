@@ -22,6 +22,8 @@ export type InputSchemaPreviewProps = {
   searchTerm?: string
   runtimeValues?: Record<string, unknown>
   helpText?: string
+  /** When true, the preview is shown beside JSON find and is not part of that search scope. */
+  outsideJsonFindScope?: boolean
 }
 
 export type InputSchemaPreviewNode = {
@@ -270,6 +272,7 @@ export function InputSchemaPreview({
   searchTerm,
   runtimeValues,
   helpText = 'Run the step to see actual values.',
+  outsideJsonFindScope = false,
 }: Readonly<InputSchemaPreviewProps>) {
   const expressionNodeId = canvasNodeIdForExpression(nodeId)
   const treeNodes = tree ?? fields.map((field) => toInputSchemaPreviewNode(field))
@@ -294,10 +297,17 @@ export function InputSchemaPreview({
     return null
   }
 
+  const headerLabel = outsideJsonFindScope
+    ? 'Expected output fields (not included in JSON find)'
+    : 'Expected output fields'
+
   return (
-    <div className={styles.previewContainer}>
+    <div
+      className={`${styles.previewContainer}${outsideJsonFindScope ? ` ${styles.outsideJsonFindScope}` : ''}`}
+      data-testid={outsideJsonFindScope ? 'input-schema-preview-outside-json' : 'input-schema-preview'}
+    >
       <Content component={ContentVariants.small} className={styles.previewHeader}>
-        <FormLabelWithHelp label="Expected output fields" helpText={helpText} />
+        <FormLabelWithHelp label={headerLabel} helpText={helpText} />
       </Content>
       <TreeView key={normalizedSearchTerm || 'unfiltered'} data={treeData} aria-label="Schema preview" />
     </div>

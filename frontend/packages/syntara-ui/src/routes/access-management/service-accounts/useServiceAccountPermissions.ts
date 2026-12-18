@@ -6,6 +6,8 @@ import { useCanI } from '../../../hooks/useCanI'
 type ServiceAccountPermissions = {
   canCreate: boolean
   canUpdate: boolean
+  canEnable: boolean
+  canDisable: boolean
   canDelete: boolean
   canRotateSecret: boolean
   isLoading: boolean
@@ -20,19 +22,19 @@ type ServiceAccountPermissions = {
 
 type UseServiceAccountPermissionsOptions = {
   /**
-   * Concrete project for detail/row actions. When omitted, only create uses
-   * `check_any_project` (hub chrome); update/delete/rotate stay safe-false.
+   * Use the owner UUID for a project account and null for a global account.
+   * The hub omits the owner and checks create across projects.
    */
-  resourceProject?: string
+  resourceProject?: string | null
 }
 
 export function useServiceAccountPermissions(options?: UseServiceAccountPermissionsOptions): ServiceAccountPermissions {
   const resourceType = 'service_account' as const
   const resourceProject = options?.resourceProject
-  const hasProject = Boolean(resourceProject)
+  const hasProject = typeof resourceProject === 'string' && resourceProject.length > 0
 
-  const createOptions = hasProject ? { resourceProject } : { checkAnyProject: true as const }
-  const destructiveOptions = hasProject ? { resourceProject, enabled: true } : { enabled: false }
+  const createOptions = hasProject ? { resourceProject } : { checkAnyProject: resourceProject === undefined }
+  const destructiveOptions = hasProject ? { resourceProject, enabled: true } : { enabled: resourceProject === null }
 
   const {
     allowed: canCreate,
@@ -55,14 +57,25 @@ export function useServiceAccountPermissions(options?: UseServiceAccountPermissi
     isError: isErrorRotate,
   } = useCanI('rotate_secret', resourceType, destructiveOptions)
 
+  const enable = useCanI('enable', resourceType, destructiveOptions)
+  const disable = useCanI('disable', resourceType, destructiveOptions)
+
   return useMemo(
     () => ({
       canCreate,
       canUpdate,
+      canEnable: enable.allowed,
+      canDisable: disable.allowed,
       canDelete,
       canRotateSecret,
-      isLoading: isCheckingCreate || isCheckingUpdate || isCheckingDelete || isCheckingRotate,
-      isError: isErrorCreate || isErrorUpdate || isErrorDelete || isErrorRotate,
+      isLoading:
+        isCheckingCreate ||
+        isCheckingUpdate ||
+        isCheckingDelete ||
+        isCheckingRotate ||
+        enable.isChecking ||
+        disable.isChecking,
+      isError: isErrorCreate || isErrorUpdate || isErrorDelete || isErrorRotate || enable.isError || disable.isError,
       tooltips: {
         create: permissionTooltip('create a service account', `${resourceType}:create`),
         update: permissionTooltip('edit this service account', `${resourceType}:update`),
@@ -83,6 +96,12 @@ export function useServiceAccountPermissions(options?: UseServiceAccountPermissi
       isErrorUpdate,
       isErrorDelete,
       isErrorRotate,
+      enable.allowed,
+      enable.isChecking,
+      enable.isError,
+      disable.allowed,
+      disable.isChecking,
+      disable.isError,
     ]
   )
 }
