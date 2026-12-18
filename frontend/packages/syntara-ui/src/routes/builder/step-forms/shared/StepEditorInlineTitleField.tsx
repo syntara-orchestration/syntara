@@ -112,7 +112,7 @@ export function StepEditorInlineTitleField<T extends FieldValues & { name?: stri
 
   if (rawValue.trim().length > 0) {
     return (
-      <Tooltip content={rawValue.trim()} trigger={['mouseenter', 'focus']} entryDelay={300}>
+      <Tooltip content={rawValue.trim()} trigger="mouseenter" entryDelay={300}>
         {button as ReactElement}
       </Tooltip>
     )

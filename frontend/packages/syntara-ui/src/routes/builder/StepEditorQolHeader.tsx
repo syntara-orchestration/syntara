@@ -26,7 +26,7 @@ function TruncatedWorkflowName({ name }: Readonly<{ name: string }>) {
   }
 
   return (
-    <Tooltip content={name} trigger={['mouseenter', 'focus']} entryDelay={300}>
+    <Tooltip content={name} trigger="mouseenter" entryDelay={300}>
       <span>{label}</span>
     </Tooltip>
   )
