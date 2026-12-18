@@ -4,6 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import { createAgenticActivity } from '../../../stores/useWorkflowStore'
 import type { CreateAgenticActivityOptions } from '../../../stores/workflowFactories'
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../test/agenticTestFixtures'
 
 import { AIAgentStepDetails } from './AIAgentStepDetails'
 
@@ -25,6 +26,7 @@ vi.mock('../../../stores/useWorkflowStore', async (importOriginal) => ({
     id: options.id,
     name: options.name,
     parameters: {
+      credential_id: AGENTIC_TEST_CREDENTIAL_ID,
       ...(options.toolSelections && options.toolSelections.length > 0 && { tool_selections: options.toolSelections }),
       ...(options.toolSelections?.length === 0 && { tool_selection_strategy: 'NONE' }),
       ...(options.prompt && { prompt: options.prompt }),

@@ -19,7 +19,6 @@ from syntara.core.exceptions import SafeValueError
 from syntara.workflow_core.graph import WorkflowGraph
 from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
-    AgenticExecutorParameters,
     APIExecutorParameters,
     BashScriptExecutorParameters,
     HTTPMethod,
@@ -27,6 +26,7 @@ from syntara.workflow_core.models import (
 )
 from syntara.workflow_runtime.engines.models.responses import WorkflowResultResponse
 from syntara.workflows.validators.workflow_definition import WorkflowValidator
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -376,28 +376,28 @@ class TestAgenticExecutorParameters:
 
     def test_valid_agentic_config(self) -> None:
         """Agentic config with prompt is valid."""
-        config = AgenticExecutorParameters(prompt="Analyze this data")
+        config = make_agentic_executor_parameters(prompt="Analyze this data")
         assert config.prompt == "Analyze this data"
 
     def test_optional_agent_and_llm_model_id(self) -> None:
         """Agent and llm_model_id fields are optional."""
-        config = AgenticExecutorParameters(prompt="Do something")
+        config = make_agentic_executor_parameters(prompt="Do something")
         assert config.agent is None
         assert config.llm_model_id is None
 
     def test_rejects_null_bytes_in_prompt(self) -> None:
         """Prompt with null bytes is rejected for security."""
         with pytest.raises((ValidationError, SafeValueError)):
-            AgenticExecutorParameters(prompt="bad\0prompt")
+            make_agentic_executor_parameters(prompt="bad\0prompt")
 
     def test_file_ids_must_be_valid_uuids(self) -> None:
         """File IDs must be valid UUID format."""
         with pytest.raises((ValidationError, SafeValueError)):
-            AgenticExecutorParameters(prompt="test", file_ids=["not-a-uuid"])
+            make_agentic_executor_parameters(prompt="test", file_ids=["not-a-uuid"])
 
     def test_file_ids_with_template_allowed(self) -> None:
         """Template expressions in file_ids bypass UUID validation."""
-        config = AgenticExecutorParameters(prompt="test", file_ids=["${input.file_id}"])
+        config = make_agentic_executor_parameters(prompt="test", file_ids=["${input.file_id}"])
         assert config.file_ids == ["${input.file_id}"]
 
 
