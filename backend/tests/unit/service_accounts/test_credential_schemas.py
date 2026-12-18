@@ -131,6 +131,16 @@ class TestServiceAccountCredentialRotateRequest:
         data = ServiceAccountCredentialRotateRequest(grace_period_seconds=7200)
         assert data.grace_period_seconds == 7200
 
+    def test_expires_at_optional(self) -> None:
+        """Omitting expires_at means "preserve the existing expiry"."""
+        data = ServiceAccountCredentialRotateRequest()
+        assert data.expires_at is None
+
+    def test_expires_at_explicit_null_rejected(self) -> None:
+        """Explicit null is rejected: rotation cannot clear an expiry, so null must not be a silent no-op."""
+        with pytest.raises(ValidationError, match="expires_at"):
+            ServiceAccountCredentialRotateRequest.model_validate({"expires_at": None})
+
 
 class TestServiceAccountCredentialRotateResponse:
     """Tests for ServiceAccountCredentialRotateResponse schema."""
