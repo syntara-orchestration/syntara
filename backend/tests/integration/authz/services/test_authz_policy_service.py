@@ -340,6 +340,7 @@ async def test_delete_project_policy_removes_only_its_own_scope_references(
     test_db_session.add_all([role_a, role_b])
     await test_db_session.commit()
     a_id, b_id = role_a.id, role_b.id
+    policy_b_id = policy_b.id
 
     await svc.delete_policy(policy_a.id)
 
@@ -354,7 +355,7 @@ async def test_delete_project_policy_removes_only_its_own_scope_references(
     assert untouched.project_id == proj_b_id
 
     # The same-named policy in the other project is untouched too.
-    assert (await svc.get_policy(policy_b.id)).name == "shared-del-policy"
+    assert (await svc.get_policy(policy_b_id)).name == "shared-del-policy"
 
 
 @pytest.mark.asyncio
@@ -400,6 +401,7 @@ async def test_delete_global_policy_keeps_same_named_project_references(
     test_db_session.add_all([global_role, project_role])
     await test_db_session.commit()
     global_role_id, project_role_id = global_role.id, project_role.id
+    project_policy_id = project_policy.id
 
     await svc.delete_policy(global_policy.id)
 
@@ -414,7 +416,7 @@ async def test_delete_global_policy_keeps_same_named_project_references(
     assert kept.project_id == project_id
 
     # The same-named project policy itself is untouched too.
-    assert (await svc.get_policy(project_policy.id)).name == "shared-global-del"
+    assert (await svc.get_policy(project_policy_id)).name == "shared-global-del"
 
 
 @pytest.mark.asyncio
