@@ -249,7 +249,8 @@ async def test_project_denial_audit_identifies_the_project_target() -> None:
     assert audit.structured_data.project_id == str(project_id)
 
 
-async def test_create_denial_audit_identifies_the_step_type_kind() -> None:
+@pytest.mark.parametrize("proposed_name", ["new-flow", "Bash Script"])
+async def test_create_denial_audit_identifies_the_step_type_kind(proposed_name: str) -> None:
     db = AsyncMock()
     db.scalar.return_value = "payments"
     user = User(id=uuid4(), username="author")
@@ -259,11 +260,11 @@ async def test_create_denial_audit_identifies_the_step_type_kind() -> None:
         user,
         operation="create workflow",
         project_id=project_id,
-        resource_name="new-flow",
+        resource_name=proposed_name,
     )
     assert audit.resource_urn == "urn:syntara:step_type:script_bash"
     assert audit.resource_name == "Bash Script"
     assert audit.structured_data.kind == "script_bash"
     assert audit.structured_data.project == "payments"
     assert audit.structured_data.project_id == str(project_id)
-    assert audit.structured_data.workflow_name == "new-flow"
+    assert audit.structured_data.workflow_name == proposed_name

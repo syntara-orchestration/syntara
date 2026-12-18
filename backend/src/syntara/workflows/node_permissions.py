@@ -65,7 +65,7 @@ def _denial_audit_target(
     resource_id: str,
     resource_name: str,
     kind: str,
-    project_name: str | None,
+    project_name: str,
 ) -> tuple[str, str, dict[str, Any]]:
     """Resolve the audit event's resource identity for one denied kind.
 
@@ -78,13 +78,13 @@ def _denial_audit_target(
     if resource_type == NODE_RESOURCE_TYPE:
         target_id = kind
         target_name = node_kind_display_label(kind)
-        if resource_name and resource_name != target_name:
+        if resource_name:
             context["workflow_name"] = resource_name
     else:
         target_id = resource_id
         target_name = resource_name
         if resource_type == "project" and not target_name:
-            target_name = project_name or ""
+            target_name = project_name
     return target_id, target_name, context
 
 
