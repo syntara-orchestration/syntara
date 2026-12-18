@@ -109,7 +109,10 @@ class CanIResponse(SQLModel):
     denied_project: str = Field(
         default="",
         title=None,
-        description="Project of the denying statement, when the caller can read that project",
+        description=(
+            "Project of the denying statement, when the caller can read that project; "
+            "empty when no deny fired or the caller cannot read the project"
+        ),
     )
     is_project_scoped: bool | None = Field(
         default=None,
