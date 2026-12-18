@@ -383,7 +383,10 @@ Existing allow statements retain their wildcard and scope behavior.
 Step-type `kind` selectors in both allow and deny policies accept any
 non-empty string, including kinds that are not registered yet. This lets policies be prepared before a
 new step type ships; they match when a resource emits that exact kind. Only
-the `kind` label is supported. Omitting the selector covers every step kind.
+the `kind` label is supported. Omitting the selector covers every step kind,
+as does an explicit empty object (`{}`). A selector that is present but
+explicitly `null` is rejected at validation: it would never match, so a deny
+carrying it would silently fail open.
 Step-type statements accept only these kind selectors as conditions: other
 condition keys, including `resource_metadata`, are rejected at validation,
 because step-type evaluation supplies no resource metadata — such a condition
