@@ -197,6 +197,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             definitions,
             project_id=workflow.project_id,
             operation=operation,
+            resource_type="workflow",
             resource_id=str(workflow.id),
             resource_name=workflow.name,
         )
