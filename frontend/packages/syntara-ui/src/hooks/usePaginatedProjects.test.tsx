@@ -86,6 +86,14 @@ describe('usePaginatedProjects', () => {
       expect(options.params.query).not.toHaveProperty('is_builtin')
     })
 
+    it('passes is_builtin: false when excludeBuiltinProject is true', () => {
+      renderHook(() => usePaginatedProjects({ excludeBuiltinProject: true }), { wrapper })
+
+      const callArgs = vi.mocked(accessClient.useQuery).mock.calls[0] as unknown[]
+      const options = callArgs[2] as { params: { query: Record<string, unknown> } }
+      expect(options.params.query).toEqual(expect.objectContaining({ is_builtin: false }))
+    })
+
     it('returns empty array when query data is undefined', () => {
       vi.mocked(accessClient.useQuery).mockReturnValue({
         data: undefined,

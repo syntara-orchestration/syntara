@@ -8,7 +8,13 @@ import { useDebouncedValue } from './useDebouncedValue'
 
 const PAGE_SIZE = 20
 
-export function usePaginatedProjects() {
+type UsePaginatedProjectsOptions = {
+  /** When true, requests non-builtin projects only (resource-creation pickers). */
+  excludeBuiltinProject?: boolean
+}
+
+export function usePaginatedProjects(options?: UsePaginatedProjectsOptions) {
+  const excludeBuiltinProject = options?.excludeBuiltinProject ?? false
   const [filterValue, setFilterValue] = useState('')
   const [cursor, setCursor] = useState<string | null>(null)
   const [extraPages, setExtraPages] = useState<ProjectRead[]>([])
@@ -39,6 +45,7 @@ export function usePaginatedProjects() {
       params: {
         query: {
           limit: PAGE_SIZE,
+          ...(excludeBuiltinProject ? { is_builtin: false } : {}),
           ...(debouncedFilter ? { 'name[contains]': debouncedFilter } : {}),
           ...(cursor ? { cursor } : {}),
         },

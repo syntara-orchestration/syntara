@@ -99,6 +99,7 @@ export function BuilderContent(props: BuilderContentProps) {
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
     isDisabled: !isNew,
     clearSelectionOnMount: isNew,
+    excludeBuiltinProject: isNew,
   })
 
   const queryClient = useQueryClient()

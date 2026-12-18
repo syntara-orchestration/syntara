@@ -176,6 +176,14 @@ describe('useProjectSelector', () => {
       expect(result.current.projects).toEqual(sampleProjects)
     })
 
+    it('requests non-builtin projects when excludeBuiltinProject is true', () => {
+      renderHook(() => useProjectSelector({ excludeBuiltinProject: true }), { wrapper })
+
+      const callArgs = vi.mocked(accessClient.useQuery).mock.calls.at(-1) as unknown[]
+      const options = callArgs[2] as { params: { query: Record<string, unknown> } }
+      expect(options.params.query).toEqual(expect.objectContaining({ is_builtin: false }))
+    })
+
     it('returns empty projects when query data is undefined', () => {
       mockQueryResponse = { data: undefined, isPending: false, isFetching: false }
       Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
@@ -608,6 +616,19 @@ describe('useProjectSelector', () => {
       const idxBeta = options.findIndex((el) => el.textContent?.includes('Beta'))
       const idxAlpha = options.findIndex((el) => el.textContent?.includes('Alpha'))
       expect(idxBeta).toBeLessThan(idxAlpha)
+    })
+
+    it('does not show a favorited built-in row when excludeBuiltinProject is true', async () => {
+      mockFavoriteProjectIds = ['p-builtin', 'proj-1']
+      mockSelectedProjectId = null
+      const user = userEvent.setup()
+      renderSelector({ excludeBuiltinProject: true, requireProject: true })
+
+      await user.click(screen.getByPlaceholderText(projectSelectorUx.selectProjectPlaceholder))
+
+      expect(screen.queryByRole('option', { name: /^built-in(\s|$)/i })).not.toBeInTheDocument()
+      expect(screen.getByText('Favorites')).toBeInTheDocument()
+      expect(screen.getAllByRole('option', { name: /Alpha/i })).toHaveLength(2)
     })
 
     it('selects a project when option is clicked', async () => {
