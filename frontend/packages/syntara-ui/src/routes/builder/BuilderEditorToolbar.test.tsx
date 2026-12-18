@@ -995,7 +995,12 @@ describe('BuilderEditorToolbar', () => {
           {...defaultProps}
           isKebabOpen
           publishedVersionId="ver-2"
-          builderPermissions={{ ...defaultProps.builderPermissions, canEdit: false, canUnpublish: false, canDelete: false }}
+          builderPermissions={{
+            ...defaultProps.builderPermissions,
+            canEdit: false,
+            canUnpublish: false,
+            canDelete: false,
+          }}
         />
       )
 

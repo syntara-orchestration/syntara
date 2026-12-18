@@ -230,14 +230,21 @@ describe('ImportMenuItem', () => {
 
 describe('UnpublishMenuItem', () => {
   it('renders unpublish menu item', () => {
-    render(<UnpublishMenuItem canUnpublish unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />)
+    render(
+      <UnpublishMenuItem canUnpublish unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />
+    )
 
     expect(screen.getByRole('menuitem', { name: /Unpublish workflow/i })).toBeInTheDocument()
   })
 
   it('disables unpublish when canUnpublish is false', () => {
     render(
-      <UnpublishMenuItem canUnpublish={false} unpublishTooltip="No permission" onUnpublish={vi.fn()} closeKebab={vi.fn()} />
+      <UnpublishMenuItem
+        canUnpublish={false}
+        unpublishTooltip="No permission"
+        onUnpublish={vi.fn()}
+        closeKebab={vi.fn()}
+      />
     )
 
     expect(screen.getByRole('menuitem', { name: /Unpublish workflow/i })).toHaveAttribute('aria-disabled', 'true')
@@ -249,7 +256,12 @@ describe('UnpublishMenuItem', () => {
     const closeKebab = vi.fn()
 
     render(
-      <UnpublishMenuItem canUnpublish unpublishTooltip="No permission" onUnpublish={onUnpublish} closeKebab={closeKebab} />
+      <UnpublishMenuItem
+        canUnpublish
+        unpublishTooltip="No permission"
+        onUnpublish={onUnpublish}
+        closeKebab={closeKebab}
+      />
     )
 
     await user.click(screen.getByRole('menuitem', { name: /Unpublish workflow/i }))
