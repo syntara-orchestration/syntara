@@ -44,5 +44,4 @@ describe('StepEditorQolHeader', () => {
 
     expect(screen.getByRole('button', { name: 'Edit me' })).toBeInTheDocument()
   })
-
 })
