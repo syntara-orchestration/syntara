@@ -36,6 +36,23 @@ describe('ActivityNameField', () => {
     expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
   })
 
+  it('uses SynTextField in QoL layout when form group label is shown', () => {
+    function QolLabeledHarness() {
+      const methods = useForm<FormValues>({ defaultValues: { name: 'Run script' } })
+      return (
+        <StepEditorHeaderLayoutProvider layout="qol">
+          <FormProvider {...methods}>
+            <ActivityNameField fieldId="activity-name" control={methods.control} hideFormGroupLabel={false} />
+          </FormProvider>
+        </StepEditorHeaderLayoutProvider>
+      )
+    }
+
+    render(<QolLabeledHarness />)
+
+    expect(screen.getByRole('textbox', { name: 'Enter activity name' })).toBeInTheDocument()
+  })
+
   it('uses SynTextField in legacy header layout', () => {
     render(<TestHarness layout="legacy" />)
 

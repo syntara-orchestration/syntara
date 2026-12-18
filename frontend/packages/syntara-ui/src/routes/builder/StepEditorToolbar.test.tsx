@@ -80,6 +80,48 @@ describe('StepEditorToolbar', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('calls onClose when Update targets a non-form element', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+
+    render(
+      <>
+        <div id="not-a-form" />
+        <StepEditorToolbar
+          closeAriaLabel="Cancel"
+          formId="not-a-form"
+          isStepEditorQolEnabled={false}
+          mode="edit"
+          onClose={onClose}
+          showClose
+        />
+      </>
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('calls onClose when Cancel is clicked', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+
+    render(
+      <StepEditorToolbar
+        closeAriaLabel="Cancel without saving"
+        isStepEditorQolEnabled={false}
+        mode="edit"
+        onClose={onClose}
+        showClose
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Cancel without saving' }))
+
+    expect(onClose).toHaveBeenCalled()
+  })
+
   it('calls onClose from Update when form id is missing', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()

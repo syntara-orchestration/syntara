@@ -12,6 +12,27 @@ describe('StepEditorQolHeader', () => {
     expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
   })
 
+  it('wraps long workflow names with a tooltip', () => {
+    const longName = 'Production deployment workflow name exceeds limit'
+    render(<StepEditorQolHeader workflowName={longName} stepTitleText="Run script" readOnly />)
+
+    expect(screen.getByTestId('step-editor-workflow-name')).toHaveTextContent(longName)
+  })
+
+  it('shows read-only title instead of slot when readOnly', () => {
+    render(
+      <StepEditorQolHeader
+        workflowName="My workflow"
+        stepTitleText="Read only step"
+        readOnly
+        stepTitleSlot={<button type="button">Should not render</button>}
+      />
+    )
+
+    expect(screen.getByRole('heading', { name: 'Read only step', level: 2 })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Should not render' })).not.toBeInTheDocument()
+  })
+
   it('renders editable title slot when not read-only', () => {
     render(
       <StepEditorQolHeader

@@ -31,6 +31,13 @@ describe('StepEditorInlineTitleField', () => {
     expect(screen.getByRole('heading', { name: 'Renamed step', level: 2 })).toBeVisible()
   })
 
+  it('renders titled step name when value is non-empty', () => {
+    render(<TestHarness defaultName="  Run script  " />)
+
+    expect(screen.getByRole('button', { name: 'Name, edit' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
+  })
+
   it('shows placeholder text when name is empty', () => {
     render(<TestHarness defaultName="" />)
 

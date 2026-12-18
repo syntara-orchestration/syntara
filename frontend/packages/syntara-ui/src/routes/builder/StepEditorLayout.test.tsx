@@ -580,6 +580,22 @@ describe('StepEditorLayout', () => {
       globalThis.localStorage.setItem(workflowBuilderQolStorageKey, 'true')
     })
 
+    it('uses close step editor label when read-only with QoL header', () => {
+      renderWithProviders(
+        <StepEditorLayout
+          parametersContent={<div>Parameters</div>}
+          showInputPanel={false}
+          nodeId="node-1"
+          mode="edit"
+          panelHeadingText="Run script"
+          readOnly
+          onClose={vi.fn()}
+        />
+      )
+
+      expect(screen.getByRole('button', { name: 'Close step editor' })).toBeInTheDocument()
+    })
+
     it('shows workflow name and step title region when flag is enabled', () => {
       renderWithProviders(
         <StepEditorLayout
