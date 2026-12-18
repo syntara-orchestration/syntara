@@ -80,6 +80,17 @@
         "type": "integer",
         "description": "Timeout for workflow job execution in seconds",
         "minimum": 1
+      },
+      "use_input_variables": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "UI-only marker indicating the \"Use input variables\" toggle is enabled in the Workflow Builder. Has no effect on execution."
       }
     },
     "anyOf": [

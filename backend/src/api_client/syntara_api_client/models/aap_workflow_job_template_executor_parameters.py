@@ -50,6 +50,8 @@ class AAPWorkflowJobTemplateExecutorParameters:
             workflow_job_template_name (None | str | Unset): Ansible Automation Platform workflow job template name (used
                 with organization_name)
             scm_branch (None | str | Unset): SCM branch override for projects in workflow
+            use_input_variables (bool | None | Unset): UI-only marker indicating the 'Use input variables' toggle is enabled
+                in the Workflow Builder. Has no effect on execution.
     """
 
     credential_id: None | str | Unset = UNSET
@@ -67,6 +69,7 @@ class AAPWorkflowJobTemplateExecutorParameters:
     workflow_job_template_id: int | None | Unset = UNSET
     workflow_job_template_name: None | str | Unset = UNSET
     scm_branch: None | str | Unset = UNSET
+    use_input_variables: bool | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -162,6 +165,12 @@ class AAPWorkflowJobTemplateExecutorParameters:
         else:
             scm_branch = self.scm_branch
 
+        use_input_variables: bool | None | Unset
+        if isinstance(self.use_input_variables, Unset):
+            use_input_variables = UNSET
+        else:
+            use_input_variables = self.use_input_variables
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -195,6 +204,8 @@ class AAPWorkflowJobTemplateExecutorParameters:
             field_dict["workflow_job_template_name"] = workflow_job_template_name
         if scm_branch is not UNSET:
             field_dict["scm_branch"] = scm_branch
+        if use_input_variables is not UNSET:
+            field_dict["use_input_variables"] = use_input_variables
 
         return field_dict
 
@@ -348,6 +359,15 @@ class AAPWorkflowJobTemplateExecutorParameters:
 
         scm_branch = _parse_scm_branch(d.pop("scm_branch", UNSET))
 
+        def _parse_use_input_variables(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        use_input_variables = _parse_use_input_variables(d.pop("use_input_variables", UNSET))
+
         aap_workflow_job_template_executor_parameters = cls(
             credential_id=credential_id,
             credential_bindings=credential_bindings,
@@ -364,6 +384,7 @@ class AAPWorkflowJobTemplateExecutorParameters:
             workflow_job_template_id=workflow_job_template_id,
             workflow_job_template_name=workflow_job_template_name,
             scm_branch=scm_branch,
+            use_input_variables=use_input_variables,
         )
 
         aap_workflow_job_template_executor_parameters.additional_properties = d
