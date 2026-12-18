@@ -86,6 +86,18 @@ describe('RetryFromFailureButton', () => {
     expect(onClick).not.toHaveBeenCalled()
   })
 
+  it('opens the panel from an enabled dropdown item and passes its element', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    renderButton({ asDropdownItem: true, onClick })
+    const menuItem = screen.getByRole('menuitem', { name: 'Retry run from failure' })
+
+    await user.click(menuItem)
+
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(onClick).toHaveBeenCalledWith(expect.any(HTMLElement))
+  })
+
   it('has no accessibility violations', async () => {
     const { container } = renderButton()
     const results = await axe(container)
