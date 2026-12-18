@@ -44,7 +44,11 @@ import { useBuilderDerivedUiFlags } from './hooks/useBuilderDerivedUiFlags'
 import { useBuilderDialogProps } from './hooks/useBuilderDialogProps'
 import { useBuilderFlowInteractionHandlers } from './hooks/useBuilderFlowInteractionHandlers'
 import { useBuilderLiveRunPanel } from './hooks/useBuilderLiveRunPanel'
-import { useBuilderSaveWorkflow } from './hooks/useBuilderSaveWorkflow'
+import {
+  saveAfterOutputContractReview,
+  useBuilderSaveWorkflow,
+  type SaveWorkflowOptions,
+} from './hooks/useBuilderSaveWorkflow'
 import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderToolbarHandlers } from './hooks/useBuilderToolbarHandlers'
 import { useBuilderValidation } from './hooks/useBuilderValidation'
@@ -74,7 +78,6 @@ import { VersionViewProvider } from './VersionViewProvider'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 type OutputContractReview = WorkflowAPI.components['schemas']['BreakingChangesResponse']
-type SaveOptions = { expectedVersionOverride?: number; blockOnWarnings?: boolean }
 /* eslint-disable max-lines */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
@@ -102,7 +105,7 @@ export function BuilderContent(props: BuilderContentProps) {
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
   const [pendingOutputContractSave, setPendingOutputContractSave] = useState<{
     review: OutputContractReview
-    options?: SaveOptions
+    options?: SaveWorkflowOptions
   } | null>(null)
   const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
@@ -343,11 +346,12 @@ export function BuilderContent(props: BuilderContentProps) {
   })
 
   const handleSaveWithOutputContractReview = useCallback(
-    async (options?: SaveOptions): Promise<boolean> => {
+    async (options?: SaveWorkflowOptions): Promise<boolean> => {
       if (isNew || !workflow?.published_version_id) return handleSaveWorkflow(options)
       const review = await reviewOutputContract()
       if (!review) return handleSaveWorkflow(options)
       if (review.has_contract_changes || review.has_breaking_changes) {
+        options?.onOutputContractReviewRequired?.()
         setPendingOutputContractSave({ review, ...(options ? { options } : {}) })
         return false
       }
@@ -366,12 +370,24 @@ export function BuilderContent(props: BuilderContentProps) {
     dispatch,
   })
 
+  const outputContractSaveInFlightRef = useRef(false)
   const handleConfirmOutputContractSave = useCallback(() => {
     const pending = pendingOutputContractSave
-    if (!pending) return
-    setPendingOutputContractSave(null)
-    detachPromise(handleSaveWorkflow(pending.options))
+    if (!pending || outputContractSaveInFlightRef.current) return
+    outputContractSaveInFlightRef.current = true
+    // Keep the dialog open (and confirmLoading active) until the save settles so a
+    // second click cannot start another save/run, then clear pending in finally.
+    detachPromise(
+      saveAfterOutputContractReview(handleSaveWorkflow, pending.options).finally(() => {
+        outputContractSaveInFlightRef.current = false
+        setPendingOutputContractSave(null)
+      })
+    )
   }, [handleSaveWorkflow, pendingOutputContractSave])
+  const handleDismissOutputContractSave = useCallback(() => {
+    if (outputContractSaveInFlightRef.current) return
+    setPendingOutputContractSave(null)
+  }, [])
 
   const mostRecentExecution = mostRecentExecutionQuery.data
   const {
@@ -946,10 +962,12 @@ export function BuilderContent(props: BuilderContentProps) {
             />
             <SynConfirmationDialog
               isOpen={pendingOutputContractSave !== null}
-              onClose={() => setPendingOutputContractSave(null)}
+              onClose={handleDismissOutputContractSave}
               onConfirm={handleConfirmOutputContractSave}
               title="Save changes to sub-workflow?"
-              confirmLabel="Save changes"
+              confirmLabel={
+                pendingOutputContractSave?.options?.onOutputContractReviewResolved ? 'Save and run' : 'Save changes'
+              }
               confirmLoading={isCreating || isUpdating}
             >
               <Stack hasGutter>

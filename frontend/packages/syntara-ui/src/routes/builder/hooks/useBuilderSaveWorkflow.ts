@@ -137,6 +137,27 @@ type CreateWorkflowBodyExtended = CreateWorkflowBody & {
 type PatchWorkflowBody =
   WorkflowAPI.paths['/workflows/{workflow_id}']['patch']['requestBody']['content']['application/json']
 
+export type SaveWorkflowOptions = {
+  expectedVersionOverride?: number
+  blockOnWarnings?: boolean
+  /** Notify a caller that the save was blocked by a workflow version conflict. */
+  onSaveConflict?: () => void
+  /** Notify a caller that the draft saved but validation prevented the requested action. */
+  onSaveBlockedByValidation?: () => void
+  /** Notify a deferred Save and run request when the output-contract save finishes. */
+  onOutputContractReviewResolved?: (saved: boolean) => void
+  /** Mark that Save and run is waiting for the output-contract confirmation dialog. */
+  onOutputContractReviewRequired?: () => void
+}
+
+export async function saveAfterOutputContractReview(
+  handleSaveWorkflow: (options?: SaveWorkflowOptions) => Promise<boolean>,
+  options?: SaveWorkflowOptions
+): Promise<void> {
+  const saved = await handleSaveWorkflow(options).catch(() => false)
+  options?.onOutputContractReviewResolved?.(saved)
+}
+
 function isWorkflowQuery(query: Query): boolean {
   return (
     query.queryKey[0] === 'get' && typeof query.queryKey[1] === 'string' && query.queryKey[1].startsWith('/workflows')
@@ -249,6 +270,7 @@ type ProcessSaveResultContext = {
   onValidationFindings?: (errors: ValidationError[]) => void
   blockOnWarnings?: boolean
   collectFrontendFindings?: () => ValidationError[]
+  onSaveBlockedByValidation?: () => void
 }
 
 function saveValidationIssueState(
@@ -295,7 +317,21 @@ async function finalizeSuccessfulSave(
   const newVersion = data?.current_version
   if (ctx.willPatchExisting && newVersion != null) ctx.onVersionUpdated?.(newVersion)
   if (!hasIssues) ctx.onValidationFindings?.([])
-  if (hasIssues && ctx.blockOnWarnings) return false
+  if (hasIssues && ctx.blockOnWarnings) {
+    ctx.onSaveBlockedByValidation?.()
+    return false
+  }
+  return true
+}
+
+function notifyOnSaveConflict(
+  error: unknown,
+  onConflict: UseBuilderSaveWorkflowParams['onConflict'],
+  options?: SaveWorkflowOptions
+): boolean {
+  if (!isWorkflowVersionConflictError(error) || !onConflict) return false
+  options?.onSaveConflict?.()
+  onConflict(extractVersionConflictInfo(error))
   return true
 }
 
@@ -328,7 +364,7 @@ async function processSaveResult(
 
 export function useBuilderSaveWorkflow(
   params: UseBuilderSaveWorkflowParams
-): (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean> {
+): (options?: SaveWorkflowOptions) => Promise<boolean> {
   const {
     currentWorkflow,
     workflowName,
@@ -379,7 +415,7 @@ export function useBuilderSaveWorkflow(
   }, [workflowName, workflowDescription])
 
   return useCallback(
-    async (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
+    async (options?: SaveWorkflowOptions): Promise<boolean> => {
       const effectiveExpectedVersion = options?.expectedVersionOverride ?? expectedVersion
       const willPatchExisting = Boolean(workflowId && !isNew)
       if (!currentWorkflow) {
@@ -412,11 +448,7 @@ export function useBuilderSaveWorkflow(
           await promisifyUpdate(updateWorkflow, workflowId!, patchPayload)
         : await promisifyCreate(createWorkflow, createPayload)
 
-      // Check for version conflict
-      if (saveResult.error && isWorkflowVersionConflictError(saveResult.error) && onConflict) {
-        onConflict(extractVersionConflictInfo(saveResult.error))
-        return false
-      }
+      if (notifyOnSaveConflict(saveResult.error, onConflict, options)) return false
 
       return processSaveResult(saveResult, {
         willPatchExisting,
@@ -433,6 +465,7 @@ export function useBuilderSaveWorkflow(
         onValidationFindings,
         blockOnWarnings: options?.blockOnWarnings,
         collectFrontendFindings,
+        onSaveBlockedByValidation: options?.onSaveBlockedByValidation,
       })
     },
     [

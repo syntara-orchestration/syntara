@@ -948,6 +948,8 @@ def _get_nested_parameter_errors(
     except (IndexError, KeyError):
         return []
 
+    if not isinstance(original, Mapping):
+        return []
     declared_type = original.get("type")
     if not isinstance(declared_type, str) or not declared_type:
         return []
@@ -985,7 +987,7 @@ def _extract_node_id_and_field(
         idx = path_parts[1]
         try:
             element = workflow_definition[path_parts[0]][idx]
-            node_id = element.get("id")
+            node_id = element.get("id") if isinstance(element, Mapping) else None
         except (IndexError, KeyError, TypeError):
             node_id = None
         remainder = path_parts[2:]
@@ -1043,6 +1045,36 @@ def collect_scheduled_trigger_config_findings(
                 )
             )
     return findings
+
+
+def _has_safe_validation_structure(workflow_definition: dict[str, Any]) -> bool:
+    """Whether semantic workflow checks can safely traverse the definition.
+
+    Schema findings are collected separately and remain available for malformed
+    drafts. This guard only decides whether graph and expression checks may run.
+    """
+    for collection_name in ("triggers", "nodes", "edges"):
+        collection = workflow_definition.get(collection_name)
+        if not isinstance(collection, list):
+            return False
+        if collection_name == "edges":
+            if any(
+                not isinstance(edge, Mapping)
+                or not isinstance(edge.get("from"), str)
+                or not isinstance(edge.get("to"), str)
+                for edge in collection
+            ):
+                return False
+            continue
+        if any(
+            not isinstance(element, Mapping)
+            or (element.get("id") is not None and not isinstance(element.get("id"), str))
+            or (element.get("type") is not None and not isinstance(element.get("type"), str))
+            or ("parameters" in element and not isinstance(element["parameters"], Mapping))
+            for element in collection
+        ):
+            return False
+    return True
 
 
 def _reachable_node_ids_from_trigger(trigger_id: object, edges: object) -> set[str]:
@@ -1554,12 +1586,11 @@ class WorkflowValidator:
 
         findings.extend(self._collect_schema_findings(workflow_definition))
 
-        # Skip graph traversal only when nodes/edges are structurally unusable
-        # (not lists), not merely because schema errors exist — both schema
-        # violations and structural issues (orphans, cycles) should accumulate.
-        if not isinstance(workflow_definition.get("nodes"), list) or not isinstance(
-            workflow_definition.get("edges"), list
-        ):
+        # Keep the schema findings, but don't run semantic checks that assume
+        # node/trigger/edge objects are well-formed. Verify is also used on
+        # unsaved drafts, where malformed values must not turn findings into a
+        # 500 response.
+        if not _has_safe_validation_structure(workflow_definition):
             return findings
 
         node_ids = _extract_node_ids(workflow_definition)

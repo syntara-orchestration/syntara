@@ -1,6 +1,6 @@
 """Database-backed validation for sub-workflow references."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 from uuid import UUID
 
@@ -23,6 +23,7 @@ from .template_expressions import extract_element_expressions
 
 NodeTarget = tuple[str | None, UUID, str, Mapping[str, Any]]
 TargetWorkflow = tuple[str | None, UUID, UUID | None, Mapping[str, Any] | None]
+TargetWorkflowReadCheck = Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]]
 _SUBWORKFLOW_OUTPUT_PATH_PREFIX = ("outputs",)
 _MAX_SCHEMA_PATH_DEPTH = 64
 
@@ -91,13 +92,34 @@ def _collect_subworkflow_targets(
 async def _load_target_workflows(
     session: AsyncSession,
     node_targets: list[NodeTarget],
-) -> dict[UUID, TargetWorkflow]:
+    *,
+    project_id: UUID,
+    can_read_target_workflow: TargetWorkflowReadCheck | None = None,
+) -> tuple[dict[UUID, TargetWorkflow], set[UUID]]:
     target_ids = {target_id for _, target_id, _, _ in node_targets}
     workflow_result = await session.exec(select(Workflow).where(col(Workflow.id).in_(target_ids)))
-    workflows = {workflow.id: workflow for workflow in workflow_result.all()}
+    workflows = {row.id: row for row in workflow_result.all()}
+
+    unreadable_ids: set[UUID] = set()
+    readable_ids = set(workflows)
+    if can_read_target_workflow is not None:
+        readable_ids.clear()
+        for target_id, loaded_workflow in workflows.items():
+            if loaded_workflow.project_id != project_id:
+                # Verify path: a cross-Project child must be indistinguishable from a missing or
+                # permission-denied one. Otherwise a caller with only parent workflow:read could
+                # probe whether a UUID exists in another Project. Treat it as unreadable so it is
+                # omitted from targets and reported as "no longer available". The distinct
+                # same-Project message is kept only on the save/publish path (callback is None).
+                unreadable_ids.add(target_id)
+                continue
+            if await can_read_target_workflow(target_id, project_id, loaded_workflow.labels or {}):
+                readable_ids.add(target_id)
+            else:
+                unreadable_ids.add(target_id)
 
     selected_ids = {
-        workflows[target_id].published_version_id for _, target_id, _, _ in node_targets if target_id in workflows
+        workflows[target_id].published_version_id for _, target_id, _, _ in node_targets if target_id in readable_ids
     }
     selected_ids.discard(None)
     versions: dict[UUID, WorkflowVersion] = {}
@@ -106,21 +128,25 @@ async def _load_target_workflows(
         versions = {version.id: version for version in version_result.all()}
     targets: dict[UUID, TargetWorkflow] = {}
     for _, target_id, _, _ in node_targets:
-        workflow = workflows.get(target_id)
-        if workflow is None:
+        target_workflow_record = workflows.get(target_id)
+        if target_workflow_record is None:
             continue
-        selected_id = workflow.published_version_id
+        if target_id in unreadable_ids:
+            # Treat an unreadable child exactly like an unavailable reference. In
+            # particular, don't expose its publication state or trigger contract.
+            continue
+        selected_id = target_workflow_record.published_version_id
         version = versions.get(selected_id) if selected_id is not None else None
         if version is None or version.workflow_id != target_id:
-            targets[target_id] = (workflow.name, workflow.project_id, None, None)
+            targets[target_id] = (target_workflow_record.name, target_workflow_record.project_id, None, None)
             continue
         targets[target_id] = (
-            workflow.name,
-            workflow.project_id,
+            target_workflow_record.name,
+            target_workflow_record.project_id,
             version.id,
             version.workflow_definition,
         )
-    return targets
+    return targets, unreadable_ids
 
 
 def _get_selected_subworkflow_trigger(
@@ -429,14 +455,18 @@ def validate_self_referencing_subworkflows(definition: Mapping[str, Any], workfl
     invoke itself -- a direct loop. The offending step is named so the author can fix it. Only the
     direct self-reference is covered here; indirect/transitive cycles are out of scope.
     """
-    own_id = str(workflow_id)
     findings: list[ValidationFinding] = []
     for node in definition.get("nodes", []):
         if not isinstance(node, dict) or node.get("type") != NodeType.SUB_WORKFLOW:
             continue
         parameters = node.get("parameters")
-        referenced = str(parameters.get("workflow_id") or "") if isinstance(parameters, dict) else ""
-        if referenced and referenced == own_id:
+        raw_reference = parameters.get("workflow_id") if isinstance(parameters, dict) else None
+        try:
+            # Compare as UUIDs so a differently-cased self id cannot slip past a string match.
+            referenced = UUID(str(raw_reference)) if raw_reference else None
+        except (ValueError, TypeError):
+            referenced = None
+        if referenced is not None and referenced == workflow_id:
             node_id = node.get("id")
             step_name = node.get("name") or node_id or "a sub-workflow step"
             findings.append(
@@ -459,6 +489,7 @@ async def validate_subworkflow_project_references(
     workflow_definition: dict[str, Any],
     project_id: UUID,
     workflow_id: UUID | None = None,
+    can_read_target_workflow: TargetWorkflowReadCheck | None = None,
 ) -> list[ValidationFinding]:
     """Validate child targets, declared outputs, required inputs, and compatible input mappings.
 
@@ -474,7 +505,12 @@ async def validate_subworkflow_project_references(
     node_targets, target_ids, findings = _collect_subworkflow_targets(nodes)
     if not target_ids:
         return findings
-    targets = await _load_target_workflows(session, node_targets)
+    targets, unreadable_ids = await _load_target_workflows(
+        session,
+        node_targets,
+        project_id=project_id,
+        can_read_target_workflow=can_read_target_workflow,
+    )
     nodes_by_id = {node["id"]: node for node in nodes if isinstance(node, dict) and isinstance(node.get("id"), str)}
     subworkflow_output_schemas: dict[str, dict[str, Any]] = {}
     for node_id, target_id, trigger_node_id, _ in node_targets:
@@ -517,5 +553,14 @@ async def validate_subworkflow_project_references(
                     subworkflow_output_schemas=subworkflow_output_schemas,
                 )
             )
-    findings.extend(await validate_subworkflow_dependency_cycles(session, workflow_definition, project_id, workflow_id))
+    findings.extend(
+        await validate_subworkflow_dependency_cycles(
+            session,
+            workflow_definition,
+            project_id,
+            workflow_id,
+            excluded_workflow_ids=unreadable_ids,
+            can_read_target_workflow=can_read_target_workflow,
+        )
+    )
     return findings
