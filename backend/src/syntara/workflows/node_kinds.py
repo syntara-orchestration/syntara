@@ -64,8 +64,6 @@ def step_types_in_definitions(definitions: list[Mapping[str, Any]]) -> list[str]
 
 
 def _validate_kind_labels(labels: object, condition: str) -> str | None:
-    if labels is None:
-        return None
     if not isinstance(labels, dict):
         return f"Step type condition '{condition}' must be an object"
     unsupported = set(labels) - {NODE_KIND_LABEL}
@@ -79,6 +77,38 @@ def _validate_kind_labels(labels: object, condition: str) -> str | None:
     return None
 
 
+def _statement_targets_step_types(statement: dict[str, Any]) -> bool:
+    return any(action.partition(":")[0] == NODE_RESOURCE_TYPE for action in statement.get("actions", []))
+
+
+def _unsupported_condition_keys(conditions: dict[str, Any]) -> str | None:
+    unsupported = set(conditions) - {"resource_labels", "resource_labels_not"}
+    if unsupported:
+        return (
+            f"Step type statements do not support condition keys: {', '.join(sorted(unsupported))}. "
+            "Only kind selectors ('resource_labels'/'resource_labels_not' with a 'kind' label) "
+            "are supported; step-type evaluation supplies no other condition input."
+        )
+    return None
+
+
+def _validate_step_type_conditions(conditions: object) -> str | None:
+    if not isinstance(conditions, dict):
+        return "Step type conditions must be an object"
+    error = _unsupported_condition_keys(conditions)
+    if error:
+        return error
+    for condition in ("resource_labels", "resource_labels_not"):
+        # An absent selector targets every step type; a present one must be an object,
+        # so a null value is refused instead of reading as a wildcard.
+        if condition not in conditions:
+            continue
+        error = _validate_kind_labels(conditions[condition], condition)
+        if error:
+            return error
+    return None
+
+
 def validate_node_kind_statements(statements: list[dict[str, Any]]) -> str | None:
     """Reject invalid kind selectors and unusable condition keys on step-type statements.
 
@@ -88,22 +118,12 @@ def validate_node_kind_statements(statements: list[dict[str, Any]]) -> str | Non
     would fail open. Conditions on other resources are left alone.
     """
     for statement in statements:
-        if not any(action.partition(":")[0] == NODE_RESOURCE_TYPE for action in statement.get("actions", [])):
+        if not _statement_targets_step_types(statement):
             continue
         conditions = statement.get("conditions")
         if conditions is None:
             continue
-        if not isinstance(conditions, dict):
-            return "Step type conditions must be an object"
-        unsupported = set(conditions) - {"resource_labels", "resource_labels_not"}
-        if unsupported:
-            return (
-                f"Step type statements do not support condition keys: {', '.join(sorted(unsupported))}. "
-                "Only kind selectors ('resource_labels'/'resource_labels_not' with a 'kind' label) "
-                "are supported; step-type evaluation supplies no other condition input."
-            )
-        for condition in ("resource_labels", "resource_labels_not"):
-            error = _validate_kind_labels(conditions.get(condition), condition)
-            if error:
-                return error
+        error = _validate_step_type_conditions(conditions)
+        if error:
+            return error
     return None
