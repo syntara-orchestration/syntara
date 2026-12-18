@@ -8,12 +8,7 @@ import {
 } from '../utils/api'
 
 import { clickAddConnectedStep } from './add-connected-step'
-import {
-  canvasStepNode,
-  clickCanvasStepToOpenEditor,
-  expectCanvasStepTitleVisible,
-  expectStepEditorOpenForStep,
-} from './canvas-interaction'
+import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible, expectStepEditorOpenForStep } from './canvas-interaction'
 import { clickSaveAndWait } from './workflow-save'
 
 export { createBasicWorkflowViaApi, publishWorkflowViaApi }

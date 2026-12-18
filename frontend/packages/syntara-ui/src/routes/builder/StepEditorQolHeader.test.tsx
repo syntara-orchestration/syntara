@@ -44,4 +44,14 @@ describe('StepEditorQolHeader', () => {
 
     expect(screen.getByRole('button', { name: 'Edit me' })).toBeInTheDocument()
   })
+
+  it('sets headingId on the title segment for labelled-by wiring', () => {
+    render(
+      <StepEditorQolHeader workflowName="My workflow" stepTitleText="Run script" readOnly headingId="step-title-1" />
+    )
+
+    expect(document.getElementById('step-title-1')).toContainElement(
+      screen.getByRole('heading', { name: 'Run script', level: 2 }),
+    )
+  })
 })
