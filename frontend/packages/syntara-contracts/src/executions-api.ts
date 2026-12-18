@@ -168,6 +168,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/executions/{execution_id}/kafka_compatible_activities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List activities including Kafka node types
+     * @description Retrieve activity executions, including Kafka nodes, for a workflow execution.
+     */
+    get: operations['list_kafka_compatible_activities']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -697,6 +717,162 @@ export interface components {
       signal_data: {
         [key: string]: unknown
       }
+    }
+    /**
+     * LegacyActivityExecution
+     * @description An activity whose node type is part of the original response contract.
+     */
+    LegacyActivityExecution: {
+      /**
+       * Resource ID
+       * Format: uuid
+       * @description Unique identifier for the resource
+       * @example 550e8400-e29b-41d4-a716-446655440000
+       */
+      readonly id?: string
+      /**
+       * Created At
+       * Format: date-time
+       * @description Timestamp when resource was created
+       * @example 2025-10-09T12:00:00Z
+       */
+      readonly created_at?: string
+      /**
+       * Updated At
+       * Format: date-time
+       * @description Timestamp when resource was last updated
+       * @example 2025-10-09T12:30:00Z
+       */
+      readonly updated_at?: string
+      /**
+       * Labels
+       * @description Key-value pairs for resource labeling and filtering
+       * @default {}
+       * @example {
+       *       "environment": "production",
+       *       "region": "us-east-1",
+       *       "team": "platform"
+       *     }
+       */
+      labels?: {
+        [key: string]: string
+      }
+      /**
+       * Execution Id
+       * Format: uuid
+       * @description Parent execution ID
+       */
+      execution_id: string
+      /**
+       * Activity Name
+       * @description Activity ID from workflow definition
+       */
+      activity_name: string
+      /**
+       * @description Node type from workflow definition
+       * @enum {string}
+       */
+      node_type:
+        | 'manual_trigger'
+        | 'scheduled_trigger'
+        | 'webhook_trigger'
+        | 'eda_trigger'
+        | 'form_trigger'
+        | 'condition'
+        | 'converge'
+        | 'loop'
+        | 'switch'
+        | 'wait'
+        | 'aap_job_template'
+        | 'aap_workflow_job_template'
+        | 'agentic'
+        | 'approval'
+        | 'form_prompt'
+        | 'http_request'
+        | 'internal_activity'
+        | 'script_python'
+        | 'script_bash'
+      /**
+       * Temporal Activity Id
+       * @description Temporal activity execution ID
+       */
+      temporal_activity_id: string
+      /** @description Current activity status */
+      status: components['schemas']['ActivityStatus']
+      /**
+       * Started At
+       * @description When activity started execution
+       */
+      started_at?: string | null
+      /**
+       * Completed At
+       * @description When activity completed/failed
+       */
+      completed_at?: string | null
+      /**
+       * Input Data
+       * @description Runtime input parameters
+       */
+      input_data?: {
+        [key: string]: unknown
+      }
+      /**
+       * Output Data
+       * @description Activity results (if completed)
+       */
+      output_data?: {
+        [key: string]: unknown
+      } | null
+      /**
+       * Error Details
+       * @description Error information if failed
+       */
+      error_details?: string | null
+      /**
+       * Retry Count
+       * @description Number of retry attempts
+       * @default 0
+       */
+      retry_count?: number
+      /**
+       * Iteration
+       * @description Iteration number if activity is within a loop (0-indexed)
+       */
+      iteration?: number | null
+    }
+    /**
+     * LegacyActivityExecutionListResponse
+     * @description Paginated list response for legacy activity executions.
+     * @example {
+     *       "next": "eyJpZCI6InV1aWQifQ",
+     *       "total": 150
+     *     }
+     * @example {
+     *       "next": "eyJpZCI6Im5leHQifQ",
+     *       "prev": "eyJpZCI6InByZXYifQ"
+     *     }
+     */
+    LegacyActivityExecutionListResponse: {
+      /**
+       * Next
+       * @description Cursor for next page of results
+       */
+      next?: string | null
+      /**
+       * Prev
+       * @description Cursor for previous page of results
+       */
+      prev?: string | null
+      /**
+       * Total
+       * @description Total count of resources (only when include_total=true)
+       */
+      total?: number | null
+      /**
+       * Resources
+       * @description Array of resources in current page
+       */
+      resources: components['schemas']['LegacyActivityExecution'][]
     }
     /**
      * UserReferenceType
@@ -1269,7 +1445,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ActivityExecutionListResponse']
+          'application/json': components['schemas']['LegacyActivityExecutionListResponse']
         }
       }
       400: components['responses']['BadRequestError']
@@ -1305,6 +1481,45 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SignalResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  list_kafka_compatible_activities: {
+    parameters: {
+      query?: {
+        /** @description Maximum number of results per page */
+        limit?: components['parameters']['limitParam']
+        /** @description Pagination cursor from previous response */
+        cursor?: components['parameters']['cursorParam']
+        /** @description Sort parameter (e.g., 'name', '-created_at') */
+        sort?: components['parameters']['sortParam']
+        /** @description Include total count in response (expensive) */
+        include_total?: components['parameters']['includeTotalParam']
+      }
+      header?: never
+      path: {
+        execution_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActivityExecutionListResponse']
         }
       }
       400: components['responses']['BadRequestError']

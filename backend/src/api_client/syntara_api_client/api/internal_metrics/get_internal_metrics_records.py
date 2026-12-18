@@ -6,8 +6,8 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.error_data import ErrorData
+from ...models.legacy_metrics_record_page import LegacyMetricsRecordPage
 from ...models.metrics_category_type import MetricsCategoryType
-from ...models.metrics_record_page import MetricsRecordPage
 from ...types import UNSET, Response, Unset
 
 
@@ -64,9 +64,9 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> ErrorData | MetricsRecordPage | None:
+) -> ErrorData | LegacyMetricsRecordPage | None:
     if response.status_code == 200:
-        response_200 = MetricsRecordPage.from_dict(response.json())
+        response_200 = LegacyMetricsRecordPage.from_dict(response.json())
 
         return response_200
 
@@ -118,7 +118,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[ErrorData | MetricsRecordPage]:
+) -> Response[ErrorData | LegacyMetricsRecordPage]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -138,10 +138,10 @@ def sync_detailed(
     limit: int | Unset = 1000,
     offset: int | Unset = 0,
     additional_params: dict[str, Any] | None = None,
-) -> Response[ErrorData | MetricsRecordPage]:
+) -> Response[ErrorData | LegacyMetricsRecordPage]:
     """Metrics store records
 
-     Return raw metric records with optional filtering and pagination.
+     Return raw metric records available to clients of the original API.
 
     Args:
         metric_type (None | str | Unset): Filter by metric type value
@@ -155,7 +155,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ErrorData | MetricsRecordPage]
+        Response[ErrorData | LegacyMetricsRecordPage]
     """
 
     kwargs = _get_kwargs(
@@ -182,10 +182,10 @@ def sync(
     labels: None | str | Unset = UNSET,
     limit: int | Unset = 1000,
     offset: int | Unset = 0,
-) -> ErrorData | MetricsRecordPage | None:
+) -> ErrorData | LegacyMetricsRecordPage | None:
     """Metrics store records
 
-     Return raw metric records with optional filtering and pagination.
+     Return raw metric records available to clients of the original API.
 
     Args:
         metric_type (None | str | Unset): Filter by metric type value
@@ -199,7 +199,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ErrorData | MetricsRecordPage
+        ErrorData | LegacyMetricsRecordPage
     """
 
     return sync_detailed(
@@ -220,10 +220,10 @@ async def asyncio_detailed(
     labels: None | str | Unset = UNSET,
     limit: int | Unset = 1000,
     offset: int | Unset = 0,
-) -> Response[ErrorData | MetricsRecordPage]:
+) -> Response[ErrorData | LegacyMetricsRecordPage]:
     """Metrics store records
 
-     Return raw metric records with optional filtering and pagination.
+     Return raw metric records available to clients of the original API.
 
     Args:
         metric_type (None | str | Unset): Filter by metric type value
@@ -237,7 +237,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ErrorData | MetricsRecordPage]
+        Response[ErrorData | LegacyMetricsRecordPage]
     """
 
     kwargs = _get_kwargs(
@@ -261,10 +261,10 @@ async def asyncio(
     labels: None | str | Unset = UNSET,
     limit: int | Unset = 1000,
     offset: int | Unset = 0,
-) -> ErrorData | MetricsRecordPage | None:
+) -> ErrorData | LegacyMetricsRecordPage | None:
     """Metrics store records
 
-     Return raw metric records with optional filtering and pagination.
+     Return raw metric records available to clients of the original API.
 
     Args:
         metric_type (None | str | Unset): Filter by metric type value
@@ -278,7 +278,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ErrorData | MetricsRecordPage
+        ErrorData | LegacyMetricsRecordPage
     """
 
     return (

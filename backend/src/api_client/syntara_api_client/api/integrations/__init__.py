@@ -223,3 +223,11 @@ class IntegrationsApi:
     async def async_update_kafka(self, **kwargs: Any) -> Response[Any]:
         endpoint_module = self._load_endpoint_module("update_kafka_integration")
         return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
+
+    def validate_kafka(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("validate_kafka_integration")
+        return endpoint_module.sync_detailed(client=self._client, **kwargs)
+
+    async def async_validate_kafka(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("validate_kafka_integration")
+        return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)

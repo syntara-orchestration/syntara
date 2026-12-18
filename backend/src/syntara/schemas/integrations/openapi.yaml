@@ -508,7 +508,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DiscoverResult"
+                $ref: "#/components/schemas/LegacyDiscoverResult"
         "400":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
         "401":
@@ -558,7 +558,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ValidateResult"
+                $ref: "#/components/schemas/LegacyValidateResult"
         "400":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
         "401":
@@ -1493,6 +1493,49 @@ paths:
         resource: integration
         action: update
 
+  /kafka_integrations/{integration_id}/validate:
+    post:
+      summary: Validate Kafka Integration
+      description: Validate a Kafka connection and report Kafka-specific TLS failures.
+      operationId: validate_kafka_integration
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: validate
+      parameters:
+        - name: integration_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Integration Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateResult'
+        '400':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/BadRequestError
+        '401':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError
+        '403':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError
+        '404':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/NotFoundError
+        '409':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/ConflictError
+        '422':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/ValidationError
+        '500':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/InternalServerError
+        '429':
+          $ref: ../base/shared-resources.openapi.yaml#/components/responses/RateLimitError
+      security:
+        - bearerAuth: []
 components:
   schemas:
     IntegrationType:
@@ -2994,6 +3037,80 @@ components:
       description: Patch Kafka settings, preserving omitted fields.
 
 
+    LegacyDiscoverResult:
+      properties:
+        success:
+          type: boolean
+          title: Success
+        checked_at:
+          type: string
+          format: date-time
+          title: Checked At
+        error:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Error
+        error_type:
+          anyOf:
+            - type: string
+              enum:
+                - auth_failure
+                - connection_error
+                - rate_limit
+                - ssl_error
+                - timeout
+            - type: 'null'
+        discovered_tools:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/DiscoveredTool'
+              type: array
+            - type: 'null'
+          title: Discovered Tools
+        discovered_models:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/DiscoveredLLMModel'
+              type: array
+            - type: 'null'
+          title: Discovered Models
+      type: object
+      required:
+        - success
+        - checked_at
+      title: LegacyDiscoverResult
+      description: Discovery result using the original integration error values.
+    LegacyValidateResult:
+      properties:
+        success:
+          type: boolean
+          title: Success
+        checked_at:
+          type: string
+          format: date-time
+          title: Checked At
+        error:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Error
+        error_type:
+          anyOf:
+            - type: string
+              enum:
+                - auth_failure
+                - connection_error
+                - rate_limit
+                - ssl_error
+                - timeout
+            - type: 'null'
+      type: object
+      required:
+        - success
+        - checked_at
+      title: LegacyValidateResult
+      description: Connection result using the original integration error values.
   securitySchemes:
     bearerAuth:
       type: http

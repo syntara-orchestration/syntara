@@ -1064,7 +1064,8 @@ A set of hidden JSON endpoints for querying raw, in-memory metric records during
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/_internal/metrics/summary` | GET | Totals, retention window, record counts by type |
-| `/_internal/metrics/records` | GET | Paginated raw `MetricRecord` list (filterable by type, category, labels) |
+| `/_internal/metrics/records` | GET | Paginated raw metrics using the original metric types |
+| `/_internal/metrics/kafka_records` | GET | Paginated raw metrics including Kafka observations (filterable by type, category, labels) |
 | `/_internal/metrics/kpis` | GET | Full KPI dashboard with percentiles, rates, and distributions per component |
 | `/_internal/metrics/kpis/{component}` | GET | KPI summary for a single component (e.g. `llm`, `database`, `api_service`) |
 | `/_internal/metrics/reset` | POST | Clear the in-memory store and counters |

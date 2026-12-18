@@ -14,13 +14,18 @@ from pathlib import Path
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
-from aiokafka.errors import GroupIdNotFound, for_code
+from aiokafka.errors import GroupCoordinatorNotAvailableError, GroupIdNotFound, for_code
 from aiokafka.protocol.group import MemberAssignment
 
 
 async def has_consumer(admin: AIOKafkaAdminClient, topic: str, group_id: str) -> bool:
     """Check whether the expected group owns a partition of the fixture topic."""
-    for response in await admin.describe_consumer_groups([group_id]):
+    try:
+        responses = await admin.describe_consumer_groups([group_id])
+    except GroupCoordinatorNotAvailableError:
+        return False
+
+    for response in responses:
         for error, described_group, _, protocol_type, _, members, *_ in response.groups:
             if described_group != group_id or error == GroupIdNotFound.errno:
                 continue

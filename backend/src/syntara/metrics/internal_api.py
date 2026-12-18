@@ -13,12 +13,13 @@ Security model:
 
 import json
 import statistics
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, ClassVar
 
 import structlog
 from fastapi import Depends, HTTPException, Query, status
-from pydantic import ConfigDict
+from pydantic import ConfigDict, WithJsonSchema
 from sqlmodel import Field, SQLModel
 
 from syntara.metrics.dependencies import get_metrics_recorder
@@ -127,15 +128,38 @@ class MetricsStoreSummary(SQLModel):
     )
 
 
-class MetricsRecordPage(SQLModel):
-    """Paginated list of raw metric records."""
+class MetricsPage(SQLModel):
+    """Pagination metadata for raw metric records."""
 
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")  # type: ignore[assignment]
 
-    records: list[MetricRecord] = Field(default_factory=list)
     total: int = Field(description="Total matching records (before pagination)")
     limit: int = Field(description="Page size used")
     offset: int = Field(description="Offset used")
+
+
+class MetricsRecordPage(MetricsPage):
+    """Paginated list of raw metric records, including Kafka metrics."""
+
+    records: list[MetricRecord] = Field(default_factory=list)
+
+
+@dataclass(slots=True)
+class LegacyMetricRecord(MetricRecord):
+    """A metric record using the original metric type values."""
+
+    metric_type: Annotated[
+        MetricType,
+        WithJsonSchema(
+            {"type": "string", "enum": [kind.value for kind in MetricType if kind not in KAFKA_METRIC_TYPES]}
+        ),
+    ]
+
+
+class LegacyMetricsRecordPage(MetricsPage):
+    """Paginated list of raw metric records using the original response enum."""
+
+    records: list[LegacyMetricRecord] = Field(default_factory=list)
 
 
 class KPIDashboard(SQLModel):
@@ -439,10 +463,39 @@ async def metrics_store_records(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=10000, description="Page size")] = 1000,
     offset: Annotated[int, Query(ge=0, description="Offset")] = 0,
-) -> MetricsRecordPage:
-    """Return raw metric records with optional filtering and pagination."""
-    await _guard(recorder)
+) -> LegacyMetricsRecordPage:
+    """Return raw metric records available to clients of the original API."""
+    page = await _metrics_records(recorder, metric_type, category, labels_json, limit, offset, include_kafka=False)
+    return LegacyMetricsRecordPage(
+        records=[
+            LegacyMetricRecord(
+                record.metric_type, record.value, record.unit, record.labels, record.id, record.created_at
+            )
+            for record in page.records
+        ],
+        total=page.total,
+        limit=page.limit,
+        offset=page.offset,
+    )
 
+
+async def metrics_store_kafka_records(
+    recorder: Annotated[MetricsRecorder, Depends(get_metrics_recorder)],
+    metric_type: Annotated[str | None, Query(description="Filter by metric type value")] = None,
+    category: Annotated[MetricsCategoryType | None, Query(description="Filter by category")] = None,
+    labels_json: Annotated[
+        str | None,
+        Query(alias="labels", description='Label filter as JSON, e.g. {"component":"api_service"}'),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=10000, description="Page size")] = 1000,
+    offset: Annotated[int, Query(ge=0, description="Offset")] = 0,
+) -> MetricsRecordPage:
+    """Return raw metric records, including Kafka observations."""
+    return await _metrics_records(recorder, metric_type, category, labels_json, limit, offset, include_kafka=True)
+
+
+def _record_metric_types(metric_type: str | None, category: MetricsCategoryType | None) -> set[MetricType] | None:
+    """Resolve the accepted filters for the metrics records endpoints."""
     metric_types: set[MetricType] | None = None
     if metric_type:
         try:
@@ -456,6 +509,22 @@ async def metrics_store_records(
         cat_types = METRIC_CATEGORIES.get(category)
         if cat_types:
             metric_types = set(cat_types)
+    return metric_types
+
+
+async def _metrics_records(
+    recorder: MetricsRecorder,
+    metric_type: str | None,
+    category: MetricsCategoryType | None,
+    labels_json: str | None,
+    limit: int,
+    offset: int,
+    *,
+    include_kafka: bool,
+) -> MetricsRecordPage:
+    await _guard(recorder)
+
+    metric_types = _record_metric_types(metric_type, category)
 
     parsed_labels: dict[str, str] | None = None
     if labels_json:
@@ -472,6 +541,11 @@ async def metrics_store_records(
                 detail="labels must be a flat JSON object with string keys and values",
             )
         parsed_labels = raw
+
+    if not include_kafka:
+        metric_types = (metric_types if metric_types is not None else set(MetricType)) - KAFKA_METRIC_TYPES
+        if not metric_types:
+            return MetricsRecordPage(total=0, limit=limit, offset=offset)
 
     if metric_types is None or metric_types & KAFKA_METRIC_TYPES:
         await get_kafka_observation_collector().collect(recorder)

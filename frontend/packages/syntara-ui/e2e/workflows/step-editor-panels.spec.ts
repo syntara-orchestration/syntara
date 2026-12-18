@@ -93,7 +93,7 @@ test.describe('Step editor panels', () => {
     await app.route(/\/api\/v1\/executions/, async (route) => {
       const url = route.request().url()
 
-      if (url.includes('/activities')) {
+      if (new URL(url).pathname.endsWith('/kafka_compatible_activities')) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -213,7 +213,7 @@ test.describe('Step editor panels', () => {
     await app.route(/\/api\/v1\/executions/, async (route) => {
       const url = route.request().url()
 
-      if (url.includes('/activities')) {
+      if (new URL(url).pathname.endsWith('/kafka_compatible_activities')) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -423,7 +423,7 @@ test.describe('Step editor panels', () => {
     await app.route(/\/api\/v1\/executions/, async (route) => {
       const url = route.request().url()
 
-      if (url.includes('/activities')) {
+      if (new URL(url).pathname.endsWith('/kafka_compatible_activities')) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -582,7 +582,7 @@ test.describe('Step editor panels', () => {
     // Mock execution data
     await app.route(/\/api\/v1\/executions/, async (route) => {
       const url = route.request().url()
-      if (url.includes('/activities')) {
+      if (new URL(url).pathname.endsWith('/kafka_compatible_activities')) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -703,7 +703,7 @@ test.describe('Step editor panels', () => {
     // Mock execution data for all nodes
     await app.route(/\/api\/v1\/executions/, async (route) => {
       const url = route.request().url()
-      if (url.includes('/activities')) {
+      if (new URL(url).pathname.endsWith('/kafka_compatible_activities')) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -817,7 +817,7 @@ test.describe('Step editor panels', () => {
     // so execution data requests are intercepted on page load.
     await app.route(/\/api\/v1\/executions/, async (route) => {
       const url = route.request().url()
-      if (url.includes('/activities')) {
+      if (new URL(url).pathname.endsWith('/kafka_compatible_activities')) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({

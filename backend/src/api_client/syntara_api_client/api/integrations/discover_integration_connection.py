@@ -5,9 +5,9 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.discover_result import DiscoverResult
 from ...models.error_data import ErrorData
 from ...models.integration_test_connection import IntegrationTestConnection
+from ...models.legacy_discover_result import LegacyDiscoverResult
 from ...types import Response
 
 
@@ -32,9 +32,9 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> DiscoverResult | ErrorData | None:
+) -> ErrorData | LegacyDiscoverResult | None:
     if response.status_code == 200:
-        response_200 = DiscoverResult.from_dict(response.json())
+        response_200 = LegacyDiscoverResult.from_dict(response.json())
 
         return response_200
 
@@ -86,7 +86,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[DiscoverResult | ErrorData]:
+) -> Response[ErrorData | LegacyDiscoverResult]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -101,7 +101,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     body: IntegrationTestConnection,
-) -> Response[DiscoverResult | ErrorData]:
+) -> Response[ErrorData | LegacyDiscoverResult]:
     """Discover integration connection
 
      Test a connection and discover resources without saving an integration.
@@ -120,7 +120,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[DiscoverResult | ErrorData]
+        Response[ErrorData | LegacyDiscoverResult]
     """
 
     kwargs = _get_kwargs(
@@ -138,7 +138,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     body: IntegrationTestConnection,
-) -> DiscoverResult | ErrorData | None:
+) -> ErrorData | LegacyDiscoverResult | None:
     """Discover integration connection
 
      Test a connection and discover resources without saving an integration.
@@ -157,7 +157,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        DiscoverResult | ErrorData
+        ErrorData | LegacyDiscoverResult
     """
 
     return sync_detailed(
@@ -170,7 +170,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     body: IntegrationTestConnection,
-) -> Response[DiscoverResult | ErrorData]:
+) -> Response[ErrorData | LegacyDiscoverResult]:
     """Discover integration connection
 
      Test a connection and discover resources without saving an integration.
@@ -189,7 +189,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[DiscoverResult | ErrorData]
+        Response[ErrorData | LegacyDiscoverResult]
     """
 
     kwargs = _get_kwargs(
@@ -205,7 +205,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     body: IntegrationTestConnection,
-) -> DiscoverResult | ErrorData | None:
+) -> ErrorData | LegacyDiscoverResult | None:
     """Discover integration connection
 
      Test a connection and discover resources without saving an integration.
@@ -224,7 +224,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        DiscoverResult | ErrorData
+        ErrorData | LegacyDiscoverResult
     """
 
     return (

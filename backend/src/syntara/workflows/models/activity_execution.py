@@ -7,9 +7,10 @@ Temporal's retention period expires.
 
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 from uuid import UUID
 
+from pydantic import WithJsonSchema
 from sqlalchemy import CheckConstraint, Column, DateTime, Index, String, Text, UniqueConstraint, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
@@ -45,46 +46,11 @@ TERMINAL_ACTIVITY_STATUSES = {
 }
 
 
-class ActivityExecution(BaseResource, table=True):
-    """Database model for activity executions.
+KAFKA_ACTIVITY_NODE_TYPES = frozenset({NodeType.EVENT_SUBSCRIBE_TRIGGER, NodeType.KAFKA_PUBLISH})
 
-    Persists activity execution state to enable querying after Temporal's retention
-    period expires. Data is synced from Temporal events and cached in database.
 
-    This model serves both as the database table and the API response schema.
-    Activities are read-only from the API - they're created/updated by syncing from Temporal.
-
-    Inherits from BaseResource:
-        id: UUID primary key
-        created_at: Creation timestamp
-        updated_at: Last update timestamp
-        labels: Optional key-value metadata
-    """
-
-    __tablename__ = "activity_execution"
-
-    __filterable_fields__: ClassVar[list[str]] = [
-        *BaseResource.__filterable_fields__,
-        "execution_id",
-        "activity_name",
-        "node_type",  # NodeType enum; filtering works via string value (e.g. "approval")
-        "status",  # ActivityStatus enum; same filtering pattern as node_type
-    ]
-
-    # Constraints for ensuring unique activities per execution
-    __table_args__ = (
-        UniqueConstraint("execution_id", "temporal_activity_id", name="uix_execution_activity"),
-        # Composite indexes for query performance
-        Index("ix_activity_execution_execution_activity", "execution_id", "activity_name"),
-        Index("ix_activity_execution_execution_iteration", "execution_id", "iteration"),
-        # Check constraints for data integrity (T052)
-        CheckConstraint(
-            "completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at",
-            name="ck_activity_execution_completed_after_started",
-        ),
-        CheckConstraint("retry_count >= 0", name="ck_activity_execution_retry_count_non_negative"),
-        CheckConstraint("iteration IS NULL OR iteration >= 0", name="ck_activity_execution_iteration_non_negative"),
-    )
+class ActivityExecutionFields(BaseResource):
+    """Fields shared by the activity table and legacy response."""
 
     # Execution relationship
     execution_id: UUID = Field(
@@ -93,7 +59,6 @@ class ActivityExecution(BaseResource, table=True):
         description="Parent execution ID",
         index=True,
     )
-    execution: "Execution" = Relationship(back_populates="activities")
 
     # Activity identity
     activity_name: str = Field(
@@ -183,5 +148,64 @@ class ActivityExecution(BaseResource, table=True):
     iteration: int | None = Field(None, description="Iteration number if activity is within a loop (0-indexed)")
 
 
+class ActivityExecution(ActivityExecutionFields, table=True):
+    """Database model for activity executions.
+
+    Persists activity execution state to enable querying after Temporal's retention
+    period expires. Data is synced from Temporal events and cached in database.
+
+    This model serves both as the database table and the API response schema.
+    Activities are read-only from the API - they're created/updated by syncing from Temporal.
+
+    Inherits from BaseResource:
+        id: UUID primary key
+        created_at: Creation timestamp
+        updated_at: Last update timestamp
+        labels: Optional key-value metadata
+    """
+
+    __tablename__ = "activity_execution"
+
+    __filterable_fields__: ClassVar[list[str]] = [
+        *BaseResource.__filterable_fields__,
+        "execution_id",
+        "activity_name",
+        "node_type",  # NodeType enum; filtering works via string value (e.g. "approval")
+        "status",  # ActivityStatus enum; same filtering pattern as node_type
+    ]
+
+    # Constraints for ensuring unique activities per execution
+    __table_args__ = (
+        UniqueConstraint("execution_id", "temporal_activity_id", name="uix_execution_activity"),
+        # Composite indexes for query performance
+        Index("ix_activity_execution_execution_activity", "execution_id", "activity_name"),
+        Index("ix_activity_execution_execution_iteration", "execution_id", "iteration"),
+        # Check constraints for data integrity (T052)
+        CheckConstraint(
+            "completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at",
+            name="ck_activity_execution_completed_after_started",
+        ),
+        CheckConstraint("retry_count >= 0", name="ck_activity_execution_retry_count_non_negative"),
+        CheckConstraint("iteration IS NULL OR iteration >= 0", name="ck_activity_execution_iteration_non_negative"),
+    )
+
+    execution: "Execution" = Relationship(back_populates="activities")
+
+
+class LegacyActivityExecution(ActivityExecutionFields):
+    """An activity whose node type is part of the original response contract."""
+
+    node_type: Annotated[
+        NodeType,
+        WithJsonSchema(
+            {"type": "string", "enum": [kind.value for kind in NodeType if kind not in KAFKA_ACTIVITY_NODE_TYPES]}
+        ),
+    ] = Field(description="Node type from workflow definition")
+
+
 class ActivityExecutionListResponse(ResourcesResponse[ActivityExecution]):
     """Paginated list response for activity executions."""
+
+
+class LegacyActivityExecutionListResponse(ResourcesResponse[LegacyActivityExecution]):
+    """Paginated list response for legacy activity executions."""
