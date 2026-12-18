@@ -106,7 +106,14 @@ class CanIResponse(SQLModel):
     denial_reason: str = Field(title=None, description="Reason for denial (empty if allowed)")
     denied_by: str = Field(title=None, description="Name of the deny policy (empty if allowed)")
     denied_scope: str = Field(default="", title=None, description="Scope of the denying policy statement")
-    denied_project: str = Field(default="", title=None, description="Project of the denying statement or missing grant")
+    denied_project: str = Field(
+        default="",
+        title=None,
+        description=(
+            "Project of the denying statement, when the caller can read that project; "
+            "empty when no deny fired or the caller cannot read the project"
+        ),
+    )
     is_project_scoped: bool | None = Field(
         default=None,
         title=None,
@@ -185,6 +192,33 @@ async def _resolve_project_input(db: AsyncSession, resource_project: str) -> str
         )
     )
     return result.first() or resource_project
+
+
+async def _readable_project_name(db: AsyncSession, evaluator: AuthzEvaluator, user: User, project_name: str) -> str:
+    """Return project_name when the user may read that project, else "".
+
+    can_i names a project in its provenance fields only when the caller holds
+    project:read on it, matching how role-assignment listings redact project
+    names of unreadable projects.
+    """
+    readable = await resolve_readable_project_ids(
+        db,
+        evaluator,
+        user.id,
+        await resolve_effective_policies(db, user.id, action_filter="project:read"),
+        await resolve_user_groups(db, user.id),
+        user.labels,
+        user.authz_metadata,
+    )
+    if readable is None:
+        return project_name
+    result = await db.exec(
+        select(Project.id).where(
+            Project.name == project_name,
+        )
+    )
+    project_id = result.first()
+    return project_name if project_id and project_id in readable else ""
 
 
 async def _ids_to_names(db: AsyncSession, project_ids: set[UUID]) -> set[str]:
@@ -864,6 +898,10 @@ async def can_i(
     if body.resource_type == "step_type" and not result.allowed and not result.denied and not result.denied_by:
         denial_reason = "no_matching_allow"
 
+    denied_project = ""
+    if result.denied_by and statement.get("project"):
+        denied_project = await _readable_project_name(db, evaluator, current_user, statement["project"])
+
     return CanIResponse(
         allowed=result.allowed,
         denied=result.denied,
@@ -871,7 +909,7 @@ async def can_i(
         denial_reason=denial_reason,
         denied_by=str(statement.get("policy_name", result.denied_by)),
         denied_scope=statement.get("scope", ""),
-        denied_project=(statement.get("project") or "") if result.denied_by else resource_project,
+        denied_project=denied_project,
         is_project_scoped=(
             result.is_project_scoped_denial(resource_project) if check_step_type_scope and not result.allowed else None
         ),
