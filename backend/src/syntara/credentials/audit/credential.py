@@ -65,6 +65,28 @@ class CredentialClusterResolvedEvent:
 
 
 @dataclass
+class CredentialClusterRequestedEvent:
+    """Domain event fired when a cluster credential resolution is requested."""
+
+    credential_id: UUID
+    integration_id: UUID
+    message_id: UUID
+    service_identity: str
+
+
+@dataclass
+class CredentialClusterResolutionFailedEvent:
+    """Domain event fired when a cluster credential resolution is refused."""
+
+    credential_id: UUID
+    integration_id: UUID
+    message_id: UUID
+    service_identity: str
+    error_type: str
+    reason: str
+
+
+@dataclass
 class CredentialWorkloadResolvedEvent:
     """Domain event fired after an authorized workload credential resolution."""
 
@@ -72,6 +94,28 @@ class CredentialWorkloadResolvedEvent:
     work_item_id: UUID
     message_id: UUID
     service_identity: str
+
+
+@dataclass
+class CredentialWorkloadRequestedEvent:
+    """Domain event fired when a workload credential resolution is requested."""
+
+    credential_id: UUID
+    work_item_id: UUID
+    message_id: UUID
+    service_identity: str
+
+
+@dataclass
+class CredentialWorkloadResolutionFailedEvent:
+    """Domain event fired when a workload credential resolution is refused."""
+
+    credential_id: UUID
+    work_item_id: UUID
+    message_id: UUID
+    service_identity: str
+    error_type: str
+    reason: str
 
 
 # ---------------------------------------------------------------------------
@@ -154,7 +198,6 @@ class CredentialClusterResolvedHandler(AuditEventHandler[CredentialClusterResolv
         """Map a CredentialClusterResolvedEvent without including credential values."""
         data = AuditContextData(
             data_type="credential-cluster-resolution",
-            credential_id=str(event.credential_id),
             integration_id=str(event.integration_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
@@ -174,6 +217,60 @@ class CredentialClusterResolvedHandler(AuditEventHandler[CredentialClusterResolv
         )
 
 
+class CredentialClusterRequestedHandler(AuditEventHandler[CredentialClusterRequestedEvent]):
+    """Maps a requested cluster credential resolution to a non-secret AuditEvent."""
+
+    def handle(self, event: CredentialClusterRequestedEvent) -> AuditEvent:
+        """Map a cluster resolution request without including credential values."""
+        data = AuditContextData(
+            data_type="credential-cluster-request",
+            integration_id=str(event.integration_id),
+            message_id=str(event.message_id),
+            service_identity=event.service_identity,
+        )
+
+        return AuditEvent(
+            event_category=EventCategory.SECURITY_EVENT,
+            event_severity=EventSeverity.INFO,
+            event_status=EventStatus.SUCCESS,
+            event_action="credential_cluster_requested",
+            event_message="Execution Plane requested a cluster credential",
+            actor_username=event.service_identity,
+            actor_type=PrincipalType.SERVICE_ACCOUNT,
+            source_component="syntara.execution_plane.commands.credentials",
+            structured_data=data,
+            resource_urn=f"urn:syntara:credential:{event.credential_id}",
+        )
+
+
+class CredentialClusterResolutionFailedHandler(AuditEventHandler[CredentialClusterResolutionFailedEvent]):
+    """Maps a refused cluster credential resolution to a non-secret AuditEvent."""
+
+    def handle(self, event: CredentialClusterResolutionFailedEvent) -> AuditEvent:
+        """Map a failed cluster resolution without including credential values."""
+        data = AuditContextData(
+            data_type="credential-cluster-resolution-failed",
+            integration_id=str(event.integration_id),
+            message_id=str(event.message_id),
+            service_identity=event.service_identity,
+            error_type=event.error_type,
+            error_message=event.reason,
+        )
+
+        return AuditEvent(
+            event_category=EventCategory.SECURITY_EVENT,
+            event_severity=EventSeverity.ERROR,
+            event_status=EventStatus.ERROR,
+            event_action="credential_cluster_resolution_failed",
+            event_message="Execution Plane cluster credential resolution failed",
+            actor_username=event.service_identity,
+            actor_type=PrincipalType.SERVICE_ACCOUNT,
+            source_component="syntara.execution_plane.commands.credentials",
+            structured_data=data,
+            resource_urn=f"urn:syntara:credential:{event.credential_id}",
+        )
+
+
 class CredentialWorkloadResolvedHandler(AuditEventHandler[CredentialWorkloadResolvedEvent]):
     """Maps an authorized workload credential resolution to a non-secret AuditEvent."""
 
@@ -181,7 +278,6 @@ class CredentialWorkloadResolvedHandler(AuditEventHandler[CredentialWorkloadReso
         """Map a CredentialWorkloadResolvedEvent without including credential values."""
         data = AuditContextData(
             data_type="credential-workload-resolution",
-            credential_id=str(event.credential_id),
             work_item_id=str(event.work_item_id),
             message_id=str(event.message_id),
             service_identity=event.service_identity,
@@ -193,6 +289,60 @@ class CredentialWorkloadResolvedHandler(AuditEventHandler[CredentialWorkloadReso
             event_status=EventStatus.SUCCESS,
             event_action="credential_resolved",
             event_message="Credential resolved for an Execution Plane work item",
+            actor_username=event.service_identity,
+            actor_type=PrincipalType.SERVICE_ACCOUNT,
+            source_component="syntara.execution_plane.commands.credentials",
+            structured_data=data,
+            resource_urn=f"urn:syntara:credential:{event.credential_id}",
+        )
+
+
+class CredentialWorkloadRequestedHandler(AuditEventHandler[CredentialWorkloadRequestedEvent]):
+    """Maps a requested workload credential resolution to a non-secret AuditEvent."""
+
+    def handle(self, event: CredentialWorkloadRequestedEvent) -> AuditEvent:
+        """Map a workload resolution request without including credential values."""
+        data = AuditContextData(
+            data_type="credential-workload-request",
+            work_item_id=str(event.work_item_id),
+            message_id=str(event.message_id),
+            service_identity=event.service_identity,
+        )
+
+        return AuditEvent(
+            event_category=EventCategory.SECURITY_EVENT,
+            event_severity=EventSeverity.INFO,
+            event_status=EventStatus.SUCCESS,
+            event_action="credential_workload_requested",
+            event_message="Execution Plane requested a work item credential",
+            actor_username=event.service_identity,
+            actor_type=PrincipalType.SERVICE_ACCOUNT,
+            source_component="syntara.execution_plane.commands.credentials",
+            structured_data=data,
+            resource_urn=f"urn:syntara:credential:{event.credential_id}",
+        )
+
+
+class CredentialWorkloadResolutionFailedHandler(AuditEventHandler[CredentialWorkloadResolutionFailedEvent]):
+    """Maps a refused workload credential resolution to a non-secret AuditEvent."""
+
+    def handle(self, event: CredentialWorkloadResolutionFailedEvent) -> AuditEvent:
+        """Map a failed workload resolution without including credential values."""
+        data = AuditContextData(
+            data_type="credential-workload-resolution-failed",
+            work_item_id=str(event.work_item_id),
+            message_id=str(event.message_id),
+            service_identity=event.service_identity,
+            error_type=event.error_type,
+            error_message=event.reason,
+        )
+
+        return AuditEvent(
+            event_category=EventCategory.SECURITY_EVENT,
+            event_severity=EventSeverity.ERROR,
+            event_status=EventStatus.ERROR,
+            event_action="credential_workload_resolution_failed",
+            event_message="Execution Plane work item credential resolution failed",
             actor_username=event.service_identity,
             actor_type=PrincipalType.SERVICE_ACCOUNT,
             source_component="syntara.execution_plane.commands.credentials",

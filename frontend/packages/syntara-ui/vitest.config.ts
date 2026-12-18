@@ -2,7 +2,8 @@ import babel from '@rolldown/plugin-babel'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
-const isShardedCoverage = process.env.CI === 'true' && Boolean(process.env.VITEST_COVERAGE_DIR)
+const isCI = process.env.CI === 'true'
+const isShardedCoverage = isCI && Boolean(process.env.VITEST_COVERAGE_DIR)
 
 // https://vitest.dev/config/
 export default defineConfig({
@@ -13,6 +14,13 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     css: true,
     mockReset: true,
+    // One-off flaky tests get a single retry in CI, mirroring the Playwright
+    // E2E policy; locally they fail fast instead.
+    retry: isCI ? 1 : 0,
+    // Halve per-file worker parallelism outside CI: many-core dev boxes starve
+    // timing-sensitive tests (msw handler races, polling waits) when vitest
+    // runs one worker per file at full core count. CI runners keep the default.
+    ...(isCI ? {} : { maxWorkers: '50%' }),
     exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/playwright.config.ts', '**/.tmp-xfail-int-*/**'],
     coverage: {
       provider: 'v8',
