@@ -216,7 +216,7 @@ test.describe('Form trigger — run from workflows list', { tag: '@pr-check' }, 
       const inputData = await readExecutionInputData(app, executionId)
       expect(inputData).toMatchObject(submittedValues)
 
-      activityDetailsRoute = `**/api/v1/executions/${executionId}/activities**`
+      activityDetailsRoute = `**/api/v1/executions/${executionId}/kafka_compatible_activities**`
       await app.route(activityDetailsRoute, async (route) => {
         if (route.request().method() !== 'GET') {
           await route.continue()
