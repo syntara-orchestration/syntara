@@ -53,7 +53,7 @@ test.describe('New workflow project picker @pr-check', () => {
       const workflowsProjectList = app.getByRole('listbox')
       await expect(workflowsProjectList.getByRole('option', { name: /^built-in(\s|$)/ })).toBeVisible()
       await expect(
-        workflowsProjectList.getByRole('option', { name: new RegExp(`^${customProjectName}(\\s|$)`) }),
+        workflowsProjectList.getByRole('option', { name: new RegExp(`^${customProjectName}(\\s|$)`) })
       ).toBeVisible()
       await app.keyboard.press('Escape')
 
