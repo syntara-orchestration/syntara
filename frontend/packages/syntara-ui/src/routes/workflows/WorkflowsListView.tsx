@@ -1,6 +1,9 @@
+import { Button } from '@patternfly/react-core'
+import { RhUiImportIcon } from '@patternfly/react-icons'
 import { Th, Thead, Tr, type ThProps } from '@patternfly/react-table'
 import type { WorkflowAPI } from '@syntara/contracts'
 
+import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
 import type { TableFooterProps } from '../../components/table/SynScrollableTableContainer'
@@ -30,6 +33,9 @@ export type WorkflowsListViewProps = Readonly<{
   onFilterChange: (filters: FilterConfig[]) => void
   onClearAllFilters: () => void
   createWorkflowTo?: string
+  onImportWorkflow?: () => void
+  importWorkflowDisabled?: boolean
+  importWorkflowTooltip?: string
   footer?: TableFooterProps
   getSortParams: (columnField: string) => ThProps['sort']
   isAllProjects: boolean
@@ -56,6 +62,9 @@ export function WorkflowsListView({
   onFilterChange,
   onClearAllFilters,
   createWorkflowTo,
+  onImportWorkflow,
+  importWorkflowDisabled = false,
+  importWorkflowTooltip = '',
   footer,
   getSortParams,
   isAllProjects,
@@ -90,6 +99,20 @@ export function WorkflowsListView({
             description="Create your first workflow to get started."
             buttonText="Create workflow"
             linkTo={createWorkflowTo}
+            secondaryActions={
+              onImportWorkflow ? (
+                <DisabledWithTooltip isDisabled={importWorkflowDisabled} content={importWorkflowTooltip}>
+                  <Button
+                    variant="secondary"
+                    icon={<RhUiImportIcon />}
+                    isAriaDisabled={importWorkflowDisabled}
+                    onClick={importWorkflowDisabled ? undefined : onImportWorkflow}
+                  >
+                    Import workflow
+                  </Button>
+                </DisabledWithTooltip>
+              ) : undefined
+            }
           />
         }
         toolbar={

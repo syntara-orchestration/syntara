@@ -8,7 +8,7 @@ import { formFieldOrderFromParameters, orderFormActivityData } from '../utils/fo
 import { useChildWorkflowSchema } from './hooks/useChildWorkflowSchema'
 import type { UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputEmptyState } from './InputEmptyState'
-import { getEffectiveOutputSchema } from './utils/effectiveOutputSchema'
+import { getEffectiveOutputSchema, type PreviewFieldDef } from './utils/effectiveOutputSchema'
 import { buildSubWorkflowOutputSchemaTree } from './utils/subWorkflowOutputSchema'
 import { InputJsonView } from './views/InputJsonView'
 import { InputSchemaPreview } from './views/InputSchemaPreview'
@@ -28,7 +28,6 @@ const TRIGGER_TYPES: ReadonlySet<string> = new Set([
 
 export type InputStepContentProps = {
   upstreamNode: UpstreamStepInfo
-  hasData: boolean
   mergedExecutionData: Record<string, Record<string, unknown>> | null
   triggers: { id: string; parameters?: Record<string, unknown> }[] | undefined
   activeView: PanelView
@@ -182,9 +181,50 @@ function ChildWorkflowOutputContent({
   )
 }
 
+function ExpectedSchemaPreview({
+  effectiveSchema,
+  expressionNodeId,
+  activeView,
+  searchTerm,
+  onRunPreviousSteps,
+  workflowId,
+}: Readonly<{
+  effectiveSchema: PreviewFieldDef[]
+  expressionNodeId: string
+  activeView: PanelView
+  searchTerm: string
+  onRunPreviousSteps?: () => void
+  workflowId?: string | null
+}>) {
+  const outsideJsonFindScope = activeView === 'json'
+  const previewSearchTerm = outsideJsonFindScope ? '' : searchTerm
+
+  return (
+    <Stack hasGutter>
+      {onRunPreviousSteps && workflowId && (
+        <StackItem>
+          <Alert variant="info" isInline isPlain title="Expected input fields">
+            <Button variant="link" onClick={onRunPreviousSteps} isInline>
+              Run previous steps
+            </Button>{' '}
+            to see actual values
+          </Alert>
+        </StackItem>
+      )}
+      <StackItem>
+        <InputSchemaPreview
+          fields={effectiveSchema}
+          nodeId={expressionNodeId}
+          searchTerm={previewSearchTerm}
+          outsideJsonFindScope={outsideJsonFindScope}
+        />
+      </StackItem>
+    </Stack>
+  )
+}
+
 export function InputStepContent({
   upstreamNode,
-  hasData,
   mergedExecutionData,
   triggers,
   activeView,
@@ -192,7 +232,7 @@ export function InputStepContent({
   onRunPreviousSteps,
   workflowId,
 }: Readonly<InputStepContentProps>) {
-  const rawNodeData = hasData ? (mergedExecutionData?.[upstreamNode.id] ?? null) : null
+  const rawNodeData = mergedExecutionData?.[upstreamNode.id] ?? null
   const formFieldOrder = useMemo(() => formFieldOrderFromParameters(upstreamNode.parameters), [upstreamNode.parameters])
   const nodeData = useMemo(
     () => orderFormActivityData(rawNodeData, upstreamNode.type, formFieldOrder, 'output'),
@@ -224,21 +264,14 @@ export function InputStepContent({
       return <InputEmptyState variant={supportsInputSchema ? 'no-trigger-schema' : 'connected-not-run'} />
     }
     return (
-      <Stack hasGutter>
-        {onRunPreviousSteps && workflowId && (
-          <StackItem>
-            <Alert variant="info" isInline isPlain title="Expected input fields">
-              <Button variant="link" onClick={onRunPreviousSteps} isInline>
-                Run previous steps
-              </Button>{' '}
-              to see actual values
-            </Alert>
-          </StackItem>
-        )}
-        <StackItem>
-          <InputSchemaPreview fields={effectiveSchema} nodeId={expressionNodeId} searchTerm={searchTerm} />
-        </StackItem>
-      </Stack>
+      <ExpectedSchemaPreview
+        effectiveSchema={effectiveSchema}
+        expressionNodeId={expressionNodeId}
+        activeView={activeView}
+        searchTerm={searchTerm}
+        onRunPreviousSteps={onRunPreviousSteps}
+        workflowId={workflowId}
+      />
     )
   }
 
@@ -248,7 +281,7 @@ export function InputStepContent({
     case 'table':
       return <InputTableView data={nodeData} searchTerm={searchTerm} />
     case 'json':
-      return <InputJsonView data={nodeData} />
+      return <InputJsonView data={nodeData} searchTerm={searchTerm} />
     default: {
       const _exhaustive: never = activeView
       return _exhaustive

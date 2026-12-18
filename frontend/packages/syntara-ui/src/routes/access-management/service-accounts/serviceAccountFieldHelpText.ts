@@ -1,7 +1,7 @@
 /** Help popover body text for service account create/edit/rotate form fields. */
 
 export const PROJECT_HELP =
-  "Project for this service account. Resources are isolated by project; the account's home project scopes where it is created and listed."
+  'The owning project controls who can manage the service account. Choose Global to create it without a project when you have system-wide create permission.'
 
 export const NAME_HELP =
   'A human-readable name for this service account. Use a name that identifies its purpose, such as "CI Pipeline" or "Monitoring Bot."'

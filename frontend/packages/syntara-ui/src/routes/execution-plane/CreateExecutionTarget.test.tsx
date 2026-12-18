@@ -27,10 +27,11 @@ vi.mock('../../client', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { routerTestState: state, MockLink } = await import('../../test/setup')
+  const { routerTestState: state, MockLink, mockCreateLink } = await import('../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useNavigate: () => state.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
       const routerState = { location: { pathname: state.pathname, searchStr: state.searchStr } }

@@ -8,7 +8,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { useUnsavedChanges } from '../../app/useUnsavedChanges'
 import { executionsClient, workflowClient } from '../../client'
 import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
-import { SynLabel } from '../../components/labels/SynLabel'
 import { SynPage } from '../../components/layout/SynPage'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynPanelStack, SynPanelStackItem } from '../../components/layout/SynPanelStack'
@@ -18,7 +17,6 @@ import { useSearchParams } from '../../hooks/routing/useSearchParams'
 import { useCursorPagination } from '../../hooks/useCursorPagination'
 import { useProjectSelector } from '../../hooks/useProjectSelector'
 import { useAlerts } from '../../providers/alerts/AlertContext'
-import { useFeatureFlag } from '../../providers/use-feature-flag'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
@@ -91,7 +89,6 @@ export function BuilderContent(props: BuilderContentProps) {
     initialViewVersion,
     routeStepId,
   } = props
-  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const navigate = useNavigate()
   const setLocation = useCallback(
     (to: string) => {
@@ -801,15 +798,6 @@ export function BuilderContent(props: BuilderContentProps) {
                   isStepEditorOpen={isStepEditorOpen}
                 />
               </StackItem>
-              {/*
-                Temporary proof of concept. Remove this marker and flag once
-                workflow-builder improvements ship and no code depends on it.
-              */}
-              {isWorkflowBuilderQolEnabled && (
-                <StackItem>
-                  <SynLabel status="info">workflow_builder_qol is enabled (test proof of concept)</SynLabel>
-                </StackItem>
-              )}
               <BuilderReadOnlyBanner
                 canEdit={builderPermissions.canEdit}
                 isLoading={builderPermissions.isLoading}

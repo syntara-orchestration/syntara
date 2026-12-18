@@ -3,14 +3,17 @@
 Handles information queries and questions using LLM via OpenRouter.
 """
 
+import inspect
 import json as _json
+from collections.abc import AsyncGenerator, Sequence
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, cast
 from uuid import UUID
 
 import jsonschema
 import structlog
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
@@ -33,6 +36,13 @@ from syntara.agent_orchestrator.models import GenericAgentResponse
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.agent_orchestrator.utils.keyword_association import annotate_tools_with_relevance
 from syntara.agent_orchestrator.utils.response_metadata import normalize_response_metadata
+from syntara.agent_orchestrator.utils.response_size import (
+    get_max_agent_response_bytes,
+    merge_message_chunks,
+    raise_if_response_too_large,
+    response_chunk_size_bytes,
+    response_message_size_bytes,
+)
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.utils.retry import retry_with_backoff
 from syntara.metrics.dependencies import get_metrics_recorder
@@ -43,6 +53,135 @@ if TYPE_CHECKING:
     from langchain.messages import AnyMessage
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+_INVALID_STREAM_MESSAGE = "The LLM stream returned an invalid response"
+
+
+def _raise_invalid_stream() -> NoReturn:
+    raise TypeError(_INVALID_STREAM_MESSAGE)
+
+
+def _unpack_structured_response(response: object) -> tuple[object, AIMessage | None]:
+    if isinstance(response, dict) and "parsed" in response:
+        raw = response.get("raw")
+        return response.get("parsed"), raw if isinstance(raw, AIMessage) else None
+    return response, None
+
+
+def _get_async_generator(
+    runnable: Runnable[Sequence[BaseMessage], object], messages: Sequence[BaseMessage]
+) -> AsyncGenerator[object, None] | None:
+    stream = cast("object", runnable.astream(messages))
+    if inspect.iscoroutine(stream):
+        stream.close()
+        return None
+    if inspect.isasyncgen(stream):
+        return cast("AsyncGenerator[object, None]", stream)
+    return None
+
+
+def _merge_partial_value(previous: object, current: object) -> object:
+    """Merge partial structured stream dictionaries while retaining completed keys."""
+    if isinstance(previous, dict) and isinstance(current, dict):
+        merged: dict[str, object] = {key: value for key, value in previous.items() if isinstance(key, str)}
+        for key, value in current.items():
+            if isinstance(key, str):
+                merged[key] = _merge_partial_value(merged.get(key), value)
+        return merged
+    return current
+
+
+async def _invoke_nonstreaming_chat(
+    runnable: Runnable[Sequence[BaseMessage], AIMessage], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> AIMessage:
+    response = await runnable.ainvoke(messages)
+    if not isinstance(response, AIMessage):
+        _raise_invalid_stream()
+    raise_if_response_too_large(response_message_size_bytes(response, max_response_bytes), max_response_bytes)
+    return response
+
+
+async def _stream_chat_response(
+    runnable: Runnable[Sequence[BaseMessage], AIMessage], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> AIMessage:
+    """Consume one chat completion incrementally and bound generated payload memory."""
+    stream = _get_async_generator(cast("Runnable[Sequence[BaseMessage], object]", runnable), messages)
+    if stream is None:
+        return await _invoke_nonstreaming_chat(runnable, messages, max_response_bytes)
+
+    chunks: list[AIMessageChunk] = []
+    response_bytes = 0
+    async for value in stream:
+        if not isinstance(value, AIMessageChunk):
+            _raise_invalid_stream()
+        response_bytes += response_chunk_size_bytes(value, max_response_bytes - response_bytes)
+        raise_if_response_too_large(response_bytes, max_response_bytes)
+        chunks.append(value)
+
+    return merge_message_chunks(chunks)
+
+
+async def _invoke_nonstreaming_structured(
+    runnable: Runnable[Sequence[BaseMessage], object], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> dict[str, object]:
+    response = await runnable.ainvoke(messages)
+    parsed, raw = _unpack_structured_response(response)
+    if raw is not None:
+        raise_if_response_too_large(response_message_size_bytes(raw, max_response_bytes), max_response_bytes)
+    result: dict[str, object] = {"parsed": parsed, "raw": raw}
+    if isinstance(response, dict):
+        result["parsing_error"] = response.get("parsing_error")
+    return result
+
+
+def _collect_structured_raw_chunk(
+    raw: object,
+    raw_chunks: list[AIMessageChunk],
+    raw_message: AIMessage | None,
+    response_bytes: int,
+    max_response_bytes: int,
+) -> tuple[AIMessage | None, int]:
+    if isinstance(raw, AIMessageChunk):
+        response_bytes += response_chunk_size_bytes(raw, max_response_bytes - response_bytes)
+        raise_if_response_too_large(response_bytes, max_response_bytes)
+        raw_chunks.append(raw)
+    elif isinstance(raw, AIMessage):
+        if not raw_chunks:
+            response_bytes += response_message_size_bytes(raw, max_response_bytes - response_bytes)
+            raise_if_response_too_large(response_bytes, max_response_bytes)
+        raw_message = raw
+    return raw_message, response_bytes
+
+
+async def _stream_structured_response(
+    runnable: Runnable[Sequence[BaseMessage], object], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> dict[str, object]:
+    """Consume a structured runnable while bounding its underlying raw response."""
+    stream = _get_async_generator(runnable, messages)
+    if stream is None:
+        return await _invoke_nonstreaming_structured(runnable, messages, max_response_bytes)
+
+    partial_output: dict[str, object] = {}
+    raw_chunks: list[AIMessageChunk] = []
+    raw_message: AIMessage | None = None
+    response_bytes = 0
+    async for value in stream:
+        if not isinstance(value, dict):
+            _raise_invalid_stream()
+        raw_message, response_bytes = _collect_structured_raw_chunk(
+            value.get("raw"), raw_chunks, raw_message, response_bytes, max_response_bytes
+        )
+
+        for key, partial_value in value.items():
+            if isinstance(key, str) and key != "raw":
+                partial_output[key] = _merge_partial_value(partial_output.get(key), partial_value)
+
+    if raw_chunks:
+        partial_output["raw"] = merge_message_chunks(raw_chunks)
+    elif raw_message is not None:
+        partial_output["raw"] = raw_message
+    return partial_output
 
 
 @lru_cache(maxsize=64)
@@ -60,6 +199,13 @@ def _schema_validator(response_schema: dict[str, Any]) -> jsonschema.Draft7Valid
     unhashable, so the canonical JSON dump is the cache key.
     """
     return _compiled_schema_validator(_json.dumps(response_schema, sort_keys=True))
+
+
+def _enforce_raw_response_size(raw_message: AIMessage | None, max_response_bytes: int) -> None:
+    """Apply the response-size guard to a structured result's raw message."""
+    if raw_message is not None:
+        response_bytes = response_message_size_bytes(raw_message, max_response_bytes)
+        raise_if_response_too_large(response_bytes, max_response_bytes)
 
 
 def _default_task_agent_prompt() -> str:
@@ -292,9 +438,14 @@ class GenericAgent(BaseAgent):
         # On re-entry after tool execution, carry forward tool-call history
         # (AIMessage with tool_calls + ToolMessage with results).
         messages.extend(msg for msg in state["messages"] if not isinstance(msg, HumanMessage))
+        max_response_bytes = state.get("max_response_bytes")
+        if max_response_bytes is None:
+            max_response_bytes = await get_max_agent_response_bytes()
         result_message = await record_llm_call(
             get_metrics_recorder(),
-            lambda: llm_with_tools.ainvoke(messages),
+            lambda: _stream_chat_response(
+                cast("Runnable[Sequence[BaseMessage], AIMessage]", llm_with_tools), messages, max_response_bytes
+            ),
             model=getattr(self.llm, "model_name", None),
         )
 
@@ -363,6 +514,10 @@ class GenericAgent(BaseAgent):
         """
         ctx = self._extract_context(state)
 
+        max_response_bytes = state.get("max_response_bytes")
+        if max_response_bytes is None:
+            max_response_bytes = await get_max_agent_response_bytes()
+
         try:
             # include_raw=True so we can read provider usage from the AIMessage
             structured_llm = self.llm.with_structured_output(response_schema, method="json_mode", include_raw=True)
@@ -384,20 +539,25 @@ class GenericAgent(BaseAgent):
 
             structured_response = await record_llm_call(
                 get_metrics_recorder(),
-                lambda: structured_llm.ainvoke(messages),
+                lambda: _stream_structured_response(
+                    cast("Runnable[Sequence[BaseMessage], object]", structured_llm), messages, max_response_bytes
+                ),
                 model=getattr(self.llm, "model_name", None),
             )
             parsed_output, raw_message = self._unpack_structured_response(structured_response)
+            _enforce_raw_response_size(raw_message, max_response_bytes)
 
             # Same candidate resolution as the post-tool-loop extraction path:
-            # the sole tool-call arguments, then the json_mode parse. A parsed
-            # body that violates the schema (an empty object when the schema
-            # requires properties) must fail the step instead of silently
-            # completing it — with or without tool calls on the response. A
-            # forced structured-output tool call that could not be recovered is
+            # the sole tool-call arguments, then the json_mode parse, then a
+            # JSON object embedded in the raw message text. A parsed body that
+            # violates the schema (an empty object when the schema requires
+            # properties) must fail the step instead of silently completing it
+            # — with or without tool calls on the response. A forced
+            # structured-output tool call that could not be recovered is
             # treated the same way when nothing was parsed at all.
             forced_tool_call = raw_message is not None and bool(raw_message.tool_calls)
-            candidate = self._resolve_extraction_candidate(parsed_output, raw_message, None, response_schema)
+            raw_text = raw_message.text if raw_message is not None else None
+            candidate = self._resolve_extraction_candidate(parsed_output, raw_message, raw_text, response_schema)
             if candidate is None and (parsed_output is not None or forced_tool_call):
                 self._fail_toolless_structured_output(ctx, raw_message)
             if candidate is not None:
@@ -526,6 +686,10 @@ class GenericAgent(BaseAgent):
         """
         ctx = self._extract_context(state)
 
+        max_response_bytes = state.get("max_response_bytes")
+        if max_response_bytes is None:
+            max_response_bytes = await get_max_agent_response_bytes()
+
         try:
             result_dict = state.get("result")
             if not result_dict:
@@ -550,10 +714,15 @@ class GenericAgent(BaseAgent):
 
             structured_response = await record_llm_call(
                 get_metrics_recorder(),
-                lambda: extraction_llm.ainvoke(extraction_messages),
+                lambda: _stream_structured_response(
+                    cast("Runnable[Sequence[BaseMessage], object]", extraction_llm),
+                    extraction_messages,
+                    max_response_bytes,
+                ),
                 model=getattr(self.llm, "model_name", None),
             )
             parsed_output, raw_message = self._unpack_structured_response(structured_response)
+            _enforce_raw_response_size(raw_message, max_response_bytes)
 
             # Count provider tokens for the extraction call even when parsing fails —
             # the LLM was billed regardless of whether parsed_output is usable.
@@ -631,16 +800,8 @@ class GenericAgent(BaseAgent):
 
     @staticmethod
     def _unpack_structured_response(response: object) -> tuple[object, AIMessage | None]:
-        """Unpack ``with_structured_output(..., include_raw=True)`` response.
-
-        Returns:
-            Tuple of (parsed_output, raw AIMessage if available).
-
-        """
-        if isinstance(response, dict) and "parsed" in response:
-            raw = response.get("raw")
-            return response.get("parsed"), raw if isinstance(raw, AIMessage) else None
-        return response, None
+        """Unpack ``with_structured_output(..., include_raw=True)`` response."""
+        return _unpack_structured_response(response)
 
     @staticmethod
     def _matches_response_schema(output: object, response_schema: dict[str, Any]) -> bool:
@@ -648,8 +809,21 @@ class GenericAgent(BaseAgent):
         return _schema_validator(response_schema).is_valid(output)
 
     @staticmethod
+    def _is_usable_candidate(output: object, response_schema: dict[str, Any]) -> bool:
+        """Check whether ``output`` is schema-valid and not a degenerate stand-in for it.
+
+        Every extraction candidate — the sole tool-call arguments, the
+        json_mode parse, and any JSON object recovered from the answer text —
+        goes through this one predicate, so a degenerate match from an earlier
+        candidate can never outrank a populated one later in the chain.
+        """
+        return GenericAgent._matches_response_schema(output, response_schema) and not GenericAgent._is_degenerate(
+            output, response_schema
+        )
+
+    @staticmethod
     def _tool_call_output_matching_schema(raw_message: AIMessage, response_schema: dict[str, Any]) -> object | None:
-        """Return the sole tool-call arguments when they match the response schema."""
+        """Return the sole tool-call arguments when they are a usable structured-output candidate."""
         tool_calls = raw_message.tool_calls or []
         if len(tool_calls) != 1:
             return None
@@ -658,7 +832,23 @@ class GenericAgent(BaseAgent):
         if candidate is None:
             return None
 
-        return candidate if GenericAgent._matches_response_schema(candidate, response_schema) else None
+        return candidate if GenericAgent._is_usable_candidate(candidate, response_schema) else None
+
+    @staticmethod
+    def _is_degenerate(output: object, response_schema: dict[str, Any]) -> bool:
+        """Check whether ``output`` is a dict sharing none of the schema's declared properties.
+
+        A schema without a ``required`` array makes ``{}`` a valid instance, so
+        schema validation alone can't distinguish a real-but-sparse answer from
+        an empty one. Comparing keys against ``properties`` catches the empty
+        case, but it's a blunt filter: ``{}`` against a schema with any
+        declared properties is always treated as degenerate, even when every
+        property is optional and an empty answer would otherwise be legitimate.
+        """
+        properties = response_schema.get("properties")
+        if not isinstance(output, dict) or not isinstance(properties, dict) or not properties:
+            return False
+        return not (output.keys() & properties.keys())
 
     def _resolve_extraction_candidate(
         self,
@@ -667,25 +857,32 @@ class GenericAgent(BaseAgent):
         current_answer: object,
         response_schema: dict[str, Any],
     ) -> tuple[object, str] | None:
-        """Return the first schema-valid structured-output candidate and its strategy.
+        """Return the first usable structured-output candidate and its strategy.
 
         Candidate order: the sole tool-call arguments, the json_mode parse, then
         a JSON object embedded in the answer text (object-rooted — see
         ``_json_payload_matching_schema``). Gateways that force the structured
         result into a tool call can empty the message content, so a later
-        candidate often rescues an unusable earlier one.
+        candidate often rescues an unusable earlier one. Every candidate is
+        checked with ``_is_usable_candidate``, not schema validity alone: a
+        dict that is schema-valid only because the schema has no ``required``
+        fields (an empty object, or one sharing none of the schema's
+        properties) is degenerate and treated as unusable, so it doesn't
+        outrank a populated candidate later in the chain — whether that
+        degenerate value shows up as the tool-call args, the json_mode parse,
+        or a JSON object recovered from the answer text.
 
         Used by both structured paths: the post-tool-loop extraction passes the
-        tool-loop's final answer as ``current_answer``; the toolless path passes
-        ``None``, skipping the text candidate (its answer text only exists as
-        the json_mode parse).
+        tool-loop's final answer as ``current_answer``; the toolless path
+        passes the raw message text, so a json_mode parse failure can still be
+        recovered from the text the provider actually returned.
         """
         if raw_message is not None and raw_message.tool_calls:
             tool_call_output = self._tool_call_output_matching_schema(raw_message, response_schema)
             if tool_call_output is not None:
                 return tool_call_output, "tool_call_args"
 
-        if parsed_output is not None and self._matches_response_schema(parsed_output, response_schema):
+        if parsed_output is not None and self._is_usable_candidate(parsed_output, response_schema):
             return parsed_output, "json_mode"
 
         if isinstance(current_answer, str):
@@ -697,12 +894,14 @@ class GenericAgent(BaseAgent):
 
     @staticmethod
     def _json_payload_matching_schema(text: str, response_schema: dict[str, Any]) -> object | None:
-        """Return the first JSON object embedded in ``text`` that satisfies the schema.
+        """Return the first usable JSON object embedded in ``text`` for the schema.
 
         When a gateway forces the structured result into a tool call, the model's
         answer often remains in the message text — as bare JSON, wrapped in prose,
         or trailed by stray characters. Scanning balanced object substrings lets
-        any of those shapes be recovered before the step is failed.
+        any of those shapes be recovered before the step is failed. A degenerate
+        substring (see ``_is_usable_candidate``) is skipped rather than returned,
+        so a stray empty object ahead of the real answer doesn't win.
 
         Recovery is object-rooted: array- or primitive-rooted payloads are only
         recovered when they make up the entire answer text, not from prose.
@@ -718,7 +917,7 @@ class GenericAgent(BaseAgent):
                 payload: object = _json.loads(candidate)
             except ValueError:
                 continue
-            if GenericAgent._matches_response_schema(payload, response_schema):
+            if GenericAgent._is_usable_candidate(payload, response_schema):
                 return payload
         return None
 

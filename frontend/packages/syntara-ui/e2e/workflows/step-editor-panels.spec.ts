@@ -12,6 +12,7 @@ import {
   layoutCanvas,
   selectProjectIfRequired,
 } from '../helpers/workflows'
+import { deleteWorkflowViaApi } from '../utils/api-workflows'
 
 /**
  * Wait for a PF6 dropdown item to finish animating in, then click it.
@@ -43,7 +44,7 @@ test.describe('Step editor panels', () => {
 
     // Output panel: no execution data → "No output data"
     await expect(app.getByText('No output data')).toBeVisible()
-    await expect(app.getByText('Run the workflow or test this step to see output data here.')).toBeVisible()
+    await expect(app.getByText('This step has not produced output data yet.')).toBeVisible()
 
     // Verify the close button works
     await closeStepEditorPanel(app)
@@ -285,7 +286,7 @@ test.describe('Step editor panels', () => {
     // Save the workflow
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
     workflowId = app.url().split('/').pop() ?? workflowId
 
@@ -298,7 +299,7 @@ test.describe('Step editor panels', () => {
 
     // Node 1: Gather Info — output has server diagnostics
     await clickStep(app, 'Gather Info')
-    await expect(app.getByLabel('Search json output')).toBeVisible({ timeout: 10_000 })
+    await expect(app.getByLabel('Find in output JSON')).toBeVisible({ timeout: 10_000 })
     await expect(outputPanel.getByText('"stdout_json"')).toBeVisible()
     await expect(outputPanel.getByText('"web-01"')).toBeVisible()
     await expect(outputPanel.getByText('"degraded"')).toBeVisible()
@@ -306,7 +307,7 @@ test.describe('Step editor panels', () => {
     // Node 2: Process Data — output has alert analysis (different from node 1)
     await closeStepEditorPanel(app)
     await clickStep(app, 'Process Data')
-    await expect(app.getByLabel('Search json output')).toBeVisible({ timeout: 10_000 })
+    await expect(app.getByLabel('Find in output JSON')).toBeVisible({ timeout: 10_000 })
     await expect(outputPanel.getByText('"alert_level"')).toBeVisible()
     await expect(outputPanel.getByText('"warning"')).toBeVisible()
     await expect(outputPanel.getByText('"affected_server"')).toBeVisible()
@@ -314,7 +315,7 @@ test.describe('Step editor panels', () => {
     // Node 3: Send Alert — output has notification result (different from nodes 1 and 2)
     await closeStepEditorPanel(app)
     await clickStep(app, 'Send Alert')
-    await expect(app.getByLabel('Search json output')).toBeVisible({ timeout: 10_000 })
+    await expect(app.getByLabel('Find in output JSON')).toBeVisible({ timeout: 10_000 })
     await expect(outputPanel.getByText('"notification_sent"')).toBeVisible()
     await expect(outputPanel.getByText('"#ops-alerts"')).toBeVisible()
     await expect(outputPanel.getByText('"web-01 degraded"')).toBeVisible()
@@ -383,7 +384,7 @@ test.describe('Step editor panels', () => {
     // --- Phase 2: Save and run the workflow ---
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
     const builderUrl = app.url()
     const workflowId = builderUrl.split('/').pop()
@@ -567,7 +568,7 @@ test.describe('Step editor panels', () => {
     await addPythonScriptStep(app, 'Fetch', 'print("data")')
     await addPythonScriptStep(app, 'Analyze', 'print("result")')
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await layoutCanvas(app)
@@ -685,7 +686,7 @@ test.describe('Step editor panels', () => {
     await addPythonScriptStep(app, 'Step B', 'print("beta")')
     await addPythonScriptStep(app, 'Step C', 'print("gamma")')
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await layoutCanvas(app)
@@ -947,7 +948,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1004,7 +1005,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1057,7 +1058,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1106,7 +1107,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1164,7 +1165,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1224,6 +1225,53 @@ test.describe('Step editor panels', () => {
     await expect(app.getByRole('treeitem', { name: /T stdout/ }).getByRole('status')).toContainText(
       'Expression copied to clipboard'
     )
+  })
+
+  test.describe('workflow builder panel layout (workflow_builder_qol)', () => {
+    async function enableWorkflowBuilderPanelLayout(app: Page) {
+      await app.evaluate(() => {
+        localStorage.setItem('syn.flags.workflow_builder_qol', 'true')
+      })
+      await app.reload()
+      await expect(app.getByRole('button', { name: 'Workflow actions' })).toBeVisible({ timeout: 15_000 })
+    }
+
+    test('resize, expand, and reset view restore split layout', async ({ app }) => {
+      const workflowName = buildUniqueName('e2e-panel-layout')
+      let workflowId: string | undefined
+
+      try {
+        const created = await createBasicWorkflowViaApi(app, workflowName, 'Resize step')
+        workflowId = created.id
+        await openWorkflowInBuilder(app, workflowName, workflowId)
+        await enableWorkflowBuilderPanelLayout(app)
+
+        await clickStep(app, 'Resize step')
+        await expect(app.getByRole('heading', { name: 'Input', exact: true })).toBeVisible({ timeout: 10_000 })
+
+        const inputParamsDivider = app.getByRole('separator', { name: 'Resize input and parameters panels' })
+        await expect(inputParamsDivider).toBeVisible()
+        await inputParamsDivider.focus()
+        await app.keyboard.press('ArrowRight')
+
+        await app.getByRole('button', { name: 'Expand input section' }).click()
+        await expect(inputParamsDivider).not.toBeVisible()
+        await expect(app.getByRole('tab', { name: 'Parameters' })).not.toBeVisible()
+
+        await app.getByRole('button', { name: 'Restore input section layout' }).click()
+        await expect(inputParamsDivider).toBeVisible()
+
+        await app.getByTestId('step-editor-header-actions').getByRole('button', { name: 'Step actions menu' }).click()
+        const resetViewItem = app.getByRole('menuitem', { name: 'Reset view' })
+        await expect(resetViewItem).toBeVisible()
+        await resetViewItem.click()
+        await expect(inputParamsDivider).toBeVisible()
+      } finally {
+        if (workflowId) {
+          await deleteWorkflowViaApi(app, workflowId)
+        }
+      }
+    })
   })
 
   test.skip('dragging a field from the Input panel inserts the expression into a Parameters form field', async ({

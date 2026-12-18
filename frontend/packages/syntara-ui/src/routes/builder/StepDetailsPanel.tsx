@@ -33,6 +33,7 @@ import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
 
 import type { ValidationError } from './builderReducer'
+import { useStepEditorResetViewMenu } from './hooks/useStepEditorResetViewMenu'
 import { ApprovalStepDetails } from './step-details/ApprovalStepDetails'
 import { ConditionStepDetails } from './step-details/ConditionStepDetails'
 import { ConvergeStepDetails } from './step-details/ConvergeStepDetails'
@@ -161,6 +162,7 @@ function renderEditModeContent(params: {
           onHeaderContentChange={onHeaderContentChange}
           serverValidationErrors={triggerValidationErrors}
           onFormDefinitionCommitted={onFormDefinitionCommitted}
+          projectId={projectId}
         />
       )
     }
@@ -412,13 +414,15 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
   const triggerIndex = isTriggerNode ? parseTriggerIndex(nodeId ?? '') : undefined
   const stepMenuCategory = resolveStepMenuCategory(node?.type)
   const nodeAddStepHandler = createAddStepHandler(nodeId, onAddStep)
+  const { handleRegisterResetView, resetViewAction } = useStepEditorResetViewMenu()
+
   const menuActions = useStepMenuActions({
     nodeId: nodeId ?? 'unknown',
     stepCategory: stepMenuCategory,
     triggerIndex: isTriggerNode ? triggerIndex : undefined,
     disabled: getNodeDisabledState(node),
   })
-  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, onClose)
+  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, { onClose, resetViewAction })
   const { headerActions, iconDescriptor, showInputPanel, formId, tabBarAction, panelHeadingText } =
     getStepDetailsPanelDisplay({
       mode,
@@ -476,6 +480,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
       readOnlyReason={readOnlyReason}
       mode={mode}
       panelHeadingText={panelHeadingText}
+      onRegisterResetView={handleRegisterResetView}
     />
   )
 }

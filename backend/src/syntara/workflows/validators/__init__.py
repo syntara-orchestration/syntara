@@ -6,7 +6,10 @@ This module provides validation for workflow definitions and metadata.
 from syntara.settings.cache.settings_cache import get_runtime_settings
 
 from .workflow_definition import WorkflowValidator, collect_scheduled_trigger_config_findings
-from .workflow_integrations import validate_workflow_references
+from .workflow_integrations import (
+    validate_workflow_references,
+    validate_workflow_service_accounts,
+)
 from .workflow_subworkflows import (
     validate_self_referencing_subworkflows,
     validate_subworkflow_project_references,
@@ -29,5 +32,6 @@ __all__ = [
     "validate_self_referencing_subworkflows",
     "validate_subworkflow_project_references",
     "validate_workflow_references",
+    "validate_workflow_service_accounts",
     "workflow_validator",
 ]

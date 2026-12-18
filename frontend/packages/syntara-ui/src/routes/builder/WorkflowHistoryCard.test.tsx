@@ -126,6 +126,11 @@ describe('WorkflowHistoryCard', () => {
     expect(screen.getByLabelText('Close run history')).toBeInTheDocument()
   })
 
+  it('exposes a landmark region when qolLayout is enabled', () => {
+    renderCard(<WorkflowHistoryCard {...defaultProps} qolLayout />)
+    expect(screen.getByRole('region', { name: 'Run history' })).toBeInTheDocument()
+  })
+
   it('calls onClose when close button is clicked', async () => {
     const user = userEvent.setup()
     renderCard(<WorkflowHistoryCard {...defaultProps} />)
@@ -351,10 +356,15 @@ describe('ExecutionHistoryRow', () => {
     vi.clearAllMocks()
   })
 
-  function renderRow(execution: Execution, isSelected?: boolean) {
+  function renderRow(execution: Execution, isSelected?: boolean, qolLayout?: boolean) {
     return render(
       <SimpleList isControlled={false}>
-        <ExecutionHistoryRow execution={execution} onSelect={mockOnSelect} isSelected={isSelected} />
+        <ExecutionHistoryRow
+          execution={execution}
+          onSelect={mockOnSelect}
+          isSelected={isSelected}
+          qolLayout={qolLayout}
+        />
       </SimpleList>,
       { wrapper: TestWrapper }
     )
@@ -379,6 +389,34 @@ describe('ExecutionHistoryRow', () => {
     }
     renderRow(execution)
     expect(screen.getByText('Elapsed time: 90000ms')).toBeInTheDocument()
+  })
+
+  it('renders retried-from on its own line when qolLayout is enabled', () => {
+    renderRow(
+      {
+        ...baseExecution,
+        status: 'completed',
+        retried_from_execution_id: 'abcdef12-3456-7890-abcd-ef1234567890',
+      },
+      false,
+      true
+    )
+
+    expect(screen.getByText('Retried from: abcdef12')).toBeInTheDocument()
+  })
+
+  it('renders compact metadata on two lines when qolLayout is enabled', () => {
+    const execution: Execution = {
+      ...baseExecution,
+      created_at: '2024-01-15T10:00:00Z',
+      completed_at: '2024-01-15T10:01:30Z',
+      workflow_version: 3,
+      workflow_version_name: 'prod release',
+    }
+    renderRow(execution, false, true)
+    expect(screen.getByText('90000ms · 12345678')).toBeInTheDocument()
+    expect(screen.queryByText('Run ID: 12345678')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /prod release/ })).toBeInTheDocument()
   })
 
   it('renders "Elapsed time: -" when execution is completed with no timing data', () => {
