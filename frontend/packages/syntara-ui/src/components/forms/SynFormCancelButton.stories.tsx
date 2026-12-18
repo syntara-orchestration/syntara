@@ -23,7 +23,8 @@ const meta: Meta<typeof SynFormCancelButton> = {
       description: {
         component:
           'Cancel control for full-page forms and wizard footers. Uses PatternFly link styling and renders ' +
-          '`SynLink` when `to` is set.',
+          '`SynLink` when `to` is set. Routed cancels opt out of inline link styling so the control matches ' +
+          "PatternFly's default link-button style and aligns with an adjacent Save button.",
       },
     },
   },

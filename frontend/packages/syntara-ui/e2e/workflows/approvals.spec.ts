@@ -161,8 +161,10 @@ test('user filters approvals by name and status', async ({ app }) => {
     await app.getByRole('option', { name: 'Status' }).click()
     await app.getByRole('button', { name: 'Filter by status' }).click()
     await app.getByRole('menuitem', { name: 'Pending' }).click()
+    await app.keyboard.press('Escape')
 
     const statusChipGroup = app.getByRole('search', { name: 'Filters' }).getByRole('list', { name: 'Status' })
+    await expect(app.getByRole('menu')).toBeHidden()
     await expect(nameChipGroup.getByText(approval.approvalName)).toBeVisible()
     await expect(statusChipGroup.getByText('Pending')).toBeVisible()
     await expect(app).toHaveURL(new RegExp(`name%5Bcontains%5D=${encodeURIComponent(approval.approvalName)}`))

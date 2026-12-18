@@ -179,6 +179,7 @@ async def rotate_credential(
         credential_id,
         service_account_id=service_account_id,
         grace_period_seconds=request.grace_period_seconds,
+        expires_at=request.expires_at,
     )
     return await service.to_rotate_response(credential, plaintext_secret)
 

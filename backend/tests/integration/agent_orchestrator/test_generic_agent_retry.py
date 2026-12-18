@@ -77,6 +77,7 @@ class TestSuccessfulRetryAfterTransientError:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         # Create agent
         agent = GenericAgent(llm=mock_llm, available_tools=[])
@@ -118,6 +119,7 @@ class TestSuccessfulRetryAfterTransientError:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -160,6 +162,7 @@ class TestExhaustedRetriesAfterMultipleFailures:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -200,6 +203,7 @@ class TestExhaustedRetriesAfterMultipleFailures:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -238,6 +242,7 @@ class TestNonRetryableErrorFailsImmediately:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -273,6 +278,7 @@ class TestNonRetryableErrorFailsImmediately:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -312,6 +318,7 @@ class TestZeroRetriesConfiguration:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -349,6 +356,7 @@ class TestConcurrentRequestsWithIndependentState:
 
         mock_llm_with_tools.ainvoke = mock_ainvoke
         mock_llm.bind_tools.return_value = mock_llm_with_tools
+        mock_llm.ainvoke = mock_ainvoke
         return mock_llm
 
     def _create_success_response(self, content: str) -> AIMessage:

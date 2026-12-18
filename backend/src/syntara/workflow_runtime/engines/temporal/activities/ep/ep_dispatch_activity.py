@@ -125,6 +125,20 @@ def _validate_input_schema(inputs: dict[str, Any], schema: dict[str, Any]) -> No
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
 
+def _dispatch_inputs(config: ScriptExecutorParametersBase, input_config: dict[str, Any]) -> dict[str, Any]:
+    """Return validated script inputs with engine control fields preserved."""
+    dispatch_inputs = config.model_dump(mode="json", exclude_defaults=True)
+    preserved_fields = (
+        ENGINE_MAX_OUTPUT_BYTES_KEY,
+        ENGINE_TIMEOUT_SECONDS_KEY,
+        _CREDENTIAL_ID_FIELD,
+    )
+    for field in preserved_fields:
+        if field in input_config:
+            dispatch_inputs[field] = input_config[field]
+    return dispatch_inputs
+
+
 async def _work_runtime_context(
     execution_id: uuid.UUID,
     canvas_node_id: str,
@@ -304,14 +318,8 @@ async def _execute_script_activity(
         msg = "Script activity configuration or execution ID is invalid"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
-    # Template resolution can put typed values in environment; dispatch the
-    # normalized strings produced by the script parameter model instead.
-    dispatch_input_config = dict(input_config)
-    if "environment" in dispatch_input_config:
-        dispatch_input_config["environment"] = config.environment
-
     await _dispatch_to_ep(
-        dispatch_input_config,
+        _dispatch_inputs(config, input_config),
         output_config,
         execution_uuid,
         canvas_node_id,
