@@ -29,6 +29,13 @@ def _make_identity(*, user_id: UUID | None = None, identity_id: UUID | None = No
     return identity
 
 
+@pytest.fixture(autouse=True)
+def mock_group_cleanup(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    cleanup = AsyncMock()
+    monkeypatch.setattr("syntara.users.services.user_identity_service.clear_provider_idp_groups", cleanup)
+    return cleanup
+
+
 def _make_user(
     *,
     user_id: UUID | None = None,
@@ -131,6 +138,26 @@ class TestDeleteIdentity:
         mock_store.increment_token_version.assert_called_once_with(identity.user_id)
 
     @pytest.mark.asyncio
+    async def test_keeps_provider_groups_while_another_identity_uses_same_provider(
+        self, mock_group_cleanup: AsyncMock
+    ) -> None:
+        identity = _make_identity()
+        other_identity = _make_identity(user_id=identity.user_id)
+        other_identity.identity_provider_id = identity.identity_provider_id
+        session = AsyncMock()
+        identity_result = MagicMock()
+        identity_result.one_or_none.return_value = identity
+        remaining_result = MagicMock()
+        remaining_result.all.return_value = [identity, other_identity]
+        session.exec.side_effect = [identity_result, remaining_result]
+
+        service = UserIdentityService(session)
+        with patch(_PATCH_SESSION_STORE, return_value=AsyncMock()):
+            await service.delete_identity(identity.id)
+
+        mock_group_cleanup.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_raises_when_identity_not_found(self) -> None:
         """Should raise UserIdentityNotFoundError when identity doesn't exist."""
         session = AsyncMock()
@@ -218,7 +245,7 @@ class TestDeleteIdentity:
         session.delete.assert_called_once_with(identity)
 
     @pytest.mark.asyncio
-    async def test_force_skips_last_sign_in_check(self) -> None:
+    async def test_force_skips_last_sign_in_check(self, mock_group_cleanup: AsyncMock) -> None:
         """Should skip last-sign-in-method check when force=True."""
         user_id = uuid4()
         identity = _make_identity(user_id=user_id)
@@ -233,6 +260,7 @@ class TestDeleteIdentity:
             await service.delete_identity(identity.id, force=True)
 
         session.delete.assert_called_once_with(identity)
+        mock_group_cleanup.assert_awaited_once_with(session, identity.user_id, identity.identity_provider_id)
 
     @pytest.mark.asyncio
     async def test_skips_user_id_check_when_not_provided(self) -> None:
@@ -406,9 +434,11 @@ class TestAttachIdentity:
         session = AsyncMock()
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = target_user
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         mock_store = AsyncMock()
         mock_store.revoke_all_for_user.return_value = 0
@@ -431,6 +461,29 @@ class TestAttachIdentity:
         mock_store.increment_token_version.assert_any_call(target_user_id)
 
     @pytest.mark.asyncio
+    async def test_clears_source_provider_groups_when_moving_its_last_identity(
+        self, mock_group_cleanup: AsyncMock
+    ) -> None:
+        source_user_id = uuid4()
+        target_user_id = uuid4()
+        identity = _make_identity(user_id=source_user_id)
+        target_user = _make_user(user_id=target_user_id, auth_type=AuthType.FEDERATED)
+        session = AsyncMock()
+        identity_join_result = MagicMock()
+        identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
+        target_result = MagicMock()
+        target_result.one_or_none.return_value = target_user
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
+
+        service = UserIdentityService(session)
+        with patch(_PATCH_SESSION_STORE, return_value=AsyncMock()):
+            await service.attach_identity(identity.id, target_user_id)
+
+        mock_group_cleanup.assert_awaited_once_with(session, source_user_id, identity.identity_provider_id)
+
+    @pytest.mark.asyncio
     async def test_rejects_attach_to_builtin_user(self) -> None:
         """Should raise IdentityOnBuiltinUserError when target user is builtin."""
         target_user_id = uuid4()
@@ -440,9 +493,11 @@ class TestAttachIdentity:
         session = AsyncMock()
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = target_user
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         service = UserIdentityService(session)
         with pytest.raises(IdentityOnBuiltinUserError):
@@ -464,9 +519,11 @@ class TestAttachIdentity:
         session = AsyncMock()
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = target_user
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         mock_store = AsyncMock()
         mock_store.revoke_all_for_user.return_value = 1
@@ -503,9 +560,11 @@ class TestAttachIdentity:
 
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Okta")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = None
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         service = UserIdentityService(session)
         with pytest.raises(UserNotFoundError):
@@ -522,9 +581,11 @@ class TestAttachIdentity:
         session = AsyncMock()
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = target_user
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         service = UserIdentityService(session)
         with patch(_PATCH_SESSION_STORE, return_value=AsyncMock()):
@@ -544,9 +605,11 @@ class TestAttachIdentity:
         session = AsyncMock()
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = target_user
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         mock_store = AsyncMock()
         mock_store.revoke_all_for_user.return_value = 3
@@ -568,9 +631,11 @@ class TestAttachIdentity:
         session = AsyncMock()
         identity_join_result = MagicMock()
         identity_join_result.one_or_none.return_value = (identity, "Azure")
+        source_identities_result = MagicMock()
+        source_identities_result.all.return_value = [identity]
         target_result = MagicMock()
         target_result.one_or_none.return_value = target_user
-        session.exec.side_effect = [identity_join_result, target_result]
+        session.exec.side_effect = [identity_join_result, source_identities_result, target_result]
 
         mock_store = AsyncMock()
         mock_store.revoke_all_for_user.return_value = 0
