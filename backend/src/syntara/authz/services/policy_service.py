@@ -7,6 +7,7 @@ from uuid import UUID
 import structlog
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql._expression_select_cls import SelectOfScalar
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.authz.audit.policy_lifecycle import PolicyLifecycleEvent
@@ -20,6 +21,7 @@ from syntara.authz.exceptions import (
     PolicyNotFoundError,
 )
 from syntara.authz.models.policy import Policy
+from syntara.authz.models.role import Role
 from syntara.authz.role_conventions import (
     BUILTIN_POLICIES,
     builtin_policy_uuid,
@@ -446,7 +448,7 @@ class PolicyService(BaseService):
             await self._check_name_conflict(name, policy.project_id)
             old_name = policy.name
             policy.name = name
-            await self._propagate_policy_rename(old_name, name)
+            await self._propagate_policy_rename(old_name, name, policy.project_id)
         if description is not None:
             policy.description = description
         if statements is not None:
@@ -471,9 +473,7 @@ class PolicyService(BaseService):
         return policy
 
     async def delete_policy(self, policy_id: UUID) -> None:
-        """Delete a policy and remove it from any roles that reference it."""
-        from syntara.authz.models.role import Role  # noqa: PLC0415
-
+        """Delete a policy and remove it from the roles that reference it in its own scope."""
         if self.get_policy_read(policy_id):
             msg = "Cannot delete builtin policy"
             raise BuiltinProtectionError(msg)
@@ -483,7 +483,7 @@ class PolicyService(BaseService):
             msg = "Cannot delete builtin policy"
             raise BuiltinProtectionError(msg)
 
-        result = await self.session.exec(select(Role).where(Role.policy_names.contains([policy.name])))  # type: ignore[attr-defined]
+        result = await self.session.exec(self._roles_in_policy_scope(policy.name, policy.project_id))
         affected_roles = result.all()
         affected_count = len(affected_roles)
         for role in affected_roles:
@@ -504,11 +504,23 @@ class PolicyService(BaseService):
             ),
         )
 
-    async def _propagate_policy_rename(self, old_name: str, new_name: str) -> None:
-        """Update all roles that reference the old policy name."""
-        from syntara.authz.models.role import Role  # noqa: PLC0415
+    def _roles_in_policy_scope(self, policy_name: str, project_id: UUID | None) -> SelectOfScalar[Role]:
+        """Select the roles that reference ``policy_name`` within one scope.
 
-        result = await self.session.exec(select(Role).where(Role.policy_names.contains([old_name])))  # type: ignore[attr-defined]
+        A policy name is only unique within its scope, so a policy's
+        references are the roles whose project matches the policy's project
+        (a global policy is referenced by global roles only). Same-named
+        references in other projects, or in the global scope, belong to their
+        own policy and must stay untouched.
+        """
+        scope = (
+            Role.project_id == project_id if project_id is not None else Role.project_id.is_(None)  # type: ignore[union-attr]
+        )
+        return select(Role).where(Role.policy_names.contains([policy_name]), scope)  # type: ignore[attr-defined]
+
+    async def _propagate_policy_rename(self, old_name: str, new_name: str, project_id: UUID | None) -> None:
+        """Update the roles in the policy's scope that reference the old policy name."""
+        result = await self.session.exec(self._roles_in_policy_scope(old_name, project_id))
         for role in result.all():
             role.policy_names = [new_name if n == old_name else n for n in role.policy_names]
             self.session.add(role)
