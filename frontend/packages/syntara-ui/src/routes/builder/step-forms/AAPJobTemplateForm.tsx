@@ -63,7 +63,7 @@ function AAPFormFields({
     {
       organization: organizationName || initialData?.organization_name,
       templateId: jobTemplateId ?? initialData?.job_template_id,
-      templateName: expressionMode ? undefined : jobTemplateName || initialData?.job_template_name,
+      templateName: expressionMode ? undefined : jobTemplateName,
     },
     undefined,
     selectedIntegrationId

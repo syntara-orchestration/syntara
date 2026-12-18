@@ -307,7 +307,7 @@ describe('AAPStepForm', () => {
       undefined,
       expect.objectContaining({
         organization: 'Default',
-        jobTemplateName: 'Deploy App',
+        templateName: 'Deploy App',
       }),
       undefined,
       'int-123'
@@ -443,6 +443,11 @@ describe('AAPStepForm', () => {
     // We can't easily verify the internal state, but the handler executed
     await waitFor(() => {
       expect(orgInput).toHaveValue('Engineering')
+    })
+
+    await waitFor(() => {
+      const browserArgs = mockUseAAPBrowser.mock.calls.at(-1)?.[1] as { templateName?: string } | undefined
+      expect(browserArgs?.templateName).toBe('')
     })
   })
 
