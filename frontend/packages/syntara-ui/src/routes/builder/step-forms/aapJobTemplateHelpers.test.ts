@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { applyDefaultValues, isExpression, sanitizeArrayField } from './aapFormHelpers'
+import type { AAPJobTemplateDetail } from '../../../hooks/useAAPBrowser'
+
+import {
+  applyDefaultValues,
+  isExpression,
+  resolveTemplateDefaultApplication,
+  sanitizeArrayField,
+} from './aapFormHelpers'
 
 describe('sanitizeArrayField', () => {
   it('returns array as-is when input is already an array', () => {
@@ -311,5 +318,40 @@ describe('applyDefaultValues', () => {
 
       expect(mockSetValue).not.toHaveBeenCalledWith('labels', ['prod'])
     })
+  })
+})
+
+describe('resolveTemplateDefaultApplication', () => {
+  const detail = { id: 10, name: 'Deploy App' } as AAPJobTemplateDetail
+
+  it('skips defaults when cached detail does not match the form template name', () => {
+    const lastTemplateIdRef = { current: undefined as number | undefined }
+    const getValues = vi.fn((key: string) => (key === 'job_template_id' ? undefined : 'Other'))
+
+    const result = resolveTemplateDefaultApplication({
+      detail,
+      lastTemplateIdRef,
+      getValues: getValues as never,
+      initialJobTemplateId: undefined,
+      jobTemplateName: 'Other',
+    })
+
+    expect(result).toEqual({ shouldApply: false, templateChanged: false })
+  })
+
+  it('treats import name resolution as unchanged so saved prompt values are kept', () => {
+    const lastTemplateIdRef = { current: undefined as number | undefined }
+    const getValues = vi.fn((key: string) => (key === 'job_template_id' ? undefined : undefined))
+
+    const result = resolveTemplateDefaultApplication({
+      detail,
+      lastTemplateIdRef,
+      getValues: getValues as never,
+      initialJobTemplateId: undefined,
+      jobTemplateName: 'Deploy App',
+    })
+
+    expect(result).toEqual({ shouldApply: true, templateChanged: false })
+    expect(lastTemplateIdRef.current).toBe(10)
   })
 })
