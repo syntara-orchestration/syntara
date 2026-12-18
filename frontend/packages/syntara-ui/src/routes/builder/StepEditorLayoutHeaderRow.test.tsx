@@ -68,4 +68,23 @@ describe('StepEditorLayoutHeaderRow', () => {
     expect(screen.getByTestId('step-icon')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Visible title', level: 2 })).toBeVisible()
   })
+
+  it('passes editable header slot into the QoL header', () => {
+    render(
+      <StepEditorLayoutHeaderRow
+        useQolHeader
+        resolvedWorkflowName="Deploy"
+        resolvedStepTitleText="Run script"
+        headerContent={<button type="button">Rename step</button>}
+        headingId="heading-4"
+        hasVisibleHeading
+        hasHeaderContent
+        panelLabel="Workflow step settings"
+        toolbarProps={baseToolbarProps}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: 'Rename step' })).toBeInTheDocument()
+    expect(screen.getByTestId('step-editor-qol-header')).toBeInTheDocument()
+  })
 })
