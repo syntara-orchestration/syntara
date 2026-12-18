@@ -35,11 +35,12 @@ export function StepEditorLayoutHeaderRow({
 }: StepEditorLayoutHeaderRowProps) {
   return (
     <Flex
+      data-testid="step-editor-layout-header"
       justifyContent={{ default: 'justifyContentSpaceBetween' }}
       alignItems={{ default: 'alignItemsCenter' }}
-      style={{ gap: 'var(--pf-t--global--spacer--sm)', minWidth: 0 }}
+      style={{ gap: 'var(--pf-t--global--spacer--sm)', minWidth: 0, width: '100%' }}
     >
-      <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0, overflow: 'hidden' }}>
+      <FlexItem style={{ minWidth: 0, overflow: 'hidden', flex: '1 1 0' }}>
         <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
           {headerIcon ? (
             <FlexItem

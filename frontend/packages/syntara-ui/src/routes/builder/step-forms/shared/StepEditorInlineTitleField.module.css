@@ -3,13 +3,20 @@
   --pf-v6-c-button--PaddingInline: 0;
   --pf-v6-c-button--m-plain--Color: var(--pf-t--global--text--color--regular);
 
+  display: block;
+  width: 100%;
   max-width: 100%;
   min-width: 0;
+  overflow: hidden;
   text-align: left;
 }
 
 .titleText {
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 .titleClamp {
@@ -19,6 +26,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.titleClamp .titleText {
+  display: block;
 }
 
 .editInput {

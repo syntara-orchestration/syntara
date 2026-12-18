@@ -1,7 +1,9 @@
 .root {
   container-type: inline-size;
   min-width: 0;
+  max-width: 100%;
   flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .inner {
@@ -10,22 +12,24 @@
   align-items: center;
   gap: var(--pf-t--global--spacer--md);
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .workflowSegment,
 .titleSegment {
   min-width: 0;
-  max-width: 100%;
+  overflow: hidden;
 }
 
 .workflowSegment {
-  flex: 0 1 38%;
-  max-width: min(38%, 20rem);
+  flex: 1 1 0;
+  max-width: 42%;
 }
 
 .titleSegment {
   flex: 1 1 0;
-  min-width: 0;
+  max-width: 58%;
 }
 
 .divider {
@@ -34,7 +38,11 @@
 }
 
 .workflowLabel {
+  display: block;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--pf-t--global--text--color--subtle);
 }
 
@@ -43,6 +51,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .readOnlyTitle {
