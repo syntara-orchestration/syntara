@@ -50,6 +50,7 @@ from syntara.workflows.models import (
 from syntara.workflows.models.execution import ExecutionRead, TestExecutionCreate
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services.kafka_subscription_sources import read_kafka_subscription_sources
 from syntara.workflows.services.workflow_service import WorkflowService
 from syntara.workflows.validators import get_system_continue_on_failure, workflow_validator
 
@@ -176,6 +177,9 @@ async def _build_workflow_with_version_response(
     base = workflow_read.model_dump()
     version_read = await service.to_version_read(version, workflow.published_version_id, ever_published, pub_ts)
     base["version"] = version_read.model_dump()
+    base["kafka_subscription_sources"] = [
+        source.model_dump() for source in await read_kafka_subscription_sources(service.session, workflow.id)
+    ]
     if validation_result is not None and _has_validation_issues(validation_result):
         base["validation_result"] = validation_result.model_dump(mode="json")
     if warning is not None:
@@ -211,7 +215,12 @@ def get_workflow_service(
     FastAPI will call this function automatically, injecting all dependencies.
     This centralizes WorkflowService creation across all endpoints.
     """
-    return WorkflowService(db, current_user, request.app.state.authz_evaluator)
+    return WorkflowService(
+        db,
+        current_user,
+        request.app.state.authz_evaluator,
+        is_cert_authenticated=getattr(request.state, "is_cert_authenticated", False),
+    )
 
 
 def get_execution_service(

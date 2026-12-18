@@ -22,7 +22,10 @@ from syntara.workflow_runtime.execution import (
     create_workflow_execution_service,
 )
 from syntara.workflows.models import ActivitySignalPayload, ExecutionListParams, SignalResponse
-from syntara.workflows.models.activity_execution import ActivityExecutionListResponse
+from syntara.workflows.models.activity_execution import (
+    ActivityExecutionListResponse,
+    LegacyActivityExecutionListResponse,
+)
 from syntara.workflows.models.execution import (
     Execution,
     ExecutionCreate,
@@ -413,7 +416,7 @@ async def list_execution_activities(
     execution_id: UUID,
     service: Annotated[ExecutionService, Depends(get_execution_service)],
     params: Annotated[ActivityListParams, Query()],
-) -> ActivityExecutionListResponse:
+) -> LegacyActivityExecutionListResponse:
     """List activities for a workflow execution with cursor-based pagination.
 
     Returns persisted activity data from database. Activities are synced from Temporal
@@ -426,7 +429,7 @@ async def list_execution_activities(
         params: Query parameters for pagination and filtering
 
     Returns:
-        ActivityExecutionListResponse with activities and pagination metadata
+        LegacyActivityExecutionListResponse with activities and pagination metadata
 
     Raises:
         HTTPException: 404 if execution not found
@@ -434,6 +437,32 @@ async def list_execution_activities(
     """
     logger.info("Listing activities for execution", execution_id=execution_id)
 
+    result = await service.list_execution_activities(
+        execution_id=execution_id,
+        limit=params.limit,
+        cursor=params.cursor,
+        sort=params.sort,
+        query_params_items=request.query_params.items(),
+        include_total=params.include_total,
+        include_kafka=False,
+    )
+    return LegacyActivityExecutionListResponse.model_validate(result, from_attributes=True)
+
+
+@router.get(
+    "/{execution_id}/kafka_compatible_activities",
+    operation_id="list_kafka_compatible_activities",
+    summary="List activities including Kafka node types",
+    description="Retrieve activity executions, including Kafka nodes, for a workflow execution.",
+    dependencies=[Depends(_exec_perm_read)],
+)
+async def list_kafka_compatible_activities(
+    request: Request,
+    execution_id: UUID,
+    service: Annotated[ExecutionService, Depends(get_execution_service)],
+    params: Annotated[ActivityListParams, Query()],
+) -> ActivityExecutionListResponse:
+    """List all activity executions, including Kafka nodes."""
     return await service.list_execution_activities(
         execution_id=execution_id,
         limit=params.limit,

@@ -84,6 +84,22 @@ class MetricType(StrEnum):
     WORKFLOW_COMPLETION_RATE = "workflow_completion_rate"
     TEMPORAL_EXECUTION_SERVICE_DURATION = "temporal_execution_service_duration_ms"
 
+    # Kafka performance metrics
+    KAFKA_PUBLISH_SEND_DURATION = "kafka_publish_send_duration_ms"
+    KAFKA_PUBLISH_ATTEMPT_DURATION = "kafka_publish_attempt_duration_ms"
+    KAFKA_PUBLISH_RECORD_SIZE = "kafka_publish_record_size_bytes"
+    KAFKA_PUBLISH_PAYLOAD_SIZE = "kafka_publish_payload_size_bytes"
+    KAFKA_PUBLISH_TEMPORAL_ARGUMENT_SIZE = "kafka_publish_temporal_argument_size_bytes"
+    KAFKA_PUBLISH_STATUS = "kafka_publish_status"
+    KAFKA_RETRY = "kafka_retry_total"
+    KAFKA_CONSUME_DURATION = "kafka_consume_duration_ms"
+    KAFKA_TRIGGER_DURATION = "kafka_trigger_duration_ms"
+    KAFKA_SUBSCRIBE_STAGE_DURATION = "kafka_subscribe_stage_duration_ms"
+    KAFKA_SUBSCRIBE_LATENCY = "kafka_subscribe_latency_ms"
+    KAFKA_SUBSCRIBE_STATUS = "kafka_subscribe_status"
+    KAFKA_CONNECT_DURATION = "kafka_connect_duration_ms"
+    KAFKA_CREDENTIAL_ROTATION_DURATION = "kafka_credential_rotation_duration_ms"
+
     # Scheduled Trigger Metrics
     SCHEDULED_TRIGGER_FIRES = "scheduled_trigger_fires_total"
     SCHEDULED_TRIGGER_LATENCY = "scheduled_trigger_latency_ms"
@@ -125,6 +141,7 @@ class MetricsCategoryType(StrEnum):
     ERROR = "error"
     SYSTEM_OVERHEAD = "system_overhead"
     API = "api"
+    KAFKA = "kafka"
     WORKFLOW_ENGINE = "workflow_engine"
     TEMPORAL_WORKER = "temporal_worker"
     EXECUTION_SERVICE = "execution_service"
@@ -178,6 +195,22 @@ METRIC_CATEGORIES: dict[MetricsCategoryType, list[MetricType]] = {
         MetricType.API_ERROR_RATE,
         MetricType.API_THROUGHPUT,
         MetricType.FORM_PROMPT_SUBMISSION_HANDOFF,
+    ],
+    MetricsCategoryType.KAFKA: [
+        MetricType.KAFKA_PUBLISH_SEND_DURATION,
+        MetricType.KAFKA_PUBLISH_ATTEMPT_DURATION,
+        MetricType.KAFKA_PUBLISH_RECORD_SIZE,
+        MetricType.KAFKA_PUBLISH_PAYLOAD_SIZE,
+        MetricType.KAFKA_PUBLISH_TEMPORAL_ARGUMENT_SIZE,
+        MetricType.KAFKA_PUBLISH_STATUS,
+        MetricType.KAFKA_RETRY,
+        MetricType.KAFKA_CONSUME_DURATION,
+        MetricType.KAFKA_TRIGGER_DURATION,
+        MetricType.KAFKA_SUBSCRIBE_STAGE_DURATION,
+        MetricType.KAFKA_SUBSCRIBE_LATENCY,
+        MetricType.KAFKA_SUBSCRIBE_STATUS,
+        MetricType.KAFKA_CONNECT_DURATION,
+        MetricType.KAFKA_CREDENTIAL_ROTATION_DURATION,
     ],
     MetricsCategoryType.WORKFLOW_ENGINE: [
         MetricType.WORKFLOW_CREATION_SUCCESS_RATE,

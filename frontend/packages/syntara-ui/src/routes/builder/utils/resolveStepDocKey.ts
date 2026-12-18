@@ -19,11 +19,13 @@ const STEPS_WITHOUT_DOCUMENTATION = new Set<string>([
 
 /** Registry subtype / leaf ids → step-type documentation keys (must match docsUrls.json / overlay). */
 const REGISTRY_SUBTYPE_DOC_KEYS: Readonly<Record<string, string>> = {
+  [RegistryStepId.TRIGGER_KAFKA]: 'kafkaSubscribeTrigger',
   [RegistryStepId.TRIGGER_MANUAL]: 'manualTrigger',
   [RegistryStepId.TRIGGER_SCHEDULED]: 'scheduleTrigger',
   [RegistryStepId.TRIGGER_WEBHOOK]: 'webhookTrigger',
   [RegistryStepId.TRIGGER_EDA]: 'eventDrivenAnsibleTrigger',
   [RegistryStepId.ACTION_API]: 'restApi',
+  [RegistryStepId.ACTION_KAFKA]: 'kafkaPublish',
   [RegistryStepId.AGENT]: 'taskAgent',
   [RegistryStepId.APPROVAL]: 'approval',
   [RegistryStepId.LOGIC_CONDITION]: 'conditional',
@@ -39,6 +41,7 @@ const REGISTRY_SUBTYPE_DOC_KEYS: Readonly<Record<string, string>> = {
 }
 
 const TRIGGER_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
+  [TriggerTypeEnum.EVENT_SUBSCRIBE]: 'kafkaSubscribeTrigger',
   [TriggerTypeEnum.MANUAL_TRIGGER]: 'manualTrigger',
   [TriggerTypeEnum.SCHEDULED]: 'scheduleTrigger',
   [TriggerTypeEnum.WEBHOOK_TRIGGER]: 'webhookTrigger',
@@ -48,6 +51,7 @@ const TRIGGER_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
 
 const EXECUTOR_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [ExecutorTypeEnum.HTTP_REQUEST]: 'restApi',
+  [ExecutorTypeEnum.KAFKA_PUBLISH]: 'kafkaPublish',
   [ExecutorTypeEnum.AGENTIC]: 'taskAgent',
   [ExecutorTypeEnum.AAP_JOB_TEMPLATE]: 'launchAapJobTemplate',
   [ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE]: 'launchAapWorkflowTemplate',

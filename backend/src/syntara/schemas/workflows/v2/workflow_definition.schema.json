@@ -175,6 +175,23 @@
             {
               "properties": {
                 "type": {
+                  "const": "event_subscribe_trigger"
+                },
+                "parameters": {
+                  "$ref": "triggers/event_subscribe.schema.json#/parameterSchema"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/node_base"
+            },
+            {
+              "properties": {
+                "type": {
                   "const": "manual_trigger"
                 },
                 "parameters": {
@@ -533,6 +550,26 @@
                 },
                 "settings": {
                   "$ref": "common-definitions.schema.json#/$defs/nodeSettingsCof"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/node_base"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "kafka_publish"
+                },
+                "parameters": {
+                  "$ref": "executors/kafka_publish.schema.json#/parameterSchema"
+                },
+                "settings": {
+                  "$ref": "common-definitions.schema.json#/$defs/nodeSettingsFull"
                 }
               }
             }

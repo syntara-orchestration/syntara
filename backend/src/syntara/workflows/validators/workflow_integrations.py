@@ -13,6 +13,10 @@ from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
+from syntara.eventstreams.adapters.subscribe_parameters import (
+    validate_event_subscribe_draft_parameters,
+    validate_event_subscribe_parameters,
+)
 from syntara.integrations.models.integration import (
     Integration,
     IntegrationProjectAssignment,
@@ -46,7 +50,14 @@ def _extract_ids_from_nodes(
 ) -> set[str]:
     """Extract valid UUIDs from node parameters using the given extractor function."""
     ids: set[str] = set()
-    for node in workflow_definition.get("nodes", []):
+    for node in [
+        *workflow_definition.get("nodes", []),
+        *(
+            t
+            for t in workflow_definition.get("triggers", [])
+            if isinstance(t, dict) and t.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER
+        ),
+    ]:
         params = node.get("parameters", {})
         for val in extractor(params):
             if _is_valid_uuid(val):
@@ -94,6 +105,9 @@ def _collect_expected_integration_types(workflow_definition: dict[str, Any]) -> 
 
         if node_type in _AAP_NODE_TYPES and _is_valid_uuid(direct_id := params.get("integration_id")):
             ids_to_check[UUID(direct_id)] = IntegrationType.ANSIBLE_AUTOMATION_PLATFORM
+
+        if node_type == NodeType.KAFKA_PUBLISH and _is_valid_uuid(direct_id := params.get("integration_id")):
+            ids_to_check[UUID(direct_id)] = IntegrationType.KAFKA
 
         if node_type == NodeType.AGENTIC:
             for conn in params.get("integration_connections") or []:
@@ -434,6 +448,7 @@ async def validate_workflow_references(
     project_id: UUID,
     *,
     is_import: bool = False,
+    allow_incomplete_subscriptions: bool = False,
     user: User | None = None,
     evaluator: AuthzEvaluator | None = None,
     previous_definition: dict[str, Any] | None = None,
@@ -462,6 +477,32 @@ async def validate_workflow_references(
     await _validate_integration_scope(
         session, workflow_definition, project_id, model_integration_ids | tool_integration_ids
     )
+    for trigger in workflow_definition.get("triggers", []):
+        if not isinstance(trigger, dict) or trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
+            continue
+        validate_parameters = (
+            validate_event_subscribe_draft_parameters
+            if allow_incomplete_subscriptions
+            else validate_event_subscribe_parameters
+        )
+        try:
+            config = validate_parameters(trigger.get("parameters", {}))
+        except (TypeError, ValueError) as exc:
+            msg = "Invalid Event Subscribe parameters or Integration type"
+            raise SafeValueError(msg) from exc
+        # Existence/enablement is already enforced by _validate_integration_scope above;
+        # this guard is defensive and narrows the type before the type-aware re-validation.
+        if config.integration_id is None:
+            continue
+        integration = await session.get(Integration, config.integration_id)
+        if integration is None:
+            msg = "One or more selected integrations are no longer available"
+            raise SafeValueError(msg)
+        try:
+            validate_parameters(trigger["parameters"], integration_type=integration.integration_type)
+        except (TypeError, ValueError) as exc:
+            msg = "Invalid Event Subscribe parameters or Integration type"
+            raise SafeValueError(msg) from exc
     await _validate_integration_types(session, workflow_definition)
     tool_findings = await _clean_unavailable_tool_selections(session, workflow_definition)
     sa_findings = await validate_workflow_service_accounts(

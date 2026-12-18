@@ -7,6 +7,7 @@ import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 
@@ -277,3 +278,32 @@ async def test_list_execution_activities_multiple_executions_isolated(
     data2 = response2.json()["resources"]
     assert len(data2) == 3
     assert all(a["activity_name"].startswith("exec2_") for a in data2)
+
+
+@pytest.mark.asyncio
+async def test_kafka_activities_do_not_change_legacy_pagination(
+    jwt_client: AsyncClient, test_execution: Execution, test_db_session: AsyncSession
+) -> None:
+    """Only the Kafka-aware endpoint includes Kafka nodes and counts them."""
+    for node_type in (NodeType.SCRIPT_PYTHON, NodeType.KAFKA_PUBLISH):
+        test_db_session.add(
+            ActivityExecution(
+                execution_id=test_execution.id,
+                activity_name=node_type.value,
+                node_type=node_type,
+                temporal_activity_id=node_type.value,
+                status=ActivityStatus.COMPLETED,
+            )
+        )
+    await test_db_session.commit()
+
+    execution_path = f"/api/v1/executions/{test_execution.id}"
+    legacy = await jwt_client.get(f"{execution_path}/activities", params={"include_total": True})
+    assert legacy.status_code == 200
+    assert [item["node_type"] for item in legacy.json()["resources"]] == ["script_python"]
+    assert legacy.json()["total"] == 1
+
+    expanded = await jwt_client.get(f"{execution_path}/kafka_compatible_activities", params={"include_total": True})
+    assert expanded.status_code == 200
+    assert {item["node_type"] for item in expanded.json()["resources"]} == {"kafka_publish", "script_python"}
+    assert expanded.json()["total"] == 2

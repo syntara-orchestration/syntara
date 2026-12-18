@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { ExpandableCodeEditor } from './ExpandableCodeEditor'
 
@@ -30,6 +31,7 @@ vi.mock('@patternfly/react-code-editor', () => ({
     customControls,
     editorProps,
     options,
+    isReadOnly,
     'aria-label': ariaLabel,
   }: {
     code: string
@@ -39,7 +41,8 @@ vi.mock('@patternfly/react-code-editor', () => ({
       theme?: string
       beforeMount?: (monaco: { editor: { setTheme: (theme: string) => void } }) => void
     }
-    options?: { bracketPairColorization?: { enabled?: boolean } }
+    options?: { ariaRequired?: boolean; domReadOnly?: boolean; bracketPairColorization?: { enabled?: boolean } }
+    isReadOnly?: boolean
     'aria-label'?: string
   }) => {
     if (editorProps?.beforeMount) mockBeforeMountCallbacks.push(editorProps.beforeMount)
@@ -56,6 +59,8 @@ vi.mock('@patternfly/react-code-editor', () => ({
           value={code}
           onChange={(e) => onCodeChange(e.target.value)}
           aria-label={ariaLabel}
+          aria-required={options?.ariaRequired}
+          readOnly={isReadOnly && options?.domReadOnly}
         />
         {customControls}
       </div>
@@ -152,6 +157,26 @@ describe('ExpandableCodeEditor', () => {
     expect(screen.getByText('Test Modal')).toBeInTheDocument()
   })
 
+  it('preserves required and read-only semantics in inline and expanded editors', async () => {
+    const user = userEvent.setup()
+    render(
+      <ExpandableCodeEditor
+        code='{"ok":true}'
+        onCodeChange={vi.fn()}
+        language="json"
+        ariaLabel="JSON payload"
+        modalTitle="Edit JSON payload"
+        isRequired
+        isReadOnly
+      />
+    )
+    expect(screen.getByRole('textbox', { name: 'JSON payload' })).toHaveAttribute('aria-required', 'true')
+    expect(screen.getByRole('textbox', { name: 'JSON payload' })).toHaveAttribute('readonly')
+    await user.click(screen.getByRole('button', { name: 'Open in new window' }))
+    expect(screen.getByRole('textbox', { name: 'JSON payload expanded' })).toHaveAttribute('aria-required', 'true')
+    expect(screen.getByRole('textbox', { name: 'JSON payload expanded' })).toHaveAttribute('readonly')
+  })
+
   it('closes modal when close button is clicked', async () => {
     const user = userEvent.setup()
     render(<ExpandableCodeEditor {...defaultProps} modalTitle="Test Modal" />)
@@ -195,6 +220,29 @@ describe('ExpandableCodeEditor', () => {
     await user.click(screen.getByTestId('expand-button'))
 
     expect(screen.getByText('Edit script')).toBeInTheDocument()
+  })
+
+  it('describes the focused inline and expanded editors with text inside their own container', async () => {
+    const user = userEvent.setup()
+    const description = 'The sample is bound directly as input.'
+    const { container } = render(
+      <ExpandableCodeEditor {...defaultProps} ariaLabel="Sample JSON" description={description} />
+    )
+    const inline = screen.getByRole('textbox', { name: 'Sample JSON' })
+    await user.click(inline)
+    expect(inline).toHaveFocus()
+    expect(inline).toHaveAccessibleDescription(description)
+    expect(await axe(container)).toHaveNoViolations()
+
+    await user.click(screen.getByRole('button', { name: 'Open in new window' }))
+    const dialog = screen.getByRole('dialog')
+    const expanded = within(dialog).getByRole('textbox', { name: 'Sample JSON expanded' })
+    await user.click(expanded)
+    expect(expanded).toHaveFocus()
+    expect(expanded).toHaveAccessibleDescription(description)
+    expect(within(dialog).getByText(description, { exact: true })).toBeInTheDocument()
+    expect(expanded.getAttribute('aria-describedby')).not.toBe(inline.getAttribute('aria-describedby'))
+    expect(await axe(dialog)).toHaveNoViolations()
   })
 
   it('uses custom modal title when provided', async () => {

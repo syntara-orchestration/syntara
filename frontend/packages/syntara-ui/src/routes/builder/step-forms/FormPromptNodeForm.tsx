@@ -450,7 +450,7 @@ export function FormPromptNodeForm(props: Readonly<FormPromptNodeFormProps>) {
   )
 
   const autoSubmitRef = use(StepEditorAutoSubmitContext)
-  useRegisterAutoSubmit(autoSubmitRef, form, handleSubmit, syncFormDefinitionFromBuilder)
+  useRegisterAutoSubmit(autoSubmitRef, form, handleSubmit, { beforeSubmit: syncFormDefinitionFromBuilder })
 
   return (
     <FormFieldBuilderCommitRefContext.Provider value={builderHandlersRef}>

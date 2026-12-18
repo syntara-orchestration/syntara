@@ -171,6 +171,45 @@ def validate_json_schema_definition(schema: dict[str, Any], *, draft: JsonSchema
     _walk_schema(schema)
 
 
+def validate_event_payload_schema(schema: dict[str, Any]) -> None:
+    """Validate a subscription schema without allowing regex evaluation on records."""
+    _reject_event_schema_patterns(schema)
+    validate_json_schema_definition(schema)
+
+
+def _reject_event_schema_patterns(schema: dict[str, Any]) -> None:
+    """Walk nested schemas without treating instance examples as schemas."""
+    if {"pattern", "patternProperties"} & schema.keys():
+        msg = "Event payload schemas do not support pattern or patternProperties."
+        raise ValueError(msg)
+    for key, value in schema.items():
+        if key in {"properties", "definitions", "dependencies", "$defs", "dependentSchemas"} and isinstance(
+            value, dict
+        ):
+            for subschema in value.values():
+                if isinstance(subschema, dict):
+                    _reject_event_schema_patterns(subschema)
+        elif key in {
+            "additionalItems",
+            "additionalProperties",
+            "contains",
+            "extends",
+            "if",
+            "then",
+            "else",
+            "items",
+            "not",
+            "propertyNames",
+            "unevaluatedItems",
+            "unevaluatedProperties",
+        } and isinstance(value, dict):
+            _reject_event_schema_patterns(value)
+        elif key in {"allOf", "anyOf", "extends", "items", "oneOf", "prefixItems"} and isinstance(value, list):
+            for subschema in value:
+                if isinstance(subschema, dict):
+                    _reject_event_schema_patterns(subschema)
+
+
 # ---------------------------------------------------------------------------
 # Runtime payload validation (with $ref resolution disabled)
 # ---------------------------------------------------------------------------
@@ -181,7 +220,8 @@ def _deny_all_refs(uri: str) -> NoReturn:
     raise NoSuchResource(ref=uri)  # type: ignore[call-arg]
 
 
-_NO_REF_REGISTRY: Registry[Any] = Registry(retrieve=_deny_all_refs)  # type: ignore[call-arg]
+NO_REF_REGISTRY: Registry[Any] = Registry(retrieve=_deny_all_refs)  # type: ignore[call-arg]
+"""Shared registry that denies external JSON Schema resource retrieval."""
 
 
 # ---------------------------------------------------------------------------
@@ -239,5 +279,5 @@ def apply_schema_defaults(
         jsonschema.SchemaError: If the schema itself is malformed.
 
     """
-    validator = _DefaultFillingDraft7Validator(schema, registry=_NO_REF_REGISTRY)
+    validator = _DefaultFillingDraft7Validator(schema, registry=NO_REF_REGISTRY)
     validator.validate(input_data)

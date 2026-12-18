@@ -30,6 +30,7 @@ import { BuilderWorkflowPageHeader } from './BuilderWorkflowPageHeader'
 import { BuilderDialogs } from './components/BuilderDialogs'
 import { BuilderSidePanels } from './components/BuilderSidePanels'
 import { ExecutionDetailsPanelWrapper } from './components/ExecutionDetailsPanelWrapper'
+import { ExpectedDurationProvider } from './components/ExpectedDurationProvider'
 import { StepEditorOverlay } from './components/StepEditorOverlay'
 import { UnsavedStepEditorDialog } from './components/UnsavedStepEditorDialog'
 import { VersionHistorySidePanel } from './components/VersionHistorySidePanel'
@@ -55,6 +56,7 @@ import { StepEditorAutoSubmitContext, useStepEditorAutoSubmitRef } from './hooks
 import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
 import { useUndoRedoKeyboard } from './hooks/useUndoRedoKeyboard'
 import { useWorkflowMetadata } from './hooks/useWorkflowMetadata'
+import { KafkaGroupConflictDialog } from './KafkaGroupConflictDialog'
 import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
@@ -66,11 +68,20 @@ import { buildWorkflowDefinition, transformStepParameters } from './utils/workfl
 import { ValidationBanner } from './ValidationBanner'
 import { VersionInfoCard } from './VersionInfoCard'
 import { VersionViewProvider } from './VersionViewProvider'
+import { WorkflowValidationContext } from './WorkflowValidationContext'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 /* eslint-disable max-lines */
-// eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
+  return (
+    <ExpectedDurationProvider>
+      <BuilderContentBody {...props} />
+    </ExpectedDurationProvider>
+  )
+}
+
+// eslint-disable-next-line max-lines-per-function, complexity
+function BuilderContentBody(props: BuilderContentProps) {
   const {
     workflow,
     isNew,
@@ -306,9 +317,15 @@ export function BuilderContent(props: BuilderContentProps) {
     dispatch,
   })
 
-  const { publish: onPublish, isPublishing } = usePublishWorkflow({
+  const {
+    publish: onPublish,
+    isPublishing,
+    groupConflicts,
+    confirmGroups,
+    cancelGroups,
+  } = usePublishWorkflow({
     workflowId,
-    currentVersion,
+    currentVersion: loadedVersion ?? currentVersion,
     workflowName,
     workflowDescription,
     expectedVersion: loadedVersion,
@@ -589,6 +606,7 @@ export function BuilderContent(props: BuilderContentProps) {
     sourceHandle,
     targetHandle,
     onRunStep: handleRunStep,
+    isVersionView: versionPanel.isViewingVersion,
   })
   const handleNavigateToStep = useStepPanelNavigation(reactFlowInstance, dispatch)
   const handleAddStepFromPanel = useMemo(() => createAddStepHandler(dispatch), [dispatch])
@@ -672,6 +690,12 @@ export function BuilderContent(props: BuilderContentProps) {
           <SynPage>
             <SynReactFlowViewportGuard>
               <StackItem>
+                <KafkaGroupConflictDialog
+                  conflicts={groupConflicts}
+                  isPending={isPublishing}
+                  onConfirm={confirmGroups}
+                  onCancel={cancelGroups}
+                />
                 <BuilderWorkflowPageHeader
                   workflowName={workflowName}
                   workflowDescription={workflowDescription}
@@ -692,6 +716,7 @@ export function BuilderContent(props: BuilderContentProps) {
                   handleToggleDetails={handleToggleDetails}
                   handleSaveWorkflow={guardedSaveWorkflow}
                   onPublish={onPublish}
+                  onCancelPublish={cancelGroups}
                   onUnpublish={onUnpublish}
                   onDuplicate={handleDuplicateWorkflow}
                   onPendingImport={setPendingImport}
@@ -834,29 +859,31 @@ export function BuilderContent(props: BuilderContentProps) {
                     }}
                   />
 
-                  <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
-                    <StepEditorOverlay
-                      isOpen={isStepEditorOpen}
-                      mode={stepEditorMode}
-                      selectedNode={selectedNode}
-                      stepTypeId={stepEditorStepTypeId}
-                      stepSubtypeId={stepEditorStepSubtypeId}
-                      sourceNodeId={sourceNodeId}
-                      replacementNodeId={replacementNodeId}
-                      executionId={mostRecentExecutionId}
-                      workflowId={workflowId}
-                      onConnect={handleConnectFromPanel}
-                      onClose={closeStepEditorWithRoute}
-                      onNavigateToStep={handleNavigateToStep}
-                      onAddStep={handleAddStepFromPanel}
-                      projectId={builderProjectId}
-                      workflowMetadata={workflowMetadata}
-                      onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
-                      validationErrors={state.validationErrors}
-                      onFormDefinitionCommitted={handleFormDefinitionCommitted}
-                      canEdit={builderPermissions.canEdit}
-                    />
-                  </StepEditorAutoSubmitContext.Provider>
+                  <WorkflowValidationContext value={{ errors: state.validationErrors }}>
+                    <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
+                      <StepEditorOverlay
+                        isOpen={isStepEditorOpen}
+                        mode={stepEditorMode}
+                        selectedNode={selectedNode}
+                        stepTypeId={stepEditorStepTypeId}
+                        stepSubtypeId={stepEditorStepSubtypeId}
+                        sourceNodeId={sourceNodeId}
+                        replacementNodeId={replacementNodeId}
+                        executionId={mostRecentExecutionId}
+                        workflowId={workflowId}
+                        onConnect={handleConnectFromPanel}
+                        onClose={closeStepEditorWithRoute}
+                        onNavigateToStep={handleNavigateToStep}
+                        onAddStep={handleAddStepFromPanel}
+                        projectId={builderProjectId}
+                        workflowMetadata={workflowMetadata}
+                        onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
+                        validationErrors={state.validationErrors}
+                        onFormDefinitionCommitted={handleFormDefinitionCommitted}
+                        canEdit={builderPermissions.canEdit}
+                      />
+                    </StepEditorAutoSubmitContext.Provider>
+                  </WorkflowValidationContext>
                 </Flex>
               </StackItem>
             </SynReactFlowViewportGuard>

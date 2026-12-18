@@ -49,7 +49,7 @@ describe('useStepExecutionData', () => {
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      '/executions/{execution_id}/activities',
+      '/executions/{execution_id}/kafka_compatible_activities',
       { params: { path: { execution_id: '' } } },
       { enabled: false }
     )
@@ -60,7 +60,7 @@ describe('useStepExecutionData', () => {
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      '/executions/{execution_id}/activities',
+      '/executions/{execution_id}/kafka_compatible_activities',
       { params: { path: { execution_id: 'exec-42' } } },
       { enabled: true }
     )
@@ -246,7 +246,7 @@ describe('useStepExecutionData', () => {
             isLoading: false,
           }
         }
-        if (path === '/executions/{execution_id}/activities') {
+        if (path === '/executions/{execution_id}/kafka_compatible_activities') {
           return {
             data: {
               resources: [

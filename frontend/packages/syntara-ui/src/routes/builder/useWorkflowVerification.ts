@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import { workflowFetchClient } from '../../client'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
+import type { Trigger } from '../../stores/workflowStoreTypes'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
 
@@ -35,6 +36,20 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
       severity,
       fieldPath: f.field_path ?? null,
     }
+  })
+}
+
+/** Bind findings to the submitted source, so delayed Save/Verify responses cannot label newer edits. */
+export function bindFilterValidationSources(
+  errors: ValidationError[],
+  triggers: readonly Trigger[] = []
+): ValidationError[] {
+  return errors.map((error) => {
+    if (error.fieldPath !== 'parameters.filter.expression') return error
+    const filter = triggers.find((trigger) => trigger.id === error.nodeId)?.parameters?.filter
+    if (!filter || typeof filter !== 'object' || !('expression' in filter) || typeof filter.expression !== 'string')
+      return error
+    return { ...error, filterExpression: filter.expression }
   })
 }
 
@@ -107,6 +122,8 @@ function processValidateResponse(
   dispatch: (action: BuilderAction) => void,
   callbacks: {
     frontendUtilsErrors: UtilsValidationError[]
+    fallbackErrors: ValidationError[]
+    triggers: Trigger[]
     onValid?: () => void
     silent: boolean
     showSuccess: (opts: { title: string }) => void
@@ -123,10 +140,10 @@ function processValidateResponse(
     if (extracted) {
       backendErrors = extracted
     } else {
-      const frontendBanner = mapUtilsValidationErrorsToBanner(callbacks.frontendUtilsErrors, {
-        activityIdFallback: true,
-      })
-      applyValidationState(dispatch, frontendBanner)
+      applyValidationState(dispatch, [
+        ...mapUtilsValidationErrorsToBanner(callbacks.frontendUtilsErrors, { activityIdFallback: true }),
+        ...callbacks.fallbackErrors,
+      ])
       if (!callbacks.silent) {
         callbacks.showError({ title: 'Verification failed', description: getErrorMessage(err) })
       }
@@ -139,7 +156,7 @@ function processValidateResponse(
     backendErrors
   )
   const frontendBanner = mapUtilsValidationErrorsToBanner(filteredFrontendUtils, { activityIdFallback: true })
-  const allIssues = [...frontendBanner, ...backendErrors]
+  const allIssues = [...frontendBanner, ...bindFilterValidationSources(backendErrors, callbacks.triggers)]
   applyValidationState(dispatch, allIssues)
 
   if (allIssues.length > 0) {
@@ -168,8 +185,9 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
   const validationErrorCount = useWorkflowStore((state) => state.validationErrorCount)
 
   const handleVerify = useCallback(
-    (onValid?: () => void, options?: { silent?: boolean }) => {
+    (onValid?: () => void, options?: { silent?: boolean; fallbackErrors?: ValidationError[] }) => {
       const silent = options?.silent ?? false
+      const fallbackErrors = options?.fallbackErrors ?? []
 
       const run = async () => {
         if (beforeVerify) {
@@ -204,8 +222,7 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
             nodePositions,
           })
         } catch (err: unknown) {
-          dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-          useWorkflowStore.getState().setValidationErrorCount(0)
+          applyValidationState(dispatch, fallbackErrors)
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
@@ -230,16 +247,18 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
           })
           processValidateResponse(resp, dispatch, {
             frontendUtilsErrors,
+            fallbackErrors,
+            triggers,
             onValid,
             silent,
             showSuccess,
             showError,
           })
         } catch (err: unknown) {
-          applyValidationState(
-            dispatch,
-            mapUtilsValidationErrorsToBanner(frontendUtilsErrors, { activityIdFallback: true })
-          )
+          applyValidationState(dispatch, [
+            ...mapUtilsValidationErrorsToBanner(frontendUtilsErrors, { activityIdFallback: true }),
+            ...fallbackErrors,
+          ])
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
@@ -254,7 +273,8 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
   )
 
   const handleVerifySilent = useCallback(
-    (onValid?: () => void) => handleVerify(onValid, { silent: true }),
+    (onValid?: () => void, fallbackErrors?: ValidationError[]) =>
+      handleVerify(onValid, { silent: true, fallbackErrors }),
     [handleVerify]
   )
 

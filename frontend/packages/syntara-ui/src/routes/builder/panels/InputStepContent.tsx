@@ -21,6 +21,7 @@ const TRIGGER_TYPES: ReadonlySet<string> = new Set([
   TriggerTypeEnum.EVENT,
   TriggerTypeEnum.WEBHOOK_TRIGGER,
   TriggerTypeEnum.EDA_TRIGGER,
+  TriggerTypeEnum.EVENT_SUBSCRIBE,
 ])
 
 export type InputStepContentProps = {
@@ -98,7 +99,8 @@ export function InputStepContent({
       const supportsInputSchema =
         upstreamNode.type === TriggerTypeEnum.MANUAL_TRIGGER ||
         upstreamNode.type === TriggerTypeEnum.WEBHOOK_TRIGGER ||
-        upstreamNode.type === TriggerTypeEnum.EDA_TRIGGER
+        upstreamNode.type === TriggerTypeEnum.EDA_TRIGGER ||
+        upstreamNode.type === TriggerTypeEnum.EVENT_SUBSCRIBE
       return <InputEmptyState variant={supportsInputSchema ? 'no-trigger-schema' : 'connected-not-run'} />
     }
     return (

@@ -4,10 +4,14 @@ import { useCallback } from 'react'
 
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
-import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
+import type { Trigger, WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import type { ValidationError } from '../builderReducer'
-import { extractValidationErrors, extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
+import {
+  bindFilterValidationSources,
+  extractValidationErrors,
+  extractValidationErrorsFromUnknown,
+} from '../useWorkflowVerification'
 import { collectStoredWorkflowFormDefinitionCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'
@@ -236,6 +240,7 @@ async function completeSave(
 
 type ProcessSaveResultContext = {
   willPatchExisting: boolean
+  triggers: Trigger[] | undefined
   isNew: boolean
   nameToSave: string
   showError: (options: AlertMessage) => void
@@ -268,10 +273,14 @@ function reportSuccessfulSaveFindings(
   data: SaveResponseData | undefined,
   hasBackendIssues: boolean,
   frontendFindings: ValidationError[],
-  ctx: Pick<ProcessSaveResultContext, 'onValidationFindings' | 'onSaveWithValidationIssues'>
+  ctx: Pick<ProcessSaveResultContext, 'onValidationFindings' | 'onSaveWithValidationIssues' | 'triggers'>
 ): void {
   if (hasBackendIssues) {
-    reportSaveValidationIssues(data, ctx.onValidationFindings, ctx.onSaveWithValidationIssues)
+    reportSaveValidationIssues(
+      data,
+      (findings) => ctx.onValidationFindings?.(bindFilterValidationSources(findings, ctx.triggers)),
+      ctx.onSaveWithValidationIssues
+    )
   } else {
     ctx.onValidationFindings?.(frontendFindings)
   }
@@ -291,9 +300,9 @@ async function finalizeSuccessfulSave(
   hasIssues: boolean,
   ctx: ProcessSaveResultContext
 ): Promise<boolean> {
-  await completeSave(ctx.queryClient, ctx.markClean, ctx.isNew ? data?.id : undefined, ctx.setLocation)
   const newVersion = data?.current_version
   if (ctx.willPatchExisting && newVersion != null) ctx.onVersionUpdated?.(newVersion)
+  await completeSave(ctx.queryClient, ctx.markClean, ctx.isNew ? data?.id : undefined, ctx.setLocation)
   if (!hasIssues) ctx.onValidationFindings?.([])
   if (hasIssues && ctx.blockOnWarnings) return false
   return true
@@ -304,11 +313,8 @@ async function processSaveResult(
   ctx: ProcessSaveResultContext
 ): Promise<boolean> {
   if (saveResult.error) {
-    reportSaveError(
-      saveResult.error,
-      ctx.willPatchExisting ? 'update' : 'create',
-      ctx.showError,
-      ctx.onValidationFindings
+    reportSaveError(saveResult.error, ctx.willPatchExisting ? 'update' : 'create', ctx.showError, (findings) =>
+      ctx.onValidationFindings?.(bindFilterValidationSources(findings, ctx.triggers))
     )
     return false
   }
@@ -398,6 +404,7 @@ export function useBuilderSaveWorkflow(
           : workflowName
 
       const workflowDef = getWorkflowDefinition()
+      const submittedTriggers = useWorkflowStore.getState().currentWorkflow?.triggers
       workflowDef.name = nameToSave
       const { createPayload, patchPayload } = buildSavePayloads({
         nameToSave,
@@ -420,6 +427,7 @@ export function useBuilderSaveWorkflow(
 
       return processSaveResult(saveResult, {
         willPatchExisting,
+        triggers: submittedTriggers,
         isNew,
         nameToSave,
         showError,

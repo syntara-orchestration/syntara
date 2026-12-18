@@ -1,3 +1,5 @@
+import { workflowFilterFindings, workflowFilterProblem } from './utils/workflowFilterFindings'
+import { projectKafkaSources } from './utils/kafkaSubscriptionSources'
 import { http, HttpResponse } from 'msw'
 import { v4 as uuidv4 } from 'uuid'
 import { mockDate } from './resources/mockDates'
@@ -10,6 +12,7 @@ import type * as WorkflowAPI from '@syntara/contracts/src/workflow-api.js'
 import type {
   Approval,
   Execution,
+  FilteringAPI,
   RoleAssignmentsAPI,
   Tool,
   WorkflowWithVersion,
@@ -127,6 +130,7 @@ type MockVersionRecord = {
   workflow_definition: unknown
   change_description: string
   status: string
+  last_published_at?: string | null
   name: string | null
   created_by: { id: string; name: string; type: 'user' | 'service_account' | 'service' | 'system' | 'deleted_user' }
   created_at: string
@@ -377,13 +381,15 @@ const MOCK_CAN_I_LEGACY_USERNAMES = new Set([
   'project-user',
 ])
 
-function collectPolicyActionsForUserId(userId: string): Set<string> {
+function collectPolicyActionsForUserId(userId: string, projectId?: string | null): Set<string> {
   const actions = new Set<string>()
   for (const assignment of mockUserRoleAssignments.filter((a) => a.user_id === userId)) {
-    const role = mockRoles.find((r) => r.name === assignment.role_name)
-    if (!role) continue
+    const role = mockRoles.find((r) => r.id === assignment.role_id)
+    if (!role || (projectId !== undefined && role.project_id && role.project_id !== projectId)) continue
     for (const policyName of role.policies) {
-      const policy = mockPolicies.find((p) => p.name === policyName)
+      const policy = mockPolicies.find(
+        (p) => p.name === policyName && (projectId === undefined || !p.project_id || p.project_id === projectId)
+      )
       if (!policy) continue
       for (const stmt of policy.statements) {
         if (stmt.effect !== 'allow') continue
@@ -394,6 +400,19 @@ function collectPolicyActionsForUserId(userId: string): Set<string> {
     }
   }
   return actions
+}
+
+/** Check workflow:update for the mock's built-in personas and explicit role assignments. */
+function canUpdateWorkflow(username: string, projectId?: string, checkAnyProject = false): boolean {
+  if (username === 'admin' || username === 'demo') return true
+  if (['padmin', 'project-admin', 'puser', 'project-user'].includes(username)) {
+    // The built-in project personas are assigned to the default mock project.
+    return projectId ? projectId === 'p-001' : checkAnyProject
+  }
+  if (MOCK_CAN_I_LEGACY_USERNAMES.has(username)) return false
+  const user = users.find((item) => item.username === username)
+  const scope = projectId || (checkAnyProject ? undefined : null)
+  return Boolean(user && collectPolicyActionsForUserId(user.id, scope).has('workflow:update'))
 }
 
 /** Matches can_i: admin/demo (and other default-allow personas) may write; auditor is read-only. */
@@ -487,6 +506,10 @@ function redactCredential(credential: (typeof credentials)[number]) {
   const credType = credentialTypes.find((t) => t.id === credential.credential_type_id)
   const fields = ((credType?.inputs as Record<string, unknown>)?.fields as { id: string; secret?: boolean }[]) ?? []
   const redactedInputs = { ...credential.inputs }
+  const passphrase = redactedInputs.client_key_passphrase
+  if (credType?.name === 'mTLS Client Identity' && (passphrase == null || passphrase === '')) {
+    delete redactedInputs.client_key_passphrase
+  }
   for (const field of fields) {
     if (field.secret && field.id in redactedInputs) {
       ;(redactedInputs as Record<string, unknown>)[field.id] = '$encrypted$'
@@ -636,6 +659,41 @@ function deleteRoleAssignment(id: string, projectId?: string) {
 }
 
 export const handlers = [
+  // Canned CEL fixtures only. Real expression compilation/evaluation belongs to the backend.
+  http.post('/api/v1/filtering/test', async ({ request }) => {
+    const body = (await request.json()) as FilteringAPI.components['schemas']['FilterTestRequest']
+    const expression = body.expression ?? ''
+    if (Array.from(expression).length > 16_384 || expression === 'input.') {
+      return HttpResponse.json<FilteringAPI.components['schemas']['FilterValidationProblem']>(
+        {
+          type: 'https://api.example.com/errors/validation-error',
+          title: 'Invalid CEL filter expression',
+          detail: 'filter_invalid_syntax',
+          code: 'filter_invalid_syntax',
+          retryable: false,
+          line: 1,
+          column: 7,
+        },
+        { status: 422 }
+      )
+    }
+    const fixtures: Record<string, FilteringAPI.components['schemas']['FilterResult']> = {
+      true: { outcome: 'match' },
+      false: { outcome: 'no_match' },
+      'input.missing': { outcome: 'no_match' },
+      input: { outcome: 'evaluation_error', error_code: 'filter_non_boolean' },
+      'input.payload.state == "decoded" && input.payload.value.status == "ready"': { outcome: 'match' },
+    }
+    const fixture = Object.hasOwn(fixtures, expression.trim()) ? fixtures[expression.trim()] : undefined
+    return HttpResponse.json<FilteringAPI.components['schemas']['FilterResult']>(
+      !expression.trim()
+        ? { outcome: 'match' }
+        : (fixture ?? {
+            outcome: 'evaluation_error',
+            error_code: 'filter_evaluation_failed',
+          })
+    )
+  }),
   http.get('/api/v1/tools', ({ request }) => {
     const url = new URL(request.url)
     const statusFilter = url.searchParams.get('status')
@@ -1338,196 +1396,220 @@ export const handlers = [
     return HttpResponse.json({ id: targetId, accepted: true as const }, { status: 202 })
   }),
 
-  http.get('/api/v1/integrations', ({ request }) => {
-    const url = new URL(request.url)
-    const nameContains = url.searchParams.get('name[contains]')
-    const integrationType = url.searchParams.get('integration_type')
-    const validationStatus = url.searchParams.get('validation_status')
-    const enabledParam = url.searchParams.get('enabled')
-    const sort = url.searchParams.get('sort')
-    const cursor = url.searchParams.get('cursor')
-    const limit = parseInt(url.searchParams.get('limit') || '20', 10)
-    const includeTotal = url.searchParams.get('include_total') === 'true'
+  ...(['integrations', 'kafka_integrations', 'integrations/catalog'] as const).map((resource) =>
+    http.get(`/api/v1/${resource}`, ({ request }) => {
+      const url = new URL(request.url)
+      const nameContains = url.searchParams.get('name[contains]')
+      const integrationType = url.searchParams.get('integration_type')
+      const validationStatus = url.searchParams.get('validation_status')
+      const enabledParam = url.searchParams.get('enabled')
+      const sort = url.searchParams.get('sort')
+      const cursor = url.searchParams.get('cursor')
+      const limit = parseInt(url.searchParams.get('limit') || '20', 10)
+      const includeTotal = url.searchParams.get('include_total') === 'true'
 
-    let filtered = [...integrations]
-    if (nameContains) {
-      const lower = nameContains.toLowerCase()
-      filtered = filtered.filter((i) => (i.name ?? '').toLowerCase().includes(lower))
-    }
-    if (integrationType) {
-      filtered = filtered.filter((i) => i.integration_type === integrationType)
-    }
-    if (validationStatus) {
-      filtered = filtered.filter((i) => i.validation_status === validationStatus)
-    }
-    if (enabledParam !== null) {
-      const enabled = enabledParam === 'true'
-      filtered = filtered.filter((i) => i.enabled === enabled)
-    }
-    const managementCredentialId = url.searchParams.get('management_credential_id')
-    if (managementCredentialId) {
-      filtered = filtered.filter((i) => i.management_credential_id === managementCredentialId)
-    }
-    const projectId = url.searchParams.get('project_id')
-    if (projectId) {
-      filtered = filtered.filter((i) => i.scope === 'global' || (i.project_ids && i.project_ids.includes(projectId)))
-    }
-
-    if (sort) {
-      const isDesc = sort.startsWith('-')
-      const field = isDesc ? sort.slice(1) : sort
-      filtered.sort((a, b) => {
-        let aVal: string
-        let bVal: string
-        switch (field) {
-          case 'name':
-            aVal = a.name ?? ''
-            bVal = b.name ?? ''
-            break
-          case 'validation_status':
-            aVal = a.validation_status ?? ''
-            bVal = b.validation_status ?? ''
-            break
-          case 'integration_type':
-            aVal = a.integration_type ?? ''
-            bVal = b.integration_type ?? ''
-            break
-          case 'enabled':
-            aVal = a.enabled ? '1' : '0'
-            bVal = b.enabled ? '1' : '0'
-            break
-          case 'last_validated_at':
-            aVal = a.last_validated_at ?? ''
-            bVal = b.last_validated_at ?? ''
-            break
-          case 'created_at':
-            aVal = a.created_at ?? ''
-            bVal = b.created_at ?? ''
-            break
-          case 'updated_at':
-            aVal = a.updated_at ?? ''
-            bVal = b.updated_at ?? ''
-            break
-          default:
-            aVal = a.name ?? ''
-            bVal = b.name ?? ''
-        }
-        const cmp = aVal.localeCompare(bVal)
-        return isDesc ? -cmp : cmp
-      })
-    }
-
-    return HttpResponse.json(paginate(filtered, cursor, limit, includeTotal))
-  }),
-
-  http.get('/api/v1/integrations/:integration_id', ({ params }) => {
-    const integration = integrations.find((i) => i.id === params.integration_id)
-    if (!integration) {
-      return HttpResponse.json(
-        {
-          type: 'https://api.example.com/errors/not-found',
-          title: 'Not Found',
-          detail: `Integration ${params.integration_id as string} not found`,
-          code: 'NOT_FOUND',
-          retryable: false,
-        },
-        { status: 404 }
+      let filtered = integrations.filter(
+        (i) =>
+          resource === 'integrations/catalog' ||
+          (i.integration_type === IntegrationTypeEnum.KAFKA) === (resource === 'kafka_integrations')
       )
-    }
-    return HttpResponse.json(integration)
-  }),
-
-  http.post('/api/v1/integrations', async (req) => {
-    const body = (await req.request.json()) as Record<string, unknown>
-    const now = mockDate.now
-    const integrationId = uuidv4()
-
-    const discoveredTools = body.discovered_tools as
-      Array<{ name: string; description?: string; enabled?: boolean }> | undefined
-    let enabledToolCount = 0
-    if (discoveredTools && discoveredTools.length > 0) {
-      for (const dt of discoveredTools) {
-        const enabled = dt.enabled !== false
-        if (enabled) enabledToolCount++
-        tools.push({
-          id: uuidv4(),
-          name: dt.name,
-          namespaced_name: dt.name,
-          integration_id: integrationId,
-          enabled,
-          parameters: [],
-          created_at: now,
-          updated_at: now,
-        } as Tool)
+      if (nameContains) {
+        const lower = nameContains.toLowerCase()
+        filtered = filtered.filter((i) => (i.name ?? '').toLowerCase().includes(lower))
       }
-    }
+      if (integrationType) {
+        filtered = filtered.filter((i) => i.integration_type === integrationType)
+      }
+      if (validationStatus) {
+        filtered = filtered.filter((i) => i.validation_status === validationStatus)
+      }
+      if (enabledParam !== null) {
+        const enabled = enabledParam === 'true'
+        filtered = filtered.filter((i) => i.enabled === enabled)
+      }
+      const managementCredentialId = url.searchParams.get('management_credential_id')
+      if (managementCredentialId) {
+        filtered = filtered.filter((i) => i.management_credential_id === managementCredentialId)
+      }
+      const projectId = url.searchParams.get('project_id')
+      if (projectId) {
+        filtered = filtered.filter((i) => i.scope === 'global' || (i.project_ids && i.project_ids.includes(projectId)))
+      }
 
-    const discoveredModels = body.discovered_models as
-      | Array<{ model_id: string; name: string; description?: string; enabled?: boolean; is_default?: boolean }>
-      | undefined
-    let enabledModelCount = 0
-    if (discoveredModels && discoveredModels.length > 0) {
-      for (const dm of discoveredModels) {
-        const enabled = dm.enabled !== false
-        if (enabled) enabledModelCount++
-        models.push({
-          id: uuidv4(),
-          integration_id: integrationId,
-          model_id: dm.model_id,
-          name: dm.name,
-          description: dm.description ?? null,
-          enabled,
-          is_default: dm.is_default ?? false,
-          last_refreshed_at: now,
-          created_at: now,
-          updated_at: now,
+      if (sort) {
+        const isDesc = sort.startsWith('-')
+        const field = isDesc ? sort.slice(1) : sort
+        filtered.sort((a, b) => {
+          let aVal: string
+          let bVal: string
+          switch (field) {
+            case 'name':
+              aVal = a.name ?? ''
+              bVal = b.name ?? ''
+              break
+            case 'validation_status':
+              aVal = a.validation_status ?? ''
+              bVal = b.validation_status ?? ''
+              break
+            case 'integration_type':
+              aVal = a.integration_type ?? ''
+              bVal = b.integration_type ?? ''
+              break
+            case 'enabled':
+              aVal = a.enabled ? '1' : '0'
+              bVal = b.enabled ? '1' : '0'
+              break
+            case 'last_validated_at':
+              aVal = a.last_validated_at ?? ''
+              bVal = b.last_validated_at ?? ''
+              break
+            case 'created_at':
+              aVal = a.created_at ?? ''
+              bVal = b.created_at ?? ''
+              break
+            case 'updated_at':
+              aVal = a.updated_at ?? ''
+              bVal = b.updated_at ?? ''
+              break
+            default:
+              aVal = a.name ?? ''
+              bVal = b.name ?? ''
+          }
+          const cmp = aVal.localeCompare(bVal)
+          return isDesc ? -cmp : cmp
         })
       }
-    }
 
-    const newIntegration = {
-      id: integrationId,
-      name: body.name ?? '',
-      description: body.description ?? null,
-      integration_type: body.integration_type ?? IntegrationTypeEnum.MCP_SERVER,
-      enabled: true,
-      validation_status: IntegrationStatusEnum.UNKNOWN,
-      scope: body.scope ?? 'global',
-      configuration: body.configuration ?? { integration_type: IntegrationTypeEnum.MCP_SERVER, base_url: '' },
-      management_credential_id: (body.management_credential_id as string) ?? null,
-      last_validated_at: null,
-      validation_error: null,
-      refresh_status: null,
-      last_refreshed_at: null,
-      refresh_error: null,
-      total_tool_count: discoveredTools?.length ?? 0,
-      enabled_tool_count: enabledToolCount,
-      total_model_count: discoveredModels?.length ?? 0,
-      enabled_model_count: enabledModelCount,
-      created_at: now,
-      updated_at: now,
-      created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' as const },
-      updated_by: null,
-      deleted_at: null,
-      deleted_by: null,
-      labels: {},
-    }
-    integrations.push(newIntegration as (typeof integrations)[number])
-    return HttpResponse.json(newIntegration, { status: 201 })
-  }),
+      return HttpResponse.json(paginate(filtered, cursor, limit, includeTotal))
+    })
+  ),
 
-  http.patch('/api/v1/integrations/:integration_id', async (req) => {
-    const integration = integrations.find((i) => i.id === req.params.integration_id)
-    if (!integration) {
-      return HttpResponse.json(
-        { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
-        { status: 404 }
+  ...(['integrations', 'kafka_integrations'] as const).map((resource) =>
+    http.get(`/api/v1/${resource}/:integration_id`, ({ params }) => {
+      const integration = integrations.find(
+        (i) =>
+          i.id === params.integration_id &&
+          (i.integration_type === IntegrationTypeEnum.KAFKA) === (resource === 'kafka_integrations')
       )
-    }
-    const body = (await req.request.json()) as Record<string, unknown>
-    Object.assign(integration, body, { updated_at: mockDate.now })
-    return HttpResponse.json(integration)
-  }),
+      if (!integration) {
+        return HttpResponse.json(
+          {
+            type: 'https://api.example.com/errors/not-found',
+            title: 'Not Found',
+            detail: `Integration ${params.integration_id as string} not found`,
+            status: 404,
+            code: 'NOT_FOUND',
+            retryable: false,
+          },
+          { status: 404 }
+        )
+      }
+      return HttpResponse.json(integration)
+    })
+  ),
+
+  ...(['integrations', 'kafka_integrations'] as const).map((resource) =>
+    http.post(`/api/v1/${resource}`, async (req) => {
+      const body = (await req.request.json()) as Record<string, unknown>
+      if ((body.integration_type === IntegrationTypeEnum.KAFKA) !== (resource === 'kafka_integrations')) {
+        return HttpResponse.json({ title: 'Invalid integration type', code: 'VALIDATION_ERROR' }, { status: 422 })
+      }
+      const now = mockDate.now
+      const integrationId = uuidv4()
+
+      const discoveredTools = body.discovered_tools as
+        Array<{ name: string; description?: string; enabled?: boolean }> | undefined
+      let enabledToolCount = 0
+      if (discoveredTools && discoveredTools.length > 0) {
+        for (const dt of discoveredTools) {
+          const enabled = dt.enabled !== false
+          if (enabled) enabledToolCount++
+          tools.push({
+            id: uuidv4(),
+            name: dt.name,
+            namespaced_name: dt.name,
+            integration_id: integrationId,
+            enabled,
+            parameters: [],
+            created_at: now,
+            updated_at: now,
+          } as Tool)
+        }
+      }
+
+      const discoveredModels = body.discovered_models as
+        | Array<{ model_id: string; name: string; description?: string; enabled?: boolean; is_default?: boolean }>
+        | undefined
+      let enabledModelCount = 0
+      if (discoveredModels && discoveredModels.length > 0) {
+        for (const dm of discoveredModels) {
+          const enabled = dm.enabled !== false
+          if (enabled) enabledModelCount++
+          models.push({
+            id: uuidv4(),
+            integration_id: integrationId,
+            model_id: dm.model_id,
+            name: dm.name,
+            description: dm.description ?? null,
+            enabled,
+            is_default: dm.is_default ?? false,
+            last_refreshed_at: now,
+            created_at: now,
+            updated_at: now,
+          })
+        }
+      }
+
+      const newIntegration = {
+        id: integrationId,
+        name: body.name ?? '',
+        description: body.description ?? null,
+        integration_type: body.integration_type ?? IntegrationTypeEnum.MCP_SERVER,
+        enabled: true,
+        validation_status: IntegrationStatusEnum.UNKNOWN,
+        scope: body.scope ?? 'global',
+        configuration: body.configuration ?? { integration_type: IntegrationTypeEnum.MCP_SERVER, base_url: '' },
+        management_credential_id: (body.management_credential_id as string) ?? null,
+        last_validated_at: null,
+        validation_error: null,
+        refresh_status: null,
+        last_refreshed_at: null,
+        refresh_error: null,
+        total_tool_count: discoveredTools?.length ?? 0,
+        enabled_tool_count: enabledToolCount,
+        total_model_count: discoveredModels?.length ?? 0,
+        enabled_model_count: enabledModelCount,
+        created_at: now,
+        updated_at: now,
+        created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' as const },
+        updated_by: null,
+        deleted_at: null,
+        deleted_by: null,
+        labels: {},
+      }
+      integrations.push(newIntegration as (typeof integrations)[number])
+      return HttpResponse.json(newIntegration, { status: 201 })
+    })
+  ),
+
+  ...(['integrations', 'kafka_integrations'] as const).map((resource) =>
+    http.patch(`/api/v1/${resource}/:integration_id`, async (req) => {
+      const integration = integrations.find(
+        (i) =>
+          i.id === req.params.integration_id &&
+          (i.integration_type === IntegrationTypeEnum.KAFKA) === (resource === 'kafka_integrations')
+      )
+      if (!integration) {
+        return HttpResponse.json(
+          { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
+          { status: 404 }
+        )
+      }
+      const body = (await req.request.json()) as Record<string, unknown>
+      Object.assign(integration, body, { updated_at: mockDate.now })
+      return HttpResponse.json(integration)
+    })
+  ),
 
   http.delete('/api/v1/integrations/:integration_id', ({ params }) => {
     const index = integrations.findIndex((i) => i.id === params.integration_id)
@@ -1600,45 +1682,59 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
-  http.post('/api/v1/integrations/discover', async (req) => {
-    const body = (await req.request.json()) as { integration_type?: string }
-    if (body.integration_type === IntegrationTypeEnum.LLM_PROVIDER) {
+  ...(['integrations', 'kafka_integrations'] as const).map((resource) =>
+    http.post(`/api/v1/${resource}/discover`, async (req) => {
+      const body = (await req.request.json()) as { integration_type?: string }
+      if ((body.integration_type === IntegrationTypeEnum.KAFKA) !== (resource === 'kafka_integrations')) {
+        return HttpResponse.json({ title: 'Invalid integration type', code: 'VALIDATION_ERROR' }, { status: 422 })
+      }
+      if (body.integration_type === IntegrationTypeEnum.LLM_PROVIDER) {
+        return HttpResponse.json({
+          success: true,
+          checked_at: mockDate.now,
+          error: null,
+          discovered_models: [
+            { id: 'granite-3.3-8b-instruct', name: 'granite-3.3-8b-instruct', description: '128k context' },
+            { id: 'granite-3.3-2b-instruct', name: 'granite-3.3-2b-instruct', description: '128k context' },
+            { id: 'granite-code-8b', name: 'granite-code-8b', description: '8k context' },
+          ],
+        })
+      }
+      if (resource === 'kafka_integrations')
+        return HttpResponse.json({
+          success: true,
+          checked_at: mockDate.now,
+          discovered_tools: [],
+          discovered_models: [],
+        })
       return HttpResponse.json({
         success: true,
         checked_at: mockDate.now,
         error: null,
-        discovered_models: [
-          { id: 'granite-3.3-8b-instruct', name: 'granite-3.3-8b-instruct', description: '128k context' },
-          { id: 'granite-3.3-2b-instruct', name: 'granite-3.3-2b-instruct', description: '128k context' },
-          { id: 'granite-code-8b', name: 'granite-code-8b', description: '8k context' },
+        discovered_tools: [
+          { name: 'get_repo', description: 'Get repository details', parameters: [] },
+          { name: 'create_pr', description: 'Create a pull request', parameters: [] },
+          { name: 'list_issues', description: 'List repository issues', parameters: [] },
         ],
       })
-    }
-    return HttpResponse.json({
-      success: true,
-      checked_at: mockDate.now,
-      error: null,
-      discovered_tools: [
-        { name: 'get_repo', description: 'Get repository details', parameters: [] },
-        { name: 'create_pr', description: 'Create a pull request', parameters: [] },
-        { name: 'list_issues', description: 'List repository issues', parameters: [] },
-      ],
     })
-  }),
+  ),
 
-  http.post('/api/v1/integrations/:integration_id/validate', ({ params }) => {
-    const integration = integrations.find((i) => i.id === params.integration_id)
-    if (!integration) {
-      return HttpResponse.json(
-        { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
-        { status: 404 }
-      )
-    }
-    integration.validation_status = IntegrationStatusEnum.AVAILABLE
-    integration.last_validated_at = mockDate.now
-    integration.validation_error = null
-    return HttpResponse.json({ success: true, checked_at: mockDate.now, error: null })
-  }),
+  ...['integrations', 'kafka_integrations'].map((collection) =>
+    http.post(`/api/v1/${collection}/:integration_id/validate`, ({ params }) => {
+      const integration = integrations.find((i) => i.id === params.integration_id)
+      if (!integration || (collection === 'kafka_integrations' && integration.integration_type !== 'kafka')) {
+        return HttpResponse.json(
+          { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
+          { status: 404 }
+        )
+      }
+      integration.validation_status = IntegrationStatusEnum.AVAILABLE
+      integration.last_validated_at = mockDate.now
+      integration.validation_error = null
+      return HttpResponse.json({ success: true, checked_at: mockDate.now, error: null })
+    })
+  ),
 
   http.post('/api/v1/integrations/:integration_id/refresh', ({ params }) => {
     const integration = integrations.find((i) => i.id === params.integration_id)
@@ -1887,6 +1983,8 @@ export const handlers = [
       labels?: Record<string, string>
       project_id?: string
     }
+    const filterProblem = workflowFilterProblem(body.workflow_definition)
+    if (filterProblem) return HttpResponse.json(filterProblem, { status: 422 })
     const now = new Date().toISOString()
     const workflowId = uuidv4()
     const labelRecord = body.labels ?? {}
@@ -1944,7 +2042,8 @@ export const handlers = [
       )
     }
 
-    const errors: Array<{ message: string; node_id: string | null }> = []
+    const errors: Array<{ message: string; node_id?: string | null; field_path?: string | null }> =
+      workflowFilterFindings(definition)
     if (!Array.isArray(definition.triggers) || definition.triggers.length === 0) {
       errors.push({ message: 'Workflow must have at least one trigger', node_id: null })
     }
@@ -1975,7 +2074,7 @@ export const handlers = [
         category: 'schema_violation' as const,
         message: e.message,
         node_id: e.node_id,
-        field_path: null,
+        field_path: e.field_path ?? null,
       }))
       return HttpResponse.json({
         is_valid: false,
@@ -2004,7 +2103,7 @@ export const handlers = [
         { status: 404 }
       )
     }
-    return HttpResponse.json(body)
+    return HttpResponse.json({ ...body, kafka_subscription_sources: body.kafka_subscription_sources ?? [] })
   }),
   http.patch('/api/v1/workflows/:workflowId', async (request) => {
     const workflowId = request.params.workflowId
@@ -2024,6 +2123,8 @@ export const handlers = [
     }
 
     const body = (await request.request.json()) as UpdateWorkflowBody & { expected_version?: number | null }
+    const filterProblem = workflowFilterProblem(body.workflow_definition)
+    if (filterProblem) return HttpResponse.json(filterProblem, { status: 422 })
     const now = new Date().toISOString()
     const currentVersionNum = workflow.version?.version ?? workflow.current_version ?? 1
 
@@ -2150,6 +2251,74 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
+  http.post('/api/v1/workflows/:workflowId/event_subscriptions/test', async ({ request, params }) => {
+    const username = getUsernameFromRequest(request)
+    const workflow = workflows.find((item) => item.id === params.workflowId)
+    if (!canUpdateWorkflow(username, workflow?.project_id)) {
+      return HttpResponse.json(
+        { title: 'Permission denied', detail: 'Workflow update permission is required.' },
+        { status: 403 }
+      )
+    }
+    if (!workflow) return HttpResponse.json({ title: 'Workflow not found' }, { status: 404 })
+    const body: unknown = await request.json()
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('integration_id' in body) ||
+      !('credential_id' in body) ||
+      !('topic' in body)
+    ) {
+      return HttpResponse.json({ title: 'Invalid subscription parameters' }, { status: 422 })
+    }
+    const integration = integrations.find(
+      (item) =>
+        item.id === body.integration_id &&
+        item.integration_type === IntegrationTypeEnum.KAFKA &&
+        item.enabled &&
+        (item.scope === 'global' || item.project_ids?.includes(workflow.project_id))
+    )
+    const credential = credentials.find(
+      (item) => item.id === body.credential_id && item.enabled && item.project_id === workflow.project_id
+    )
+    const credentialTypeName =
+      credential && credentialTypes.find((type) => type.id === credential.credential_type_id)?.name
+    if (
+      !integration ||
+      (credentialTypeName !== 'Kafka' && credentialTypeName !== 'mTLS Client Identity') ||
+      typeof body.topic !== 'string' ||
+      !/^[a-zA-Z0-9._-]{1,249}$/.test(body.topic) ||
+      ['.', '..'].includes(body.topic)
+    ) {
+      return HttpResponse.json(
+        {
+          title: 'Invalid Kafka binding',
+          detail: 'Select an available Integration, compatible credential and exact topic.',
+        },
+        { status: 422 }
+      )
+    }
+    if (credentialTypeName === 'mTLS Client Identity') {
+      const configuration = integration.configuration
+      const usesSsl = configuration && 'security_protocol' in configuration && configuration.security_protocol === 'SSL'
+      const detail = !usesSsl
+        ? 'Select SSL to use an mTLS Client Identity.'
+        : configuration.insecure_skip_tls_verify
+          ? 'Turn on TLS certificate verification to use an mTLS Client Identity.'
+          : undefined
+      if (detail) return HttpResponse.json({ title: 'Invalid Kafka binding', detail }, { status: 422 })
+    }
+    const result: WorkflowAPI.components['schemas']['EventSubscriptionTestResponse'] = {
+      success: true,
+      checked_at: mockDate.now,
+      connection: 'verified',
+      topic_metadata: 'verified',
+      topic_read: 'unverified',
+      group_access: 'unverified',
+    }
+    return HttpResponse.json(result)
+  }),
+
   http.post('/api/v1/workflows/:workflowId/test', async ({ request, params }) => {
     const workflowId = params.workflowId as string
     const workflow = workflows.find((w) => w.id === workflowId)
@@ -2258,6 +2427,7 @@ export const handlers = [
       name?: string | null
       change_description?: string | null
       expected_version?: number | null
+      workflow_definition?: Record<string, unknown>
     }
 
     const currentVersionNum = workflow.version?.version ?? workflow.current_version ?? 1
@@ -2284,7 +2454,9 @@ export const handlers = [
         { status: 400 }
       )
     }
-    if (!workflow.version || workflow.version.version !== version) {
+    const versions = getOrCreateVersionStore(String(workflowId), workflow)
+    const savedVersion = versions.find((item) => item.version === version)
+    if (!savedVersion) {
       return HttpResponse.json(
         {
           type: 'https://api.example.com/errors/version-not-found',
@@ -2296,23 +2468,58 @@ export const handlers = [
         { status: 404 }
       )
     }
+    const definition = body.workflow_definition ?? savedVersion.workflow_definition
+    let sources: WorkflowAPI.components['schemas']['KafkaSubscriptionSourceRead'][]
+    try {
+      sources = projectKafkaSources(String(workflowId), definition, workflow.kafka_subscription_sources ?? [])
+    } catch (error) {
+      return HttpResponse.json(
+        { detail: error instanceof Error ? error.message : 'Invalid consumer group', code: 'VALIDATION_ERROR' },
+        { status: 400 }
+      )
+    }
     const mutableWorkflow = workflow as MutableWorkflowWithVersion
-    const versionObj = mutableWorkflow.version as Record<string, unknown>
+    let publishedVersion = savedVersion
+    if (body.workflow_definition) {
+      const nextVersion = Math.max(...versions.map((item) => item.version)) + 1
+      publishedVersion = {
+        ...savedVersion,
+        id: uuidv4(),
+        version: nextVersion,
+        workflow_definition: body.workflow_definition,
+      }
+      versions.push(publishedVersion)
+      mutableWorkflow.current_version = nextVersion
+      mutableWorkflow.version = {
+        ...publishedVersion,
+        schema_version: '2.0.0',
+        workflow_definition: body.workflow_definition,
+      }
+    }
+    mutableWorkflow.kafka_subscription_sources = sources
+    const versionObj = publishedVersion
     versionObj.name = body?.name ?? null
     versionObj.change_description = body?.change_description ?? null
     versionObj.status = WorkflowVersionStatusEnum.PUBLISHED
-    mutableWorkflow.published_version_id = (versionObj.id as string) ?? null
-    ;(mutableWorkflow as Record<string, unknown>).published_version_number = version
+    if (mutableWorkflow.version?.version === publishedVersion.version) {
+      mutableWorkflow.version = {
+        ...mutableWorkflow.version,
+        status: WorkflowVersionStatusEnum.PUBLISHED,
+        name: versionObj.name,
+      }
+    }
+    mutableWorkflow.published_version_id = versionObj.id
+    mutableWorkflow.published_version_number = publishedVersion.version
     mutableWorkflow.is_enabled = true
     mutableWorkflow.updated_at = new Date().toISOString()
 
-    const versions = getOrCreateVersionStore(String(workflowId), workflow)
     for (const v of versions) {
       if (v.status === 'published') v.status = 'previously_published'
     }
-    const storeRecord = versions.find((v) => v.version === version)
+    const storeRecord = publishedVersion
     if (storeRecord) {
       storeRecord.status = 'published'
+      storeRecord.last_published_at = mutableWorkflow.updated_at
       storeRecord.name = (body?.name as string) ?? null
     }
 
@@ -3056,33 +3263,40 @@ export const handlers = [
     return HttpResponse.json(newExecution, { status: 201 })
   }),
 
-  http.get('/api/v1/executions/:executionId/activities', ({ request, params }) => {
-    const executionId = params.executionId as string
-    const execution = executions.find((e) => e.id === executionId)
-    if (!execution) {
-      return createExecutionNotFoundResponse(executionId, 'activities')
-    }
+  ...['activities', 'kafka_compatible_activities'].map((route) =>
+    http.get(`/api/v1/executions/:executionId/${route}`, ({ request, params }) => {
+      const executionId = params.executionId as string
+      const execution = executions.find((e) => e.id === executionId)
+      if (!execution) {
+        return createExecutionNotFoundResponse(executionId, 'activities')
+      }
 
-    const url = new URL(request.url)
-    const activityName = url.searchParams.get('activity_name')
-    const limitParam = url.searchParams.get('limit')
-    const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : null
-    const limit = parsedLimit != null && Number.isFinite(parsedLimit) ? parsedLimit : null
+      const url = new URL(request.url)
+      const activityName = url.searchParams.get('activity_name')
+      const limitParam = url.searchParams.get('limit')
+      const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : null
+      const limit = parsedLimit != null && Number.isFinite(parsedLimit) ? parsedLimit : null
 
-    let activities = activityExecutions[executionId] ?? []
-    if (activityName) {
-      activities = activities.filter((activity) => activity.activity_name === activityName)
-    }
-    if (limit != null && limit > 0) {
-      activities = activities.slice(0, limit)
-    }
+      let activities = activityExecutions[executionId] ?? []
+      if (route === 'activities') {
+        activities = activities.filter(
+          ({ node_type }) => node_type !== 'kafka_publish' && node_type !== 'event_subscribe_trigger'
+        )
+      }
+      if (activityName) {
+        activities = activities.filter((activity) => activity.activity_name === activityName)
+      }
+      if (limit != null && limit > 0) {
+        activities = activities.slice(0, limit)
+      }
 
-    return HttpResponse.json({
-      resources: activities,
-      next: null,
-      prev: null,
+      return HttpResponse.json({
+        resources: activities,
+        next: null,
+        prev: null,
+      })
     })
-  }),
+  ),
 
   http.get('/api/v1/approvals', ({ request }) => {
     const url = new URL(request.url)
@@ -6797,6 +7011,17 @@ export const handlers = [
         matched_policy: '',
         denial_reason: 'Missing required parameters: action and resource_type',
         denied_by: 'authorization-service',
+      })
+    }
+
+    if (resourceType === 'workflow' && action === 'update') {
+      const allowed = canUpdateWorkflow(username, body?.resource_project, checkAnyProject)
+      return HttpResponse.json({
+        allowed,
+        denied: !allowed,
+        matched_policy: allowed ? 'default-policy' : '',
+        denial_reason: allowed ? '' : 'Insufficient permissions for workflow:update',
+        denied_by: allowed ? '' : 'authorization-service',
       })
     }
 

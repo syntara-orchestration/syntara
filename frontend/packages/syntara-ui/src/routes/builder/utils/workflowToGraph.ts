@@ -59,6 +59,7 @@ export function extractTaskActivities(activities: Activity[]): Activity[] {
       activity.type === ActivityTypeEnum.SCRIPT_PYTHON ||
       activity.type === ActivityTypeEnum.SCRIPT_BASH ||
       activity.type === ActivityTypeEnum.HTTP_REQUEST ||
+      activity.type === ActivityTypeEnum.KAFKA_PUBLISH ||
       activity.type === ActivityTypeEnum.AGENTIC ||
       activity.type === ActivityTypeEnum.AAP_JOB_TEMPLATE ||
       activity.type === ActivityTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE ||
@@ -115,6 +116,12 @@ export function getTriggerDisplayData(trigger: Trigger): { name: string; details
       break
     case TriggerTypeEnum.WEBHOOK_TRIGGER:
       details = getWebhookStyleDetails(trigger.parameters, 'Webhook')
+      break
+    case TriggerTypeEnum.EVENT_SUBSCRIBE:
+      details =
+        typeof trigger.parameters?.topic === 'string' && trigger.parameters.topic
+          ? `Topic: ${trigger.parameters.topic}`
+          : null
       break
     case TriggerTypeEnum.EDA_TRIGGER:
       details = getWebhookStyleDetails(trigger.parameters, 'EDA')

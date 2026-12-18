@@ -33,7 +33,7 @@ export interface paths {
     }
     /**
      * Metrics store records
-     * @description Return raw metric records with optional filtering and pagination.
+     * @description Return raw metric records available to clients of the original API.
      */
     get: operations['get_internal_metrics_records']
     put?: never
@@ -106,6 +106,26 @@ export interface paths {
      *     that fall back into its lookback window.
      */
     post: operations['reset_internal_metrics_store']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/_internal/metrics/kafka_records': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Metrics store records including Kafka
+     * @description Return raw metric records, including Kafka observations.
+     */
+    get: operations['get_internal_metrics_kafka_records']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -230,6 +250,20 @@ export interface components {
       | 'workflow_start_latency_ms'
       | 'workflow_completion_rate'
       | 'temporal_execution_service_duration_ms'
+      | 'kafka_publish_send_duration_ms'
+      | 'kafka_publish_attempt_duration_ms'
+      | 'kafka_publish_record_size_bytes'
+      | 'kafka_publish_payload_size_bytes'
+      | 'kafka_publish_temporal_argument_size_bytes'
+      | 'kafka_publish_status'
+      | 'kafka_retry_total'
+      | 'kafka_consume_duration_ms'
+      | 'kafka_trigger_duration_ms'
+      | 'kafka_subscribe_stage_duration_ms'
+      | 'kafka_subscribe_latency_ms'
+      | 'kafka_subscribe_status'
+      | 'kafka_connect_duration_ms'
+      | 'kafka_credential_rotation_duration_ms'
       | 'scheduled_trigger_fires_total'
       | 'scheduled_trigger_latency_ms'
       | 'tool_execution_duration_ms'
@@ -259,6 +293,7 @@ export interface components {
       | 'error'
       | 'system_overhead'
       | 'api'
+      | 'kafka'
       | 'workflow_engine'
       | 'temporal_worker'
       | 'execution_service'
@@ -269,7 +304,7 @@ export interface components {
       | 'retry'
     /**
      * MetricsRecordPage
-     * @description Paginated list of raw metric records.
+     * @description Paginated list of raw metric records, including Kafka metrics.
      */
     MetricsRecordPage: {
       /** Records */
@@ -385,6 +420,109 @@ export interface components {
        * @description Sum of all values
        */
       sum: number
+    }
+    /**
+     * LegacyMetricRecord
+     * @description A metric record using the original metric type values.
+     */
+    LegacyMetricRecord: {
+      /** @enum {string} */
+      metric_type:
+        | 'llm_duration_ms'
+        | 'llm_tokens_input'
+        | 'llm_tokens_output'
+        | 'llm_ttft_ms'
+        | 'llm_status'
+        | 'cache_hit'
+        | 'cache_miss'
+        | 'cache_lookup_ms'
+        | 'cache_utilization_ratio'
+        | 'cache_pool_retry_total'
+        | 'cache_pool_retry_backoff_duration_ms'
+        | 'workflow_duration_ms'
+        | 'workflow_status'
+        | 'activity_duration_ms'
+        | 'form_prompt_submission_handoff_ms'
+        | 'form_prompt_resume_dispatch_ms'
+        | 'form_trigger_submission_start_ms'
+        | 'agent_routing_ms'
+        | 'agent_invocation_ms'
+        | 'agent_status'
+        | 'request_duration_ms'
+        | 'context_duration_ms'
+        | 'error'
+        | 'api_response_time_ms'
+        | 'api_error_rate'
+        | 'api_throughput_rps'
+        | 'workflow_creation_success_rate'
+        | 'workflow_serialization_duration_ms'
+        | 'workflow_validation_duration_ms'
+        | 'temporal_queue_depth'
+        | 'active_workflows'
+        | 'activity_execution_success_rate'
+        | 'workflow_start_latency_ms'
+        | 'workflow_completion_rate'
+        | 'temporal_execution_service_duration_ms'
+        | 'scheduled_trigger_fires_total'
+        | 'scheduled_trigger_latency_ms'
+        | 'tool_execution_duration_ms'
+        | 'tool_execution_status'
+        | 'database_query_response_time_ms'
+        | 'database_connection_pool_utilization_ratio'
+        | 'database_transaction_rate_tps'
+        | 'system_uptime_seconds'
+        | 'system_e2e_latency_ms'
+        | 'system_error_rate'
+        | 'auth_failure'
+        | 'authz_duration_ms'
+        | 'opa_request_duration_ms'
+        | 'workflow_retry_requests_total'
+        | 'workflow_retry_completions_total'
+        | 'workflow_retry_duration_seconds'
+      /** Value */
+      value: number
+      /**
+       * Unit
+       * @default
+       */
+      unit?: string
+      /** Labels */
+      labels?: {
+        [key: string]: string
+      }
+      /**
+       * Id
+       * Format: uuid
+       */
+      id?: string
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at?: string
+    }
+    /**
+     * LegacyMetricsRecordPage
+     * @description Paginated list of raw metric records using the original response enum.
+     */
+    LegacyMetricsRecordPage: {
+      /**
+       * Total
+       * @description Total matching records (before pagination)
+       */
+      total: number
+      /**
+       * Limit
+       * @description Page size used
+       */
+      limit: number
+      /**
+       * Offset
+       * @description Offset used
+       */
+      offset: number
+      /** Records */
+      records?: components['schemas']['LegacyMetricRecord'][]
     }
     /**
      * ErrorData
@@ -662,7 +800,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['MetricsRecordPage']
+          'application/json': components['schemas']['LegacyMetricsRecordPage']
         }
       }
       400: components['responses']['BadRequestError']
@@ -751,6 +889,45 @@ export interface operations {
           'application/json': {
             [key: string]: unknown
           }
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  get_internal_metrics_kafka_records: {
+    parameters: {
+      query?: {
+        /** @description Filter by metric type value */
+        metric_type?: string | null
+        /** @description Filter by category */
+        category?: components['schemas']['MetricsCategoryType'] | null
+        /** @description Label filter as JSON, e.g. {"component":"api_service"} */
+        labels?: string | null
+        /** @description Page size */
+        limit?: number
+        /** @description Offset */
+        offset?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MetricsRecordPage']
         }
       }
       400: components['responses']['BadRequestError']

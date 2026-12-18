@@ -20,12 +20,14 @@ function makeNode(type: string, data: Record<string, unknown> = {}): Node<NodeTy
 describe('resolveStepDocKey', () => {
   describe('add mode', () => {
     it.each([
+      [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_KAFKA, 'kafkaSubscribeTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_MANUAL, 'manualTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_SCHEDULED, 'scheduleTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_WEBHOOK, 'webhookTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_EDA, 'eventDrivenAnsibleTrigger'],
       [RegistryStepId.TRIGGER, RegistryStepId.TRIGGER_FORM, 'formsAndSteps'],
       [RegistryStepId.ACTION, RegistryStepId.ACTION_API, 'restApi'],
+      [RegistryStepId.ACTION, RegistryStepId.ACTION_KAFKA, 'kafkaPublish'],
       [RegistryStepId.HUMAN_TASKS, RegistryStepId.FORM_PROMPT, 'formsAndSteps'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONDITION, 'conditional'],
       [RegistryStepId.LOGIC, RegistryStepId.LOGIC_CONVERGE, 'converge'],
@@ -128,6 +130,7 @@ describe('resolveStepDocKey', () => {
 
   describe('edit mode', () => {
     it.each([
+      [TriggerTypeEnum.EVENT_SUBSCRIBE, 'kafkaSubscribeTrigger'],
       [TriggerTypeEnum.MANUAL_TRIGGER, 'manualTrigger'],
       [TriggerTypeEnum.SCHEDULED, 'scheduleTrigger'],
       [TriggerTypeEnum.WEBHOOK_TRIGGER, 'webhookTrigger'],
@@ -157,6 +160,7 @@ describe('resolveStepDocKey', () => {
 
     it.each([
       [ExecutorTypeEnum.HTTP_REQUEST, 'restApi'],
+      [ExecutorTypeEnum.KAFKA_PUBLISH, 'kafkaPublish'],
       [ExecutorTypeEnum.AGENTIC, 'taskAgent'],
       [ExecutorTypeEnum.AAP_JOB_TEMPLATE, 'launchAapJobTemplate'],
       [ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE, 'launchAapWorkflowTemplate'],

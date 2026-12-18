@@ -2,7 +2,7 @@ import { Badge, Button, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
-import type { IntegrationsAPI } from '@syntara/contracts'
+import { IntegrationTypeEnum } from '@syntara/contracts'
 import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -38,12 +38,11 @@ import {
 } from './integrationFilters'
 import { buildIntegrationRowActions, type IntegrationRowActionsContext } from './integrationRowActions'
 import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
+import type { IntegrationRead } from './integrationTypes'
 import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
 import { StatusLabel } from './StatusLabel'
 import { useIntegrationActions } from './useIntegrationActions'
 import { useIntegrationPermissions } from './useIntegrationPermissions'
-
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 function IntegrationsTableContent({
   results,
@@ -86,7 +85,10 @@ function IntegrationsTableContent({
           <Tr key={integration.id}>
             <Td dataLabel="Name">
               <LinkCell
-                href={AppRoute.Configuration.Integrations.Detail.replace(':integrationId', integration.id ?? '')}
+                href={(integration.integration_type === IntegrationTypeEnum.KAFKA
+                  ? AppRoute.Configuration.Integrations.KafkaDetail
+                  : AppRoute.Configuration.Integrations.Detail
+                ).replace(':integrationId', integration.id ?? '')}
               >
                 <Truncate content={integration.name ?? ''} />
               </LinkCell>
@@ -166,7 +168,7 @@ export default function Integrations() {
 
   const query = integrationsClient.useQuery(
     'get',
-    '/integrations',
+    '/integrations/catalog',
     {
       params: { query: queryParams },
     },
@@ -226,14 +228,12 @@ export default function Integrations() {
             onClearAllFilters={handleClearAllFilters}
             noDataState={<IntegrationEmptyState canCreate={permissions.canCreate} />}
             toolbar={
-              !isEmpty || hasActiveFilters ? (
-                <SynListPanelToolbar
-                  filters={filters}
-                  filterDefinitions={filterFieldDefinitions}
-                  onFilterChange={handleFilterChange}
-                  clearAllFilters={handleClearAllFilters}
-                />
-              ) : undefined
+              <SynListPanelToolbar
+                filters={filters}
+                filterDefinitions={filterFieldDefinitions}
+                onFilterChange={handleFilterChange}
+                clearAllFilters={handleClearAllFilters}
+              />
             }
             body={
               <SynListPanelTable caption="Integrations" footer={getFooterProps(query.data)} useFixedLayout={false}>

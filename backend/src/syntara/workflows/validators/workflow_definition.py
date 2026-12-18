@@ -19,6 +19,11 @@ from referencing.jsonschema import DRAFT202012
 
 from syntara.core.constants import JsonbLimits
 from syntara.core.exceptions import SafeValueError
+from syntara.eventstreams.adapters.subscribe_parameters import (
+    validate_event_subscribe_draft_parameters,
+    validate_event_subscribe_parameters,
+)
+from syntara.filtering.exceptions import FilterValidationCode, FilterValidationError
 from syntara.forms.exceptions import FormDefinitionError
 from syntara.forms.models.form_fields import FORM_FIELD_TYPES, OPTIONS_SOURCES
 from syntara.schemas import SCHEMA_DIR
@@ -30,12 +35,14 @@ from syntara.workflow_core.models import (
     ScheduledTriggerConfig,
     iter_workflow_triggers,
 )
+from syntara.workflow_core.validation import validate_event_payload_schema
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
     ValidationFinding,
     ValidationResult,
     ValidationSeverity,
 )
+from syntara.workflows.validators.kafka_publish import collect_kafka_publish_findings
 from syntara.workflows.validators.template_expressions import check_template_expressions
 
 _SCHEMA_DIR = SCHEMA_DIR / "workflows" / "v2"
@@ -93,10 +100,9 @@ def _extract_node_ids(workflow_definition: dict[str, Any]) -> set[str]:
 
 
 def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
-    """Return structured findings for node/edge count violations.
+    """Return structured findings for workflow complexity violations.
 
-    Size is enforced at the API layer (WorkflowDefinitionValidator on model fields),
-    so only structural complexity checks are needed here for UI-facing feedback.
+    Size is enforced at the API layer (WorkflowDefinitionValidator on model fields).
     """
     findings: list[ValidationFinding] = []
     nodes = workflow_definition.get("nodes", [])
@@ -949,6 +955,76 @@ def collect_scheduled_trigger_config_findings(
     return findings
 
 
+_FILTER_MESSAGES = {
+    FilterValidationCode.INVALID_EXPRESSION: "Enter a valid CEL expression that returns true or false",
+    FilterValidationCode.INVALID_SYNTAX: "Syntax error",
+    FilterValidationCode.UNSUPPORTED_VARIABLE: "Use input as the message variable",
+    FilterValidationCode.UNSUPPORTED_FUNCTION: "This CEL function is not supported",
+    FilterValidationCode.UNSUPPORTED_CONSTRUCT: "This CEL construct is not supported",
+    FilterValidationCode.INVALID_MACRO: "Check the arguments to this CEL macro",
+    FilterValidationCode.NON_BOOLEAN: "This expression must return true or false",
+}
+
+
+def _filter_validation_finding(exc: ValueError, node_id: str | None) -> ValidationFinding | None:
+    """Recover safe compiler categories without including submitted values or parser diagnostics."""
+    causes = (
+        [error.get("ctx", {}).get("error") for error in exc.errors()] if isinstance(exc, ValidationError) else [exc]
+    )
+    for cause in causes:
+        if isinstance(cause, FilterValidationError):
+            message = _FILTER_MESSAGES[cause.code]
+            if cause.line is not None:
+                message += f" at line {cause.line}"
+                if cause.column is not None:
+                    message += f", column {cause.column}"
+            elif cause.column is not None:
+                message += f" at column {cause.column}"
+            return ValidationFinding(
+                severity=ValidationSeverity.error,
+                category=ValidationCategory.schema_violation,
+                message=f"CEL filter: {message}.",
+                node_id=node_id,
+                field_path="parameters.filter.expression",
+            )
+    return None
+
+
+def collect_event_subscribe_config_findings(
+    workflow_definition: dict[str, Any],
+    *,
+    allow_incomplete: bool = False,
+) -> list[ValidationFinding]:
+    """Validate literal Subscribe bindings and the optional payload schema."""
+    findings: list[ValidationFinding] = []
+    for trigger in workflow_definition.get("triggers", []):
+        if not isinstance(trigger, dict) or trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
+            continue
+        try:
+            validate_parameters = (
+                validate_event_subscribe_draft_parameters if allow_incomplete else validate_event_subscribe_parameters
+            )
+            config = validate_parameters(trigger.get("parameters", {}))
+            if config.input_schema is not None:
+                validate_event_payload_schema(config.input_schema)
+        except (TypeError, ValueError) as exc:
+            filter_finding = _filter_validation_finding(exc, trigger.get("id")) if isinstance(exc, ValueError) else None
+            if filter_finding is not None:
+                findings.append(filter_finding)
+                continue
+            # Do not include input values or schema contents in operational findings/logs.
+            findings.append(
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.schema_violation,
+                    message="Invalid Event Subscribe parameters or payload schema",
+                    node_id=trigger.get("id"),
+                    field_path="parameters",
+                )
+            )
+    return findings
+
+
 class WorkflowValidator:
     """Validator for V2 workflows and metadata.
 
@@ -973,6 +1049,9 @@ class WorkflowValidator:
         self._validate_script_node_schema_version(workflow_definition)
         self._validate_required_fields(workflow_definition)
         self._validate_definition_limits(workflow_definition)
+        publish_findings = collect_kafka_publish_findings(workflow_definition)
+        if publish_findings:
+            raise SafeValueError(publish_findings[0].message)
         self._validate_against_schema(workflow_definition)
         node_ids = _extract_node_ids(workflow_definition)
         self._validate_graph_structure(workflow_definition, node_ids)
@@ -980,6 +1059,9 @@ class WorkflowValidator:
         scheduled_trigger_findings = collect_scheduled_trigger_config_findings(workflow_definition)
         if scheduled_trigger_findings:
             raise SafeValueError(scheduled_trigger_findings[0].message)
+        event_subscribe_findings = collect_event_subscribe_config_findings(workflow_definition)
+        if event_subscribe_findings:
+            raise SafeValueError(event_subscribe_findings[0].message)
 
     def validate_workflow_name(self, name: str) -> None:
         """Validate workflow name is not empty.
@@ -1153,6 +1235,8 @@ class WorkflowValidator:
             ]
             findings.extend(form_model_findings)
         findings.extend(collect_scheduled_trigger_config_findings(workflow_definition))
+        findings.extend(collect_event_subscribe_config_findings(workflow_definition))
+        findings.extend(collect_kafka_publish_findings(workflow_definition))
 
         return _merge_form_field_findings_by_index(findings)
 
@@ -1186,7 +1270,17 @@ class WorkflowValidator:
                         field_path=field_path,
                     )
                 )
-        return findings
+        nodes = workflow_definition.get("nodes")
+        publish_ids = {
+            node.get("id")
+            for node in (nodes if isinstance(nodes, list) else [])
+            if isinstance(node, dict) and node.get("type") == "kafka_publish" and isinstance(node.get("id"), str)
+        }
+        return [
+            finding
+            for finding in findings
+            if not (finding.node_id in publish_ids and (finding.field_path or "").startswith("parameters"))
+        ]
 
     def collect_findings(
         self,

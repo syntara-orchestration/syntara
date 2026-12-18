@@ -40,7 +40,7 @@ describe('useBuilderFlowInteractionHandlers', () => {
     calculateEdgeConnection.mockReturnValue({ activityReorderTarget: null })
   })
 
-  function renderWith(dispatch = vi.fn()) {
+  function renderWith(dispatch = vi.fn(), { versionView = false }: { versionView?: boolean } = {}) {
     const duplicateActivity = vi.fn()
     const reactFlowInstance = rf({
       getEdge: vi.fn((): Edge | undefined => ({
@@ -62,6 +62,7 @@ describe('useBuilderFlowInteractionHandlers', () => {
         sourceHandle: null,
         targetHandle: 'th',
         onRunStep: vi.fn(),
+        isVersionView: versionView,
       })
     )
     return { ...view, dispatch, duplicateActivity, reactFlowInstance }
@@ -94,6 +95,22 @@ describe('useBuilderFlowInteractionHandlers', () => {
       result.current.handleNodeClick({} as React.MouseEvent, node)
     })
     expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('handleNodeClick opens details for non-generic nodes in version view', () => {
+    const { result, dispatch } = renderWith(vi.fn(), { versionView: true })
+    const node = {
+      id: 'n1',
+      position: { x: 0, y: 0 },
+      data: { __isGeneric: false },
+    } as unknown as Node
+    act(() => {
+      result.current.handleNodeClick({} as React.MouseEvent, node)
+    })
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'NODE_CLICK',
+      payload: { node, isGeneric: false },
+    })
   })
 
   it('handleClearDesiredPosition dispatches CLEAR_NEW_NODE_DESIRED_POSITION', () => {

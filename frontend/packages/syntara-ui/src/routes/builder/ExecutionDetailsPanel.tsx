@@ -17,6 +17,7 @@ import {
   type ExecutionMetadata,
 } from '../workflows/stores/useExecutionStore'
 
+import { ExpectedDurationProvider } from './components/ExpectedDurationProvider'
 import { LoadingErrorState, type ViewMode } from './ExecutionDetailsPanelHeader'
 import { SinglePanelLayout, ThreePanelLayout } from './ExecutionDetailsPanelLayouts'
 import { useSelectedActivity } from './hooks/useSelectedActivity'
@@ -43,7 +44,15 @@ type ExecutionDetailsPanelProps = {
   retryInputOverrides?: RetryInputOverridesState
 }
 
-export function ExecutionDetailsPanel({
+export function ExecutionDetailsPanel(props: Readonly<ExecutionDetailsPanelProps>) {
+  return (
+    <ExpectedDurationProvider>
+      <ExecutionDetailsPanelBody {...props} />
+    </ExpectedDurationProvider>
+  )
+}
+
+function ExecutionDetailsPanelBody({
   executionId,
   workflowDefinition,
   selectedNodeId,

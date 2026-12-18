@@ -6,9 +6,9 @@ import { credentialsClient } from '../../../../client'
 import { useSynForm } from '../../../../hooks/useSynForm'
 import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { useSelectableProjects } from '../../../access/useAllProjects'
-import type { Credential } from '../credentialConstants'
+import { MTLS_CLIENT_IDENTITY_TYPE_NAME, type Credential } from '../credentialConstants'
 
-import { submitCredentialFormModal } from './credentialFormModalSubmit'
+import { submitCredentialFormModal, validateCredentialFormModalInputs } from './credentialFormModalSubmit'
 import type { CredentialFormData } from './credentialFormSchema'
 import {
   buildExclusiveGroups,
@@ -56,6 +56,7 @@ export function useCredentialFormModal({
     compatibleTypeNames,
     selectedTypeId
   )
+  const isMtlsIdentity = selectedType?.name === MTLS_CLIENT_IDENTITY_TYPE_NAME
 
   const exclusiveGroups = useMemo(() => (typeInputs ? buildExclusiveGroups(typeInputs) : []), [typeInputs])
   const [activeGroupIndex, setActiveGroupIndex] = useState(0)
@@ -194,6 +195,7 @@ export function useCredentialFormModal({
       isEditMode,
       credentialToEdit,
       touchedSecrets,
+      credentialSeedInputs: credentialSeedRef.current?.inputs,
       patchCredential,
       createCredential,
       showAlert,
@@ -201,6 +203,22 @@ export function useCredentialFormModal({
       onCreated,
       handleClose,
       handleError,
+    })
+  }
+
+  const onInvalidSubmit = () => {
+    if (!isMtlsIdentity) return
+    validateCredentialFormModalInputs({
+      formData: getValues(),
+      allTypes,
+      typeInputs,
+      visibleFields,
+      activeGroupIndex,
+      getValues,
+      setError,
+      isEditMode,
+      touchedSecrets,
+      credentialSeedInputs: credentialSeedRef.current?.inputs,
     })
   }
 
@@ -224,6 +242,7 @@ export function useCredentialFormModal({
     handleSubmit,
     handleClose,
     onSubmit,
+    onInvalidSubmit,
     isSubmitting,
     projects,
     isLoadingProjects,
@@ -231,6 +250,7 @@ export function useCredentialFormModal({
     types,
     typesQuery,
     isEditMode,
+    isMtlsIdentity,
     isTypeSelectDisabled,
     exclusiveGroups,
     activeGroupIndex,

@@ -1,4 +1,4 @@
-import { ExecutorTypeEnum, TriggerTypeEnum, type TaskActivity } from '@syntara/contracts'
+import { ActivityTypeEnum, ExecutorTypeEnum, TriggerTypeEnum, type TaskActivity } from '@syntara/contracts'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RegistryStepId } from '../../../../constants/registryStepIds'
@@ -29,6 +29,8 @@ vi.mock('./stepMetadata', () => ({
     trigger: { icon: () => null },
     scheduledTrigger: { icon: () => null },
     webhookTrigger: { icon: () => null },
+    edaTrigger: { icon: () => null },
+    kafkaTrigger: { icon: () => null },
     condition: { icon: () => null },
     loop: { icon: () => null },
     converge: { icon: () => null },
@@ -38,6 +40,7 @@ vi.mock('./stepMetadata', () => ({
   executorMetadata: {
     [ExecutorTypeEnum.SCRIPT_PYTHON]: { icon: () => null },
     [ExecutorTypeEnum.HTTP_REQUEST]: { icon: () => null },
+    [ActivityTypeEnum.KAFKA_PUBLISH]: { icon: () => null },
     [ExecutorTypeEnum.AGENTIC]: { icon: () => null },
     [ExecutorTypeEnum.AAP_JOB_TEMPLATE]: { icon: () => null },
     [ExecutorTypeEnum.APPROVAL]: { icon: () => null },
@@ -62,6 +65,18 @@ describe('stepIconResolver', () => {
         name: 'API',
       } as TaskActivity)
       expect(result.id).toBe(RegistryStepId.ACTION_API)
+    })
+
+    it('returns the Kafka Publish icon instead of falling back to Script', () => {
+      const result = getTaskIconDescriptor({
+        type: ActivityTypeEnum.KAFKA_PUBLISH,
+        id: 'publish',
+        name: 'Publish outcome',
+        parameters: { integration_id: 'integration', credential_id: 'credential', topic: 'outcomes', payload: null },
+      })
+
+      expect(result.id).toBe(RegistryStepId.ACTION_KAFKA)
+      expect(result.icon).toBeDefined()
     })
 
     it('returns agent icon for agentic', () => {
@@ -159,6 +174,14 @@ describe('stepIconResolver', () => {
         { triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER }] }
       )
       expect(result.id).toBe(RegistryStepId.TRIGGER_MANUAL)
+    })
+
+    it('returns Kafka Subscribe icon', () => {
+      const result = getCanvasStepIconDescriptor(
+        { id: 'trigger-0', type: 'trigger', data: { triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE } },
+        { triggers: [{ type: TriggerTypeEnum.EVENT_SUBSCRIBE }] }
+      )
+      expect(result.id).toBe(RegistryStepId.TRIGGER_KAFKA)
     })
 
     it('returns scheduled trigger icon', () => {

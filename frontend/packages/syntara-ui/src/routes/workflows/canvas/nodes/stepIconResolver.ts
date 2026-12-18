@@ -1,4 +1,4 @@
-import { ExecutorTypeEnum, TriggerTypeEnum, type TaskActivity } from '@syntara/contracts'
+import { ActivityTypeEnum, ExecutorTypeEnum, TriggerTypeEnum, type TaskActivity } from '@syntara/contracts'
 import type { Node } from '@xyflow/react'
 import type { ComponentType } from 'react'
 
@@ -32,6 +32,8 @@ export function getTaskIconDescriptor(taskData: TaskActivity): IconDescriptor {
     iconId = RegistryStepId.AGENT
   } else if (actualExecutor === ExecutorTypeEnum.HTTP_REQUEST) {
     iconId = RegistryStepId.ACTION_API
+  } else if (actualExecutor === ActivityTypeEnum.KAFKA_PUBLISH) {
+    iconId = RegistryStepId.ACTION_KAFKA
   } else if (actualExecutor === ExecutorTypeEnum.SCRIPT_BASH) {
     iconId = RegistryStepId.ACTION_SCRIPT_BASH
   }
@@ -49,6 +51,8 @@ function getTriggerIconDescriptor(triggerType: string | undefined): IconDescript
       return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
     case TriggerTypeEnum.EDA_TRIGGER:
       return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
+    case TriggerTypeEnum.EVENT_SUBSCRIBE:
+      return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
     case TriggerTypeEnum.FORM_TRIGGER:
       return { icon: stepMetadata.formTrigger.icon, id: RegistryStepId.TRIGGER_FORM }
     default:

@@ -276,10 +276,143 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/workflows/{workflow_id}/event_subscriptions/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Test unsaved event subscription
+     * @description Check runtime credentials and non-creating metadata; READ/group ACLs remain unverified.
+     */
+    post: operations['test_event_subscription']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /**
+     * FilterConfiguration
+     * @description One original CEL expression, with no implicit conditions or field grouping.
+     *
+     *     Empty or whitespace-only expressions mean no filter. Publication validates
+     *     syntax, names and statically known boolean types; dynamic types are checked
+     *     during evaluation. The original non-empty expression is preserved unchanged.
+     */
+    FilterConfiguration: {
+      /**
+       * Expression
+       * @description Complete CEL expression (maximum 16,384 characters).
+       */
+      expression: string
+    }
+    /**
+     * KafkaStartPosition
+     * @description Positions available when a partition has no saved starting boundary.
+     * @enum {string}
+     */
+    KafkaStartPosition: 'latest' | 'earliest'
+    /**
+     * KafkaOffsetGapPolicy
+     * @description Permitted responses to a missing or invalid established checkpoint.
+     * @enum {string}
+     */
+    KafkaOffsetGapPolicy: 'fail' | 'earliest' | 'latest'
+    /**
+     * KafkaStartConfiguration
+     * @description Reading defaults applied only when a new position decision is needed.
+     */
+    KafkaStartConfiguration: {
+      /** @default latest */
+      position?: components['schemas']['KafkaStartPosition']
+      /** @default earliest */
+      added_partition_position?: components['schemas']['KafkaStartPosition']
+      /** @default earliest */
+      offset_gap_policy?: components['schemas']['KafkaOffsetGapPolicy']
+    }
+    /**
+     * KafkaSubscribeParameters
+     * @description One exact topic and approved reading controls; no connection overrides.
+     */
+    KafkaSubscribeParameters: {
+      /**
+       * Payload Mode
+       * @default data
+       * @enum {string}
+       */
+      payload_mode?: 'data' | 'message'
+      filter?: components['schemas']['FilterConfiguration'] | null
+      /**
+       * Integration Id
+       * Format: uuid
+       */
+      integration_id: string
+      /**
+       * Credential Id
+       * Format: uuid
+       */
+      credential_id: string
+      /** Topic */
+      topic: string
+      start?: components['schemas']['KafkaStartConfiguration']
+      /** Group Id */
+      group_id?: string | null
+      /** Input Schema */
+      input_schema?: {
+        [key: string]: unknown
+      } | null
+    }
+    /**
+     * EventSubscriptionTestResponse
+     * @description Success proves connectivity and topic metadata only, never runtime ACLs.
+     */
+    EventSubscriptionTestResponse: {
+      /** Success */
+      success: boolean
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string
+      /**
+       * Connection
+       * @default unverified
+       * @enum {string}
+       */
+      connection?: 'verified' | 'failed' | 'unverified'
+      /**
+       * Topic Metadata
+       * @default unverified
+       * @enum {string}
+       */
+      topic_metadata?: 'verified' | 'failed' | 'unverified'
+      /**
+       * Topic Read
+       * @default unverified
+       * @constant
+       */
+      topic_read?: 'unverified'
+      /**
+       * Group Access
+       * @default unverified
+       * @constant
+       */
+      group_access?: 'unverified'
+      /**
+       * Error Code
+       * @description Sanitized failure code; no broker error text
+       */
+      error_code?: string | null
+    }
     /**
      * WorkflowRead
      * @description Schema for workflow response (GET /workflows/{id}).
@@ -354,6 +487,37 @@ export interface components {
       updated_at: string
       /** @description Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator. */
       validation_result?: components['schemas']['ValidationResult'] | null
+    }
+    /**
+     * KafkaSubscriptionSourceRead
+     * @description Effective Kafka group for the current, non-retired subscription source.
+     */
+    KafkaSubscriptionSourceRead: {
+      /** Trigger Node Id */
+      trigger_node_id: string
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string
+      /** Generation */
+      generation: number
+      /** Configuration Revision */
+      configuration_revision: number
+      /**
+       * Integration Id
+       * Format: uuid
+       */
+      integration_id: string
+      /** Topic */
+      topic: string
+      /** Group Id */
+      group_id: string
+      /**
+       * Group Id Is Generated
+       * @description Whether the effective group is the automatic ID for this source identity.
+       */
+      group_id_is_generated: boolean
     }
     /**
      * WorkflowReadWithVersion
@@ -431,6 +595,11 @@ export interface components {
       validation_result?: components['schemas']['ValidationResult'] | null
       /** @description Current active version details */
       version: components['schemas']['WorkflowVersionRead']
+      /**
+       * Kafka Subscription Sources
+       * @description Current projected Kafka sources, including while unpublished; excludes retired subscriptions.
+       */
+      kafka_subscription_sources?: components['schemas']['KafkaSubscriptionSourceRead'][]
     }
     /**
      * PublishWorkflowVersionResponse
@@ -506,6 +675,11 @@ export interface components {
       validation_result?: components['schemas']['ValidationResult'] | null
       /** @description Current active version details */
       version: components['schemas']['WorkflowVersionRead']
+      /**
+       * Kafka Subscription Sources
+       * @description Current projected Kafka sources, including while unpublished; excludes retired subscriptions.
+       */
+      kafka_subscription_sources?: components['schemas']['KafkaSubscriptionSourceRead'][]
       /**
        * Warning
        * @description Non-fatal warning from the publish operation
@@ -958,8 +1132,13 @@ export interface components {
        * @description Currently executing activities
        */
       current_activities?: components['schemas']['CurrentActivity'][]
-      /** @description Workflow definition from the executed version. Only included when requested via ?include=workflow_definition query parameter. */
-      workflow_definition?: components['schemas']['WorkflowDefinition'] | null
+      /**
+       * Workflow Definition
+       * @description Workflow definition from the executed version. Only included when requested via ?include=workflow_definition query parameter.
+       */
+      workflow_definition?: {
+        [key: string]: unknown
+      } | null
       /**
        * Activities
        * @description List of activities with their current status. Only included when requested via ?include=activities query parameter.
@@ -1010,6 +1189,7 @@ export interface components {
         | components['schemas']['AAPJobTemplateNode']
         | components['schemas']['AAPWorkflowJobTemplateNode']
         | components['schemas']['HTTPRequestNode']
+        | components['schemas']['KafkaPublishNode']
         | components['schemas']['AgenticNode']
         | components['schemas']['PythonScriptNode']
         | components['schemas']['BashScriptNode']
@@ -2259,9 +2439,14 @@ export interface components {
     NodeSettingsBase: Record<string, never>
     /**
      * NodeSettingsCof
-     * @description Settings with continue_on_failure only (converge, loop).
+     * @description Settings with failure behavior and an advisory expected duration.
      */
     NodeSettingsCof: {
+      /**
+       * Expected Duration
+       * @description Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted.
+       */
+      expected_duration?: number | null
       /** Continue On Failure */
       continue_on_failure?: boolean | null
     }
@@ -2270,6 +2455,11 @@ export interface components {
      * @description Settings with disabled and continue_on_failure (wait, form_prompt).
      */
     NodeSettingsCofDisabled: {
+      /**
+       * Expected Duration
+       * @description Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted.
+       */
+      expected_duration?: number | null
       /** Continue On Failure */
       continue_on_failure?: boolean | null
       /** Disabled */
@@ -2280,6 +2470,11 @@ export interface components {
      * @description Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval).
      */
     NodeSettingsNoRetry: {
+      /**
+       * Expected Duration
+       * @description Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted.
+       */
+      expected_duration?: number | null
       /** Continue On Failure */
       continue_on_failure?: boolean | null
       /** Disabled */
@@ -2292,6 +2487,11 @@ export interface components {
      * @description Full settings with retry_policy (http_request, aap_job_template, aap_workflow_job_template).
      */
     NodeSettingsFull: {
+      /**
+       * Expected Duration
+       * @description Expected duration in seconds for an advisory Running long warning. Does not stop execution. Inherits the system default when omitted.
+       */
+      expected_duration?: number | null
       /** Continue On Failure */
       continue_on_failure?: boolean | null
       /** Disabled */
@@ -2479,6 +2679,106 @@ export interface components {
       /** Instance */
       instance?: string | null
       validation_result: components['schemas']['ValidationResult']
+    }
+    /**
+     * KafkaEncodedValue
+     * @description Explicit text or binary representation; empty bytes remain distinct from null.
+     */
+    KafkaEncodedValue: {
+      /**
+       * Encoding
+       * @enum {string}
+       */
+      encoding: 'utf-8' | 'base64'
+      /** Value */
+      value: string
+    }
+    /**
+     * KafkaPublishHeader
+     * @description One ordered header; duplicate names and null values are intentional.
+     */
+    KafkaPublishHeader: {
+      /** Name */
+      name: string
+      value: components['schemas']['KafkaEncodedValue'] | null
+    }
+    /**
+     * KafkaPublishParameters
+     * @description Fixed destination and a templated JSON message, with no producer overrides.
+     */
+    KafkaPublishParameters: {
+      /** Integration Id */
+      integration_id: string
+      /**
+       * Credential Id
+       * @description Required runtime Kafka credential reference
+       */
+      credential_id: string
+      /** Topic */
+      topic: string
+      /**
+       * Payload
+       * @description Required JSON value; explicit null publishes JSON null, not a tombstone
+       */
+      payload: unknown
+      key?: components['schemas']['KafkaEncodedValue'] | null
+      /** Headers */
+      headers?: components['schemas']['KafkaPublishHeader'][] | string
+      /**
+       * Cloudevents Mode
+       * @description Automatically add binary-mode CloudEvents headers
+       * @default false
+       */
+      cloudevents_mode?: boolean
+      /**
+       * Ce Type
+       * @description Required event type when CloudEvents mode is enabled
+       */
+      ce_type?: string | null
+      /**
+       * Ce Source
+       * @description Required event source URI-reference in CloudEvents mode
+       */
+      ce_source?: string | null
+    }
+    /**
+     * KafkaPublishNode
+     * @description Publish one JSON record using a step-selected Kafka connection.
+     */
+    KafkaPublishNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'kafka_publish'
+      parameters: components['schemas']['KafkaPublishParameters']
+      settings?: components['schemas']['NodeSettingsFull'] | null
+    } & {
+      [key: string]: unknown
     }
     /**
      * UserReferenceType
@@ -3648,6 +3948,178 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+    }
+  }
+  test_event_subscription: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        workflow_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KafkaSubscribeParameters']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['EventSubscriptionTestResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/bad-request",
+           *       "title": "Bad Request",
+           *       "detail": "The request was malformed or contained invalid parameters",
+           *       "code": "BAD_REQUEST",
+           *       "retryable": false
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/unauthorized",
+           *       "title": "Unauthorized",
+           *       "detail": "Authentication is required to access this resource",
+           *       "code": "UNAUTHORIZED",
+           *       "retryable": false
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/forbidden",
+           *       "title": "Forbidden",
+           *       "detail": "You do not have permission to access this resource",
+           *       "code": "FORBIDDEN",
+           *       "retryable": false
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/not-found",
+           *       "title": "Resource Not Found",
+           *       "detail": "No resource exists with the provided identifier",
+           *       "code": "NOT_FOUND",
+           *       "retryable": false,
+           *       "instance": "/api/v1/workflows"
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/conflict",
+           *       "title": "Conflict",
+           *       "detail": "The request conflicts with the current state of the resource",
+           *       "code": "CONFLICT",
+           *       "retryable": false
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/validation-error",
+           *       "title": "Validation Error",
+           *       "detail": "Field 'name' must be between 1 and 255 characters",
+           *       "code": "VALIDATION_ERROR",
+           *       "retryable": false,
+           *       "instance": "/api/v1/workflows"
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/rate-limited",
+           *       "title": "Too Many Requests",
+           *       "detail": "Rate limit exceeded. Try again in 60 seconds.",
+           *       "code": "RATE_LIMITED",
+           *       "retryable": true
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          /**
+           * @example {
+           *       "type": "https://api.example.com/errors/internal-error",
+           *       "title": "Internal Server Error",
+           *       "detail": "An unexpected error occurred",
+           *       "code": "INTERNAL_ERROR",
+           *       "retryable": true
+           *     }
+           */
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
     }
   }
 }

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -11,7 +12,12 @@ import type { VersionSidePanelState } from '../hooks/useBuilderVersionPanel'
 import { VersionHistorySidePanel } from './VersionHistorySidePanel'
 
 function renderVersionHistorySidePanel(ui: ReactNode) {
-  return render(<FeatureFlagsProvider>{ui}</FeatureFlagsProvider>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <FeatureFlagsProvider>{ui}</FeatureFlagsProvider>
+    </QueryClientProvider>
+  )
 }
 
 vi.mock('../VersionHistoryPanel', () => ({
@@ -64,7 +70,8 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
     executedVersionNumbers: new Map(),
     onEditVersion: vi.fn(),
     onDuplicateVersion: vi.fn(),
-    publishDialog: { isOpen: false, onClose: vi.fn(), onPublish: vi.fn() },
+    publication: { groupConflicts: undefined, confirmGroups: vi.fn(), cancelGroups: vi.fn() },
+    publishDialog: { isPublishing: false, isOpen: false, onClose: vi.fn(), onPublish: vi.fn() },
     saveBeforeViewDialog: {
       isOpen: false,
       onSave: vi.fn().mockResolvedValue(true),
@@ -149,7 +156,8 @@ describe('VersionHistorySidePanel', () => {
 
   it('renders PublishWorkflowDialog when publishDialog is open', () => {
     const sidePanel = createSidePanelState({
-      publishDialog: { isOpen: true, onClose: vi.fn(), onPublish: vi.fn() },
+      publication: { groupConflicts: undefined, confirmGroups: vi.fn(), cancelGroups: vi.fn() },
+      publishDialog: { isPublishing: false, isOpen: true, onClose: vi.fn(), onPublish: vi.fn() },
     })
     renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 

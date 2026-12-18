@@ -12,9 +12,8 @@ import {
   Tab,
 } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiTrashIcon, RhUiWarningIcon } from '@patternfly/react-icons'
-import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationTypeEnum } from '@syntara/contracts'
-import { useParams } from '@tanstack/react-router'
+import { Navigate, useParams, useRouterState } from '@tanstack/react-router'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsIntegrationDetail, breadcrumbsIntegrationDetailEarlyShell } from '../../../app/breadcrumbBuilders'
@@ -36,6 +35,7 @@ import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
 import { SynUrlTabs } from '../../../components/tabs/SynUrlTabs'
 import { useUrlTab } from '../../../hooks/useUrlTab'
+import { getErrorStatus } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 
@@ -43,8 +43,16 @@ import { ExecutionPlaneEnabledState } from './ExecutionPlaneEnabledState'
 import styles from './IntegrationDetail.module.css'
 import { IntegrationDialogs } from './IntegrationDialogs'
 import { IntegrationEnabledSwitch } from './IntegrationEnabledSwitch'
-import { INTEGRATION_TYPE_LABELS, PROVIDER_HINT_LABELS } from './integrationFilters'
 import {
+  getIntegrationCredentialLabel,
+  getKafkaCredentialCompatibilityError,
+  getKafkaTlsMode,
+  INTEGRATION_TYPE_LABELS,
+  PROVIDER_HINT_LABELS,
+} from './integrationFilters'
+import type { IntegrationRead } from './integrationTypes'
+import {
+  getIntegrationPaths,
   getBaseUrl,
   getEnabledResourceCount,
   getProviderHint,
@@ -62,8 +70,6 @@ import { useIntegrationModelsState } from './useIntegrationModelsState'
 import { type IntegrationPermissions, useIntegrationPermissions } from './useIntegrationPermissions'
 import { useItemSelection } from './useItemSelection'
 import { useResourcesSave } from './useResourcesSave'
-
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 function IntegrationProjectsList({ integrationId }: Readonly<{ integrationId: string }>) {
   const { data, isPending } = integrationsClient.useQuery('get', '/integrations/{integration_id}/projects', {
@@ -84,16 +90,43 @@ function IntegrationProjectsList({ integrationId }: Readonly<{ integrationId: st
   )
 }
 
+function KafkaTlsModeDetail({
+  integration,
+  credentialTypeId,
+}: Readonly<{ integration: IntegrationRead; credentialTypeId?: string }>) {
+  const credentialId = integration.management_credential_id
+  const kafkaConfiguration =
+    integration.integration_type === IntegrationTypeEnum.KAFKA ? integration.configuration : undefined
+  const protocol = kafkaConfiguration?.security_protocol
+  const { data: credentialTypes } = credentialsClient.useQuery('get', '/credential_types', undefined, {
+    enabled: protocol === 'SSL' && Boolean(credentialTypeId),
+  })
+  const credentialType = credentialTypeId
+    ? credentialTypes?.resources.find((type) => type.id === credentialTypeId)?.name
+    : undefined
+  const credentialError = getKafkaCredentialCompatibilityError(
+    credentialType,
+    protocol,
+    kafkaConfiguration?.insecure_skip_tls_verify
+  )
+  const tlsMode =
+    !credentialError && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
+
+  return <SynDetail label="TLS mode">{tlsMode}</SynDetail>
+}
+
 function IntegrationDetailsTab({
   integration,
   enabledResourceCount,
   credentialName,
   credentialEnabled,
+  credentialTypeId,
 }: Readonly<{
   integration: IntegrationRead
   enabledResourceCount: number
   credentialName: string | undefined
   credentialEnabled: boolean
+  credentialTypeId: string | undefined
 }>) {
   const credentialId = integration.management_credential_id
   const resourceNoun = getResourceNoun(integration)
@@ -132,8 +165,10 @@ function IntegrationDetailsTab({
               {PROVIDER_HINT_LABELS[getProviderHint(integration)] ?? getProviderHint(integration)}
             </SynDetail>
           )}
-          <SynDetail label="URL">{getBaseUrl(integration) || '—'}</SynDetail>
-          <SynDetail label="Connection credential">
+          <SynDetail label={integration.integration_type === IntegrationTypeEnum.KAFKA ? 'Bootstrap servers' : 'URL'}>
+            {getBaseUrl(integration) || '—'}
+          </SynDetail>
+          <SynDetail label={getIntegrationCredentialLabel(integration.integration_type)}>
             {!credentialId || !credentialName ? (
               <>None</>
             ) : (
@@ -153,6 +188,7 @@ function IntegrationDetailsTab({
               </Flex>
             )}
           </SynDetail>
+          <KafkaTlsModeDetail integration={integration} credentialTypeId={credentialTypeId} />
           {(isLLMProvider(integration) || integration.integration_type === IntegrationTypeEnum.MCP_SERVER) && (
             <SynDetail label={`Enabled ${resourceNoun}`}>{String(enabledResourceCount)}</SynDetail>
           )}
@@ -286,26 +322,57 @@ function shouldShowResourcesFooter(
   return tools.length > 0
 }
 
-function hasResourcesTab(integration: IntegrationsAPI.components['schemas']['IntegrationRead']): boolean {
+function hasResourcesTab(integration: IntegrationRead): boolean {
   return isLLMProvider(integration) || integration.integration_type === IntegrationTypeEnum.MCP_SERVER
 }
 
 type IntegrationDetailTab = 'details' | 'resources' | 'edit'
 
+function renderResourcesFooter(
+  activeTab: IntegrationDetailTab,
+  showResourcesFooter: boolean,
+  footerState: ReturnType<typeof getFooterState>
+) {
+  return activeTab === 'resources' && showResourcesFooter ? <ResourcesFooter {...footerState} /> : undefined
+}
+
+function useIntegrationDetailQuery(integrationId: string, isKafkaRoute: boolean) {
+  const params = { path: { integration_id: integrationId } }
+  const legacyQuery = integrationsClient.useQuery(
+    'get',
+    '/integrations/{integration_id}',
+    { params },
+    {
+      enabled: !isKafkaRoute && Boolean(integrationId),
+    }
+  )
+  // Generic integration links can reference Kafka, which has its own detail API.
+  const tryKafka = !isKafkaRoute && getErrorStatus(legacyQuery.error) === 404
+  const kafkaQuery = integrationsClient.useQuery(
+    'get',
+    '/kafka_integrations/{integration_id}',
+    { params },
+    {
+      enabled: (isKafkaRoute || tryKafka) && Boolean(integrationId),
+    }
+  )
+  return {
+    query: isKafkaRoute || tryKafka ? kafkaQuery : legacyQuery,
+    redirectToKafka: tryKafka && Boolean(kafkaQuery.data),
+  }
+}
+
 export function IntegrationDetail() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
-  const integrationBasePath = AppRoute.Configuration.Integrations.Detail.replace(':integrationId', integrationId)
-  const editPath = AppRoute.Configuration.Integrations.Edit.replace(':integrationId', integrationId)
-  const [activeTab] = useUrlTab<IntegrationDetailTab>(integrationBasePath)
+  const isKafkaRoute = useRouterState({
+    select: (state) => state.location.pathname.startsWith('/configuration/integrations/kafka/'),
+  })
+  const { detailPath, editPath } = getIntegrationPaths(isKafkaRoute, integrationId)
+  const [activeTab] = useUrlTab<IntegrationDetailTab>(detailPath)
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
-  const query = integrationsClient.useQuery(
-    'get',
-    '/integrations/{integration_id}',
-    { params: { path: { integration_id: integrationId } } },
-    { enabled: integrationId.length > 0 }
-  )
+  const { query, redirectToKafka } = useIntegrationDetailQuery(integrationId, isKafkaRoute)
   const integration = query.data
 
   const credentialQuery = credentialsClient.useQuery(
@@ -314,9 +381,6 @@ export function IntegrationDetail() {
     { params: { path: { credential_id: integration?.management_credential_id ?? '' } } },
     { enabled: !!integration?.management_credential_id }
   )
-  const credentialName = credentialQuery.data?.name ?? undefined
-  const credentialEnabled = credentialQuery.data?.enabled ?? true
-
   const {
     validateDialog,
     deleteDialog,
@@ -360,6 +424,10 @@ export function IntegrationDetail() {
     onRetry: () => detachPromise(query.refetch()),
   })
 
+  if (redirectToKafka) {
+    return <Navigate to="/configuration/integrations/kafka/$integrationId" params={{ integrationId }} replace />
+  }
+
   if (activeTab === 'edit') return null
 
   if (!integrationId) {
@@ -390,15 +458,14 @@ export function IntegrationDetail() {
 
   if (!integration?.id) return null
 
-  const integrationCrumbs = breadcrumbsIntegrationDetail(integration.name)
   const showResourcesFooter = shouldShowResourcesFooter(isLLM, tools, modelsState)
-  const footer = activeTab === 'resources' && showResourcesFooter ? <ResourcesFooter {...footerState} /> : undefined
+  const footer = renderResourcesFooter(activeTab, showResourcesFooter, footerState)
 
   return (
     <SynPage>
       <SynPageTitle segments={[integration.name, 'Integrations']} />
       <SynPageHeader
-        breadcrumbs={integrationCrumbs}
+        breadcrumbs={breadcrumbsIntegrationDetail(integration.name)}
         title={integration.name}
         docLink={docLink}
         toolbar={
@@ -415,7 +482,7 @@ export function IntegrationDetail() {
       <SynPageBody>
         <SynPanel isFullHeight isScrollable footer={footer} className={styles.tabsFullHeight}>
           <SynUrlTabs
-            basePath={integrationBasePath}
+            basePath={detailPath}
             defaultTab="details"
             validTabs={hasResourcesTab(integration) ? ['details', 'resources'] : ['details']}
             aria-label="Integration details"
@@ -425,8 +492,9 @@ export function IntegrationDetail() {
               <IntegrationDetailsTab
                 integration={integration}
                 enabledResourceCount={enabledResourceCount}
-                credentialName={credentialName}
-                credentialEnabled={credentialEnabled}
+                credentialName={credentialQuery.data?.name ?? undefined}
+                credentialEnabled={credentialQuery.data?.enabled ?? true}
+                credentialTypeId={credentialQuery.data?.credential_type_id}
               />
             </Tab>
 

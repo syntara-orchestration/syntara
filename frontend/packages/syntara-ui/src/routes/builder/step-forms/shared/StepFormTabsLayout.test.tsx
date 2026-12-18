@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { FeatureFlagsProvider } from '../../../../providers/feature-flags-provider'
 import { toFeatureFlagKey } from '../../../../utils/feature-flags'
@@ -12,6 +13,16 @@ import { StepFormTabsLayout } from './StepFormTabsLayout'
 const workflowBuilderImprovementsFlagStorageKey = toFeatureFlagKey('workflow_builder_qol')
 
 describe('StepFormTabsLayout', () => {
+  it('links each tab to its panel with valid ARIA in both active states', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <StepFormTabsLayout parametersContent="Parameters content" settingsContent="Settings content" />
+    )
+    expect(await axe(container)).toHaveNoViolations()
+    await user.click(screen.getByRole('tab', { name: 'Settings' }))
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   describe('tab navigation', () => {
     it('shows parameters content by default', () => {
       render(

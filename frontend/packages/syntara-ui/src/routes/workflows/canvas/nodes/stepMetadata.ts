@@ -4,6 +4,8 @@ import {
   RhUiMergeNodesIcon,
   RhUiCodeIcon,
   RhUiCalendarIcon,
+  RhUiDataSinkIcon,
+  RhUiDataSourceIcon,
   RhUiPlayIcon,
   RhUiPlugFillIcon,
   RhUiConditionNodeIcon,
@@ -46,6 +48,12 @@ export const stepMetadata: Record<string, StepMetadata> = {
   webhookTrigger: {
     icon: RhUiLanguageIcon,
     label: 'Trigger',
+    disableTarget: true,
+    expandable: false,
+  },
+  kafkaTrigger: {
+    icon: RhUiDataSourceIcon,
+    label: 'Kafka Subscribe trigger',
     disableTarget: true,
     expandable: false,
   },
@@ -118,6 +126,7 @@ export const executorMetadata: Record<string, ExecutorDisplayMetadata> = {
   script_bash: { icon: RhUiCodeIcon, label: 'Bash Script' },
   agentic: { icon: RhUiRobotIcon, label: 'Task Agent' },
   http_request: { icon: RhUiPlugFillIcon, label: 'REST API' },
+  kafka_publish: { icon: RhUiDataSinkIcon, label: 'Kafka Publish' },
   aap_job_template: aapJobExecutorDisplay,
   aap_workflow_job_template: aapWorkflowExecutorDisplay,
   /** Internal key from detectTaskExecutorType (agentic + ansible connector prompt), not an API executor string */

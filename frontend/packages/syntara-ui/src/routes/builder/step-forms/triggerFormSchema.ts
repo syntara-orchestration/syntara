@@ -1,10 +1,23 @@
-import { MissedSchedulePolicyEnum, ScheduleTypeEnum, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
+import {
+  KafkaOffsetGapPolicyEnum,
+  KafkaStartPositionEnum,
+  MissedSchedulePolicyEnum,
+  ScheduleTypeEnum,
+  TriggerTypeEnum,
+  WEBHOOK_TRIGGER_TYPES,
+} from '@syntara/contracts'
 import { z } from 'zod'
 
 import { formDefinitionBuilderFormFieldSchema } from '../../../forms/formDefinitionSchema'
 import { safeJSONReviver } from '../../../utils/jsonSafeParse'
 import { parseRepeatingInterval } from '../../../utils/triggerFormatting'
 import { isValidWebhookPath } from '../../../utils/webhookPath'
+
+export const kafkaStartSchema = z.object({
+  position: z.enum(KafkaStartPositionEnum).optional(),
+  added_partition_position: z.enum(KafkaStartPositionEnum).optional(),
+  offset_gap_policy: z.enum(KafkaOffsetGapPolicyEnum).optional(),
+})
 
 /**
  * Zod schema for the Trigger step form.
@@ -32,7 +45,13 @@ const triggerFormSchemaBase = z.object({
     .optional(),
   inputSchema: z.string().optional(),
   webhookPath: z.string().optional(),
-  authorizedServiceAccountIds: z.array(z.string().uuid()).optional(),
+  integrationId: z.string().optional(),
+  runtimeCredentialId: z.string().optional(),
+  topic: z.string().optional(),
+  filterExpression: z.string().optional(),
+  kafkaStart: kafkaStartSchema.optional(),
+  kafkaGroupId: z.string().nullable().optional(),
+  authorizedServiceAccountIds: z.array(z.uuid()).optional(),
   form_definition: formDefinitionBuilderFormFieldSchema.optional(),
   message: z.string().max(2000).optional(),
   submit_label: z.string().max(64).optional(),
@@ -44,20 +63,20 @@ function validateInputSchemaJson(schemaText: string | undefined, ctx: z.Refineme
   if (!trimmed) return
 
   if (trimmed.length > 100_000) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Input schema must be 100KB or less', path: ['inputSchema'] })
+    ctx.addIssue({ code: 'custom', message: 'Input schema must be 100KB or less', path: ['inputSchema'] })
     return
   }
   try {
     const parsed: unknown = JSON.parse(trimmed, safeJSONReviver)
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Input schema must be a JSON object',
         path: ['inputSchema'],
       })
     }
   } catch {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid JSON — check syntax', path: ['inputSchema'] })
+    ctx.addIssue({ code: 'custom', message: 'Invalid JSON — check syntax', path: ['inputSchema'] })
   }
 }
 
@@ -68,7 +87,7 @@ function validateWebhookPathFormat(webhookPath: string | undefined, ctx: z.Refin
 
   if (normalized.length > 128) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'Webhook path must be 128 characters or fewer',
       path: ['webhookPath'],
     })
@@ -76,7 +95,7 @@ function validateWebhookPathFormat(webhookPath: string | undefined, ctx: z.Refin
   }
   if (!isValidWebhookPath(normalized)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         'Path must start and end with a letter or number, and contain only lowercase letters, numbers, hyphens, and underscores',
       path: ['webhookPath'],
@@ -89,7 +108,7 @@ function validateScheduleInterval(data: z.infer<typeof triggerFormSchemaBase>, c
   if (!parsed.start) return
   if (parsed.end && parsed.end < parsed.start) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'End date must be on or after the start date',
       path: ['interval'],
     })
@@ -103,15 +122,52 @@ function validateCronFormat(cron: string | undefined, ctx: z.RefinementCtx) {
   const fields = cronValue.split(/\s+/)
   if (fields.length !== 5) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'Cron expression must have exactly 5 fields: minute hour day-of-month month day-of-week',
       path: ['cron'],
     })
   } else if (!fields.every((f) => /^[\d*/,-]+$/.test(f))) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'Cron fields may only contain digits, *, /, -, and ,',
       path: ['cron'],
+    })
+  }
+}
+
+function validateKafkaSubscribe(data: z.infer<typeof triggerFormSchemaBase>, ctx: z.RefinementCtx) {
+  if (data.kafkaGroupId && (data.kafkaGroupId.length > 512 || !/^[a-zA-Z0-9._-]+$/.test(data.kafkaGroupId))) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Use 1–512 ASCII letters, numbers, dots, underscores, or hyphens',
+      path: ['kafkaGroupId'],
+    })
+  }
+  if (Array.from(data.filterExpression ?? '').length > 16_384) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'CEL expression must be 16,384 characters or fewer',
+      path: ['filterExpression'],
+    })
+  }
+  if (data.integrationId && !z.uuid().safeParse(data.integrationId).success) {
+    ctx.addIssue({ code: 'custom', message: 'Select a Kafka Integration', path: ['integrationId'] })
+  }
+  if (data.runtimeCredentialId && !z.uuid().safeParse(data.runtimeCredentialId).success) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Select a valid runtime credential',
+      path: ['runtimeCredentialId'],
+    })
+  }
+  if (
+    data.topic &&
+    (data.topic.length > 249 || !/^[a-zA-Z0-9._-]+$/.test(data.topic) || ['.', '..'].includes(data.topic))
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Enter one exact Kafka topic (1–249 letters, numbers, dots, underscores, or hyphens)',
+      path: ['topic'],
     })
   }
 }
@@ -126,7 +182,7 @@ function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.Refinem
   if (data.scheduleType === ScheduleTypeEnum.INTERVAL) {
     if (!data.interval?.trim()) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'A schedule is required',
         path: ['interval'],
       })
@@ -139,7 +195,7 @@ function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.Refinem
   if (data.scheduleType === ScheduleTypeEnum.CRON) {
     if (!data.cron?.trim()) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Cron expression is required',
         path: ['cron'],
       })
@@ -156,9 +212,15 @@ function refineWebhookStyleTriggerForm(data: TriggerFormSchemaInput, ctx: z.Refi
 }
 
 function refineTriggerFormSchema(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
-  if (data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER || WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
+  if (
+    data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER ||
+    data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE ||
+    WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
+  ) {
     validateInputSchemaJson(data.inputSchema, ctx)
   }
+
+  if (data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) validateKafkaSubscribe(data, ctx)
 
   refineScheduledTriggerForm(data, ctx)
   refineWebhookStyleTriggerForm(data, ctx)

@@ -75,6 +75,62 @@ class JsonbLimits:
     MAX_WORKFLOW_EDGES = 500
 
 
+class EventStreamLimits:
+    """Candidate event safety limits pending release transport validation."""
+
+    DEFAULT_MAX_VALUE_BYTES = 256 * 1024
+    DEFAULT_MAX_ENVELOPE_BYTES = 1024 * 1024
+    DEFAULT_MAX_HEADERS = 128
+    HEADER_JSON_OVERHEAD_BYTES = len('{"name":"","value_base64":""}')
+    COMMITTED_POSITION_TIMEOUT_SECONDS = 5
+    OFFSET_COMMIT_TIMEOUT_SECONDS = 5
+
+
+class EventRunnerDefaults:
+    """Deployment defaults for bounded single-subscription processing."""
+
+    FETCH_MAX_RECORDS = 100
+    QUEUE_MAX_RECORDS = 100
+    QUEUE_MAX_BYTES = 8 * 1024 * 1024
+    PARTITION_MAX_RECORDS = 10
+    PROCESSING_CONCURRENCY = 8
+    FETCH_TIMEOUT_MS = 100
+    DRAIN_TIMEOUT_SECONDS = 20
+
+
+class EventPlacementDefaults:
+    """Unvalidated tuning for subscription placement."""
+
+    HEARTBEAT_INTERVAL_SECONDS = 20
+    WORKER_LIVENESS_SECONDS = 60
+    SUBSCRIPTION_LEASE_SECONDS = 60
+    MAX_CLAIM_BATCH = 100
+
+
+class EventWorkerDefaults:
+    """Fixed M1 control-plane process bounds; not subscription tuning."""
+
+    RECONCILE_INTERVAL_SECONDS = 30
+    RECONCILE_JITTER = 0.1
+    STARTUP_CONCURRENCY = 8
+    STARTUP_TIMEOUT_SECONDS = 30
+    PLACEMENT_CONCURRENCY = 4
+    PLACEMENT_TIMEOUT_SECONDS = 5
+    PREPARATION_CONCURRENCY = 8
+    FINALIZATION_CONCURRENCY = 8
+    HINT_TIMEOUT_SECONDS = 1
+    HINT_CHANNEL = "syntara:eventstreams:subscription_changes"
+    SHUTDOWN_CLEANUP_ALLOWANCE_SECONDS = PLACEMENT_TIMEOUT_SECONDS + HINT_TIMEOUT_SECONDS
+
+
+class EventSchedulingDefaults:
+    """Fixed event scheduling, retry and dependency-probe timing."""
+
+    MAX_BACKOFF_SECONDS = 30
+    TRANSIENT_PROBE_SECONDS = 60
+    RPC_TIMEOUT_SECONDS = 10
+
+
 class WebSocketConfig:
     """WebSocket configuration constants."""
 

@@ -103,6 +103,7 @@ export function SynTextAreaField<
     >
       {({ field, fieldState }) => (
         <TextArea
+          ref={field.ref}
           className={className}
           id={resolvedFieldId}
           placeholder={placeholder}

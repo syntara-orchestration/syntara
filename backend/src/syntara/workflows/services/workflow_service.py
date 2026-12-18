@@ -17,19 +17,31 @@ from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.dispatcher import AuditEventDispatcher
-from syntara.authz.engine import AllowedProjectsResult, AuthzRequest, authorize
+from syntara.authz.engine import AllowedProjectsResult, AuthzRequest, authorize, resolve_allowed_projects
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.authz.models import Project
+from syntara.authz.models.assignments import RoleAssignment
 from syntara.core.database.session import AsyncSessionLocal
 from syntara.core.exceptions import SafeValueError, assert_project_id_unchanged
 from syntara.core.models import User
+from syntara.core.models.group import user_groups
 from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin
+from syntara.core.services.secret_service import create_secret_service
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
+from syntara.credentials.exceptions import CredentialError
 from syntara.credentials.lib.auth_types import AUTH_TYPE_URL
+from syntara.credentials.lib.kafka_connection import resolve_publish_kafka_login
+from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.eventstreams.adapters.subscribe_parameters import (
+    validate_event_subscribe_draft_parameters,
+    validate_event_subscribe_parameters,
+)
+from syntara.eventstreams.audit.subscription_lifecycle import EventSubscriptionLifecycleEvent
+from syntara.eventstreams.services.subscription_service import EventSubscriptionService
 from syntara.execution_plane.deletion import delete_execution_plane_work_items
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
@@ -39,9 +51,12 @@ from syntara.integrations.lib.infrastructure_credentials import (
     INFRASTRUCTURE_CREDENTIAL_MESSAGE,
     find_infrastructure_credential_ids,
 )
+from syntara.integrations.models.integration import Integration, IntegrationType
+from syntara.integrations.models.integration_configuration import KafkaConfiguration
+from syntara.integrations.services.integration_service import IntegrationService
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import TEMPLATE_PATTERN
+from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -54,6 +69,7 @@ from syntara.workflows.exceptions import (
     BuiltinWorkflowDeleteError,
     BuiltinWorkflowModifyError,
     ScheduledTriggerSyncError,
+    WorkflowDefinitionInvalidError,
     WorkflowHasActiveExecutionsError,
     WorkflowNameConflictError,
     WorkflowNotFoundError,
@@ -73,6 +89,7 @@ from syntara.workflows.models.validation_finding import (
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
 from syntara.workflows.services.form_response_schema import prepare_workflow_definition_for_persistence
+from syntara.workflows.services.kafka_binding_authorization import changed_kafka_credentials, kafka_bindings
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
 from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_TYPES, WebhookTriggerService
 from syntara.workflows.services.workflow_diff import generate_change_summary
@@ -82,6 +99,8 @@ from syntara.workflows.validators import (
     validate_workflow_service_accounts,
     workflow_validator,
 )
+from syntara.workflows.validators.kafka_publish import publish_bindings
+from syntara.workflows.validators.workflow_definition import collect_event_subscribe_config_findings
 
 if TYPE_CHECKING:
     from syntara.workflows.models import WorkflowVersionListResponse, WorkflowVersionRead
@@ -161,10 +180,29 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
     including CRUD operations, validation, and version management.
     """
 
-    def __init__(self, session: AsyncSession, user: User, opa_client: AuthzEvaluator | None = None) -> None:
-        """Initialize WorkflowService with database session and user context."""
+    def __init__(
+        self,
+        session: AsyncSession,
+        user: User,
+        opa_client: AuthzEvaluator | None = None,
+        *,
+        is_cert_authenticated: bool = False,
+    ) -> None:
+        """Initialize WorkflowService with database session and user context.
+
+        Args:
+            session: Database session.
+            user: The authenticated user (or service principal).
+            opa_client: Authorization evaluator used for in-service authz checks.
+            is_cert_authenticated: True when the caller authenticated via a service
+                certificate. Cert-authenticated principals bypass OPA at the
+                dependency layer (ProjectScopeFilter/VisibilityFilter/AuthorizationGuard);
+                service-level authz must honor the same bypass to stay consistent.
+
+        """
         super().__init__(session, user, convert_resource_mixin=WorkflowConvertResourceMixin())
         self.opa_client = opa_client
+        self.is_cert_authenticated = is_cert_authenticated
 
     @staticmethod
     def _emit_lifecycle_event(
@@ -231,6 +269,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         workflow: Workflow,
         workflow_definition: dict[str, Any],
         change_description: str | None,
+        current_version: WorkflowVersion | None = None,
     ) -> WorkflowVersion | None:
         """Create a new version record without validation.
 
@@ -238,7 +277,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         matches the current version. Callers are responsible for
         validation.
         """
-        current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
+        if current_version is None:
+            current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
 
         if current_version:
             try:
@@ -279,17 +319,25 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         fallback: WorkflowVersion,
         workflow_definition: dict[str, Any],
         change_description: str | None,
+        current_version: WorkflowVersion | None = None,
     ) -> WorkflowVersion:
-        """Create a new version and flush, returning it or *fallback* if unchanged."""
+        """Return the corrected version, reusing the current record when identical."""
         new_version = await self._create_version_record(
             workflow,
             workflow_definition=workflow_definition,
             change_description=change_description,
+            current_version=current_version,
         )
         if new_version:
             await self.session.flush()
             return new_version
-        return fallback
+        if fallback.version == workflow.current_version:
+            return fallback
+        if current_version is None:
+            current_version = await self._get_version_or_none(workflow.id, workflow.current_version)
+        if current_version is None:
+            raise WorkflowVersionNotFoundError(workflow.id, workflow.current_version)
+        return current_version
 
     @staticmethod
     async def _sync_scheduled_triggers(
@@ -405,15 +453,27 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
 
     @staticmethod
+    def _extract_trigger_credential_ids(workflow_definition: dict[str, Any]) -> set[str]:
+        """Return the set of credential UUIDs referenced by event-subscribe trigger parameters."""
+        cred_ids: set[str] = set()
+        for trigger in workflow_definition.get("triggers", []):
+            if not isinstance(trigger, dict) or trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
+                continue
+            if cred_id := trigger.get("parameters", {}).get("credential_id"):
+                cred_ids.add(cred_id)
+        return cred_ids
+
+    @staticmethod
     def _extract_credential_ids(workflow_definition: dict[str, Any]) -> set[str]:
-        """Return the set of credential UUIDs referenced in workflow node parameters.
+        """Return the set of credential UUIDs referenced in workflow nodes and triggers.
 
         Extracts from:
+        - trigger.parameters.credential_id (event-subscribe triggers)
         - node.parameters.credential_id (HTTP request, AAP, etc.)
         - node.parameters.integration_connections[].credential_id (Task Agent)
         - node.parameters.credential_bindings[].credential_ref
         """
-        cred_ids: set[str] = set()
+        cred_ids: set[str] = WorkflowService._extract_trigger_credential_ids(workflow_definition)
         for node in workflow_definition.get("nodes", []):
             params = node.get("parameters", {})
             if cred_id := params.get("credential_id"):
@@ -433,11 +493,28 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     cred_ids.add(str(cred_id))
         return cred_ids
 
+    async def validate_event_subscribe_access(self, parameters: dict[str, Any], project_id: UUID) -> None:
+        """Authorize unsaved Subscribe references without saving or publishing.
+
+        Every test checks credential use, even when the same credential already
+        appears in a saved definition. This grants no execution permission.
+        """
+        definition = {
+            "triggers": [{"id": "preflight", "type": NodeType.EVENT_SUBSCRIBE_TRIGGER, "parameters": parameters}],
+            "nodes": [],
+        }
+        await validate_workflow_references(self.session, definition, project_id)
+        await self._validate_credential_project_scope(definition, project_id)
+
     async def _validate_credential_project_scope(
         self,
         workflow_definition: dict[str, Any],
         project_id: UUID,
         previous_credential_ids: set[str] | None = None,
+        *,
+        allow_incomplete_subscriptions: bool = False,
+        allow_incomplete_publish: bool = False,
+        previous_definition: dict[str, Any] | None = None,
     ) -> None:
         """Validate credential references: project scope and credential:use authorization.
 
@@ -449,6 +526,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         Args:
             workflow_definition: The workflow definition containing node parameters.
             project_id: The project the workflow belongs to.
+            allow_incomplete_subscriptions: Permit omitted Subscribe fields on advisory draft saves.
+            allow_incomplete_publish: Permit unfinished Publish messages on advisory draft saves.
+            previous_definition: Prior definition authorized for these Kafka step bindings.
             previous_credential_ids: Credential IDs from the previous version
                 (None for new workflows — all credentials treated as new).
 
@@ -457,29 +537,231 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             AuthorizationDeniedError: If the user lacks credential:use on a new credential.
 
         """
+        findings = collect_event_subscribe_config_findings(
+            workflow_definition, allow_incomplete=allow_incomplete_subscriptions
+        )
+        if findings:
+            if any(finding.field_path == "parameters.filter.expression" for finding in findings):
+                raise WorkflowDefinitionInvalidError(ValidationResult.from_findings(findings))
+            raise SafeValueError(findings[0].message)
+        if allow_incomplete_publish:
+            publish_bindings(workflow_definition, allow_incomplete=True)
+        await self._validate_credential_references(
+            workflow_definition, project_id, previous_credential_ids, previous_definition=previous_definition
+        )
+
+        # Integration binding validation is keyed off event_subscribe triggers, not
+        # credentials, so run it unconditionally rather than behind the credential
+        # early-return — it would otherwise be silently skipped if a trigger ever
+        # carried no credential. It self-guards when no such trigger exists.
+        await self._validate_event_subscribe_bindings(
+            workflow_definition, allow_incomplete=allow_incomplete_subscriptions
+        )
+        if allow_incomplete_publish:
+            await self._validate_kafka_publish_bindings(workflow_definition, allow_incomplete=True)
+        else:
+            await self._validate_kafka_publish_bindings(workflow_definition)
+
+    async def _validate_credential_references(
+        self,
+        workflow_definition: dict[str, Any],
+        project_id: UUID,
+        previous_credential_ids: set[str] | None = None,
+        *,
+        previous_definition: dict[str, Any] | None = None,
+    ) -> None:
+        """Check project scope and authorize changed references without repeating selection checks."""
         credential_ids = self._extract_credential_ids(workflow_definition)
 
-        if not credential_ids:
+        if credential_ids:
+            stmt = select(Credential.id, Credential.project_id).where(
+                Credential.id.in_(credential_ids),  # type: ignore[attr-defined]
+            )
+            result = await self.session.exec(stmt)
+            rows = result.all()
+
+            found_ids = {str(row[0]) for row in rows}
+            missing = credential_ids - found_ids
+            wrong_project = any(row[1] != project_id for row in rows)
+
+            if missing or wrong_project:
+                msg = "One or more credential references are invalid or belong to a different project."
+                raise SafeValueError(msg)
+
+            if await find_infrastructure_credential_ids(self.session, [row[0] for row in rows]):
+                raise SafeValueError(INFRASTRUCTURE_CREDENTIAL_MESSAGE)
+
+            exemptions = (previous_credential_ids or set()) - changed_kafka_credentials(
+                workflow_definition, previous_definition
+            )
+            await self._check_credential_use_permission(credential_ids, exemptions, project_id)
+
+    async def _validate_kafka_publish_bindings(
+        self, workflow_definition: dict[str, Any], *, allow_incomplete: bool = False
+    ) -> None:
+        """Check supplied resource bindings even when draft message fields are unfinished."""
+        configs = publish_bindings(workflow_definition, allow_incomplete=allow_incomplete)
+        if not configs:
             return
-
-        stmt = select(Credential.id, Credential.project_id).where(
-            Credential.id.in_(credential_ids),  # type: ignore[attr-defined]
+        needs_visibility = any(config.integration_id is not None for config in configs)
+        visible_ids = (
+            await self._resolve_visible_integration_ids()
+            if needs_visibility and not self.is_cert_authenticated
+            else None
         )
-        result = await self.session.exec(stmt)
-        rows = result.all()
+        integration_service = IntegrationService(self.session, self.user)
+        for config in configs:
+            integration = None
+            if config.integration_id is not None:
+                integration_id = UUID(config.integration_id)
+                if visible_ids is not None and integration_id not in visible_ids:
+                    msg = "One or more selected Integrations are not visible to the current user"
+                    raise SafeValueError(msg)
+                integration = await self.session.get(Integration, integration_id)
+                if (
+                    integration is None
+                    or not integration.enabled
+                    or integration.integration_type != IntegrationType.KAFKA
+                    or not isinstance(integration.configuration, KafkaConfiguration)
+                ):
+                    msg = "One or more Kafka Publish resource references are unavailable"
+                    raise SafeValueError(msg)
+            if config.credential_id is None:
+                continue
+            credential_id = UUID(config.credential_id)
+            credential = await self.session.get(Credential, credential_id)
+            if credential is None or not credential.enabled:
+                msg = "One or more Kafka Publish resource references are unavailable"
+                raise SafeValueError(msg)
+            configuration = integration.configuration if integration is not None else None
+            credential_type_name = await integration_service._validate_credential_type(  # noqa: SLF001
+                IntegrationType.KAFKA, credential_id, configuration=configuration
+            )
+            if isinstance(configuration, KafkaConfiguration) and credential_type_name != MTLS_CLIENT_IDENTITY_TYPE_NAME:
+                try:
+                    await resolve_publish_kafka_login(
+                        self.session,
+                        create_secret_service(self.session),
+                        runtime_credential_id=credential_id,
+                        security_protocol=configuration.security_protocol,
+                        insecure_skip_tls_verify=configuration.insecure_skip_tls_verify,
+                    )
+                except CredentialError:
+                    msg = (
+                        "The selected runtime Kafka credential is unavailable "
+                        "or missing fields required by the connection mode"
+                    )
+                    raise SafeValueError(msg) from None
 
-        found_ids = {str(row[0]) for row in rows}
-        missing = credential_ids - found_ids
-        wrong_project = any(row[1] != project_id for row in rows)
+    async def _validate_event_subscribe_bindings(
+        self, workflow_definition: dict[str, Any], *, allow_incomplete: bool = False
+    ) -> None:
+        """Apply actor-facing Integration visibility and runtime credential compatibility."""
+        validate_parameters = (
+            validate_event_subscribe_draft_parameters if allow_incomplete else validate_event_subscribe_parameters
+        )
+        subscribe_triggers = [
+            trigger
+            for trigger in workflow_definition.get("triggers", [])
+            if isinstance(trigger, dict) and trigger.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER
+        ]
+        configs = [validate_parameters(trigger["parameters"]) for trigger in subscribe_triggers]
+        if not configs:
+            return
+        # Cert-authenticated service principals bypass OPA at the dependency layer
+        # (ProjectScopeFilter/VisibilityFilter return unrestricted). Honor the same
+        # bypass here so a principal that can list every Integration is not denied
+        # at bind time. Runtime credential/type compatibility below still applies.
+        needs_visibility = any(config.integration_id is not None for config in configs)
+        visible_ids = (
+            await self._resolve_visible_integration_ids()
+            if needs_visibility and not self.is_cert_authenticated
+            else None
+        )
+        integration_service = IntegrationService(self.session, self.user)
+        for trigger, config in zip(subscribe_triggers, configs, strict=True):
+            # Persist cleared fields as null while preserving non-empty source.
+            if "filter" in trigger["parameters"] and config.filter is None:
+                trigger["parameters"]["filter"] = None
+            if (
+                config.integration_id is not None
+                and visible_ids is not None
+                and config.integration_id not in visible_ids
+            ):
+                msg = "One or more selected Integrations are not visible to the current user"
+                raise SafeValueError(msg)
+            integration = await self.session.get(Integration, config.integration_id) if config.integration_id else None
+            credential = await self.session.get(Credential, config.credential_id) if config.credential_id else None
+            if (config.integration_id and (integration is None or not integration.enabled)) or (
+                config.credential_id and (credential is None or not credential.enabled)
+            ):
+                msg = "One or more Event Subscribe resource references are unavailable"
+                raise SafeValueError(msg)
+            if integration is None:
+                if config.credential_id is not None:
+                    # Kafka is the supported runtime even before a draft selects its Integration.
+                    await integration_service._validate_credential_type(  # noqa: SLF001 -- reuse Integration compatibility rules
+                        IntegrationType.KAFKA, config.credential_id
+                    )
+                continue
+            try:
+                validate_parameters(
+                    config.model_dump(mode="json", exclude_none=True), integration_type=integration.integration_type
+                )
+            except ValueError as exc:
+                msg = "Event Subscribe transport does not match the selected Integration type"
+                raise SafeValueError(msg) from exc
+            if config.credential_id is not None:
+                await integration_service._validate_credential_type(  # noqa: SLF001 -- reuse Integration compatibility rules
+                    integration.integration_type, config.credential_id, configuration=integration.configuration
+                )
 
-        if missing or wrong_project:
-            msg = "One or more credential references are invalid or belong to a different project."
-            raise SafeValueError(msg)
-
-        if await find_infrastructure_credential_ids(self.session, [row[0] for row in rows]):
-            raise SafeValueError(INFRASTRUCTURE_CREDENTIAL_MESSAGE)
-
-        await self._check_credential_use_permission(credential_ids, previous_credential_ids, project_id)
+    async def _resolve_visible_integration_ids(self) -> list[UUID] | None:
+        """Resolve the Integration IDs visible to the current user (None = unrestricted)."""
+        if self.opa_client is None:
+            msg = "Authorization service unavailable; cannot verify Integration access"
+            raise AuthorizationDeniedError(msg)
+        read_scope = await resolve_allowed_projects(
+            self.session,
+            self.opa_client,
+            self.user.id,
+            "integration",
+            "read",
+            self.user.labels,
+            self.user.authz_metadata,
+        )
+        if not read_scope.all_projects and not read_scope.project_ids:
+            msg = "Not authorized to read Integrations"
+            raise AuthorizationDeniedError(msg)
+        all_scope = await resolve_allowed_projects(
+            self.session,
+            self.opa_client,
+            self.user.id,
+            "integration",
+            "read-all",
+            self.user.labels,
+            self.user.authz_metadata,
+        )
+        if all_scope.all_projects:
+            visible_scope = all_scope
+        elif read_scope.all_projects:
+            direct = select(RoleAssignment.project_id).where(
+                RoleAssignment.principal_id == self.user.id,
+                col(RoleAssignment.project_id).is_not(None),
+            )
+            groups = (
+                select(RoleAssignment.project_id)
+                .join(
+                    user_groups,
+                    user_groups.c.group_id == RoleAssignment.group_id,
+                )
+                .where(user_groups.c.user_id == self.user.id, col(RoleAssignment.project_id).is_not(None))
+            )
+            result = await self.session.execute(direct.union(groups))
+            visible_scope = AllowedProjectsResult(all_projects=False, project_ids=list(result.scalars().all()))
+        else:
+            visible_scope = read_scope
+        return await IntegrationService.resolve_visible_integration_ids(self.session, visible_scope)
 
     async def _validate_credential_binding_recipes(self, workflow_definition: dict[str, Any]) -> None:
         """Reject concrete binding recipes that the node plugin cannot request."""
@@ -525,6 +807,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             AuthorizationDeniedError: If the user lacks credential:use on any new credential.
 
         """
+        # Cert-authenticated service principals bypass OPA at the dependency layer;
+        # honor the same bypass here for consistency with the integration checks.
+        if self.is_cert_authenticated:
+            return
         if self.opa_client is None:
             msg = "Authorization service unavailable; cannot verify credential:use permission"
             raise AuthorizationDeniedError(msg)
@@ -695,7 +981,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             msg = f"Cannot create workflows in built-in project '{project.name}'"
             raise BuiltinProtectionError(msg)
 
-        await self._validate_credential_project_scope(workflow_definition, project_id)
+        await self._validate_credential_project_scope(
+            workflow_definition, project_id, allow_incomplete_subscriptions=True, allow_incomplete_publish=True
+        )
         await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
@@ -703,6 +991,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             workflow_definition,
             project_id,
             is_import=is_import,
+            allow_incomplete_subscriptions=True,
             user=self.user,
             evaluator=self.opa_client,
         )
@@ -1279,13 +1568,21 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             if previous_version and previous_version.workflow_definition:
                 previous_definition = previous_version.workflow_definition
                 previous_cred_ids = self._extract_credential_ids(previous_definition)
-            await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
+            await self._validate_credential_project_scope(
+                workflow_definition,
+                workflow.project_id,
+                previous_cred_ids,
+                allow_incomplete_subscriptions=True,
+                allow_incomplete_publish=True,
+                previous_definition=previous_definition,
+            )
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(
                 self.session,
                 workflow_definition,
                 workflow.project_id,
+                allow_incomplete_subscriptions=True,
                 user=self.user,
                 evaluator=self.opa_client,
                 previous_definition=previous_definition,
@@ -1417,6 +1714,58 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         return workflow, current_version, validation_result
 
+    async def _validate_publication_access(
+        self, workflow: Workflow, definition: dict[str, Any], *, saved_version: bool
+    ) -> list[ValidationFinding]:
+        """Keep saved activation authorization separate from inline selection validation."""
+        bindings = kafka_bindings(definition)
+        if workflow.project_id is None or (saved_version and not bindings):
+            return []
+        previous = (
+            (
+                await self.session.exec(
+                    select(WorkflowVersion)
+                    .join(WorkflowPublishEvent, col(WorkflowPublishEvent.version_id) == WorkflowVersion.id)
+                    .where(
+                        WorkflowPublishEvent.workflow_id == workflow.id,
+                        WorkflowPublishEvent.action == PublishAction.PUBLISHED,
+                    )
+                    .order_by(col(WorkflowPublishEvent.created_at).desc(), col(WorkflowPublishEvent.id).desc())
+                    .limit(1)
+                )
+            ).first()
+            if bindings
+            else None
+        )
+        previous_definition = previous.workflow_definition if previous is not None else None
+        if saved_version:
+            # Availability remains enforced during subscription projection. An
+            # unchanged saved binding does not require renewed Integration visibility.
+            await self._validate_credential_references(
+                definition,
+                workflow.project_id,
+                self._extract_credential_ids(definition),
+                previous_definition=previous_definition,
+            )
+            return []
+        await self._validate_credential_project_scope(
+            definition,
+            workflow.project_id,
+            {binding[-1] for binding in kafka_bindings(previous_definition or {})},
+            previous_definition=previous_definition,
+        )
+        await self._validate_credential_binding_recipes(definition)
+        await self._validate_no_secret_url_conflicts(definition)
+        return await validate_workflow_references(
+            self.session,
+            definition,
+            workflow.project_id,
+            allow_incomplete_subscriptions=True,
+            user=self.user,
+            evaluator=self.opa_client,
+            previous_definition=previous_definition,
+        )
+
     async def _validate_publish_account_bindings(self, workflow: Workflow, target: WorkflowVersion) -> None:
         """Check bindings newly activated by publishing an already saved version."""
         if workflow.project_id is None or workflow.published_version_id == target.id:
@@ -1469,7 +1818,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             previous_definition = current_version.workflow_definition if current_version else None
             workflow_definition = prepare_workflow_definition_for_persistence(workflow_definition, previous_definition)
             target_version = await self._create_and_flush_version(
-                workflow, target_version, workflow_definition, change_description
+                workflow,
+                target_version,
+                workflow_definition,
+                change_description,
+                current_version=current_version,
             )
 
         definition = target_version.workflow_definition
@@ -1482,26 +1835,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
 
-        stale_tool_findings: list[ValidationFinding] = []
-        if workflow_definition is not None and workflow.project_id is not None:
-            # Inline definition provided (atomic save-and-publish). At this point
-            # target_version already points to the newly created version, so its
-            # workflow_definition equals workflow_definition — diff-based previous_cred_ids
-            # would be empty and skip the check. Pass None to treat all credentials in the
-            # new definition as candidates for the credential:use check (safe and correct).
-            await self._validate_credential_project_scope(
-                workflow_definition, workflow.project_id, previous_credential_ids=None
-            )
-            await self._validate_credential_binding_recipes(workflow_definition)
-            await self._validate_no_secret_url_conflicts(workflow_definition)
-            stale_tool_findings = await validate_workflow_references(
-                self.session,
-                workflow_definition,
-                workflow.project_id,
-                user=self.user,
-                evaluator=self.opa_client,
-                previous_definition=previous_definition,
-            )
+        stale_tool_findings = await self._validate_publication_access(
+            workflow, definition, saved_version=workflow_definition is None
+        )
 
         await self._validate_publish_account_bindings(workflow, target_version)
 
@@ -1542,6 +1878,15 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             is_enabled=True,
         )
 
+        # Project Kafka event-subscription desired state atomically with the published
+        # version. No broker/Temporal I/O happens here; workers reconcile from the DB.
+        subscription_service = EventSubscriptionService(self.session, self.user)
+        subscription_changeset = await subscription_service.sync_from_published_definition(
+            workflow,
+            target_version,
+            enabled=True,
+        )
+
         try:
             await self.session.commit()
         except Exception as exc:
@@ -1553,6 +1898,13 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     project_id=workflow.project_id,
                     published_version_id=target_version.id,
                     user_id=self.user.id,
+                    error_type=type(exc).__name__,
+                )
+            )
+            AuditEventDispatcher.dispatch(
+                EventSubscriptionLifecycleEvent(
+                    workflow_id=workflow.id,
+                    action="published",
                     error_type=type(exc).__name__,
                 )
             )
@@ -1587,6 +1939,18 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 project_id=workflow.project_id,
                 published_version_id=target_version.id,
                 user_id=self.user.id,
+            )
+        )
+
+        # Optional post-commit lifecycle hint; DB reconciliation is authoritative if lost.
+        AuditEventDispatcher.dispatch(
+            EventSubscriptionLifecycleEvent(
+                workflow_id=workflow.id,
+                action="published",
+                created_count=len(subscription_changeset.created),
+                updated_count=len(subscription_changeset.updated),
+                retired_count=len(subscription_changeset.retired),
+                disabled_count=len(subscription_changeset.disabled),
             )
         )
 
@@ -1633,6 +1997,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 is_enabled=False,
             )
 
+        # Disable desired consumption while retaining subscription/source identity and
+        # progress for a later republish. Keyed by workflow, so it runs even if the
+        # published version record is missing.
+        subscription_service = EventSubscriptionService(self.session, self.user)
+        subscription_changeset = await subscription_service.sync_from_published_definition(
+            workflow,
+            published_version,
+            enabled=False,
+        )
+
         try:
             await self.session.commit()
         except Exception as exc:
@@ -1645,6 +2019,13 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     error_type=type(exc).__name__,
                 )
             )
+            AuditEventDispatcher.dispatch(
+                EventSubscriptionLifecycleEvent(
+                    workflow_id=workflow.id,
+                    action="unpublished",
+                    error_type=type(exc).__name__,
+                )
+            )
             raise
 
         AuditEventDispatcher.dispatch(
@@ -1653,6 +2034,15 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 version=version_number,
                 workflow_name=workflow.name,
                 project_id=workflow.project_id,
+            )
+        )
+
+        # Optional post-commit lifecycle hint; DB reconciliation is authoritative if lost.
+        AuditEventDispatcher.dispatch(
+            EventSubscriptionLifecycleEvent(
+                workflow_id=workflow.id,
+                action="unpublished",
+                disabled_count=len(subscription_changeset.disabled),
             )
         )
 
@@ -1786,6 +2176,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if workflow.is_builtin:
             raise BuiltinWorkflowDeleteError(workflow.name)
 
+        # Accepted Kafka handoffs use this same lifecycle lock when saving their
+        # Execution. Count only after taking it, so a concurrent save cannot slip
+        # between the active-execution check and deletion.
+        await self.session.exec(select(Workflow.id).where(Workflow.id == workflow_id).with_for_update())
         non_terminal_count = await self.session.scalar(
             select(func.count())
             .select_from(Execution)
@@ -1796,6 +2190,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         if non_terminal_count:
             raise WorkflowHasActiveExecutionsError(non_terminal_count, workflow_id=workflow_id)
+
+        # Serialize against admission and release only closed sources with no
+        # retained evidence or recovery dependencies. RESTRICT remains the backstop.
+        subscription_service = EventSubscriptionService(self.session, self.user)
+        await subscription_service.assert_workflow_not_bound(workflow_id, workflow.name)
 
         await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
 

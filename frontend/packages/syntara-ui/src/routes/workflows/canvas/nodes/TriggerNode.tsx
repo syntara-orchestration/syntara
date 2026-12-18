@@ -40,6 +40,9 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   } else if (isWebhook) {
     metadata = stepMetadata.webhookTrigger
     iconId = 'trigger-webhook'
+  } else if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    metadata = stepMetadata.kafkaTrigger
+    iconId = 'trigger-kafka'
   } else if (isEda) {
     metadata = stepMetadata.edaTrigger
     iconId = 'trigger-eda'
@@ -88,6 +91,8 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
     triggerTypeLabel = 'Scheduled trigger'
   } else if (isWebhook) {
     triggerTypeLabel = 'Webhook trigger'
+  } else if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    triggerTypeLabel = 'Kafka Subscribe trigger'
   } else if (isEda) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
   } else if (isForm) {
@@ -136,6 +141,7 @@ function TriggerStepDetails(
   const isScheduledTrigger = props.triggerKind === TriggerTypeEnum.SCHEDULED
   const isWebhookTrigger = props.triggerKind === TriggerTypeEnum.WEBHOOK_TRIGGER
   const isEdaTrigger = props.triggerKind === TriggerTypeEnum.EDA_TRIGGER
+  const isKafkaTrigger = props.triggerKind === TriggerTypeEnum.EVENT_SUBSCRIBE
   const isFormTrigger = props.triggerKind === TriggerTypeEnum.FORM_TRIGGER
   const normalizedDetails = props.triggerDetails ?? null
 
@@ -144,6 +150,8 @@ function TriggerStepDetails(
     triggerTypeLabel = 'Scheduled trigger'
   } else if (isWebhookTrigger) {
     triggerTypeLabel = 'Webhook trigger'
+  } else if (isKafkaTrigger) {
+    triggerTypeLabel = 'Kafka Subscribe trigger'
   } else if (isEdaTrigger) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
   } else if (isFormTrigger) {

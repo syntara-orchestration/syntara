@@ -6,7 +6,7 @@ import {
   WEBHOOK_TRIGGER_TYPES,
   type FormDefinition,
 } from '@syntara/contracts'
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { use, useEffect, useMemo, type ReactNode } from 'react'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
@@ -14,11 +14,13 @@ import { useWorkflowStoreActions } from '../../../stores/useWorkflowStore'
 import type { Trigger } from '../../../stores/workflowStoreTypes'
 import { parseJsonSchema } from '../../../utils/jsonSafeParse'
 import { isValidWebhookPath, normalizeWebhookPath } from '../../../utils/webhookPath'
+import { buildKafkaSubscribeTrigger, kafkaSubscribeFormDefaults } from '../step-forms/kafkaSubscribeMapping'
+import type { TriggerFormData } from '../step-forms/triggerFormSchema'
 import { TriggerStepForm } from '../step-forms/TriggerStepForm'
-import type { TriggerFormData } from '../stepFormTypes'
 import { isStoredFormDefinitionValid } from '../utils/clearNodeValidationErrors'
 import { buildFormTriggerActivityParameters } from '../utils/formTriggerActivityParameters'
 import { readDraftFormDefinitionFromParameters, readStoredFormDefinition } from '../utils/readStoredFormDefinition'
+import { WorkflowValidationContext } from '../WorkflowValidationContext'
 
 /**
  * Deep equality check for triggers to prevent marking workflow dirty when no changes are made.
@@ -165,6 +167,9 @@ function buildWebhookStyleTrigger(
 }
 
 function buildUpdatedTrigger(data: TriggerFormData, trigger: Trigger, name: string | undefined): Trigger {
+  if (data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    return buildKafkaSubscribeTrigger(trigger.id, name ?? 'Kafka Subscribe trigger', data, trigger)
+  }
   if (data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER) {
     const inputSchema = parseJsonSchema(data.inputSchema)
     return {
@@ -284,6 +289,7 @@ function mapTriggerToInitialFormData(trigger: Trigger): TriggerFormData {
 }
 
 type TriggerStepDetailsProps = Readonly<{
+  workflowId?: string | null
   projectId?: string
   trigger: Trigger
   triggerIndex: number
@@ -294,19 +300,27 @@ type TriggerStepDetailsProps = Readonly<{
 }>
 
 export function TriggerStepDetails({
+  workflowId,
+  projectId,
   trigger,
   triggerIndex,
   onClose,
   onHeaderContentChange,
   serverValidationErrors,
   onFormDefinitionCommitted,
-  projectId,
 }: TriggerStepDetailsProps) {
   const { showError } = useAlerts()
+  const validation = use(WorkflowValidationContext)
   // Use action accessor - component won't re-render when store state changes
   const { updateTrigger } = useWorkflowStoreActions()
 
-  const initialData = useMemo(() => mapTriggerToInitialFormData(trigger), [trigger])
+  // Extract initial data from trigger — memoized to avoid new object refs on re-render
+  const initialData = useMemo((): TriggerFormData => {
+    if (trigger.type === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+      return kafkaSubscribeFormDefaults(trigger)
+    }
+    return mapTriggerToInitialFormData(trigger)
+  }, [trigger])
 
   useEffect(() => {
     if (trigger.type !== TriggerTypeEnum.FORM_TRIGGER) {
@@ -348,12 +362,16 @@ export function TriggerStepDetails({
   }))
 
   return (
-    <TriggerStepForm
-      initialData={initialData}
-      onSubmit={handleSubmit}
-      onHeaderContentChange={onHeaderContentChange}
-      serverValidationErrors={formServerErrors}
-      projectId={projectId}
-    />
+    <WorkflowValidationContext value={{ errors: validation.errors, nodeId: trigger.id }}>
+      <TriggerStepForm
+        kafkaTriggerId={trigger.type === TriggerTypeEnum.EVENT_SUBSCRIBE ? trigger.id : undefined}
+        workflowId={workflowId}
+        projectId={projectId}
+        initialData={initialData}
+        onSubmit={handleSubmit}
+        onHeaderContentChange={onHeaderContentChange}
+        serverValidationErrors={formServerErrors}
+      />
+    </WorkflowValidationContext>
   )
 }

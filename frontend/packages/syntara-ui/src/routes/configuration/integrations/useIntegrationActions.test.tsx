@@ -1,4 +1,3 @@
-import type { IntegrationsAPI } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -9,6 +8,7 @@ import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { routerTestState } from '../../../test/setup'
 
 import { OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY } from './form/useOpenShiftIntegrationExists'
+import type { IntegrationRead } from './integrationTypes'
 import { useIntegrationActions } from './useIntegrationActions'
 
 vi.mock('../../../client', () => ({
@@ -16,8 +16,6 @@ vi.mock('../../../client', () => ({
     useMutation: vi.fn(),
   },
 }))
-
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
 
@@ -59,13 +57,14 @@ const mockIntegration: IntegrationRead = {
 
 describe('useIntegrationActions', () => {
   const mockMutate = vi.fn()
+  const mockKafkaValidate = vi.fn()
   const mockRefetch = vi.fn().mockResolvedValue({})
 
   beforeEach(() => {
     vi.clearAllMocks()
 
-    vi.mocked(integrationsClient.useMutation).mockReturnValue({
-      mutate: mockMutate,
+    vi.mocked(integrationsClient.useMutation).mockImplementation((_method, route) => ({
+      mutate: route === '/kafka_integrations/{integration_id}/validate' ? mockKafkaValidate : mockMutate,
       isPending: false,
       mutateAsync: vi.fn(),
       isIdle: true,
@@ -81,7 +80,7 @@ describe('useIntegrationActions', () => {
       variables: undefined,
       status: 'idle',
       isPaused: false,
-    })
+    }))
   })
 
   describe('validateDialog', () => {
@@ -109,6 +108,24 @@ describe('useIntegrationActions', () => {
       act(() => result.current.handleValidate())
 
       expect(mockMutate).toHaveBeenCalledWith({ params: { path: { integration_id: 'int-1' } } }, expect.any(Object))
+    })
+
+    it('uses the dedicated validation route for Kafka integrations', () => {
+      const { result } = renderHook(() => useIntegrationActions(mockRefetch), { wrapper })
+      const kafka: IntegrationRead = {
+        ...mockIntegration,
+        integration_type: 'kafka',
+        configuration: { bootstrap_servers: ['broker.example.com:9093'] },
+      }
+
+      act(() => result.current.validateDialog.open(kafka))
+      act(() => result.current.handleValidate())
+
+      expect(mockKafkaValidate).toHaveBeenCalledWith(
+        { params: { path: { integration_id: 'int-1' } } },
+        expect.any(Object)
+      )
+      expect(mockMutate).not.toHaveBeenCalled()
     })
 
     it('refetches after validation success', () => {

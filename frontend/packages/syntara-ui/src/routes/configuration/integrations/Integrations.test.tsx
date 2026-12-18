@@ -195,6 +195,41 @@ describe('Integrations Component', () => {
     })
   })
 
+  it('loads the combined catalog so an unfiltered list includes saved Kafka integrations', async () => {
+    vi.mocked(integrationsClient.useQuery).mockReturnValue({
+      data: {
+        resources: [
+          {
+            ...mockIntegrations[0],
+            id: 'kafka-1',
+            name: 'Saved Kafka connection',
+            integration_type: 'kafka',
+            configuration: {
+              integration_type: 'kafka',
+              bootstrap_servers: ['broker.example.com:9093'],
+              security_protocol: 'SSL',
+            },
+          },
+          ...mockIntegrations,
+        ],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+    const { container } = render(<Integrations />, { wrapper })
+
+    const catalogCall = vi
+      .mocked(integrationsClient.useQuery)
+      .mock.calls.find(([, path]) => path === '/integrations/catalog')
+    expect(catalogCall?.[2]).toMatchObject({ params: { query: { sort: 'name' } } })
+    const kafkaLink = screen.getByRole('link', { name: 'Saved Kafka connection' })
+    expect(kafkaLink).toHaveAttribute('href', '/configuration/integrations/kafka/kafka-1')
+    expect(screen.getByRole('link', { name: 'Primary MCP Server' })).toBeVisible()
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   describe('Rendering', () => {
     it('renders without crashing', () => {
       render(<Integrations />, { wrapper })
@@ -318,7 +353,7 @@ describe('Integrations Component', () => {
       render(<Integrations />, { wrapper })
 
       // Check for empty state message (no filters active, so shows empty state not filter empty)
-      expect(screen.getByText('No integrations yet')).toBeInTheDocument()
+      expect(screen.getByText('No integrations in this view')).toBeInTheDocument()
       // Multiple "Configure integration" buttons exist (header + empty state), so use getAllByText
       expect(screen.getAllByText('Configure integration').length).toBeGreaterThan(0)
     })
@@ -337,7 +372,7 @@ describe('Integrations Component', () => {
       render(<Integrations />, { wrapper })
 
       expect(screen.getByText('No results found')).toBeInTheDocument()
-      expect(screen.queryByText('No integrations yet')).not.toBeInTheDocument()
+      expect(screen.queryByText('No integrations in this view')).not.toBeInTheDocument()
     })
   })
 
@@ -905,6 +940,35 @@ describe('Integrations Component', () => {
     })
   })
 
+  describe('Kafka catalog selection', () => {
+    it('passes the Kafka type filter to the combined catalog', () => {
+      mockSearchParams.set('integration_type', 'kafka')
+      mockSearchParams.set('name[contains]', 'orders')
+      render(<Integrations />, { wrapper })
+      const kafkaCall = vi
+        .mocked(integrationsClient.useQuery)
+        .mock.calls.find(([, path]) => path === '/integrations/catalog')
+      expect(kafkaCall?.[2]).toMatchObject({ params: { query: { 'name[contains]': 'orders' } } })
+      expect(kafkaCall?.[2]).toMatchObject({ params: { query: { integration_type: 'kafka' } } })
+    })
+
+    it('keeps the type filter available when the default catalog is empty', async () => {
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: { resources: [] },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+      await user.click(screen.getByRole('button', { name: 'Name' }))
+      await user.click(await screen.findByRole('option', { name: 'Integration type' }))
+      await user.click(screen.getByRole('button', { name: 'Filter by integration type' }))
+      expect(await screen.findByRole('option', { name: 'Kafka' })).toBeVisible()
+    })
+  })
+
   describe('Filter API Contract', () => {
     it('applies name filter to API query when typing and submitting', async () => {
       const user = userEvent.setup()
@@ -1024,7 +1088,7 @@ describe('Integrations Component', () => {
 
       expect(integrationsClient.useQuery).toHaveBeenCalledWith(
         'get',
-        '/integrations',
+        '/integrations/catalog',
         expect.objectContaining({
           params: expect.objectContaining({
             query: expect.objectContaining({
@@ -1895,7 +1959,7 @@ describe('Integrations Component', () => {
 
       render(<Integrations />, { wrapper })
 
-      expect(screen.getByText('No integrations yet')).toBeInTheDocument()
+      expect(screen.getByText('No integrations in this view')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Configure integration' })).not.toBeInTheDocument()
     })
   })

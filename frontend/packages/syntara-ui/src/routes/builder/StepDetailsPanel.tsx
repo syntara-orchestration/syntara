@@ -66,6 +66,7 @@ function getAddModeFormId(
   const simpleFormMap: Record<string, string> = {
     [RegistryStepId.TRIGGER]: 'trigger-step-form',
     [RegistryStepId.ACTION]: 'action-step-form',
+    [ExecutorTypeEnum.KAFKA_PUBLISH]: 'kafka-publish-step-form',
     [RegistryStepId.AGENT]: 'ai-agent-step-form',
     [RegistryStepId.APPROVAL]: 'approval-step-form',
   }
@@ -107,6 +108,7 @@ function getAddModeFormId(
 /** Get formId for TASK nodes by checking executor type */
 function getTaskFormId(taskData: TaskActivity): string {
   const executor = taskData.type
+  if (executor === ExecutorTypeEnum.KAFKA_PUBLISH) return 'kafka-publish-step-form'
 
   // Check if it's an AAP job template task
   if (executor === ExecutorTypeEnum.AAP_JOB_TEMPLATE) {
@@ -174,6 +176,7 @@ function getNodeDisabledState(node: Node<NodeType['data']> | undefined): boolean
 
 /** Renders the appropriate details component for a given node in edit mode. */
 function renderEditModeContent(params: {
+  workflowId?: string | null
   node: Node<NodeType['data']>
   currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
   onClose: () => void
@@ -188,6 +191,7 @@ function renderEditModeContent(params: {
     onClose,
     onHeaderContentChange,
     projectId,
+    workflowId,
     validationErrors,
     onFormDefinitionCommitted,
   } = params
@@ -198,13 +202,14 @@ function renderEditModeContent(params: {
       const triggerValidationErrors = validationErrors?.filter((err) => err.nodeId === trigger.id)
       return (
         <TriggerStepDetails
+          workflowId={workflowId}
+          projectId={projectId}
           trigger={trigger}
           triggerIndex={triggerIdx}
           onClose={onClose}
           onHeaderContentChange={onHeaderContentChange}
           serverValidationErrors={triggerValidationErrors}
           onFormDefinitionCommitted={onFormDefinitionCommitted}
-          projectId={projectId}
         />
       )
     }
@@ -408,6 +413,7 @@ function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentPara
         onClose: params.onClose,
         onHeaderContentChange: params.onHeaderContentChange,
         projectId: params.projectId,
+        workflowId: params.workflowId,
         validationErrors: params.validationErrors,
         onFormDefinitionCommitted: params.onFormDefinitionCommitted,
       })}

@@ -1,17 +1,18 @@
 # Trigger System Architecture
 
-Triggers are the entry points that start workflow executions. Every workflow has at least one trigger node, and the trigger type determines how the workflow is activated — by a user, an HTTP request, a form submission, or a schedule.
+Triggers are the entry points that start workflow executions. Every workflow has at least one trigger node, and the trigger type determines how the workflow is activated — by a user, an HTTP request, a form submission, a schedule, or an event.
 
-Trigger types converge on the same execution path once they enter the workflow engine. This document explains that shared architecture. Per-trigger-type details are in the companion docs:
+All trigger types (manual, form, webhook, EDA, scheduled, event subscribe) converge on the same execution path once they enter the workflow engine. This document explains that shared architecture. Per-trigger-type details are in the companion docs:
 
 - [Manual Trigger](manual-trigger.md) — user-initiated via API
 - [Form Trigger](form-trigger.md) — user-initiated with a structured form
 - [Webhook Triggers](webhook-triggers.md) — HTTP webhooks and EDA events
 - [Scheduled Trigger](scheduled-trigger.md) — cron and interval schedules
+- [Kafka Subscribe](kafka-subscribe.md) — event worker trigger for Kafka records
 
 ## How a Trigger Becomes an Execution
 
-Three distinct entry paths converge at the same Temporal workflow:
+Four distinct entry paths converge at the same Temporal workflow:
 
 ```mermaid
 flowchart TD
@@ -19,6 +20,7 @@ flowchart TD
         A["User: POST /api/v1/executions (manual or form)"]
         B["External System: POST /api/v1/webhooks/{webhook_path}"]
         C["Temporal Schedule fires"]
+        K["Kafka record: event worker"]
     end
 
     A --> D["ExecutionService.create_execution()"]
@@ -27,6 +29,9 @@ flowchart TD
 
     C --> L["ScheduledWorkflowLauncher"]
     L -->|"load published workflow"| T
+
+    K --> P["Event worker: decode, filter,<br/>prepare Execution"]
+    P -->|"start same workflow"| T
 
     D -->|"resolve trigger, validate input, start workflow"| T["Temporal: OrchestratorWorkflow.run()"]
     T --> E["_execute_trigger()"]
@@ -40,13 +45,15 @@ flowchart TD
 
 **Scheduled triggers** bypass `ExecutionService` because there's no incoming request — the Temporal Schedule directly starts a launcher workflow (`ScheduledWorkflowLauncher`) whose activity replicates the same create-execution logic.
 
+**Kafka Subscribe** bypasses `ExecutionService` and the API layer. The event worker decodes and filters the record, prepares the Execution, and starts the same Temporal workflow. See [Kafka Subscribe](kafka-subscribe.md).
+
 Once inside the Temporal workflow, all triggers follow the same path through `_execute_trigger()` in `dynamic_workflow.py`.
 
 ## Key Design Decisions
 
 ### Validation happens before Temporal
 
-Input validation and payload-size checks run before Temporal starts. Manual, Webhook, and EDA triggers may validate incoming JSON with `input_schema` (JSON Schema Draft-07); Form Triggers instead validate `input_data` against `parameters.form_definition` using the shared form validator.
+For API and webhook triggers, all input validation (JSON Schema, payload size checks) runs in the API/router layer *before* the Temporal workflow starts. Manual, Webhook, and EDA triggers may validate incoming JSON with `input_schema` (JSON Schema Draft-07); Form Triggers instead validate `input_data` against `parameters.form_definition` using the shared form validator. Kafka Subscribe validates in the event worker before it starts the workflow. The trigger activities themselves are pure pass-throughs — they receive pre-validated input and apply output mapping. This keeps activities simple and idempotent.
 
 The schema validator in `json_schema_validation.py` rejects schemas containing `$ref` references (SSRF prevention — arbitrary URLs could be fetched during validation) and ReDoS-vulnerable regex patterns in `pattern` fields.
 
@@ -129,4 +136,5 @@ The shared infrastructure you get for free: output mapping, namespace registrati
 - [Form Trigger](form-trigger.md) — user-initiated with a validated form submission
 - [Webhook Triggers](webhook-triggers.md) — HTTP webhooks and EDA events
 - [Scheduled Trigger](scheduled-trigger.md) — cron and interval schedules
+- [Kafka Subscribe](kafka-subscribe.md) — event worker trigger for Kafka records
 - [Workflow Definition Guide](../workflow-definition-guide.md) — complete guide to defining V2 workflows

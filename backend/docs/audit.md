@@ -340,10 +340,14 @@ sequenceDiagram
 
 The automatic CRUD audit trail is implemented using **PostgreSQL triggers** that fire on INSERT/UPDATE/DELETE operations and write directly to the `audit_outbox` table.
 
+Subscription, subscription source, workflow version, execution, and activity execution CRUD events use explicit field allowlists. These records retain identifiers and state changes while excluding workflow definitions, execution data, activity I/O, and subscription configuration. Migration `5aa985915e65` applies the capture policy to existing configured triggers during upgrade. The audit seeder applies the same policy on subsequent runs, and the outbox worker applies it to older queued events before export. Downgrading this data correction preserves the restrictions.
+
+Kafka Publish audit events record acknowledged, failed, cancelled, and skipped outcomes. Skipped outcomes carry `delivery_status=unconfirmed` because the workflow sync status alone cannot establish whether Kafka received a message. Failed and cancelled outcomes use final stored output when available, with fixed error codes and conservative delivery certainty when evidence is missing.
+
 **Architecture Components:**
 
 1. **AuditTableMetadata Table**
-   - Stores audit configuration for each table (populated by seeder, not migration)
+   - Stores audit configuration for each table, populated by the seeder and updated by migrations when capture policy changes
    - Fields: `table_name`, `model_name`, `audit_level`, `auditable_fields`
    - Allows the trigger function to determine if a table should be audited
    - **Clean-slate approach:** Seeder deletes all existing records and triggers, then recreates from current models

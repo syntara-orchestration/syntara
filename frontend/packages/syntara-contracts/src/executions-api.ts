@@ -168,6 +168,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/executions/{execution_id}/kafka_compatible_activities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List activities including Kafka node types
+     * @description Retrieve activity executions, including Kafka nodes, for a workflow execution.
+     */
+    get: operations['list_kafka_compatible_activities']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -286,8 +306,13 @@ export interface components {
        * @description Currently executing activities
        */
       current_activities?: components['schemas']['CurrentActivity'][]
-      /** @description Workflow definition from the executed version. Only included when requested via ?include=workflow_definition query parameter. */
-      workflow_definition?: components['schemas']['WorkflowDefinition'] | null
+      /**
+       * Workflow Definition
+       * @description Workflow definition from the executed version. Only included when requested via ?include=workflow_definition query parameter.
+       */
+      workflow_definition?: {
+        [key: string]: unknown
+      } | null
       /**
        * Activities
        * @description List of activities with their current status. Only included when requested via ?include=activities query parameter.
@@ -394,6 +419,7 @@ export interface components {
       | 'scheduled_trigger'
       | 'webhook_trigger'
       | 'eda_trigger'
+      | 'event_subscribe_trigger'
       | 'form_trigger'
       | 'condition'
       | 'converge'
@@ -406,6 +432,7 @@ export interface components {
       | 'approval'
       | 'form_prompt'
       | 'http_request'
+      | 'kafka_publish'
       | 'internal_activity'
       | 'script_python'
       | 'script_bash'
@@ -692,6 +719,162 @@ export interface components {
       }
     }
     /**
+     * LegacyActivityExecution
+     * @description An activity whose node type is part of the original response contract.
+     */
+    LegacyActivityExecution: {
+      /**
+       * Resource ID
+       * Format: uuid
+       * @description Unique identifier for the resource
+       * @example 550e8400-e29b-41d4-a716-446655440000
+       */
+      readonly id?: string
+      /**
+       * Created At
+       * Format: date-time
+       * @description Timestamp when resource was created
+       * @example 2025-10-09T12:00:00Z
+       */
+      readonly created_at?: string
+      /**
+       * Updated At
+       * Format: date-time
+       * @description Timestamp when resource was last updated
+       * @example 2025-10-09T12:30:00Z
+       */
+      readonly updated_at?: string
+      /**
+       * Labels
+       * @description Key-value pairs for resource labeling and filtering
+       * @default {}
+       * @example {
+       *       "environment": "production",
+       *       "region": "us-east-1",
+       *       "team": "platform"
+       *     }
+       */
+      labels?: {
+        [key: string]: string
+      }
+      /**
+       * Execution Id
+       * Format: uuid
+       * @description Parent execution ID
+       */
+      execution_id: string
+      /**
+       * Activity Name
+       * @description Activity ID from workflow definition
+       */
+      activity_name: string
+      /**
+       * @description Node type from workflow definition
+       * @enum {string}
+       */
+      node_type:
+        | 'manual_trigger'
+        | 'scheduled_trigger'
+        | 'webhook_trigger'
+        | 'eda_trigger'
+        | 'form_trigger'
+        | 'condition'
+        | 'converge'
+        | 'loop'
+        | 'switch'
+        | 'wait'
+        | 'aap_job_template'
+        | 'aap_workflow_job_template'
+        | 'agentic'
+        | 'approval'
+        | 'form_prompt'
+        | 'http_request'
+        | 'internal_activity'
+        | 'script_python'
+        | 'script_bash'
+      /**
+       * Temporal Activity Id
+       * @description Temporal activity execution ID
+       */
+      temporal_activity_id: string
+      /** @description Current activity status */
+      status: components['schemas']['ActivityStatus']
+      /**
+       * Started At
+       * @description When activity started execution
+       */
+      started_at?: string | null
+      /**
+       * Completed At
+       * @description When activity completed/failed
+       */
+      completed_at?: string | null
+      /**
+       * Input Data
+       * @description Runtime input parameters
+       */
+      input_data?: {
+        [key: string]: unknown
+      }
+      /**
+       * Output Data
+       * @description Activity results (if completed)
+       */
+      output_data?: {
+        [key: string]: unknown
+      } | null
+      /**
+       * Error Details
+       * @description Error information if failed
+       */
+      error_details?: string | null
+      /**
+       * Retry Count
+       * @description Number of retry attempts
+       * @default 0
+       */
+      retry_count?: number
+      /**
+       * Iteration
+       * @description Iteration number if activity is within a loop (0-indexed)
+       */
+      iteration?: number | null
+    }
+    /**
+     * LegacyActivityExecutionListResponse
+     * @description Paginated list response for legacy activity executions.
+     * @example {
+     *       "next": "eyJpZCI6InV1aWQifQ",
+     *       "total": 150
+     *     }
+     * @example {
+     *       "next": "eyJpZCI6Im5leHQifQ",
+     *       "prev": "eyJpZCI6InByZXYifQ"
+     *     }
+     */
+    LegacyActivityExecutionListResponse: {
+      /**
+       * Next
+       * @description Cursor for next page of results
+       */
+      next?: string | null
+      /**
+       * Prev
+       * @description Cursor for previous page of results
+       */
+      prev?: string | null
+      /**
+       * Total
+       * @description Total count of resources (only when include_total=true)
+       */
+      total?: number | null
+      /**
+       * Resources
+       * @description Array of resources in current page
+       */
+      resources: components['schemas']['LegacyActivityExecution'][]
+    }
+    /**
      * UserReferenceType
      * @description Kind of principal a UserReference points at.
      *
@@ -718,1624 +901,6 @@ export interface components {
       name: string
       /** @description Kind of principal this reference points at. Only `user` references have a user detail page; `deleted_user` / `deleted_service_account` are hard-deleted principals that are still recorded as the actor. */
       type: components['schemas']['UserReferenceType']
-    }
-    /**
-     * NodePosition
-     * @description UI position hint for a workflow node.
-     */
-    NodePosition: {
-      /** X */
-      x: number
-      /** Y */
-      y: number
-    }
-    /**
-     * CredentialBinding
-     * @description Recipe-to-credential mapping for a workflow node.
-     */
-    CredentialBinding: {
-      /**
-       * Credential Recipe Id
-       * @description Qualified credential recipe identifier requested by the workload.
-       */
-      credential_recipe_id: string
-      /**
-       * Credential Ref
-       * Format: uuid
-       * @description Syntara credential selected for the credential recipe.
-       */
-      credential_ref: string
-    }
-    /**
-     * AAPVerbosity
-     * @description Ansible Automation Platform job verbosity levels (0-5).
-     * @enum {integer}
-     */
-    AAPVerbosity: 0 | 1 | 2 | 3 | 4 | 5
-    /**
-     * AAPJobType
-     * @description Ansible Automation Platform job type values.
-     * @enum {string}
-     */
-    AAPJobType: 'run' | 'check'
-    /**
-     * AAPJobTemplateExecutorParameters
-     * @description Parameters for Ansible Automation Platform Job Template executor.
-     *
-     *     Inherits common Ansible Automation Platform fields from AAPResourceReferenceMixin (credential_id, organization,
-     *     inventory, extra_vars, limit, tags, skip_tags, labels, timeout).
-     */
-    AAPJobTemplateExecutorParameters: {
-      /**
-       * Credential Id
-       * @description Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
-       */
-      credential_id?: string | null
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-      /**
-       * Integration Id
-       * @description UUID of the Ansible Automation Platform Gateway integration for connection URL resolution.
-       */
-      integration_id?: string | null
-      /**
-       * Organizationid
-       * @description Ansible Automation Platform organization ID (takes precedence over organization_name)
-       */
-      organizationId?: number | null
-      /**
-       * Organization Name
-       * @description Ansible Automation Platform organization name (used with template_name or inventory_name)
-       */
-      organization_name?: string | null
-      /**
-       * Inventory Id
-       * @description Override default inventory by ID (mutually exclusive with inventory_name)
-       */
-      inventory_id?: number | null
-      /**
-       * Inventory Name
-       * @description Override default inventory by name (requires organization_name)
-       */
-      inventory_name?: string | null
-      /**
-       * Extra Vars
-       * @description Extra variables to pass to job/workflow job
-       */
-      extra_vars?: {
-        [key: string]: unknown
-      }
-      /**
-       * Limit
-       * @description Limit job execution to specific hosts
-       */
-      limit?: string | null
-      /**
-       * Tags
-       * @description Ansible tags to run (comma-separated)
-       */
-      tags?: string | null
-      /**
-       * Skip Tags
-       * @description Ansible tags to skip (comma-separated)
-       */
-      skip_tags?: string | null
-      /**
-       * Labels
-       * @description Ansible Automation Platform label names to append to template's default labels. Names are resolved to IDs at launch time. New labels that don't exist in Ansible Automation Platform will be created automatically. Note: Labels are APPENDED to template defaults, not replaced.
-       */
-      labels?: string[] | null
-      /**
-       * Job Template Id
-       * @description Ansible Automation Platform job template ID to launch
-       */
-      job_template_id?: number | null
-      /**
-       * Job Template Name
-       * @description Ansible Automation Platform job template name (used with organization_name)
-       */
-      job_template_name?: string | null
-      /**
-       * Job Credentials
-       * @description List of Ansible Automation Platform credential IDs to use (takes precedence over credential_names)
-       */
-      job_credentials?: number[] | null
-      /**
-       * Credentialnames
-       * @description List of Ansible Automation Platform credential names to use (requires organization_name, resolved at launch time)
-       */
-      credentialNames?: string[] | null
-      /**
-       * @description Job verbosity level (0-5)
-       * @default 0
-       */
-      verbosity?: components['schemas']['AAPVerbosity']
-      /** @description Job type override: 'run' or 'check' (dry run) */
-      job_type?: components['schemas']['AAPJobType'] | null
-      /**
-       * Forks
-       * @description Number of parallel forks for job execution
-       */
-      forks?: number | null
-      /**
-       * Job Slicing
-       * @description Number of job slices
-       */
-      job_slicing?: number | null
-      /**
-       * Diff Mode
-       * @description Enable diff mode for playbook runs
-       */
-      diff_mode?: boolean | null
-      /**
-       * Execution Environment
-       * @description Execution environment override (deferred — requires ID resolution)
-       */
-      execution_environment?: string | null
-      /**
-       * Instance Group Id
-       * @description Override instance group by ID (takes precedence over instance_group_name)
-       */
-      instance_group_id?: number | null
-      /**
-       * Instance Group Name
-       * @description Override instance group by name (requires organization_name for lookup)
-       */
-      instance_group_name?: string | null
-    }
-    /**
-     * RetryPolicyParameters
-     * @description Retry policy parameters for a node.
-     *
-     *     Only applies to nodes whose settings class is NodeSettingsFull
-     *     (http_request, aap_job_template, aap_workflow_job_template).
-     *
-     *     All fields default to None — the engine merges with global catalog values
-     *     (workflow_engine.retry_*) for any unset field. Set max_retries=0 to
-     *     explicitly disable retry, overriding global defaults.
-     */
-    RetryPolicyParameters: {
-      /**
-       * Max Retries
-       * @description Retries after initial attempt. 0 = no retry.
-       */
-      max_retries?: number | null
-      /**
-       * Initial Interval
-       * @description Initial retry interval in seconds.
-       */
-      initial_interval?: number | null
-      /**
-       * Max Interval
-       * @description Maximum retry interval in seconds.
-       */
-      max_interval?: number | null
-      /**
-       * Backoff Coefficient
-       * @description Multiplier per retry. 1.0 = fixed, >1.0 = exponential.
-       */
-      backoff_coefficient?: number | null
-    }
-    /**
-     * NodeSettingsFull
-     * @description Full settings with retry_policy (http_request, aap_job_template, aap_workflow_job_template).
-     */
-    NodeSettingsFull: {
-      /** Continue On Failure */
-      continue_on_failure?: boolean | null
-      /** Disabled */
-      disabled?: boolean | null
-      /** Timeout */
-      timeout?: number | null
-      retry_policy?: components['schemas']['RetryPolicyParameters'] | null
-    }
-    /**
-     * AAPJobTemplateNode
-     * @description Ansible Automation Platform job template executor node.
-     */
-    AAPJobTemplateNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'aap_job_template'
-      parameters: components['schemas']['AAPJobTemplateExecutorParameters']
-      settings?: components['schemas']['NodeSettingsFull'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * AAPWorkflowJobTemplateExecutorParameters
-     * @description Parameters for Ansible Automation Platform Workflow Job Template executor.
-     *
-     *     Inherits common Ansible Automation Platform fields from AAPResourceReferenceMixin (credential_id, organization,
-     *     inventory, extra_vars, limit, tags, skip_tags, labels, timeout).
-     */
-    AAPWorkflowJobTemplateExecutorParameters: {
-      /**
-       * Credential Id
-       * @description Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
-       */
-      credential_id?: string | null
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-      /**
-       * Integration Id
-       * @description UUID of the Ansible Automation Platform Gateway integration for connection URL resolution.
-       */
-      integration_id?: string | null
-      /**
-       * Organizationid
-       * @description Ansible Automation Platform organization ID (takes precedence over organization_name)
-       */
-      organizationId?: number | null
-      /**
-       * Organization Name
-       * @description Ansible Automation Platform organization name (used with template_name or inventory_name)
-       */
-      organization_name?: string | null
-      /**
-       * Inventory Id
-       * @description Override default inventory by ID (mutually exclusive with inventory_name)
-       */
-      inventory_id?: number | null
-      /**
-       * Inventory Name
-       * @description Override default inventory by name (requires organization_name)
-       */
-      inventory_name?: string | null
-      /**
-       * Extra Vars
-       * @description Extra variables to pass to job/workflow job
-       */
-      extra_vars?: {
-        [key: string]: unknown
-      }
-      /**
-       * Limit
-       * @description Limit job execution to specific hosts
-       */
-      limit?: string | null
-      /**
-       * Tags
-       * @description Ansible tags to run (comma-separated)
-       */
-      tags?: string | null
-      /**
-       * Skip Tags
-       * @description Ansible tags to skip (comma-separated)
-       */
-      skip_tags?: string | null
-      /**
-       * Labels
-       * @description Ansible Automation Platform label names to append to template's default labels. Names are resolved to IDs at launch time. New labels that don't exist in Ansible Automation Platform will be created automatically. Note: Labels are APPENDED to template defaults, not replaced.
-       */
-      labels?: string[] | null
-      /**
-       * Workflow Job Template Id
-       * @description Ansible Automation Platform workflow job template ID to launch
-       */
-      workflow_job_template_id?: number | null
-      /**
-       * Workflow Job Template Name
-       * @description Ansible Automation Platform workflow job template name (used with organization_name)
-       */
-      workflow_job_template_name?: string | null
-      /**
-       * Scm Branch
-       * @description SCM branch override for projects in workflow
-       */
-      scm_branch?: string | null
-    }
-    /**
-     * AAPWorkflowJobTemplateNode
-     * @description Ansible Automation Platform workflow job template executor node.
-     */
-    AAPWorkflowJobTemplateNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'aap_workflow_job_template'
-      parameters: components['schemas']['AAPWorkflowJobTemplateExecutorParameters']
-      settings?: components['schemas']['NodeSettingsFull'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * IntegrationConnectionConfig
-     * @description Execution credential override for one integration.
-     *
-     *
-     *     When included in AgenticExecutorParameters.integration_connections, this credential
-     *
-     *     is used for calls against that integration instead of the integration's
-     *
-     *     management credential.
-     */
-    IntegrationConnectionConfig: {
-      /**
-       * Integration Id
-       * @description UUID of the integration
-       */
-      integration_id: string
-      /**
-       * Credential Id
-       * @description Syntara credential UUID for execution calls (distinct from management credential)
-       */
-      credential_id: string
-    }
-    /**
-     * AgenticExecutorParameters
-     * @description Parameters for agentic executor.
-     */
-    AgenticExecutorParameters: {
-      /**
-       * Prompt
-       * @description Prompt template for the agent
-       */
-      prompt: string
-      /** Agent */
-      agent?: string | null
-      /**
-       * Llm Model Id
-       * @description UUID of the LLMModel record identifying the provider integration and model.
-       */
-      llm_model_id?: string | null
-      /**
-       * Credential Id
-       * @description Syntara credential UUID for LLM provider authentication
-       */
-      credential_id?: string | null
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-      /**
-       * File Ids
-       * @description File IDs for agent context
-       */
-      file_ids?: string[]
-      /**
-       * Responseschema
-       * @description JSON Schema for structured output. When defined, agent output conforms to this schema.
-       */
-      responseSchema?:
-        | {
-            [key: string]: unknown
-          }
-        | string
-        | null
-      /**
-       * Integration Connections
-       * @description Per-integration execution credentials. Each entry overrides the management credential for that integration. Integrations not listed fall back to their management credential.
-       */
-      integration_connections?: components['schemas']['IntegrationConnectionConfig'][] | null
-      /**
-       * Tool Selection Strategy
-       * @description ALL (all enabled tools), NONE (no tools), or SELECTED (specific tools from tool_selections)
-       */
-      tool_selection_strategy?: ('ALL' | 'NONE' | 'SELECTED') | null
-      /**
-       * Tool Selections
-       * @description Tool UUIDs to make available when tool_selection_strategy is SELECTED
-       */
-      tool_selections?: string[]
-    }
-    /**
-     * NodeSettingsNoRetry
-     * @description Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval).
-     */
-    NodeSettingsNoRetry: {
-      /** Continue On Failure */
-      continue_on_failure?: boolean | null
-      /** Disabled */
-      disabled?: boolean | null
-      /** Timeout */
-      timeout?: number | null
-    }
-    /**
-     * AgenticNode
-     * @description Agentic executor node.
-     */
-    AgenticNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'agentic'
-      parameters: components['schemas']['AgenticExecutorParameters']
-      settings?: components['schemas']['NodeSettingsNoRetry'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * ApprovalNodeParameters
-     * @description Parameters for approval gate nodes.
-     */
-    ApprovalNodeParameters: {
-      /**
-       * Credential Id
-       * @description Syntara credential UUID
-       */
-      credential_id?: string | null
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-      /**
-       * Approver Users
-       * @description Usernames who can approve
-       */
-      approver_users?: string[] | null
-      /**
-       * Approver Groups
-       * @description Group names whose members can approve
-       */
-      approver_groups?: string[] | null
-      /**
-       * Prompt
-       * @description Message to display to approvers
-       */
-      prompt?: string | null
-      /**
-       * Fallback Decision
-       * @description Decision when approval times out with continue_on_failure
-       */
-      fallback_decision?: ('approve' | 'reject') | null
-      /**
-       * Decision Window
-       * @description Response timeout in seconds
-       */
-      decision_window?: number | null
-    }
-    /**
-     * ApprovalNode
-     * @description Approval gate node.
-     */
-    ApprovalNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'approval'
-      parameters: components['schemas']['ApprovalNodeParameters']
-      settings?: components['schemas']['NodeSettingsNoRetry'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * TextField
-     * @description Text field. The backend preserves `display` but does not interpret it.
-     */
-    TextField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'text'
-      /**
-       * Display
-       * @default single_line
-       * @enum {string}
-       */
-      display?: 'single_line' | 'multi_line' | 'masked'
-      /** Default */
-      default?: string | null
-    }
-    /**
-     * EmailField
-     * @description Email field.
-     */
-    EmailField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'email'
-      /** Default */
-      default?: string | null
-    }
-    /**
-     * NumberField
-     * @description Numeric field supporting int or float.
-     */
-    NumberField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'number'
-      /** Default */
-      default?: number | null
-    }
-    /**
-     * CheckboxField
-     * @description Boolean checkbox field.
-     */
-    CheckboxField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @description When true the checkbox must be checked to submit, for example a terms of service or acknowledgment. An unchecked required checkbox fails with error code 'must_be_checked'.
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'checkbox'
-      /**
-       * Default
-       * @default false
-       */
-      default?: boolean
-    }
-    /**
-     * DateValue
-     * @description The date, time, and timezone components of a date field value.
-     */
-    DateValue: {
-      /**
-       * Date
-       * @description ISO 8601 calendar date in YYYY-MM-DD format.
-       */
-      date?: string | null
-      /**
-       * Time
-       * @description 24-hour time in HH:MM format.
-       */
-      time?: string | null
-      /**
-       * Timezone
-       * @description IANA timezone name, such as America/New_York.
-       */
-      timezone?: string | null
-    }
-    /**
-     * DateField
-     * @description Date field collecting a valid combination of date, time, and timezone.
-     */
-    DateField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'date'
-      /**
-       * Include Date
-       * @description Collect a calendar date, either alone or with time and timezone.
-       * @default true
-       */
-      include_date?: boolean
-      /**
-       * Include Time
-       * @description Collect a 24-hour time in HH:MM format. A timezone is required; a date may also be collected.
-       * @default false
-       */
-      include_time?: boolean
-      /**
-       * Include Timezone
-       * @description Collect an IANA timezone name with a time; a date may also be collected.
-       * @default false
-       */
-      include_timezone?: boolean
-      /** @description Default value used when the responder submits nothing. Must supply exactly the included components. */
-      default?: components['schemas']['DateValue'] | null
-    }
-    /**
-     * StaticOption
-     * @description A single static option for dropdown or multi-select.
-     */
-    StaticOption: {
-      /** Display Label */
-      display_label: string
-      /** Value */
-      value: string
-    }
-    /**
-     * StaticOptions
-     * @description Static option list for dropdown or multi-select.
-     */
-    StaticOptions: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      source: 'static'
-      /** Values */
-      values: components['schemas']['StaticOption'][]
-    }
-    /**
-     * DynamicOptions
-     * @description Dynamic option list resolved from a non-empty array of upstream objects.
-     *
-     *     Each object must contain a string label and scalar value at the required
-     *     ``label_key`` and ``value_key``.
-     */
-    DynamicOptions: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      source: 'dynamic'
-      /**
-       * Expression
-       * @description Template expression resolving to a non-empty array of objects. Each object must contain a string label and scalar value at the required 'label_key' and 'value_key'.
-       */
-      expression: string
-      /**
-       * Value Key
-       * @description Required object key containing the typed option value.
-       */
-      value_key: string
-      /**
-       * Label Key
-       * @description Required object key containing the option label.
-       */
-      label_key: string
-    }
-    /**
-     * FormPromptDropdownField
-     * @description Dropdown field on a form prompt. Static or dynamic options; not engine-resolved.
-     */
-    FormPromptDropdownField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'dropdown'
-      /** Options */
-      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
-      /** Default */
-      default?: string | number | boolean | null
-    }
-    /**
-     * FormPromptMultiSelectField
-     * @description Multi-select field on a form prompt. Static or dynamic options; not engine-resolved.
-     */
-    FormPromptMultiSelectField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'multi_select'
-      /** Options */
-      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
-      /** Default */
-      default?: (string | number | boolean)[] | null
-    }
-    /**
-     * FormPromptDefinition
-     * @description Authored form definition for a form prompt; resolved snapshots are engine-only.
-     */
-    FormPromptDefinition: {
-      /** Fields */
-      fields: (
-        | components['schemas']['TextField']
-        | components['schemas']['EmailField']
-        | components['schemas']['NumberField']
-        | components['schemas']['CheckboxField']
-        | components['schemas']['DateField']
-        | components['schemas']['FormPromptDropdownField']
-        | components['schemas']['FormPromptMultiSelectField']
-      )[]
-    }
-    /**
-     * FormPromptNodeParameters
-     * @description Parameters for form prompt nodes.
-     */
-    FormPromptNodeParameters: {
-      /**
-       * Message
-       * @description Message shown above the form. Supports ${...} template expressions.
-       */
-      message?: string | null
-      /** @description Form definition describing the fields shown to responders. */
-      form_definition: components['schemas']['FormPromptDefinition']
-      /**
-       * Response Schema
-       * @description Backend-generated JSON Schema for normalized response_data values.
-       */
-      response_schema?: {
-        [key: string]: unknown
-      } | null
-      /**
-       * Responder Users
-       * @description Usernames allowed to respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no users, the form-prompt node fails before creating a prompt.
-       */
-      responder_users?: string[] | null
-      /**
-       * Responder Groups
-       * @description Group names whose members may respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no groups, the form-prompt node fails before creating a prompt.
-       */
-      responder_groups?: string[] | null
-      /**
-       * Response Window
-       * @description Seconds the responder has before the prompt expires. Falls back to workflow_engine.form_prompt_response_window_seconds.
-       */
-      response_window?: number | null
-      /**
-       * Fallback Decision
-       * @description Decision when form prompt times out with continue_on_failure enabled
-       */
-      fallback_decision?: ('submit' | 'fallback') | null
-      /**
-       * Submit Label
-       * @description Submit button label.
-       */
-      submit_label?: string | null
-      /**
-       * Success Message
-       * @description Shown after submission.
-       */
-      success_message?: string | null
-    }
-    /**
-     * NodeSettingsCofDisabled
-     * @description Settings with disabled and continue_on_failure (wait, form_prompt).
-     */
-    NodeSettingsCofDisabled: {
-      /** Continue On Failure */
-      continue_on_failure?: boolean | null
-      /** Disabled */
-      disabled?: boolean | null
-    }
-    /**
-     * FormPromptNode
-     * @description Form prompt node — pauses execution to collect structured user input.
-     */
-    FormPromptNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'form_prompt'
-      parameters: components['schemas']['FormPromptNodeParameters']
-      settings?: components['schemas']['NodeSettingsCofDisabled'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * ConditionNodeParameters
-     * @description Parameters for condition (if/then/else) control nodes.
-     */
-    ConditionNodeParameters: {
-      /**
-       * Condition
-       * @description Expression that evaluates to boolean
-       */
-      condition: string
-    }
-    /**
-     * NodeSettingsBase
-     * @description Base node settings — no user-configurable fields.
-     */
-    NodeSettingsBase: Record<string, never>
-    /**
-     * ConditionNode
-     * @description Binary conditional branching node.
-     */
-    ConditionNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'condition'
-      parameters: components['schemas']['ConditionNodeParameters']
-      settings?: components['schemas']['NodeSettingsBase'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * ConvergeStrategy
-     * @description Convergence strategies for converge nodes.
-     * @enum {string}
-     */
-    ConvergeStrategy: 'all' | 'any'
-    /**
-     * ConvergeNodeParameters
-     * @description Parameters for converge (synchronization) control nodes.
-     */
-    ConvergeNodeParameters: {
-      /** @description Convergence strategy */
-      strategy?: components['schemas']['ConvergeStrategy'] | null
-      /**
-       * N Required
-       * @description Branches required when strategy is 'any'
-       */
-      n_required?: number | null
-      /**
-       * Wait Duration
-       * @description Wait timeout in seconds
-       */
-      wait_duration?: number | null
-    }
-    /**
-     * NodeSettingsCof
-     * @description Settings with continue_on_failure only (converge, loop).
-     */
-    NodeSettingsCof: {
-      /** Continue On Failure */
-      continue_on_failure?: boolean | null
-    }
-    /**
-     * ConvergeNode
-     * @description Convergence/synchronization control node.
-     */
-    ConvergeNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'converge'
-      parameters: components['schemas']['ConvergeNodeParameters']
-      settings?: components['schemas']['NodeSettingsCof'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * HTTPMethod
-     * @description Supported HTTP methods for API requests.
-     * @enum {string}
-     */
-    HTTPMethod: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'CONNECT' | 'TRACE'
-    /**
-     * APIExecutorParameters
-     * @description Parameters for API executor (http_request activity).
-     */
-    APIExecutorParameters: {
-      /** @description HTTP method */
-      method: components['schemas']['HTTPMethod']
-      /**
-       * Url
-       * @description Request URL (optional when a Secret URL credential provides it)
-       */
-      url?: string | null
-      /** Headers */
-      headers?: {
-        [key: string]: unknown
-      }
-      /** Body */
-      body?:
-        | {
-            [key: string]: unknown
-          }
-        | string
-        | null
-      /** Query Params */
-      query_params?: {
-        [key: string]: unknown
-      }
-      /**
-       * Credential Id
-       * @description Syntara credential UUID for authentication or Secret URL.
-       */
-      credential_id?: string | null
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-    }
-    /**
-     * HTTPRequestNode
-     * @description HTTP request executor node.
-     */
-    HTTPRequestNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'http_request'
-      parameters: components['schemas']['APIExecutorParameters']
-      settings?: components['schemas']['NodeSettingsFull'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * DoWhileLoopParameters
-     * @description Parameters for do_while loop nodes.
-     */
-    DoWhileLoopParameters: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'do_while'
-      /**
-       * Condition
-       * @description Boolean expression evaluated after each iteration
-       */
-      condition: string
-      /**
-       * Max Iterations
-       * @description Maximum iterations
-       */
-      max_iterations?: number | null
-    }
-    /**
-     * ForEachLoopParameters
-     * @description Parameters for for_each loop nodes.
-     */
-    ForEachLoopParameters: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'for_each'
-      /**
-       * Items
-       * @description Array expression to iterate over
-       */
-      items: string
-      /**
-       * Max Iterations
-       * @description Maximum items to process
-       */
-      max_iterations?: number | null
-    }
-    /**
-     * LoopNode
-     * @description Loop (for_each/do_while) control node.
-     */
-    LoopNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'loop'
-      /** Parameters */
-      parameters: components['schemas']['ForEachLoopParameters'] | components['schemas']['DoWhileLoopParameters']
-      settings?: components['schemas']['NodeSettingsCof'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * ExecutionTargetProfile
-     * @description Execution Plane profile that selects a specific Execution Target.
-     */
-    ExecutionTargetProfile: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'execution_target'
-      /**
-       * Execution Target Id
-       * Format: uuid
-       * @description UUID of the Execution Plane execution target selected for this workload.
-       */
-      execution_target_id: string
-    }
-    /**
-     * PythonScriptExecutorParameters
-     * @description Parameters for Python script executor.
-     */
-    PythonScriptExecutorParameters: {
-      /**
-       * Execution Profile
-       * @description Execution Plane placement profile for this workload.
-       */
-      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
-      /**
-       * Code
-       * @description Script code to execute
-       */
-      code: string
-      /**
-       * Environment
-       * @description Environment variables
-       */
-      environment?: {
-        [key: string]: string
-      }
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-    }
-    /**
-     * PythonScriptNode
-     * @description Python script executor node.
-     */
-    PythonScriptNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'script_python'
-      parameters: components['schemas']['PythonScriptExecutorParameters']
-      settings?: components['schemas']['NodeSettingsNoRetry'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * BashScriptExecutorParameters
-     * @description Parameters for Bash script executor.
-     */
-    BashScriptExecutorParameters: {
-      /**
-       * Execution Profile
-       * @description Execution Plane placement profile for this workload.
-       */
-      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
-      /**
-       * Code
-       * @description Script code to execute
-       */
-      code: string
-      /**
-       * Environment
-       * @description Environment variables
-       */
-      environment?: {
-        [key: string]: string
-      }
-      /**
-       * Credential Bindings
-       * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
-       */
-      credential_bindings?: components['schemas']['CredentialBinding'][]
-    }
-    /**
-     * BashScriptNode
-     * @description Bash script executor node.
-     */
-    BashScriptNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'script_bash'
-      parameters: components['schemas']['BashScriptExecutorParameters']
-      settings?: components['schemas']['NodeSettingsNoRetry'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * SwitchCase
-     * @description A single case in a switch node.
-     */
-    SwitchCase: {
-      /**
-       * Port
-       * @description Port identifier for this case
-       */
-      port: string
-      /**
-       * Label
-       * @description Display label for this case
-       */
-      label: string
-      /**
-       * Condition
-       * @description Boolean expression to evaluate
-       */
-      condition: string
-    }
-    /**
-     * SwitchNodeParameters
-     * @description Parameters for switch (multi-branch) control nodes.
-     */
-    SwitchNodeParameters: {
-      /**
-       * Cases
-       * @description Ordered list of cases
-       */
-      cases: components['schemas']['SwitchCase'][]
-      /**
-       * Default Port
-       * @description Port to route to when no case matches
-       */
-      default_port?: string | null
-    }
-    /**
-     * SwitchNode
-     * @description Multi-case branching control node.
-     */
-    SwitchNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'switch'
-      parameters: components['schemas']['SwitchNodeParameters']
-      settings?: components['schemas']['NodeSettingsBase'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * WaitNodeParameters
-     * @description Parameters for wait (delay) control nodes.
-     */
-    WaitNodeParameters: {
-      /**
-       * Duration
-       * @description Wait duration in seconds
-       */
-      duration: number
-    }
-    /**
-     * WaitNode
-     * @description Wait (delay) control node.
-     */
-    WaitNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'wait'
-      parameters: components['schemas']['WaitNodeParameters']
-      settings?: components['schemas']['NodeSettingsCofDisabled'] | null
-    } & {
-      [key: string]: unknown
-    }
-    /**
-     * WorkflowDefinition
-     * @description JSON Schema for graph-based workflow definitions in the Syntara Workflow Engine v2.
-     *
-     *     Attributes:
-     *         schema_version: Schema version that this workflow definition conforms to
-     *         name: Workflow name
-     *         description: Human-readable description of the workflow's purpose
-     *         triggers: Trigger nodes that define how the workflow is initiated
-     *         nodes: Execution and control nodes in the workflow graph
-     *         edges: Directed edges connecting triggers and nodes in the workflow graph
-     */
-    WorkflowDefinition: {
-      /**
-       * Schema Version
-       * @description Schema version that this workflow definition conforms to
-       * @enum {string}
-       */
-      schema_version: '2.0.0' | '2.1.0'
-      /**
-       * Name
-       * @description Workflow name
-       */
-      name: string
-      /**
-       * Description
-       * @description Human-readable description of the workflow's purpose
-       */
-      description?: string | null
-      /**
-       * Triggers
-       * @description Trigger nodes that define how the workflow is initiated. Must contain at least one trigger. Trigger nodes must be graph entry points (no incoming edges) — enforced by application-level validation.
-       */
-      triggers: {
-        [key: string]: unknown
-      }[]
-      /**
-       * Nodes
-       * @description Execution and control nodes in the workflow graph
-       */
-      nodes: (
-        | components['schemas']['AAPJobTemplateNode']
-        | components['schemas']['AAPWorkflowJobTemplateNode']
-        | components['schemas']['HTTPRequestNode']
-        | components['schemas']['AgenticNode']
-        | components['schemas']['PythonScriptNode']
-        | components['schemas']['BashScriptNode']
-        | components['schemas']['ApprovalNode']
-        | components['schemas']['FormPromptNode']
-        | components['schemas']['ConditionNode']
-        | components['schemas']['SwitchNode']
-        | components['schemas']['LoopNode']
-        | components['schemas']['ConvergeNode']
-        | components['schemas']['WaitNode']
-      )[]
-      /**
-       * Edges
-       * @description List of directed edges connecting triggers and nodes in the workflow graph
-       */
-      edges: {
-        [key: string]: unknown
-      }[]
     }
     /**
      * ErrorData
@@ -2880,7 +1445,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ActivityExecutionListResponse']
+          'application/json': components['schemas']['LegacyActivityExecutionListResponse']
         }
       }
       400: components['responses']['BadRequestError']
@@ -2916,6 +1481,45 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SignalResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  list_kafka_compatible_activities: {
+    parameters: {
+      query?: {
+        /** @description Maximum number of results per page */
+        limit?: components['parameters']['limitParam']
+        /** @description Pagination cursor from previous response */
+        cursor?: components['parameters']['cursorParam']
+        /** @description Sort parameter (e.g., 'name', '-created_at') */
+        sort?: components['parameters']['sortParam']
+        /** @description Include total count in response (expensive) */
+        include_total?: components['parameters']['includeTotalParam']
+      }
+      header?: never
+      path: {
+        execution_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActivityExecutionListResponse']
         }
       }
       400: components['responses']['BadRequestError']

@@ -1,6 +1,6 @@
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { axe } from 'vitest-axe'
 
 import { AppRoute } from '../../../../app/AppRoute'
 import { integrationsClient } from '../../../../client'
+import { FormFieldError } from '../../../../components/FormFieldError'
 import { AlertProvider } from '../../../../providers/alerts/AlertProvider'
 import type { DocKey } from '../../../../utils/docs/types'
 
@@ -37,7 +38,13 @@ vi.mock('../../../../client', () => ({
     })),
   },
   credentialsClient: {
-    useQuery: vi.fn(() => ({ data: { results: [] }, isLoading: false, error: null, refetch: vi.fn() })),
+    useQuery: vi.fn((_method: string, path: string) => ({
+      data:
+        path === '/credential_types' ? { resources: [{ id: 'type-mtls', name: 'mTLS Client Identity' }] } : undefined,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    })),
   },
 }))
 
@@ -49,6 +56,13 @@ vi.mock('../../../access/useAllProjects', () => {
   const projectsMock = vi.fn(() => ({ projects: [], isLoading: false, error: null, refetch: vi.fn() }))
   return { useAllProjects: projectsMock, useSelectableProjects: projectsMock }
 })
+
+vi.mock('../../../builder/components/useAllCredentials', () => ({
+  useAllCredentials: () => ({
+    credentials: [{ id: 'cred-mtls', credential_type_id: 'type-mtls' }],
+    isLoading: false,
+  }),
+}))
 
 const { mockUseOpenShiftIntegrationExists } = vi.hoisted(() => ({
   mockUseOpenShiftIntegrationExists: vi.fn(() => ({
@@ -74,10 +88,16 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
     label,
     fieldId,
     onChange,
+    compatibleTypeNames,
+    hint,
+    errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
+    compatibleTypeNames?: string[]
+    hint?: string
+    errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
       <input id={fieldId} aria-label={label} />
@@ -87,6 +107,12 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
       <button data-testid="clear-credential" onClick={() => onChange?.(undefined)}>
         Clear credential
       </button>
+      {compatibleTypeNames?.includes('mTLS Client Identity') && (
+        <button type="button" onClick={() => onChange?.('cred-mtls')}>
+          Select client identity
+        </button>
+      )}
+      {errorMessage ? <FormFieldError message={errorMessage} /> : hint}
     </div>
   ),
 }))
@@ -495,6 +521,143 @@ describe('IntegrationForm', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Unable to save integration')).toBeInTheDocument()
+      })
+    })
+  })
+
+  describe('Kafka wizard flow', () => {
+    async function selectKafka(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByText('MCP Server'))
+      await user.click(screen.getByRole('option', { name: 'Kafka' }))
+    }
+
+    async function advanceKafkaToStep2(user: ReturnType<typeof userEvent.setup>) {
+      await selectKafka(user)
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Production Kafka')
+      await user.type(screen.getByRole('textbox', { name: 'Bootstrap servers' }), 'broker.example.com:9093')
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+    }
+
+    it('keeps the plaintext warning and clears step-one errors as fields are corrected', async () => {
+      const user = userEvent.setup()
+      const { container } = render(<IntegrationForm />, { wrapper })
+      await selectKafka(user)
+      await user.click(screen.getByRole('button', { name: 'Security protocol' }))
+      await user.click(screen.getByRole('option', { name: /^PLAINTEXT/ }))
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+
+      const checkbox = screen.getByRole('checkbox', { name: 'Allow unencrypted, unauthenticated connections' })
+      expect(checkbox).toBeRequired()
+      expect(checkbox).toBeInvalid()
+      expect(checkbox).toHaveAccessibleDescription(/Confirm that unencrypted connections are allowed/)
+      expect(checkbox).toHaveAccessibleDescription(/Anyone with network access may read or modify traffic/)
+      expect(screen.getByText('Server name / ID is required')).toBeInTheDocument()
+      expect(screen.getByText('At least one bootstrap server is required')).toBeInTheDocument()
+      expect(await axe(container)).toHaveNoViolations()
+
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Production Kafka')
+      await waitFor(() => expect(screen.queryByText('Server name / ID is required')).not.toBeInTheDocument())
+      await user.type(screen.getByRole('textbox', { name: 'Bootstrap servers' }), 'broker.example.com:9092')
+      await waitFor(() =>
+        expect(screen.queryByText('At least one bootstrap server is required')).not.toBeInTheDocument()
+      )
+      checkbox.focus()
+      await user.keyboard('[Space]')
+      await waitFor(() => expect(checkbox).toBeValid())
+      expect(checkbox).toBeChecked()
+      expect(screen.queryByText('Confirm that unencrypted connections are allowed')).not.toBeInTheDocument()
+      expect(checkbox).toHaveAccessibleDescription(/Anyone with network access may read or modify traffic/)
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.getByTestId('credential-selector')).toBeInTheDocument()
+    })
+
+    it('saves the broker list from the credential step', async () => {
+      const { createAsyncMutate } = mockMutations()
+      const user = userEvent.setup()
+      render(<IntegrationForm />, { wrapper })
+
+      await advanceKafkaToStep2(user)
+      await user.click(screen.getByTestId('select-credential'))
+      await user.click(screen.getByRole('button', { name: 'Save integration' }))
+
+      await waitFor(() => {
+        expect(createAsyncMutate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            body: expect.objectContaining({
+              integration_type: IntegrationTypeEnum.KAFKA,
+              configuration: expect.objectContaining({
+                integration_type: 'kafka',
+                bootstrap_servers: ['broker.example.com:9093'],
+                sasl_mechanism: 'SCRAM-SHA-256',
+                allow_http: false,
+              }) as Record<string, unknown>,
+            }) as Record<string, unknown>,
+          })
+        )
+      })
+    })
+
+    it('offers a client identity with SSL and saves the selected health check credential', async () => {
+      const user = userEvent.setup()
+      const { createAsyncMutate } = mockMutations()
+      render(<IntegrationForm />, { wrapper })
+      await selectKafka(user)
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Production Kafka')
+      await user.type(screen.getByRole('textbox', { name: 'Bootstrap servers' }), 'broker.example.com:9093')
+      await user.click(screen.getByRole('button', { name: 'Security protocol' }))
+      await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+
+      expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
+      const credential = within(screen.getByTestId('credential-selector'))
+      expect(credential.getByText('TLS mode: Server-only TLS')).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Select client identity' }))
+      expect(credential.getByText('TLS mode: Mutual TLS')).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Save integration' }))
+
+      await waitFor(() => expect(createAsyncMutate).toHaveBeenCalledOnce())
+      const request = createAsyncMutate.mock.calls[0]?.[0] as unknown
+      expect(request).toHaveProperty('body.management_credential_id', 'cred-mtls')
+      expect(request).toHaveProperty('body.configuration.security_protocol', 'SSL')
+    })
+
+    it('shows how to enable TLS verification and blocks testing and saving with a client identity', async () => {
+      const user = userEvent.setup()
+      render(<IntegrationForm />, { wrapper })
+      await selectKafka(user)
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Production Kafka')
+      await user.type(screen.getByRole('textbox', { name: 'Bootstrap servers' }), 'broker.example.com:9093')
+      await user.click(screen.getByRole('button', { name: 'Security protocol' }))
+      await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
+      await user.click(screen.getByRole('button', { name: 'Security' }))
+      await user.click(screen.getByRole('checkbox', { name: 'Disable TLS certificate verification' }))
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: 'Select client identity' }))
+
+      expect(
+        within(screen.getByTestId('credential-selector')).getByText(
+          'Go back to Integration details, open Security, and clear Disable TLS certificate verification to use an mTLS Client Identity.'
+        )
+      ).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Test connection' })).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByRole('button', { name: 'Save integration' })).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('shows a validation alert when bootstrap servers are cleared before save', async () => {
+      mockMutations()
+      const user = userEvent.setup()
+      render(<IntegrationForm />, { wrapper })
+
+      await advanceKafkaToStep2(user)
+      await user.click(screen.getByTestId('select-credential'))
+      await user.click(screen.getByRole('button', { name: 'Back' }))
+      await user.clear(screen.getByRole('textbox', { name: 'Bootstrap servers' }))
+      await user.click(screen.getByRole('button', { name: 'Health check credential' }))
+      await user.click(screen.getByRole('button', { name: 'Save integration' }))
+
+      await waitFor(() => {
+        expect(screen.getByText('Unable to save integration')).toBeInTheDocument()
+        expect(screen.getByText('At least one bootstrap server is required')).toBeInTheDocument()
       })
     })
   })

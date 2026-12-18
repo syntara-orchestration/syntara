@@ -1,4 +1,4 @@
-import type { IntegrationsAPI } from '@syntara/contracts'
+import { IntegrationTypeEnum } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -10,9 +10,8 @@ import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 
 import { OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY } from './form/useOpenShiftIntegrationExists'
+import type { IntegrationRead } from './integrationTypes'
 import { isExecutionPlaneInfrastructure } from './integrationUtils'
-
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 export function useIntegrationActions(refetch: () => Promise<unknown>) {
   const navigate = useNavigate()
@@ -27,17 +26,27 @@ export function useIntegrationActions(refetch: () => Promise<unknown>) {
     'post',
     '/integrations/{integration_id}/validate'
   )
+  const { mutate: validateKafkaIntegration } = integrationsClient.useMutation(
+    'post',
+    '/kafka_integrations/{integration_id}/validate'
+  )
   const { mutate: deleteIntegration } = integrationsClient.useMutation('delete', '/integrations/{integration_id}')
+  const { mutate: patchKafkaIntegration } = integrationsClient.useMutation(
+    'patch',
+    '/kafka_integrations/{integration_id}'
+  )
   const { mutate: patchIntegration } = integrationsClient.useMutation('patch', '/integrations/{integration_id}')
 
   function handleValidate() {
     const item = validateDialog.item
     if (!item?.id) return
 
-    validateIntegration(
+    const validate =
+      item.integration_type === IntegrationTypeEnum.KAFKA ? validateKafkaIntegration : validateIntegration
+    validate(
       { params: { path: { integration_id: item.id } } },
       {
-        onSuccess: (result) => {
+        onSuccess: (result: { success: boolean; error?: string | null }) => {
           showAlert({
             title: result.success ? 'Validation successful' : 'Validation failed',
             description: result.success
@@ -103,7 +112,8 @@ export function useIntegrationActions(refetch: () => Promise<unknown>) {
       return
     }
 
-    patchIntegration(
+    const patch = integration.integration_type === IntegrationTypeEnum.KAFKA ? patchKafkaIntegration : patchIntegration
+    patch(
       {
         params: { path: { integration_id: integration.id } },
         body: { enabled: true },
@@ -126,7 +136,8 @@ export function useIntegrationActions(refetch: () => Promise<unknown>) {
     const item = disableDialog.item
     if (!item?.id) return
 
-    patchIntegration(
+    const patch = item.integration_type === IntegrationTypeEnum.KAFKA ? patchKafkaIntegration : patchIntegration
+    patch(
       {
         params: { path: { integration_id: item.id } },
         body: { enabled: false },

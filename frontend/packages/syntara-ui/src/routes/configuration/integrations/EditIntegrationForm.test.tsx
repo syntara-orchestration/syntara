@@ -6,10 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { integrationsClient } from '../../../client'
+import { FormFieldError } from '../../../components/FormFieldError'
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 
 import { EditIntegrationForm } from './EditIntegrationForm'
 import { EXECUTION_PLANE_SCOPE_HELP } from './integrationFieldHelpText'
+import { useKafkaCredentialType } from './useKafkaCredentialType'
+
+vi.mock('./useKafkaCredentialType', () => ({ useKafkaCredentialType: vi.fn() }))
 
 vi.mock('../../../client', () => ({
   integrationsClient: {
@@ -45,6 +49,7 @@ vi.mock('./useProjectAssignmentSync', () => ({
 }))
 
 const mockNavigate = vi.fn()
+let mockPathname = '/configuration/integrations/int-1/edit'
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
@@ -54,6 +59,8 @@ vi.mock('@tanstack/react-router', async () => {
     Link: MockLink,
     createLink: mockCreateLink,
     useNavigate: () => mockNavigate,
+    useRouterState: (options: { select: (state: { location: { pathname: string } }) => unknown }) =>
+      options.select({ location: { pathname: mockPathname } }),
     useParams: vi.fn(() => ({ integrationId: 'int-1' })),
   }
 })
@@ -64,14 +71,19 @@ vi.mock('../../builder/components/CredentialSelector', () => ({
     fieldId,
     onChange,
     value,
+    hint,
+    errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
     value?: string
+    hint?: string
+    errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
       <input id={fieldId} aria-label={label} readOnly value={value ?? ''} />
+      {errorMessage ? <FormFieldError message={errorMessage} /> : hint}
       <button data-testid="select-credential" onClick={() => onChange?.('cred-123')}>
         Select credential
       </button>
@@ -210,7 +222,7 @@ function setupMutationMocks(patchMutateAsync?: ReturnType<typeof vi.fn>, discove
   const patchAsync = patchMutateAsync ?? vi.fn().mockResolvedValue({})
   const discover = discoverMutate ?? vi.fn()
   vi.mocked(integrationsClient.useMutation).mockImplementation((_method: string, path: string) => {
-    if (path === '/integrations/discover') {
+    if (path === '/integrations/discover' || path === '/kafka_integrations/discover') {
       return { mutate: discover, mutateAsync: discover, isPending: false, isError: false } as never
     }
     return { mutate: vi.fn(), mutateAsync: patchAsync, isPending: false, isError: false } as never
@@ -221,6 +233,10 @@ function setupMutationMocks(patchMutateAsync?: ReturnType<typeof vi.fn>, discove
 describe('EditIntegrationForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useKafkaCredentialType).mockImplementation((id) =>
+      id === 'cred-mtls' ? 'mTLS Client Identity' : undefined
+    )
+    mockPathname = '/configuration/integrations/int-1/edit'
     setupMocks()
     setupMutationMocks()
   })
@@ -797,6 +813,167 @@ describe('EditIntegrationForm', () => {
       render(<EditIntegrationForm />, { wrapper })
 
       expect(screen.getByRole('textbox', { name: /api url/i })).toHaveValue('')
+    })
+  })
+
+  describe('Kafka', () => {
+    const mockKafkaIntegration = {
+      ...mockIntegration,
+      id: 'int-kafka',
+      name: 'Production Kafka',
+      description: 'Brokers',
+      integration_type: 'kafka',
+      configuration: {
+        integration_type: 'kafka',
+        bootstrap_servers: ['broker.example.com:9093', 'other.example.com:9092'],
+        sasl_mechanism: 'SCRAM-SHA-512',
+        allow_http: false,
+        insecure_skip_tls_verify: true,
+        ca_certificate: null,
+      },
+    }
+
+    beforeEach(() => {
+      mockPathname = '/configuration/integrations/kafka/int-kafka-1/edit'
+      setupMocks({ integration: mockKafkaIntegration })
+    })
+
+    it('shows bootstrap servers from configuration and hides the API URL', () => {
+      render(<EditIntegrationForm />, { wrapper })
+
+      expect(screen.getByText('Kafka')).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Production Kafka')
+      expect(screen.getByRole('textbox', { name: 'Bootstrap servers' })).toHaveValue(
+        'broker.example.com:9093\nother.example.com:9092'
+      )
+      expect(screen.getByText('SCRAM-SHA-512')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: /api url/i })).not.toBeInTheDocument()
+      expect(screen.getByText(/This credential is used for integration connection checks/i)).toBeInTheDocument()
+    })
+
+    it('hides Allow HTTP so the connection stays SASL_SSL', async () => {
+      const user = userEvent.setup()
+      render(<EditIntegrationForm />, { wrapper })
+
+      await user.click(screen.getByText('Security'))
+
+      expect(screen.queryByRole('checkbox', { name: /allow http connections/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('checkbox', { name: /disable tls certificate verification/i })).toBeChecked()
+    })
+
+    it('requires a credential before the connection can be tested', async () => {
+      const user = userEvent.setup()
+      render(<EditIntegrationForm />, { wrapper })
+
+      expect(screen.getByRole('button', { name: 'Test connection' })).toHaveAttribute('aria-disabled', 'true')
+
+      await user.click(screen.getByTestId('select-credential'))
+
+      expect(screen.getByRole('button', { name: 'Test connection' })).not.toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('keeps the identity selected and blocks saving until broker verification is enabled', async () => {
+      const user = userEvent.setup()
+      const { patchMutate } = setupMutationMocks()
+      setupMocks({
+        integration: {
+          ...mockKafkaIntegration,
+          management_credential_id: 'cred-mtls',
+          configuration: { ...mockKafkaIntegration.configuration, security_protocol: 'SSL' },
+        },
+      })
+      render(<EditIntegrationForm />, { wrapper })
+
+      const save = screen.getByRole('button', { name: 'Save integration' })
+      const testConnection = screen.getByRole('button', { name: 'Test connection' })
+      expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
+      expect(screen.getByRole('textbox', { name: 'Health check credential' })).toHaveValue('cred-mtls')
+      expect(screen.getByText('Turn on TLS certificate verification to use an mTLS Client Identity.')).toBeVisible()
+      expect(screen.queryByText('TLS mode: Mutual TLS')).not.toBeInTheDocument()
+      expect(save).toHaveAttribute('aria-disabled', 'true')
+      expect(testConnection).toHaveAttribute('aria-disabled', 'true')
+      await user.click(save)
+      expect(patchMutate).not.toHaveBeenCalled()
+
+      await user.click(screen.getByText('Security'))
+      await user.click(screen.getByRole('checkbox', { name: 'Disable TLS certificate verification' }))
+
+      expect(screen.getByText('TLS mode: Mutual TLS')).toBeVisible()
+      expect(save).not.toHaveAttribute('aria-disabled', 'true')
+      expect(testConnection).not.toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('saves the broker list and the selected SASL mechanism', async () => {
+      const { patchMutate } = setupMutationMocks()
+      const user = userEvent.setup()
+      render(<EditIntegrationForm />, { wrapper })
+
+      await user.click(screen.getByText('SCRAM-SHA-512'))
+      await user.click(screen.getByRole('option', { name: 'PLAIN' }))
+      await user.click(screen.getByRole('button', { name: 'Save integration' }))
+
+      await waitFor(() => {
+        expect(patchMutate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            body: expect.objectContaining({
+              configuration: {
+                integration_type: 'kafka',
+                bootstrap_servers: ['broker.example.com:9093', 'other.example.com:9092'],
+                sasl_mechanism: 'PLAIN',
+                security_protocol: 'SASL_SSL',
+                allow_plaintext: false,
+                allow_http: false,
+                insecure_skip_tls_verify: true,
+                ca_certificate: null,
+              },
+            }) as Record<string, unknown>,
+          })
+        )
+      })
+    })
+
+    it('shows the bootstrap validation error and does not save', async () => {
+      const { patchMutate } = setupMutationMocks()
+      const user = userEvent.setup()
+      render(<EditIntegrationForm />, { wrapper })
+
+      await user.clear(screen.getByRole('textbox', { name: 'Bootstrap servers' }))
+      await user.click(screen.getByRole('button', { name: 'Save integration' }))
+
+      await waitFor(() => {
+        expect(screen.getByText('At least one bootstrap server is required')).toBeInTheDocument()
+      })
+      expect(patchMutate).not.toHaveBeenCalled()
+    })
+
+    it('starts from an empty broker list when configuration is missing', () => {
+      setupMocks({
+        integration: {
+          ...mockKafkaIntegration,
+          configuration: undefined,
+        },
+      })
+      render(<EditIntegrationForm />, { wrapper })
+
+      expect(screen.getByRole('textbox', { name: 'Bootstrap servers' })).toHaveValue('')
+      expect(screen.getByText('SCRAM-SHA-256')).toBeInTheDocument()
+    })
+
+    it('ignores a bootstrap value that is not a list and falls back when SASL is blank', () => {
+      setupMocks({
+        integration: {
+          ...mockKafkaIntegration,
+          configuration: {
+            integration_type: 'kafka',
+            bootstrap_servers: 'broker.example.com:9093',
+            sasl_mechanism: '',
+          },
+        },
+      })
+      render(<EditIntegrationForm />, { wrapper })
+
+      expect(screen.getByRole('textbox', { name: 'Bootstrap servers' })).toHaveValue('')
+      expect(screen.getByText('SCRAM-SHA-256')).toBeInTheDocument()
     })
   })
 

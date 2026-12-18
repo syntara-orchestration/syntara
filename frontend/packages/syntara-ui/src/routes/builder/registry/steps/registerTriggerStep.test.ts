@@ -1,3 +1,4 @@
+import { RhUiDataSourceIcon } from '@patternfly/react-icons'
 import { TriggerTypeEnum } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,11 +86,16 @@ describe('registerTriggerStep', () => {
     expect(registration?.keywords).toEqual(expect.arrayContaining(['start', 'manual', 'schedule', 'event', 'webhook']))
   })
 
-  it('includes five subtypes: manual, scheduled, webhook, EDA, and form', () => {
+  it('includes every trigger subtype: Kafka Subscribe, manual, scheduled, webhook, EDA, and form', () => {
     registerTriggerStep()
 
     const registration = StepRegistry.get(RegistryStepId.TRIGGER)
-    expect(registration?.subtypes).toHaveLength(5)
+    expect(registration?.subtypes).toHaveLength(6)
+
+    const kafka = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_KAFKA)
+    expect(kafka?.label).toBe('Kafka Subscribe trigger')
+    expect(kafka?.icon).toBe(RhUiDataSourceIcon)
+    expect(kafka?.initialData).toEqual({ triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE })
 
     const manual = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_MANUAL)
     expect(manual).toBeDefined()
@@ -145,6 +151,28 @@ describe('registerTriggerStep', () => {
       })
     )
     expect(mockAddTrigger).toHaveBeenCalled()
+    expect(onSuccess).toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('creates Kafka Subscribe with flat backend parameters and no account binding', () => {
+    const addTrigger = vi.fn()
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({ addTrigger } as never)
+    registerTriggerStep()
+    const onSuccess = vi.fn()
+    const onError = vi.fn()
+    StepRegistry.get(RegistryStepId.TRIGGER)?.onSubmit(
+      {
+        name: 'Orders',
+        triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE,
+        integrationId: '11111111-1111-4111-8111-111111111111',
+        runtimeCredentialId: '22222222-2222-4222-8222-222222222222',
+        topic: 'orders',
+      },
+      onSuccess,
+      onError
+    )
+    expect(addTrigger).toHaveBeenCalledWith(expect.objectContaining({ type: TriggerTypeEnum.EVENT_SUBSCRIBE }))
     expect(onSuccess).toHaveBeenCalled()
     expect(onError).not.toHaveBeenCalled()
   })

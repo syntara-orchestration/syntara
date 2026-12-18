@@ -1,19 +1,21 @@
 import type { UseFormSetError } from 'react-hook-form'
 
-import type { Credential, CredentialType } from '../credentialConstants'
+import { MTLS_CLIENT_IDENTITY_TYPE_NAME, type Credential, type CredentialType } from '../credentialConstants'
 
 import type { CredentialFormData } from './credentialFormSchema'
 import {
   buildEditInputs,
   getTypeInputs,
   getVisibleFields,
+  prepareMtlsInputs,
+  setMtlsCredentialError,
   stripHiddenGroupFields,
   validateAllDynamicFields,
   type TypeInputs,
 } from './credentialFormUtils'
 import type { FieldDefinition } from './DynamicFieldRenderer'
 
-type SubmitCredentialFormModalParams = {
+type ValidateCredentialFormModalInputsParams = {
   formData: CredentialFormData
   allTypes: CredentialType[]
   typeInputs: TypeInputs | null
@@ -22,8 +24,13 @@ type SubmitCredentialFormModalParams = {
   getValues: () => CredentialFormData
   setError: UseFormSetError<CredentialFormData>
   isEditMode: boolean
-  credentialToEdit?: Credential | null
   touchedSecrets: Set<string>
+  /** Inputs saved on the credential being edited, used to restore masked mTLS material. */
+  credentialSeedInputs?: Credential['inputs']
+}
+
+type SubmitCredentialFormModalParams = ValidateCredentialFormModalInputsParams & {
+  credentialToEdit?: Credential | null
   patchCredential: (
     variables: {
       params: { path: { credential_id: string } }
@@ -60,6 +67,56 @@ type SubmitCredentialFormModalParams = {
   handleError: (context: { title: string }) => (error: unknown) => void
 }
 
+export function validateCredentialFormModalInputs({
+  formData,
+  allTypes,
+  typeInputs,
+  visibleFields,
+  activeGroupIndex,
+  getValues,
+  setError,
+  isEditMode,
+  touchedSecrets,
+  credentialSeedInputs,
+}: ValidateCredentialFormModalInputsParams): {
+  cleanedInputs: Record<string, unknown>
+  submitTypeInputs: TypeInputs
+  submitsMtlsIdentity: boolean
+} | null {
+  const submitType = allTypes.find((t) => t.id === formData.credential_type_id)
+  const submitTypeInputs = submitType ? getTypeInputs(submitType) : typeInputs
+  const submitVisibleFields = submitTypeInputs ? getVisibleFields(submitTypeInputs, activeGroupIndex) : visibleFields
+  const latestInputs = getValues().inputs ?? formData.inputs ?? {}
+
+  if (!submitTypeInputs) {
+    setError('credential_type_id', { message: 'Credential type is required' })
+    return null
+  }
+
+  const submitsMtlsIdentity = submitType?.name === MTLS_CLIENT_IDENTITY_TYPE_NAME
+  const preparedInputs = submitsMtlsIdentity
+    ? prepareMtlsInputs(latestInputs, submitTypeInputs, credentialSeedInputs)
+    : latestInputs
+  if (
+    !validateAllDynamicFields(
+      {
+        typeInputs: submitTypeInputs,
+        inputs: preparedInputs,
+        visibleFields: submitVisibleFields,
+        isEditMode,
+        isMtlsIdentity: submitsMtlsIdentity,
+        touchedSecrets,
+      },
+      setError
+    )
+  ) {
+    return null
+  }
+
+  const cleanedInputs = stripHiddenGroupFields(preparedInputs, submitTypeInputs, submitVisibleFields)
+  return { cleanedInputs, submitTypeInputs, submitsMtlsIdentity }
+}
+
 export function submitCredentialFormModal({
   formData,
   allTypes,
@@ -71,6 +128,7 @@ export function submitCredentialFormModal({
   isEditMode,
   credentialToEdit,
   touchedSecrets,
+  credentialSeedInputs,
   patchCredential,
   createCredential,
   showAlert,
@@ -79,32 +137,29 @@ export function submitCredentialFormModal({
   handleClose,
   handleError,
 }: SubmitCredentialFormModalParams): void {
-  const submitType = allTypes.find((t) => t.id === formData.credential_type_id)
-  const submitTypeInputs = submitType ? getTypeInputs(submitType) : typeInputs
-  const submitVisibleFields = submitTypeInputs ? getVisibleFields(submitTypeInputs, activeGroupIndex) : visibleFields
-  const latestInputs = getValues().inputs ?? formData.inputs ?? {}
-
-  if (!submitTypeInputs) {
-    setError('credential_type_id', { message: 'Credential type is required' })
+  const submission = validateCredentialFormModalInputs({
+    formData,
+    allTypes,
+    typeInputs,
+    visibleFields,
+    activeGroupIndex,
+    getValues,
+    setError,
+    isEditMode,
+    touchedSecrets,
+    credentialSeedInputs,
+  })
+  if (!submission) {
     return
   }
-
-  if (
-    !validateAllDynamicFields(
-      {
-        typeInputs: submitTypeInputs,
-        inputs: latestInputs,
-        visibleFields: submitVisibleFields,
-        isEditMode,
-        touchedSecrets,
-      },
-      setError
-    )
-  ) {
-    return
+  const { cleanedInputs, submitTypeInputs, submitsMtlsIdentity } = submission
+  const reportSaveError = handleError({
+    title: isEditMode ? 'Failed to update credential' : 'Failed to create credential',
+  })
+  const onSaveError = (error: unknown) => {
+    if (submitsMtlsIdentity && setMtlsCredentialError(error, setError)) return
+    reportSaveError(error)
   }
-
-  const cleanedInputs = stripHiddenGroupFields(latestInputs, submitTypeInputs, submitVisibleFields)
 
   if (isEditMode && credentialToEdit) {
     patchCredential(
@@ -113,7 +168,7 @@ export function submitCredentialFormModal({
         body: {
           name: formData.name,
           description: formData.description || null,
-          inputs: buildEditInputs(cleanedInputs, submitTypeInputs, touchedSecrets),
+          inputs: buildEditInputs(cleanedInputs, submitTypeInputs, touchedSecrets, submitsMtlsIdentity),
         },
       },
       {
@@ -122,7 +177,7 @@ export function submitCredentialFormModal({
           onSuccess?.()
           handleClose()
         },
-        onError: handleError({ title: 'Failed to update credential' }),
+        onError: onSaveError,
       }
     )
     return
@@ -147,7 +202,7 @@ export function submitCredentialFormModal({
         onSuccess?.()
         handleClose()
       },
-      onError: handleError({ title: 'Failed to create credential' }),
+      onError: onSaveError,
     }
   )
 }

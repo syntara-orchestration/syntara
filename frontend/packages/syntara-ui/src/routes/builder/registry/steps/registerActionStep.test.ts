@@ -46,7 +46,9 @@ describe('registerActionStep', () => {
     expect(registration?.id).toBe(RegistryStepId.ACTION)
     expect(registration?.label).toBe('Action')
     expect(registration?.category).toBe('action')
-    expect(registration?.description).toBe('Execute scripts or make API calls')
+    expect(registration?.description).toBe(
+      'Run scripts, make API calls, invoke another published workflow, or publish messages to Kafka.'
+    )
   })
 
   it('registers with correct order', () => {

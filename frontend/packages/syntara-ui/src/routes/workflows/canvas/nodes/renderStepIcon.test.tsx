@@ -105,6 +105,16 @@ describe('renderStepIcon', () => {
     expect(iconWrapper.style.color).toBe('')
   })
 
+  it('applies the provided action accent to the Kafka Publish icon', () => {
+    const token = 'var(--pf-t--global--color--brand--default)'
+    const view = renderStepIcon(MockIcon, RegistryStepId.ACTION_KAFKA, 'list', token)
+    render(<>{view}</>)
+
+    const iconWrapper = screen.getByTestId('step-icon-wrapper')
+    expect(iconWrapper.style.color).toBe(token)
+    expect(iconWrapper.style.getPropertyValue('--pf-v6-c-icon__content--Color')).toBe(token)
+  })
+
   it('uses canvas variant by default (md size)', () => {
     const view = renderStepIcon(MockIcon, 'test-node')
     render(<>{view}</>)
