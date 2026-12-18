@@ -1,12 +1,10 @@
 /**
- * E2E Tests (AAP-72719): Workflow Execution Tests
+ * E2E tests for workflow execution and run history.
  *
- * Objective: Verify that the workflow executions.
+ * Objective: Cover single-step execution and run-history inspection.
  *
  * Critical paths covered:
  * - Test Single Step from Canvas
- * - Live View of Running Execution
- * - Failed Node Error Details
  * - Run History Node I/O Inspection
  */
 import { test, expect } from '../fixtures'
@@ -93,91 +91,6 @@ test.describe.skip('Test Single Step from Canvas', () => {
       app.getByRole('row', { name: /Say Goodbye/i }).getByRole('gridcell', { name: /Successful/i })
     ).toBeVisible({ timeout: 15_000 })
   })
-})
-
-// Skipped: real-time step status assertion times out — depends on WebSocket updates and execution engine timing
-test.skip('running execution displays real-time per-step status on the canvas', async ({ app }) => {
-  const workflowName = buildUniqueName('e2e-node-live-status')
-
-  const { id: workflowId } = await createWorkflowViaApi({
-    app,
-    name: workflowName,
-    triggers: [{ id: 'trigger_manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-    nodes: [
-      {
-        id: 'hello_node',
-        type: 'script_python',
-        name: 'Say Hello',
-        parameters: { code: 'import time\ntime.sleep(1)\nprint("hello")' },
-      },
-      {
-        id: 'goodbye_node',
-        type: 'script_python',
-        name: 'Say Goodbye',
-        parameters: { code: 'import time\ntime.sleep(3)\nprint("goodbye")' },
-      },
-    ],
-    edges: [
-      { from: 'trigger_manual', to: 'hello_node' },
-      { from: 'hello_node', to: 'goodbye_node' },
-    ],
-  })
-
-  try {
-    await openBuilderById(app, workflowId)
-
-    await app.getByRole('button', { name: 'Run' }).click()
-    await expect(app.getByRole('heading', { name: /Run/i })).toBeVisible({ timeout: 15_000 })
-    await app.getByRole('button', { name: 'Run now' }).click()
-
-    await expect(app.getByRole('heading', { name: workflowName })).toBeVisible({ timeout: 15_000 })
-
-    const goodbyeNode = app.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: 'Say Goodbye' })
-    await expect(goodbyeNode.getByLabel('Running')).toBeVisible({ timeout: 15_000 })
-    await expect(goodbyeNode.getByLabel('Success')).toBeVisible({ timeout: 15_000 })
-  } finally {
-    await deleteWorkflowViaApi(app, workflowId)
-  }
-})
-
-// Skipped: failed step error details assertion times out — depends on execution engine completing and error propagation
-test.skip('failed step details including error messages are displayed', async ({ app }) => {
-  const workflowName = buildUniqueName('e2e-failed-node')
-
-  const { id: workflowId } = await createWorkflowViaApi({
-    app,
-    name: workflowName,
-    triggers: [{ id: 'trigger_manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-    nodes: [
-      {
-        id: 'failing_node',
-        type: 'script_python',
-        name: 'Failing Node',
-        parameters: { code: 'raise Exception("Node configured to fail.")' },
-      },
-    ],
-    edges: [{ from: 'trigger_manual', to: 'failing_node' }],
-  })
-
-  try {
-    await openBuilderById(app, workflowId)
-
-    await app.getByRole('button', { name: 'Run' }).click()
-    await expect(app.getByRole('heading', { name: /Run/i })).toBeVisible({ timeout: 15_000 })
-    await app.getByRole('button', { name: 'Run now' }).click()
-
-    const failingNode = app.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: 'Failing Node' })
-    await expect(failingNode.getByLabel('Error')).toBeVisible({ timeout: 15_000 })
-    await failingNode.click()
-    await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: 15_000 })
-
-    await app.getByRole('tab', { name: 'Details' }).click()
-    await expect(app.getByRole('tab', { name: 'Details', selected: true })).toBeVisible({ timeout: 15_000 })
-    await expect(app.getByText('"error": "Script failed with exit code 1')).toBeVisible({ timeout: 15_000 })
-    await expect(app.getByText('"status": "failed"')).toBeVisible({ timeout: 15_000 })
-  } finally {
-    await deleteWorkflowViaApi(app, workflowId)
-  }
 })
 
 // Skipped: per-step I/O inspection times out — depends on execution engine completing and run history data availability

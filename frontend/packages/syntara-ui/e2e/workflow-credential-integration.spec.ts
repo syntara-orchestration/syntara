@@ -191,37 +191,6 @@ test.describe('Inline Credential Creation', () => {
     await expect(modal.getByRole('button', { name: 'Credential type', exact: true })).toBeEnabled()
   })
 
-  test.skip('create credential inline and auto-select', async ({ app }) => {
-    const credName = buildUniqueName('e2e-inline-cred')
-
-    try {
-      // Arrange
-      await navigateToApiActionForm(app)
-      await app.getByRole('button', { name: 'Authentication credential', exact: true }).click()
-      await app.getByRole('option', { name: /Create new credential/ }).click()
-
-      // Act - Fill and submit the inline creation form
-      const modal = app.getByRole('dialog', { name: 'Create credential' })
-      await modal.getByRole('textbox', { name: 'Credential name' }).fill(credName)
-      // The pre-selected type is HTTP Bearer Token (first compatible type for API action)
-      await expect(modal.getByRole('textbox', { name: 'Token' })).toBeVisible()
-      await modal.getByRole('textbox', { name: 'Token' }).fill('inline-test-token')
-
-      // Wait for both the POST (create) and the GET (refetch) to complete
-      const credentialsRefetched = app.waitForResponse(
-        (resp) => resp.url().includes('/credentials') && resp.request().method() === 'GET' && resp.status() === 200
-      )
-      await modal.getByRole('button', { name: 'Create credential' }).click()
-
-      // Assert - Success and auto-selected (wait for refetch so the toggle label updates)
-      await expect(app.getByText('Credential created')).toBeVisible()
-      await credentialsRefetched
-      await expect(app.getByRole('button', { name: 'Authentication credential', exact: true })).toContainText(credName)
-    } finally {
-      await deleteCredentialByName(app, credName)
-    }
-  })
-
   test('cancel inline creation closes modal', async ({ app }) => {
     // Arrange
     await navigateToApiActionForm(app)

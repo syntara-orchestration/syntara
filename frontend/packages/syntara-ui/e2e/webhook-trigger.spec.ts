@@ -1,17 +1,11 @@
 /**
- * E2E Tests: Webhook (API) Trigger
+ * E2E Tests: Webhook (API) Trigger Form
  *
  * Critical paths covered:
- * - Creating a workflow with a webhook trigger and saving it
  * - Webhook URL preview updates dynamically as the path is typed
- * - Form validation: empty path, invalid characters
- * - Path normalization (leading slash stripped, lowercased)
- * - Canvas rendering: correct label and detail text for webhook triggers
- *
- * Edge cases:
- * - Empty webhook path rejected with validation error
- * - Invalid characters rejected with descriptive error
- * - Leading slashes and mixed case are normalized on submit
+ * - Selecting a global account for a project workflow
+ * - Creating a workflow without a path and normalizing paths on submit
+ * - Form validation rejects invalid path characters with descriptive errors
  */
 
 import { test, expect, toAppUrl } from './fixtures'
@@ -29,59 +23,6 @@ import {
 import { apiRequest, createServiceAccountViaApi, deleteServiceAccountViaApi, ensureProject } from './utils/api'
 
 test.describe('Webhook Trigger', () => {
-  test.skip('user creates a workflow with webhook trigger and saves it', async ({ app }) => {
-    const workflowName = buildUniqueName('e2e-webhook')
-    const webhookPath = 'jira-updates'
-
-    const project = await ensureProject(app)
-    const sa = await createServiceAccountViaApi(app, buildUniqueName('sa-webhook'))
-    await app.goto(toAppUrl('/workflow-builder/new'))
-
-    try {
-      // Add webhook trigger
-      await addWebhookTrigger(app, 'Jira Webhook', webhookPath, sa.name)
-
-      // Add a connected script action
-      const panel = await clickAddConnectedStep(app)
-      await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
-      await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Process payload')
-      await fillCodeEditor(app, { value: 'print("processing webhook")' })
-      await app.getByRole('button', { name: 'Create' }).click()
-      await closeStepEditorPanel(app)
-
-      // Save workflow (select project right before save)
-      // Pin the workflow to the service account's own project. `ensureProject`
-      // puts the account in `default`, but an unnamed `selectProjectIfRequired`
-      // picks whichever project the dropdown lists first — and the backend
-      // rejects the save with "Service account(s) not found in this project"
-      // whenever those differ. The weak URL guard used to hide that 422.
-      await selectProjectIfRequired(app, project?.name)
-      await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await clickSaveAndWait(app)
-
-      // Verify workflow appears in list
-      await app.goto(toAppUrl('/workflows'))
-      await app.getByPlaceholder('Filter by name').fill(workflowName)
-      await app.getByRole('button', { name: 'Apply filter' }).click()
-      await expect(app.getByRole('link', { name: workflowName, exact: true })).toBeVisible()
-
-      // Reopen workflow and verify trigger persists on canvas
-      await app.getByRole('link', { name: workflowName, exact: true }).click()
-      await expect(
-        app.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: 'Webhook' })
-      ).toBeVisible({ timeout: 15_000 })
-
-      const triggerNode = app
-        .locator('[role="group"][aria-roledescription="node"]')
-        .filter({ hasText: `Webhook: /${webhookPath}` })
-      await expect(triggerNode).toBeVisible({ timeout: 5_000 })
-    } finally {
-      await deleteWorkflow(app, workflowName)
-      await deleteServiceAccountViaApi(app, sa.id)
-    }
-  })
-
   test('webhook form shows URL preview that updates with path input', async ({ app }) => {
     await app.goto(toAppUrl('/workflow-builder/new'))
 
@@ -206,52 +147,6 @@ test.describe('Webhook Trigger', () => {
         .locator('[role="group"][aria-roledescription="node"]')
         .filter({ hasText: 'Webhook: /jira-updates' })
       await expect(triggerNode).toBeVisible({ timeout: 5_000 })
-    } finally {
-      await deleteWorkflow(app, workflowName)
-      await deleteServiceAccountViaApi(app, sa.id)
-    }
-  })
-
-  test.skip('webhook trigger displays correctly on canvas', async ({ app }) => {
-    const workflowName = buildUniqueName('e2e-webhook-canvas')
-    const webhookPath = 'api-v2-events'
-
-    const project = await ensureProject(app)
-    const sa = await createServiceAccountViaApi(app, buildUniqueName('sa-webhook'))
-    await app.goto(toAppUrl('/workflow-builder/new'))
-
-    try {
-      // Add webhook trigger
-      await addWebhookTrigger(app, 'Events Webhook', webhookPath, sa.name)
-
-      // Add a connected action so workflow can be saved
-      const panel = await clickAddConnectedStep(app)
-      await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
-      await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Handle event')
-      await fillCodeEditor(app, { value: 'print("event")' })
-      await app.getByRole('button', { name: 'Create' }).click()
-      await closeStepEditorPanel(app)
-
-      // Save workflow
-      // Pin the workflow to the service account's own project. `ensureProject`
-      // puts the account in `default`, but an unnamed `selectProjectIfRequired`
-      // picks whichever project the dropdown lists first — and the backend
-      // rejects the save with "Service account(s) not found in this project"
-      // whenever those differ. The weak URL guard used to hide that 422.
-      await selectProjectIfRequired(app, project?.name)
-      await app.getByPlaceholder('Workflow name').fill(workflowName)
-      await clickSaveAndWait(app)
-
-      // Verify trigger node on canvas shows webhook path detail
-      const triggerNode = app
-        .locator('[role="group"][aria-roledescription="node"]')
-        .filter({ hasText: `Webhook: /${webhookPath}` })
-      await expect(triggerNode).toBeVisible({ timeout: 5_000 })
-
-      // Click the trigger node to verify details panel opens
-      await triggerNode.click()
-      await expect(app.getByRole('heading', { name: 'Output', exact: true })).toBeVisible({ timeout: 10_000 })
     } finally {
       await deleteWorkflow(app, workflowName)
       await deleteServiceAccountViaApi(app, sa.id)

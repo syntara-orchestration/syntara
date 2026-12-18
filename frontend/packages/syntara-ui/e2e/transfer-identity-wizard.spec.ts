@@ -106,23 +106,6 @@ test.describe('Transfer Identity Wizard (AAP-75585)', () => {
     }
   })
 
-  test.skip('wizard opens from identities tab with correct title', async ({ app }) => {
-    expect(targetUserId && providerId, 'Backend seeding failed — user or identity provider not created').toBeTruthy()
-
-    await app.goto(toAppUrl(`${ACCESS_URL}/${targetUserId}/identities`))
-
-    const transferButton = app.getByRole('button', { name: 'Transfer identity' })
-    await expect(transferButton).toBeVisible({ timeout: 15_000 })
-    await transferButton.click()
-
-    await expect(
-      app.getByRole('heading', { level: 1, name: new RegExp(`Transfer identity to ${prefix}-target`) })
-    ).toBeVisible({ timeout: 10_000 })
-
-    const wizardNav = app.getByRole('navigation', { name: 'Wizard steps' })
-    await expect(wizardNav).toBeVisible()
-  })
-
   test('cancel navigates back to identities tab', async ({ app }) => {
     expect(targetUserId, 'Backend seeding failed').toBeTruthy()
 
