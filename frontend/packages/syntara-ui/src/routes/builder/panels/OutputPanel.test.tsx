@@ -375,15 +375,24 @@ describe('OutputPanel', () => {
       const user = userEvent.setup()
       const nodeId = 'script-node'
 
-      // Mock workflow store to return a script activity
-      vi.mocked(useWorkflowStore).mockReturnValue([
-        {
-          id: nodeId,
-          type: 'script_python',
-          name: 'Test Script',
-          config: {},
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: {
+            activities: [
+              {
+                id: nodeId,
+                type: 'script_python',
+                name: 'Test Script',
+                config: {},
+                parameters: {},
+              },
+            ],
+          },
         },
-      ] as never)
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
 
       renderWithProviders(<OutputPanel nodeId={nodeId} />)
 
@@ -397,15 +406,24 @@ describe('OutputPanel', () => {
       const user = userEvent.setup()
       const nodeId = 'unknown-node'
 
-      // Mock workflow store to return an activity with no schema
-      vi.mocked(useWorkflowStore).mockReturnValue([
-        {
-          id: nodeId,
-          type: 'unknown_type',
-          name: 'Unknown Node',
-          config: {},
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: {
+            activities: [
+              {
+                id: nodeId,
+                type: 'unknown_type',
+                name: 'Unknown Node',
+                config: {},
+                parameters: {},
+              },
+            ],
+          },
         },
-      ] as never)
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
 
       renderWithProviders(<OutputPanel nodeId={nodeId} />)
 

@@ -14,10 +14,7 @@ function generateTemplateObject(schema: Record<string, unknown>): Record<string,
       template[key] = prop.default
       continue
     }
-    if (prop.type === undefined) {
-      continue
-    }
-    template[key] = defaultValueForType(prop)
+    template[key] = prop.type === undefined ? null : defaultValueForType(prop)
   }
   return template
 }
