@@ -5,7 +5,7 @@ Resolution chain: user → groups (GroupMembership) → role assignments
 """
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import structlog
@@ -23,6 +23,9 @@ from syntara.authz.role_conventions import (
 )
 from syntara.core.models.group import Group, user_groups
 from syntara.workflows.node_kinds import NODE_ACTION_WRITE, NODE_RESOURCE_TYPE
+
+if TYPE_CHECKING:
+    from syntara.core.models.principal import Principal
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -324,6 +327,13 @@ def _is_step_type_write_deny(statement: dict[str, Any]) -> bool:
     return statement.get("effect") == "deny" and STEP_TYPE_WRITE_FILTER in statement.get("actions", ())
 
 
+async def _get_principal(db: AsyncSession, principal_id: UUID) -> "Principal | None":
+    """Load the principal row for *principal_id*, or None when it is gone."""
+    from syntara.core.models.principal import Principal  # noqa: PLC0415
+
+    return await db.get(Principal, principal_id)
+
+
 async def _service_account_owner_user_ids(db: AsyncSession, service_account_id: UUID) -> list[UUID]:
     """Collect the users a service account acts for.
 
@@ -332,7 +342,6 @@ async def _service_account_owner_user_ids(db: AsyncSession, service_account_id: 
     and returns every user principal on the chain. The visited set keeps the
     walk finite even if ``updated_by`` links point backwards.
     """
-    from syntara.core.models.principal import Principal, PrincipalType  # noqa: PLC0415
     from syntara.service_accounts.models.service_account import ServiceAccount  # noqa: PLC0415
 
     owner_ids: list[UUID] = []
@@ -348,14 +357,29 @@ async def _service_account_owner_user_ids(db: AsyncSession, service_account_id: 
             if owner_id is None or owner_id in visited:
                 continue
             visited.add(owner_id)
-            owner_principal = await db.get(Principal, owner_id)
-            if owner_principal is None:
-                continue
-            if owner_principal.principal_type == PrincipalType.USER:
-                owner_ids.append(owner_id)
-            elif owner_principal.principal_type == PrincipalType.SERVICE_ACCOUNT:
-                queue.append(owner_id)
+            await _record_owner(db, owner_id, owner_ids, queue)
     return owner_ids
+
+
+async def _record_owner(
+    db: AsyncSession,
+    owner_id: UUID,
+    owner_user_ids: list[UUID],
+    service_account_queue: list[UUID],
+) -> None:
+    """Append a user owner to *owner_user_ids*, or queue a service-account owner.
+
+    Owners whose principal row is gone are ignored.
+    """
+    from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
+
+    owner_principal = await _get_principal(db, owner_id)
+    if owner_principal is None:
+        return
+    if owner_principal.principal_type == PrincipalType.USER:
+        owner_user_ids.append(owner_id)
+    elif owner_principal.principal_type == PrincipalType.SERVICE_ACCOUNT:
+        service_account_queue.append(owner_id)
 
 
 async def _inherit_owner_step_type_denies(
@@ -370,7 +394,15 @@ async def _inherit_owner_step_type_denies(
     so those users' ``step_type:write`` denies apply to the service account
     too. Only deny statements for that one action are inherited; allows and
     every other action stay the service account's own.
+
+    Only service accounts have owners: every other principal returns before
+    any service-account query runs.
     """
+    from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
+
+    principal = await _get_principal(db, principal_id)
+    if principal is None or principal.principal_type != PrincipalType.SERVICE_ACCOUNT:
+        return
     owner_ids = await _service_account_owner_user_ids(db, principal_id)
     for owner_id in owner_ids:
         owner_policies = await resolve_effective_policies(db, owner_id, action_filter=STEP_TYPE_WRITE_FILTER)
