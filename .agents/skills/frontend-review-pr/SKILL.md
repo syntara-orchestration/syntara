@@ -100,6 +100,9 @@ These are the issues most often flagged in real reviews of this repo and not cau
 | New `use*.ts` hook without `use*.test.ts(x)`                                                                                             | A dedicated hook test file                                                                                                                |
 | `useEffect` + `setState` for derived values                                                                                              | Compute during render or use `useMemo`                                                                                                    |
 | `useEffect` + `setValue` watching form fields                                                                                            | Move cascading resets into the field's `onChange` handler                                                                                 |
+| `useEffect` reacting to props/state to orchestrate other state the component owns (chained updates, "synchronizing" owned values)         | Move the logic into event handlers or a reducer; `useEffect` is only for synchronizing with external systems ([React docs](https://react.dev/learn/you-might-not-need-an-effect)) |
+| State machines implied by combinations of booleans, refs, or effect branches instead of enumerated states — tell-tale: an empty/absent value means two things ("still loading" vs "not found") | Model the states explicitly with `useReducer`: enumerate states (`idle \| resolving \| resolved \| notFound`) and inputs, so every situation maps to exactly one state and invalid transitions are impossible |
+| Interdependent multi-step state built from several coupled `useState`s                                                                   | Prefer `useReducer` first (see the state management preference order in §3d); `useState` only for independent single values               |
 | Hook called unconditionally but used conditionally                                                                                       | Extract to a conditionally rendered wrapper component                                                                                     |
 | Non-`RhUi*` icons (e.g. `PlusCircleIcon`)                                                                                                | `RhUiAddIcon`, `RhUiDuplicate`, etc.                                                                                                      |
 | Inline style objects (`style={{ ... }}`)                                                                                                 | CSS module classes                                                                                                                        |
@@ -122,9 +125,13 @@ These are the issues most often flagged in real reviews of this repo and not cau
 | New `type`/`interface` duplicating an existing imported type                                                                             | `type X = Y` or extend the existing type                                                                                                  |
 | `// TODO` / `// FIXME` / `// HACK` / `// XXX`                                                                                            | Do the work now, or file an issue and reference it inline (`// Inline type until #12345 adds the schema`)                                 |
 
-### 3b. Rule Bypasses (BLOCKING)
+### 3b. Suppressions and Rule Bypasses
 
-Rule bypasses are merge blockers — request changes if any appear on lines the PR **adds**. Ignore pre-existing suppressions in diff context.
+New suppressions are review triggers, not automatic blockers. Find added suppressions in the diff, inspect their comments and surrounding code, and decide whether the reason is technically sound, specific to this code and PR, and scoped as narrowly as practical. A valid exception is acceptable when the rule cannot accurately model correct behavior or a focused test setup, and restructuring would obscure or damage the implementation. Do not request removal solely because a suppression is new.
+
+Flag a suppression when its reason is missing, generic, or contradicted by the code; when the rule is protecting against a real defect; when the scope hides unrelated violations; or when a simpler correct approach is available. A linked upstream issue or reproducible example strengthens a rationale, but is not a prerequisite when the local evidence establishes the limitation. For axe rule disables, confirm that the violation is a false positive, limit the override to the affected test/surface, and retain other accessibility coverage where possible.
+
+The same review applies to new `@ts-ignore`, `@ts-expect-error`, and similar compiler/test overrides. Prefer the narrowest directive with an explanation. Keep the other patterns below (manual server-state caching, custom deep copy/URL/UUID logic) as implementation checks: inspect whether an exception is actually necessary in context rather than treating a grep match as a finding.
 
 For PR-number review:
 
@@ -149,13 +156,15 @@ git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
   | grep -iE 'eslint-disable|@ts-ignore|@ts-expect-error|enabled:\s*false'
 ```
 
-| Pattern in diff                                                                    | Why it blocks                                                            | What to do instead                                                                                              |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `eslint-disable` / `eslint-disable-next-line`                                      | Suppresses a rule instead of fixing the code                             | Fix the code. If genuinely unfixable, the reviewer (not the author) decides whether a suppression is warranted. |
-| `@ts-ignore` / `@ts-expect-error`                                                  | Hides a real type error                                                  | Fix the type, add a type guard, or update the contract                                                          |
-| `rules: { 'rule-name': { enabled: false } }` in axe                                | Disables an a11y rule to make a test pass                                | Fix the component; only disable with a linked upstream PatternFly issue proving a false positive                |
-| `useEffect` + `useState` (or manual `Promise.all`) for data TanStack Query handles | Re-implements caching, dedup, retry, and error handling                  | `useQuery` / `useMutation` / `useQueries`; `refetchInterval` for polling                                        |
-| Custom deep copy, URL parsing, UUID generation                                     | Re-implements `structuredClone`, `URL`/`URLSearchParams`, `generateUUID` | Use the native API or the existing project utility                                                              |
+These commands find candidate lines for inspection; a match alone is not a review finding.
+
+| Pattern in diff                                                                    | Review question                                                                                                               | Preferred response                                                                                                     |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `eslint-disable` / `eslint-disable-next-line`                                      | Is the rule misfiring on valid behavior, and is the exception reason accurate and narrow?                                      | Fix the code when practical; accept a justified, minimal suppression with a concrete explanation.                       |
+| `@ts-ignore` / `@ts-expect-error`                                                  | Is the type mismatch intentional and unavoidable here, and does the directive document the exact reason?                      | Prefer a type guard or contract fix; otherwise use the narrowest justified directive, usually `@ts-expect-error`.        |
+| `rules: { 'rule-name': { enabled: false } }` in axe                                | Is this a demonstrated false positive, and is the disabled rule limited to the affected test or surface?                      | Fix actual a11y defects; accept a scoped, explained false-positive workaround with other relevant coverage retained.      |
+| `useEffect` + `useState` (or manual `Promise.all`) for data TanStack Query handles | Is there a concrete lifecycle or contract need that TanStack Query cannot meet in this use case?                               | Prefer `useQuery` / `useMutation` / `useQueries`; use a custom path only when its reason is clear and specific.          |
+| Custom deep copy, URL parsing, UUID generation                                     | Is the custom implementation required by the input/runtime, or does it duplicate a standard API or project helper?             | Prefer `structuredClone`, `URL`/`URLSearchParams`, `generateUUID`, or the existing project utility when they fit.        |
 
 ### 3c. Permissions, Mocks, and PR Completeness
 
@@ -169,7 +178,6 @@ git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
 | **New API endpoints have mock handlers**        | `frontend/packages/syntara-mock-api/src/handlers.ts`; note an exception if the backend has not merged yet               |
 | **New resources have role-aware `can_i` mocks** | Responses for all 4 roles (admin, viewer, auditor, user); `useCanI` mocks include `isError: false`                      |
 | **New shared components have stories**          | `Syn*` components in `frontend/packages/syntara-ui/src/components/` have Storybook stories                              |
-| **UI PRs include screenshots**                  | Screenshots or recordings of the key states are in the PR description                                                   |
 | **Unrelated snapshot changes explained**        | Visual-regression changes for unrelated pages need an explanation                                                       |
 | **Visual regression uses stable data**          | Baselines use deterministic mock data — no timestamps, random IDs, or flaky API state                                   |
 | **No new lint warnings**                        | `npm run check` may pass while printing warnings; run `npm run lint` and flag any new warnings on changed lines       |
@@ -180,6 +188,7 @@ git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
 
 Beyond the checklists, check for:
 
+- **State management preference order** — prefer `useReducer` first for interdependent or multi-step state: enumerate the states and the inputs so every observable situation maps to exactly one state ([Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer)). Use `useState` only for independent single values. Use `useEffect` last, and only to synchronize with external systems the component does not own (network, DOM, third-party widgets, a form library's store the component drives but does not own — as in the edit-modal `reset()` pattern in section 3a) — never to orchestrate state the component owns ([Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects), [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect)). Fetch `https://react.dev/llms.txt` (see `frontend-library-references`) when in doubt.
 - **Existing patterns** — does the PR introduce a pattern that already exists in the codebase, or duplicate an existing helper?
 - **Simpler alternatives** — could a native browser API, a library feature (TanStack Query `select`/`enabled`/`refetchInterval`, react-hook-form `useFieldArray`, Zod `.transform()`), or a repo helper replace custom code?
 - **Over-engineering** — premature abstractions or unnecessary error handling.
@@ -196,11 +205,12 @@ Check that:
 
 - Critical logic is tested, following existing test patterns
 - Edge cases are covered (empty, error, filtered-with-no-results states)
+- No tautological tests — tests that cannot fail against the production code: expectations assert what the test itself set up (a mock's configured return value, a value compared against itself, re-implementing the logic under test) instead of behavior that goes through the code under test. Every assertion must be able to fail when the production code regresses
 - Test names accurately describe what is asserted
 - Refactors leave no test exercising the old code path and no previously tested branch untested
 - Tests use exact text matches where text is fixed, with repeated label strings extracted to a constant
 - No nested `it()` blocks or assertions that can never run
-- No regressions from `userEvent` back to `fireEvent`
+- Prefer `userEvent` for ordinary interactions; allow a narrowly scoped `fireEvent` when the test must construct a low-level event shape that `userEvent` cannot express, with a comment explaining the case
 - E2E tests are self-contained (create and clean up their own data in `try/finally`) when the flow needs one
 
 List any missing tests with a concrete suggestion for each.
@@ -271,8 +281,8 @@ Ask the user (or, for self-review, do it yourself with a browser MCP) to confirm
 When reviewing your own work, all of these must hold before you commit or report done:
 
 1. `npm run check` and `npm test` pass; new features have new tests
-2. Sections 3a–3c are clean for the lines you changed
-3. No new `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, or disabled axe rules
+2. Sections 3a and 3c are clean for the lines you changed; any section 3b findings are justified
+3. Every new suppression or disabled axe rule has a technically sound, specific rationale and the narrowest practical scope; no unjustified overrides
 4. No new ESLint warnings on changed lines; inspect `npm run lint` output even when `npm run check` passes
 5. UI verified in the browser for all states; WCAG 2.1 AA met
 
@@ -287,7 +297,7 @@ Report:
 1. **Scope** — commits and files reviewed
 2. **Summary** — what the PR does, in two or three sentences
 3. **Findings**, grouped by severity, each with `file:line` and a concrete fix:
-   - **Blocking** — must fix before merge (bugs, section 3b bypasses, missing gating, broken patterns)
+   - **Blocking** — must fix before merge (bugs, unjustified suppressions (section 3b), missing gating, broken patterns)
    - **Suggestion** — should fix (duplication, simpler alternatives, missing tests)
    - **Nitpick** — optional style points
 4. **Test coverage gaps**

@@ -83,7 +83,7 @@ Standards for implementing, reviewing, and refactoring frontend code using React
 ### Testing
 
 - [ ] New components have `vitest-axe` tests with `toHaveNoViolations()` -- including expanded/interactive states
-- [ ] Tests use `userEvent.setup()` -- no `fireEvent` (exception: `fireEvent.submit` when no submit button exists)
+- [ ] Tests use `userEvent.setup()` for ordinary interactions; use `fireEvent` only when a test needs a low-level event shape user-event cannot represent, and explain that need next to the call
 - [ ] Tests use accessible queries -- `getByRole` > `getByLabelText` > `getByText`; `getByTestId` only as last resort; never `querySelector`
 - [ ] Tests use `within()` to scope assertions to specific containers (dialog footer, select, form group)
 - [ ] Test names accurately describe what is asserted -- no misleading or duplicate names
@@ -96,7 +96,7 @@ Standards for implementing, reviewing, and refactoring frontend code using React
 - [ ] Enum constants from `@syntara/contracts` -- no string literals for discriminators
 - [ ] CSS module classes over inline style objects -- more DOM-efficient and cacheable
 - [ ] `RhUi*` icons for all action buttons -- not PatternFly icons like `PlusCircleIcon`
-- [ ] No `eslint-disable` or `eslint-disable-next-line` in new/modified code -- fix the code so every rule passes; pre-existing suppressions are tech debt being cleaned up
+- [ ] Any new `eslint-disable` is narrowly scoped, names only the necessary rule, and has a concrete reason showing why valid code or a focused test cannot reasonably be structured to pass the rule; do not flag it solely because it is new
 - [ ] No `// TODO` / `// FIXME` comments -- track deferred work in an issue, not code
 - [ ] All async server state uses TanStack Query (`useQuery`/`useMutation`/`useQueries`) -- no manual `useEffect` + `useState` for API calls (see .agents/skills/frontend-coding-standards/SKILL.md §30)
 - [ ] Hooks called unconditionally but used conditionally -- extract to wrapper component (see .agents/skills/frontend-coding-standards/SKILL.md §29)
