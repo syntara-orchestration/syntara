@@ -76,6 +76,7 @@ def _make_mock_db(
     *,
     idp_memberships: list[tuple[UUID, UUID]] | None = None,
     user_group_ids: set[UUID] | None = None,
+    active_provider_ids: set[UUID] | None = None,
 ) -> AsyncMock:
     """Create a mock db session.
 
@@ -108,27 +109,35 @@ def _make_mock_db(
         nonlocal call_count
         call_count += 1
         statement = args[0]
+        result = _make_empty_result()
         # Call 1: SELECT ... FOR UPDATE on User row (locking query)
-        if call_count == 1:
-            return _make_empty_result()
         if call_count == 2:
-            return mapping_result
-        if call_count == 3 and users_group is not None:
-            return users_group_result
-        if isinstance(statement, Select) and user_idp_groups in statement.get_final_froms():
+            result = mapping_result
+        elif call_count == 3 and users_group is not None:
+            result = users_group_result
+        elif isinstance(statement, Select) and "identity_providers" in str(statement).lower():
+            excluded_provider_id = statement.compile().params.get("identity_provider_id_1")
+            resolved_active_provider_ids = active_provider_ids
+            if resolved_active_provider_ids is None:
+                resolved_active_provider_ids = {provider_id for _, provider_id in idp_memberships or []}
+            result = MagicMock()
+            result.all = MagicMock(
+                return_value=[
+                    provider_id for provider_id in resolved_active_provider_ids if provider_id != excluded_provider_id
+                ]
+            )
+        elif isinstance(statement, Select) and user_idp_groups in statement.get_final_froms():
             result = MagicMock()
             idp_rows = idp_memberships or []
             result.__iter__ = MagicMock(side_effect=lambda: iter(idp_rows))
             result.all = MagicMock(return_value=idp_rows)
-            return result
-        if isinstance(statement, Select) and user_groups in statement.get_final_froms():
+        elif isinstance(statement, Select) and user_groups in statement.get_final_froms():
             result = MagicMock()
             selected_group_ids = (user_group_ids or set()) & set(statement.compile().params.get("group_id_1", []))
             user_group_rows = list(selected_group_ids)
             result.__iter__ = MagicMock(side_effect=lambda: iter(user_group_rows))
             result.all = MagicMock(return_value=user_group_rows)
-            return result
-        return _make_empty_result()
+        return result
 
     db.exec = AsyncMock(side_effect=_exec_side_effect)
     return db
@@ -335,7 +344,7 @@ class TestSyncIdpGroups:
             if isinstance(call.args[0], Delete) and call.args[0].table is user_idp_groups
         ]
         assert len(tracking_deletes) == 1
-        assert tracking_deletes[0].compile().params.get("identity_provider_id_1") == second_provider_id
+        assert tracking_deletes[0].compile().params.get("identity_provider_id_1") == [second_provider_id]
 
     @pytest.mark.asyncio
     async def test_provider_sync_removes_only_its_stale_groups(self) -> None:
@@ -367,6 +376,45 @@ class TestSyncIdpGroups:
             for group_id in call.args[0].compile().params.get("group_id_1", [])
         }
         assert removed_group_ids == {current_stale_group_id}
+
+    @pytest.mark.asyncio
+    async def test_login_cleans_grants_from_inactive_providers(self) -> None:
+        """A successful login removes grants left by disabled or unlinked providers."""
+        user = _make_user()
+        current_provider_id = uuid4()
+        inactive_provider_id = uuid4()
+        identity = _make_identity(user, current_provider_id)
+        stale_group_id = uuid4()
+        desired_group_id = uuid4()
+        config = _make_config(group_jmespath_expression="groups[*]")
+        db = _make_mock_db(
+            mapping_entries=[_make_db_entry(current_provider_id, "developers", desired_group_id)],
+            idp_memberships=[(stale_group_id, inactive_provider_id)],
+            user_group_ids={stale_group_id},
+            active_provider_ids=set(),
+        )
+
+        result = await sync_idp_groups(db, user, identity, {"groups": ["developers"]}, config)
+
+        assert result is True
+        removed_group_ids = {
+            group_id
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_groups
+            for group_id in call.args[0].compile().params.get("group_id_1", [])
+        }
+        assert removed_group_ids == {stale_group_id}
+        removed_tracking_ids = {
+            provider_id
+            for call in db.exec.await_args_list
+            if isinstance(call.args[0], Delete) and call.args[0].table is user_idp_groups
+            for name, parameter_value in call.args[0].compile().params.items()
+            if "identity_provider_id" in name
+            for provider_id in (
+                parameter_value if isinstance(parameter_value, (set, list, tuple)) else [parameter_value]
+            )
+        }
+        assert inactive_provider_id in removed_tracking_ids
 
     @pytest.mark.asyncio
     async def test_shared_group_remains_when_one_provider_stops_granting_it(self) -> None:

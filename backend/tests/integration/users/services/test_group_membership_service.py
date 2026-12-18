@@ -11,6 +11,7 @@ Tests cover:
 - Error conditions (not found, duplicate)
 """
 
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -30,10 +31,12 @@ from syntara.authz.resolver import AUTHENTICATED_GROUP_NAME
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User, UserIdentity
 from syntara.core.models.group import Group, user_groups, user_idp_groups
-from syntara.identity_providers.models.identity_provider import IdentityProvider
+from syntara.identity_providers.models.identity_provider import IdentityProvider, IdentityProviderUpdate
 from syntara.identity_providers.models.identity_provider_configuration import OIDCConfiguration
 from syntara.identity_providers.models.idp_group_mapping import IdpGroupMappingEntry
+from syntara.identity_providers.services.identity_provider_service import IdentityProviderService
 from syntara.users.services.group_service import GroupsService
+from syntara.users.services.user_identity_service import UserIdentityService
 
 TEST_PASSWORD = "securepassword123"  # noqa: S105
 
@@ -831,6 +834,123 @@ async def test_sync_idp_groups_removes_stale_memberships(test_db_session: AsyncS
     assert result is True
     assert await _get_user_group_ids(test_db_session, member.id) == {group_keep.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider.id) == {group_keep.id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stale_provider_state", ["disabled", "unlinked"])
+async def test_sync_ignores_stale_group_grants_from_inactive_providers(
+    test_db_session: AsyncSession,
+    test_user: User,
+    stale_provider_state: str,
+) -> None:
+    """Stale tracking from a disabled or unlinked provider must not retain a group."""
+    suffix = uuid4().hex[:8]
+    active_provider = await _create_identity_provider(test_db_session, f"active-{suffix}", test_user)
+    stale_provider = await _create_identity_provider(test_db_session, f"stale-{suffix}", test_user)
+    member = await _create_test_user(test_db_session, f"inactive-src-{suffix}", f"inactive-{suffix}@example.com")
+    active_identity = await _create_user_identity(test_db_session, member, active_provider)
+    stale_identity = await _create_user_identity(test_db_session, member, stale_provider)
+    old_group = await _create_test_group(test_db_session, f"inactive-old-{suffix}", test_user)
+    new_group = await _create_test_group(test_db_session, f"inactive-new-{suffix}", test_user)
+    await _create_mapping_entry(test_db_session, active_provider.id, "new-role", new_group.id)
+
+    config = OIDCConfiguration(
+        provider_type="oidc",
+        issuer_url=active_provider.configuration.issuer_url,
+        client_id="c",
+        client_secret="s",  # noqa: S106
+        redirect_uri="http://localhost/cb",
+        group_jmespath_expression="groups[*]",
+    )
+
+    await test_db_session.execute(user_groups.insert().values(user_id=member.id, group_id=old_group.id))
+    await test_db_session.execute(
+        user_idp_groups.insert().values(
+            user_id=member.id,
+            identity_provider_id=stale_provider.id,
+            group_id=old_group.id,
+        )
+    )
+    await test_db_session.commit()
+
+    if stale_provider_state == "disabled":
+        stale_provider.enabled = False
+        test_db_session.add(stale_provider)
+    else:
+        await test_db_session.delete(stale_identity)
+    await test_db_session.commit()
+
+    await sync_idp_groups(test_db_session, member, active_identity, {"groups": ["new-role"]}, config)
+    await test_db_session.commit()
+
+    assert await _get_user_group_ids(test_db_session, member.id) == {new_group.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, active_provider.id) == {new_group.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, stale_provider.id) == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lifecycle_action", ["detach", "attach", "disable"])
+async def test_provider_lifecycle_revokes_its_exclusive_group_grants(
+    test_db_session: AsyncSession,
+    test_user: User,
+    lifecycle_action: str,
+) -> None:
+    """Detach, move, or disable a provider without removing another provider's shared grant."""
+    suffix = uuid4().hex[:8]
+    provider_a = await _create_identity_provider(test_db_session, f"lifecycle-a-{suffix}", test_user)
+    provider_b = await _create_identity_provider(test_db_session, f"lifecycle-b-{suffix}", test_user)
+    member = await _create_test_user(test_db_session, f"lifecycle-user-{suffix}", f"lifecycle-{suffix}@example.com")
+    target = await _create_test_user(test_db_session, f"lifecycle-target-{suffix}", f"target-{suffix}@example.com")
+    identity_a = await _create_user_identity(test_db_session, member, provider_a)
+    identity_b = await _create_user_identity(test_db_session, member, provider_b)
+    a_only_group = await _create_test_group(test_db_session, f"lifecycle-a-only-{suffix}", test_user)
+    shared_group = await _create_test_group(test_db_session, f"lifecycle-shared-{suffix}", test_user)
+    await _create_mapping_entry(test_db_session, provider_a.id, "a-only", a_only_group.id)
+    await _create_mapping_entry(test_db_session, provider_a.id, "shared", shared_group.id)
+    await _create_mapping_entry(test_db_session, provider_b.id, "shared", shared_group.id)
+
+    def _config(provider: IdentityProvider) -> OIDCConfiguration:
+        return OIDCConfiguration(
+            provider_type="oidc",
+            issuer_url=provider.configuration.issuer_url,
+            client_id="c",
+            client_secret="s",  # noqa: S106
+            redirect_uri="http://localhost/cb",
+            group_jmespath_expression="groups[*]",
+        )
+
+    await sync_idp_groups(
+        test_db_session,
+        member,
+        identity_a,
+        {"groups": ["a-only", "shared"]},
+        _config(provider_a),
+    )
+    await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["shared"]}, _config(provider_b))
+    await test_db_session.commit()
+    assert await _get_user_group_ids(test_db_session, member.id) == {a_only_group.id, shared_group.id}
+
+    if lifecycle_action == "disable":
+        service = IdentityProviderService(test_db_session, test_user, MagicMock())
+        await service.update_provider(provider_a.id, IdentityProviderUpdate(enabled=False))
+    else:
+        mock_store = AsyncMock()
+        mock_store.revoke_all_for_user.return_value = 0
+        with patch("syntara.users.services.user_identity_service.create_session_store", return_value=mock_store):
+            identity_service = UserIdentityService(test_db_session)
+            if lifecycle_action == "detach":
+                await identity_service.delete_identity(identity_a.id)
+            else:
+                await identity_service.attach_identity(identity_a.id, target.id)
+            await test_db_session.commit()
+
+    assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {shared_group.id}
+    assert await _get_user_group_ids(test_db_session, target.id) == set()
+    if lifecycle_action == "disable":
+        await test_db_session.refresh(provider_a)
+        assert provider_a.enabled is False
 
 
 @pytest.mark.asyncio
