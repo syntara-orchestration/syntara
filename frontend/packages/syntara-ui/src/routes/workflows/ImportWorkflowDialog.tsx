@@ -74,6 +74,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     requireProject: true,
     hasValidationError: saveAttemptedWithoutProject,
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
+    excludeBuiltinProject: isOpen,
   })
 
   type WorkflowNameSource = 'empty' | 'prefill' | 'user'

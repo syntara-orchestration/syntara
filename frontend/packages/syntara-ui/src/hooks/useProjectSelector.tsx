@@ -92,6 +92,11 @@ type UseProjectSelectorOptions = {
   isDisabled?: boolean
   /** When true, clears the persisted project selection on first mount. Use for pages that must always start with no project (e.g., new workflow builder). */
   clearSelectionOnMount?: boolean
+  /**
+   * When true, omits the built-in project from list/search/favorites (workflow import and new-workflow builder).
+   * Matches {@link useSelectableProjects} / `is_builtin: false` on the projects API.
+   */
+  excludeBuiltinProject?: boolean
 }
 
 type UseProjectSelectorResult = {
@@ -143,6 +148,8 @@ function favoriteProjectsInResults(projects: ProjectRead[], favoriteProjectIds: 
 type ProjectSelectorSyncEffectsParams = {
   initialProjectId?: string | null
   clearSelectionOnMount?: boolean
+  excludeBuiltinProject?: boolean
+  requireProject?: boolean
   selectedProjectId: string | null
   setSelectedProjectId: (id: string | null, name?: string | null) => void
   isInitialPage: boolean
@@ -157,6 +164,8 @@ type ProjectSelectorSyncEffectsParams = {
 function useProjectSelectorSyncEffects({
   initialProjectId,
   clearSelectionOnMount,
+  excludeBuiltinProject = false,
+  requireProject = false,
   selectedProjectId,
   setSelectedProjectId,
   isInitialPage,
@@ -185,11 +194,20 @@ function useProjectSelectorSyncEffects({
       !projectsQueryIsFetching &&
       projects.length > 0 &&
       !projects.some((p) => p.id === selectedProjectId) &&
-      !userExplicitlySelected
+      ((!userExplicitlySelected && !excludeBuiltinProject) || (excludeBuiltinProject && requireProject))
     ) {
       setSelectedProjectId(null)
     }
-  }, [initialProjectId, selectedProjectId, projects, setSelectedProjectId, isInitialPage, projectsQueryIsFetching])
+  }, [
+    initialProjectId,
+    selectedProjectId,
+    projects,
+    setSelectedProjectId,
+    isInitialPage,
+    projectsQueryIsFetching,
+    excludeBuiltinProject,
+    requireProject,
+  ])
 
   useEffect(() => {
     if (selectedProject?.name) syncName(selectedProject.name)
@@ -205,6 +223,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     onProjectSelect: onUserProjectSelect,
     isDisabled = false,
     clearSelectionOnMount = false,
+    excludeBuiltinProject = false,
   } = options ?? {}
   const {
     selectedProjectId,
@@ -231,7 +250,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     isInitialPage,
     loadMore,
     query: projectsQuery,
-  } = usePaginatedProjects()
+  } = usePaginatedProjects({ excludeBuiltinProject })
 
   const favoriteProjectsOrdered = useMemo(
     () => favoriteProjectsInResults(projects, favoriteProjectIds),
@@ -246,6 +265,8 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
   useProjectSelectorSyncEffects({
     initialProjectId,
     clearSelectionOnMount,
+    excludeBuiltinProject,
+    requireProject,
     selectedProjectId,
     setSelectedProjectId,
     isInitialPage,
