@@ -76,7 +76,7 @@ from syntara.auth.schemas import (
 )
 from syntara.auth.services.idp_group_sync import sync_idp_groups
 from syntara.auth.services.oidc_service import OIDCError, OIDCService, _is_ssl_verification_error
-from syntara.auth.services.token_service import TokenPayload
+from syntara.auth.services.token_service import TokenPayload, get_database_time
 from syntara.auth.session import SessionInfo, create_session_store
 from syntara.authz.audit.group_membership import GroupMembershipEvent
 from syntara.authz.dependencies import get_authz_evaluator
@@ -227,8 +227,9 @@ async def login(
     token_version = user.token_version
     is_first_login = user.last_login is None
 
-    # Create access token
+    # Use the database clock for token claims so revocation and token issuance share one clock.
     token_service = _get_token_service()
+    issued_at = await get_database_time(db)
     access_token = token_service.create_access_token(
         subject_id=user.id,
         username=user.username,
@@ -239,10 +240,11 @@ async def login(
         idp="local",
         groups=user_group_names,
         token_version=token_version,
+        issued_at=issued_at,
     )
 
     # Create refresh token and store session in PostgreSQL
-    refresh_token_str, jti, _exp = token_service.create_refresh_token(user.id)
+    refresh_token_str, jti, _exp = token_service.create_refresh_token(user.id, issued_at=issued_at)
 
     try:
         store = create_session_store(db)
@@ -432,12 +434,14 @@ async def token(
 
     settings = get_settings()
     token_service = _get_token_service()
+    issued_at = await get_database_time(db)
     access_token = token_service.create_access_token(
         subject_id=sa.id,
         username=sa.name,
         token_version=sa.token_version,
         credential_id=credential.id,
         principal_type=PrincipalType.SERVICE_ACCOUNT,
+        issued_at=issued_at,
     )
 
     # Client-credentials has no Bearer JWT, so audit middleware leaves actor
@@ -641,6 +645,7 @@ async def refresh_token(
 
         user_group_names = await _get_user_group_names(db, user.id)
 
+        issued_at = await get_database_time(db)
         access_token = token_service.create_access_token(
             subject_id=user.id,
             username=username,
@@ -651,6 +656,7 @@ async def refresh_token(
             idp=idp,
             groups=user_group_names,
             token_version=token_version,
+            issued_at=issued_at,
         )
 
         AuditEventDispatcher.dispatch(
@@ -1804,7 +1810,8 @@ async def _build_login_session_redirect(
     user_agent = request.headers.get("User-Agent")
 
     token_service = _get_token_service()
-    refresh_token_str, jti, _exp = token_service.create_refresh_token(user.id)
+    issued_at = await get_database_time(db)
+    refresh_token_str, jti, _exp = token_service.create_refresh_token(user.id, issued_at=issued_at)
 
     # Encrypt ID token for RP-initiated logout if enabled for this provider
     encrypted_id_token: str | None = None

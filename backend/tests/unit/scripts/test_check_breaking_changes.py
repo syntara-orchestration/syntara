@@ -904,6 +904,37 @@ _INTEGRATION_BREAKING = textwrap.dedent("""\
 """)
 
 
+_INTEGRATION_ENUM_BASE = textwrap.dedent("""\
+    openapi: "3.1.0"
+    info:
+      title: Test API
+      version: 1.0.0
+    paths:
+      /things:
+        get:
+          operationId: list_things
+          summary: List things
+          responses:
+            '200':
+              description: ok
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [active, retired]
+""")
+
+# Same spec with the "retired" response enum value removed. oasdiff rates this
+# WARN by default; the shared ansible/actions check fails on WARN, so the local
+# gate must block it too.
+_INTEGRATION_ENUM_REMOVED = _INTEGRATION_ENUM_BASE.replace("version: 1.0.0", "version: 1.1.0").replace(
+    "enum: [active, retired]", "enum: [active]"
+)
+
+
 @pytest.mark.skipif(shutil.which("oasdiff") is None, reason="oasdiff not installed")
 class TestOasdiffIntegration:
     """Integration tests exercising the real oasdiff binary."""
@@ -970,6 +1001,13 @@ class TestOasdiffIntegration:
         assert code == 0
         assert result["gate_code"] == "breaking_approved"
 
+    def test_response_enum_value_removal_is_blocked(self, monkeypatch, tmp_path):
+        # WARN-level finding: must match the shared ansible/actions check.
+        code, result = self._run(monkeypatch, tmp_path, _INTEGRATION_ENUM_BASE, _INTEGRATION_ENUM_REMOVED)
+        assert result["has_breaking_changes"] is True
+        assert code == 1
+        assert result["gate_code"] == "breaking_blocked"
+
 
 class TestCheckBreakingChangesExitCodes:
     """check_breaking_changes maps oasdiff exit codes correctly.
@@ -995,6 +1033,9 @@ class TestCheckBreakingChangesExitCodes:
             if cmd[:2] == ["oasdiff", "--version"]:
                 return subprocess.CompletedProcess(cmd, 0, "oasdiff v1.18.5", "")
             captured["cmd"] = cmd
+            if "--severity-levels" in cmd:
+                levels_path = cmd[cmd.index("--severity-levels") + 1]
+                captured["severity_levels"] = Path(levels_path).read_text().splitlines()
             return subprocess.CompletedProcess(cmd, breaking_returncode, stdout, stderr)
 
         monkeypatch.setattr(check_breaking, "run_command", _fake_run)
@@ -1019,11 +1060,18 @@ class TestCheckBreakingChangesExitCodes:
             check_breaking.check_breaking_changes("a.yaml", "missing.yaml")
         assert exc.value.code == 2
 
-    def test_fail_on_err_flag_is_passed(self, monkeypatch):
+    def test_matches_shared_check_severity_config(self, monkeypatch):
+        # The local gate must classify changes the same way as the shared
+        # ansible/actions oasdiff check: fail on WARN, with the same
+        # severity overrides (e.g. response enum value removal is WARN).
         captured = self._patch_oasdiff(monkeypatch, 0)
         check_breaking.check_breaking_changes("a.yaml", "b.yaml")
-        assert "--fail-on" in captured["cmd"]
-        assert "ERR" in captured["cmd"]
+        cmd = captured["cmd"]
+        assert cmd[cmd.index("--fail-on") + 1] == "WARN"
+        assert captured["severity_levels"] == [
+            "response-property-enum-value-added info",
+            "response-property-enum-value-removed warn",
+        ]
 
 
 class TestGetChangelogEntries:

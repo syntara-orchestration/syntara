@@ -1,0 +1,33 @@
+---
+# Detects drift between the local OpenAPI breaking-change gate
+# (backend/scripts/openapi/check-breaking-changes.py) and the shared
+# ansible/actions oasdiff check consumed through the api-contract-stable tag.
+# The tag can move without a pull request here, so this also runs daily.
+name: oasdiff Config Sync
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - backend/scripts/openapi/check-breaking-changes.py
+      - backend/scripts/openapi/check-oasdiff-config-sync.py
+      - .github/workflows/oasdiff-config-sync.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check-sync:
+    name: Check oasdiff config matches shared check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+
+      - uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf # v3
+
+      - name: Compare local and shared oasdiff configuration
+        working-directory: backend
+        run: uv run --frozen --no-dev python scripts/openapi/check-oasdiff-config-sync.py

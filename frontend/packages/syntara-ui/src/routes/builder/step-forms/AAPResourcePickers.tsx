@@ -5,6 +5,7 @@ import { SynFormField } from '../../../components/forms/SynFormField'
 import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 import { isValidAAPTemplateURL } from '../../../utils/urlValidation'
 
+import { clearJobTemplatePromptOverrides } from './aapFormHelpers'
 import type { AAPJobTemplateFormData } from './aapJobTemplateSchema'
 import { AAPTypeaheadSelect } from './AAPTypeaheadSelect'
 import { AAPErrorAlert } from './shared/AAPErrorAlert'
@@ -43,27 +44,7 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
    * Uses reset() to batch updates and avoid unnecessary re-renders.
    */
   const clearPromptOverrides = () => {
-    const clearedOverrides = {
-      inventory_name: '',
-      inventory_id: undefined,
-      extra_vars: '',
-      limit: '',
-      tags: '',
-      skip_tags: '',
-      verbosity: '',
-      job_credentials: [],
-      job_type: '',
-      forks: undefined,
-      timeout: undefined,
-      job_slice_count: undefined,
-      diff_mode: false,
-      execution_environment: '',
-      execution_environment_id: undefined,
-      instance_group: '',
-      instance_group_id: undefined,
-      labels: [],
-    }
-    reset({ ...getValues(), ...clearedOverrides }, { keepDirty: false })
+    clearJobTemplatePromptOverrides(getValues, reset)
   }
 
   return (

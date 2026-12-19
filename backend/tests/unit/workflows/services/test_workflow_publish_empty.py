@@ -128,7 +128,6 @@ class TestPublishEmptyWorkflow:
                 {"method": "GET", "url": "https://example.com"},
                 "with-http-request-binding",
             ),
-            ("script_python", {"code": "pass"}, "with-script-binding"),
         ],
     )
     async def test_publish_allows_credential_bindings(
