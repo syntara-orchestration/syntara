@@ -444,7 +444,6 @@ class CredentialBindingsMixin(BaseModel):
 
 class ScriptExecutorParametersBase(
     ExecutionPlaneMixin,
-    CredentialBindingsMixin,
     TemplateAwareBaseModel,
 ):
     """Shared parameters for isolated Python and Bash script executors."""
