@@ -31,6 +31,16 @@ make services-up    # Start infrastructure (DB, Redis, Temporal, Temporal UI/wor
 - The root `podman-compose.yml` is the unified compose file; use `uv run podman-compose` to invoke it
 - Backend-specific targets: `make -C backend help`
 
+## Release Upgrades
+
+Downgrades of an existing Automation Orchestrator deployment are unsupported. When
+designing, implementing, testing, or reviewing release changes, verify forward
+upgrades from supported earlier versions. A missing in-place downgrade path is
+outside the scope of review findings and acceptance criteria. For database
+migrations, follow the validation rules in [backend/AGENTS.md](backend/AGENTS.md#technology-choices).
+
+See the [Automation Orchestrator upgrade constraints](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/install-release_channel_and_version_reference).
+
 ## Commit Messages and PR Titles
 
 Commit subjects **and pull request titles** must follow [Conventional Commits](https://www.conventionalcommits.org/). The `conventional-pre-commit` hook enforces this for commit messages. PR titles become the squash-merge commit subject, so they must use the same format.
