@@ -1642,6 +1642,23 @@ class JWTSettings(BaseSettings):
         default=None,
         description="Path to file containing the bootstrap admin password (e.g., /run/secrets/admin-password)",
     )
+    bootstrap_admin_auto_resync: bool = Field(
+        default=False,
+        description=(
+            "When true, the bootstrap_admin_sync seeder may rewrite the bootstrap admin "
+            "password_hash from the mounted secret when the deployment fingerprint changes. "
+            "Set true on deployment hosts that run `python -m syntara.seed --only bootstrap_admin_sync`."
+        ),
+    )
+    bootstrap_admin_realign_from_mounted_secret: bool = Field(
+        default=False,
+        description=(
+            "When true, seeding may adopt the mounted admin secret for an existing bootstrap "
+            "admin row that has no deployment marker and a password_hash that does not verify "
+            "against that secret. Use once after upgrading installs that hit the stale-password "
+            "bug, then leave false so operator-changed passwords are not overwritten."
+        ),
+    )
 
 
 class ToolManagerSettings(BaseSettings):

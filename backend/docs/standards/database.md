@@ -90,6 +90,11 @@ uv run alembic upgrade head
 uv run python -m syntara.seed --all
 ```
 
+`python -m syntara.seed` (all modes except `--list`) requires ``APP_SECRET_ENCRYPTION_KEY``
+or ``APP_SECRET_ENCRYPTION_KEY_PATH``, the same as the API, because bootstrap admin
+deployment markers upgrade legacy keyed fingerprints during seeding. ``--list`` remains
+usable without the encryption key.
+
 ### Alembic Workflow
 
 All schema changes MUST go through Alembic migrations. Models are the source of truth — update models first, then generate migrations:
