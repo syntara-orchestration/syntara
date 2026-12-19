@@ -201,6 +201,27 @@ class TestAsyncToolInvocationEventDispatch:
             assert event.execution_id is None
             assert event.resource_urn == f"urn:syntara:invocation:{invocation_id}"
 
+    @pytest.mark.asyncio
+    async def test_async_wrapper_bounds_oversized_tool_output_in_audit(self) -> None:
+        """Large tool output (e.g. a surfaced MCP file) is bounded before persistence."""
+        from syntara.audit.truncation import DEFAULT_MAX_PAYLOAD_BYTES
+
+        wrapper = create_tool_awrapper(session_id="sess-trunc", invocation_id=uuid4())
+        request = _make_tool_call_request("read_file", {"path": "/tmp/big.txt"})  # noqa: S108
+
+        async def mock_execute(req: ToolCallRequest) -> ToolMessage:
+            return ToolMessage(content="A" * (DEFAULT_MAX_PAYLOAD_BYTES + 50_000), tool_call_id=req.tool_call["id"])
+
+        with patch("syntara.audit.emitter._do_emit_audit_event") as mock_do_emit:
+            await wrapper(request, mock_execute)
+
+        events: list[AuditEvent] = [call.args[0] for call in mock_do_emit.call_args_list]
+        completed = next(e for e in events if getattr(e.structured_data, "status", None) == "completed")
+        tool_output = completed.structured_data.tool_output  # type: ignore[attr-defined]
+        # The audit emitter's enforce_payload_limit keeps the whole event under
+        # the payload cap, so the surfaced content is not persisted verbatim.
+        assert len(tool_output) < DEFAULT_MAX_PAYLOAD_BYTES
+
 
 class TestSyncToolInvocationEventDispatch:
     """Test ToolInvocationEvent emission from create_tool_wrapper()."""

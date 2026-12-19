@@ -264,6 +264,7 @@ def mock_tool_aware_llm() -> Generator[MagicMock, None, None]:
     # Set up the async mock with our smart response function
     mock_llm_with_tools.ainvoke = AsyncMock(side_effect=create_smart_response)
     mock_llm.bind_tools = MagicMock(return_value=mock_llm_with_tools)
+    mock_llm.ainvoke = mock_llm_with_tools.ainvoke
 
     # Mock CompressorService to avoid OpenRouter API key requirement
     mock_compressor = AsyncMock()
