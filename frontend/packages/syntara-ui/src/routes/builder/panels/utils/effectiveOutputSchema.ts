@@ -227,7 +227,8 @@ function cloneFields(fields: OutputFieldDef[] | null): PreviewFieldDef[] | null 
  * output with `response_data` children from the persisted `response_schema` when
  * it matches the current `form_definition` (names and preview types), otherwise
  * from local derivation, with a legacy fallback to `response_schema` alone.
- * Other nodes keep their generated schema; manual triggers retain their input-schema fallback.
+ * Other nodes use a configured trigger `input_schema` when present (it defines the event
+ * payload shape), otherwise the generated static output schema.
  */
 export function getEffectiveOutputSchema(
   node: ConfiguredOutputNode,
@@ -245,6 +246,11 @@ export function getEffectiveOutputSchema(
     )
   }
 
+  const configuredInputFields = getTriggerInputSchemaFields(node.id, triggers)
+  if (configuredInputFields && configuredInputFields.length > 0) {
+    return configuredInputFields
+  }
+
   if (staticFields) return staticFields
-  return getTriggerInputSchemaFields(node.id, triggers)
+  return null
 }

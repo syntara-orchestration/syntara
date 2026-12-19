@@ -12,6 +12,7 @@ type InlineMockEditorProps = {
   height?: string
   ariaLabel?: string
   pinButtonLabel?: string
+  helperText?: string
 }
 
 export function InlineMockEditor({
@@ -23,11 +24,19 @@ export function InlineMockEditor({
   height = '25rem',
   ariaLabel = 'Mock data editor',
   pinButtonLabel = 'Pin data',
+  helperText,
 }: Readonly<InlineMockEditorProps>) {
   const errorId = useId()
 
   return (
     <>
+      {helperText && (
+        <StackItem>
+          <HelperText>
+            <HelperTextItem>{helperText}</HelperTextItem>
+          </HelperText>
+        </StackItem>
+      )}
       <StackItem isFilled>
         <ExpandableCodeEditor
           code={code}
