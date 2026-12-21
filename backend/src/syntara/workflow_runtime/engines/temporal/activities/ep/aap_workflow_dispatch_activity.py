@@ -115,7 +115,8 @@ async def execute_aap_workflow_job_template_activity(
             fallback_message=str(exc.message),
         )
         raise
-    if complete_aap_dispatch_async_if_accepted(result):
+    if result is None:
+        complete_aap_dispatch_async_if_accepted(result)
         return {}
 
     # The work-item result envelope carries the plugin's business fields

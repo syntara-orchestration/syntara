@@ -117,7 +117,8 @@ async def execute_aap_job_template_ep_activity(
             _PLUGIN_NAME,
             integration_context,
         )
-        if complete_aap_dispatch_async_if_accepted(result):
+        if result is None:
+            complete_aap_dispatch_async_if_accepted(result)
             return {}
 
         output = AAPJobTemplateOutput.model_validate(aap_workload_output(result, action_label="AAP job template"))
