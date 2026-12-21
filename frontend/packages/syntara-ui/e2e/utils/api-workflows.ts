@@ -11,6 +11,7 @@ type WorkflowStepDef = {
   name?: string
   parameters: Record<string, unknown>
   settings?: { timeout?: number }
+  position?: { x: number; y: number }
 }
 type WorkflowEdgeDef = { from: string; to: string; from_port?: string }
 
