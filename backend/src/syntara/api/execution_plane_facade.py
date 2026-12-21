@@ -35,9 +35,16 @@ from execution_plane_client.models.work_item import (
 from fastapi import Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
 
+from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.authz.dependencies import PermissionChecker
 from syntara.core.models.base import BaseListParams
 from syntara.core.syntara_router import SyntaraRouter
+from syntara.execution_plane.audit.execution_target import (
+    ExecutionTargetCreatedEvent,
+    ExecutionTargetDefaultPromotedEvent,
+    ExecutionTargetDeletedEvent,
+    ExecutionTargetUpdatedEvent,
+)
 from syntara.execution_plane.client import (
     ExecutionPlaneHttpClient,
 )
@@ -88,6 +95,15 @@ class ExecutionTargetUsageRead(BaseModel):
             "items are excluded."
         ),
     )
+
+
+def _target_change(after: object) -> object:
+    def value(item: object) -> object:
+        if isinstance(item, BaseModel):
+            return item.model_dump(mode="json")
+        return item
+
+    return value(after)
 
 
 def _validate_query_params(
@@ -189,6 +205,17 @@ async def create_execution_target(data: ExecutionTargetCreate, response: Respons
         target_data = await create_target(client, data)
         target = ExecutionTargetRead.model_validate(target_data)
     response.headers["Location"] = f"/api/execution_plane/v1/execution_targets/{target.id}"
+    AuditEventDispatcher.dispatch(
+        ExecutionTargetCreatedEvent(
+            target_id=target.id,
+            target_name=target.name,
+            placement=target.placement.model_dump(mode="json"),
+            labels=target.labels,
+            is_default=target.is_default,
+        )
+    )
+    if target.is_default:
+        AuditEventDispatcher.dispatch(ExecutionTargetDefaultPromotedEvent(target_id=target.id, target_name=target.name))
     return target
 
 
@@ -259,7 +286,26 @@ async def get_execution_target_usage(target_id: UUID) -> ExecutionTargetUsageRea
 async def update_execution_target(target_id: UUID, data: ExecutionTargetUpdate) -> ExecutionTargetRead:
     """Patch target placement, routing labels, name, enabled state, or default selection through EP."""
     async with _target_client() as client:
-        return ExecutionTargetRead.model_validate(await update_target(client, target_id, data))
+        before = (
+            ExecutionTargetRead.model_validate(await client.get_execution_target(target_id=target_id))
+            if data.is_default
+            else None
+        )
+        if before is not None and before.id != target_id:
+            raise ExecutionPlaneRejectedError
+        after = ExecutionTargetRead.model_validate(await update_target(client, target_id, data))
+    changes = {field_name: _target_change(getattr(after, field_name)) for field_name in sorted(data.model_fields_set)}
+    AuditEventDispatcher.dispatch(
+        ExecutionTargetUpdatedEvent(
+            target_id=after.id,
+            target_name=after.name,
+            updated_fields=sorted(data.model_fields_set),
+            changes=changes,
+        )
+    )
+    if before is not None and not before.is_default and after.is_default:
+        AuditEventDispatcher.dispatch(ExecutionTargetDefaultPromotedEvent(target_id=after.id, target_name=after.name))
+    return after
 
 
 @router.delete(
@@ -273,7 +319,11 @@ async def update_execution_target(target_id: UUID, data: ExecutionTargetUpdate) 
 async def delete_execution_target(target_id: UUID) -> ExecutionTargetDeleteAccepted:
     """Begin draining a target; promote another target before deleting the default."""
     async with _target_client() as client:
+        target = ExecutionTargetRead.model_validate(await client.get_execution_target(target_id=target_id))
+        if target.id != target_id:
+            raise ExecutionPlaneRejectedError
         await delete_target(client, target_id)
+    AuditEventDispatcher.dispatch(ExecutionTargetDeletedEvent(target_id=target.id, target_name=target.name))
     return ExecutionTargetDeleteAccepted(id=target_id)
 
 

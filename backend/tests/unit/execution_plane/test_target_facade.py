@@ -1,7 +1,7 @@
 """Exercise the AO HTTP contract through the real EP transport and shared command catalog."""
 
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -43,6 +43,17 @@ async def allow():
 @pytest.fixture
 def harness(monkeypatch):
     app = FastAPI()
+    audit_events = []
+    app.state.audit_events = audit_events
+
+    def record_event(event: object, _session: object = None) -> None:
+        audit_events.append(event)
+
+    monkeypatch.setattr(
+        facade.AuditEventDispatcher,
+        "dispatch",
+        record_event,
+    )
     app.include_router(facade.router)
     for route in facade.router.routes:
         for dependency in getattr(route, "dependencies", []):
@@ -85,6 +96,7 @@ def harness(monkeypatch):
             CommandCatalog().validate(message)
             target_id = message.command.payload["resource_id"]
             target["id"] = target_id
+            target.update({key: value for key, value in message.command.payload.items() if key != "resource_id"})
             result = (
                 {
                     "command_type": "execution_target.health",
@@ -143,6 +155,10 @@ async def test_create_resolves_cluster_and_returns_ep_resource(harness, is_defau
     assert command["payload"]["is_default"] is is_default
     assert "api_key" not in body
     assert "must-not-leak" not in response.text
+    assert app.state.audit_events[0].target_id == UUID(body["id"])
+    assert app.state.audit_events[0].target_name == "batch"
+    assert app.state.audit_events[0].is_default is is_default
+    assert len(app.state.audit_events) == (2 if is_default else 1)
 
 
 @pytest.mark.asyncio
@@ -191,6 +207,10 @@ async def test_patch_keeps_omissions_and_explicit_clears(harness, include_type):
             json={"placement": placement, "labels": {}},
         )
     assert response.status_code == 200
+    assert app.state.audit_events[0].target_id == TARGET_ID
+    assert app.state.audit_events[0].updated_fields == ["labels", "placement"]
+    assert set(app.state.audit_events[0].changes) == {"labels", "placement"}
+    assert len(app.state.audit_events) == 1
     command = json.loads(requests[0].content)["command"]
     assert command["command_type"] == "execution_target.update"
     assert command["payload"]["placement"] == {"type": "kubernetes", "namespace": "new", "node_selectors": []}
@@ -207,6 +227,9 @@ async def test_patch_can_change_enabled_state(harness):
         response = await client.patch(f"{PREFIX}/{TARGET_ID}", json={"enabled": False})
 
     assert response.status_code == 200
+    assert app.state.audit_events[0].updated_fields == ["enabled"]
+    assert app.state.audit_events[0].changes == {"enabled": False}
+    assert len(app.state.audit_events) == 1
     command = json.loads(requests[0].content)["command"]
     assert command["command_type"] == "execution_target.update"
     assert command["payload"] == {"resource_id": str(TARGET_ID), "enabled": False}
@@ -241,10 +264,12 @@ async def test_delete_uses_command_and_reports_drain_acceptance(harness):
         response = await client.delete(f"{PREFIX}/{TARGET_ID}")
     assert response.status_code == 202
     assert response.json() == {"id": str(TARGET_ID), "accepted": True}
-    assert len(requests) == 1
-    command = json.loads(requests[0].content)["command"]
+    assert len(requests) == 2
+    command = json.loads(requests[1].content)["command"]
     assert command["command_type"] == "execution_target.delete"
     assert command["payload"] == {"resource_id": str(TARGET_ID)}
+    assert app.state.audit_events[0].target_id == TARGET_ID
+    assert app.state.audit_events[0].target_name == "batch"
 
 
 @pytest.mark.asyncio
@@ -448,9 +473,16 @@ async def test_default_promotion_is_forwarded_without_cluster_mutation(harness):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="https://ao.example") as client:
         response = await client.patch(f"{PREFIX}/{TARGET_ID}", json={"is_default": True})
     assert response.status_code == 200
-    payload = json.loads(requests[0].content)["command"]["payload"]
+    payload = json.loads(requests[1].content)["command"]["payload"]
     assert payload == {"resource_id": str(TARGET_ID), "is_default": True}
-    assert [request.url.path for request in requests] == ["/v1/commands", f"/v1/execution-targets/{TARGET_ID}"]
+    assert [request.url.path for request in requests] == [
+        f"/v1/execution-targets/{TARGET_ID}",
+        "/v1/commands",
+        f"/v1/execution-targets/{TARGET_ID}",
+    ]
+    assert app.state.audit_events[0].updated_fields == ["is_default"]
+    assert app.state.audit_events[1].target_id == TARGET_ID
+    assert app.state.audit_events[1].target_name == "batch"
 
 
 @pytest.mark.asyncio
@@ -460,7 +492,8 @@ async def test_protected_default_conflict_is_preserved(harness, monkeypatch, met
 
     def handle(request) -> httpx.Response:
         requests.append(request)
-        CommandCatalog().validate(MessageEnvelope.model_validate_json(request.content))
+        if request.method == "POST":
+            CommandCatalog().validate(MessageEnvelope.model_validate_json(request.content))
         return httpx.Response(409, json={"detail": "Promote another target before removing the default"})
 
     def make_client() -> ExecutionPlaneHttpClient:
