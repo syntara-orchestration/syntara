@@ -28,7 +28,9 @@ async function waitForBuilderIdle(page: Page) {
   await expect(page.locator('.pf-v6-c-alert-group [data-ouia-component-type="PF6/Alert"]'))
     .toHaveCount(0, { timeout: 5000 })
     .catch(() => {})
-  await expect(page.getByLabel('Loading')).toHaveCount(0, { timeout: 10000 }).catch(() => {})
+  await expect(page.getByLabel('Loading'))
+    .toHaveCount(0, { timeout: 10000 })
+    .catch(() => {})
 }
 
 /** Click Create/Update, wait for the editor to close, optionally assert the step on canvas. */
@@ -41,7 +43,10 @@ export async function saveAndCloseStepForm(page: Page, isUpdate = false, stepNam
   await saveButton.click()
 
   if (isUpdate) {
-    await expect(panel).toBeHidden({ timeout: detachTimeout })
+    // Editor overlay unmounts after submit; toolbar Cancel detaches before animations finish.
+    await expect(page.getByRole('button', { name: 'Cancel without saving' })).toHaveCount(0, {
+      timeout: detachTimeout,
+    })
   } else {
     await expect(saveButton).not.toBeAttached({ timeout: detachTimeout })
   }
@@ -52,8 +57,10 @@ export async function saveAndCloseStepForm(page: Page, isUpdate = false, stepNam
   }
 
   if (stepName) {
-    await expect(page.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: stepName })).toBeVisible({
-      timeout: 10000,
-    })
+    await expect(page.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: stepName })).toBeVisible(
+      {
+        timeout: 10000,
+      }
+    )
   }
 }

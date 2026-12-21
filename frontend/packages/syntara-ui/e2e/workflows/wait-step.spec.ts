@@ -108,18 +108,20 @@ test.describe('Wait Step Configuration', () => {
     try {
       await startWorkflowWithTrigger(app)
 
-      // Add Wait step with minimal duration
       await addWaitStep(app, 'Wait step', { seconds: 1 })
+      await saveWorkflow(app, workflowName)
 
-      // Edit the duration
       await openStepForEditing(app, 'Wait step')
       const panel = app.getByTestId('step-editor-panel')
-      await expect(panel.getByRole('spinbutton', { name: /Seconds/i })).toBeEditable()
-      await panel.getByRole('spinbutton', { name: /Seconds/i }).fill('30')
-      await panel.getByRole('spinbutton', { name: /Minutes/i }).fill('10')
+      const secondsField = panel.getByRole('spinbutton', { name: /Seconds/i })
+      const minutesField = panel.getByRole('spinbutton', { name: /Minutes/i })
+      await expect(secondsField).toBeEditable()
+      await secondsField.fill('30')
+      await minutesField.fill('10')
+      await expect(secondsField).toHaveValue('30')
+      await expect(minutesField).toHaveValue('10')
       await saveAndCloseStepForm(app, true)
 
-      // Verify the edit persisted
       await openStepForEditing(app, 'Wait step')
       const editorPanel = app.getByTestId('step-editor-panel')
       await expect(editorPanel.getByRole('spinbutton', { name: /Minutes/i })).toHaveValue('10')
