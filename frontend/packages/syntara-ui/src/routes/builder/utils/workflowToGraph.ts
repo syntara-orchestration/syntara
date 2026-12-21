@@ -124,7 +124,8 @@ export function getTriggerDisplayData(trigger: Trigger): { name: string; details
       details = 'Form'
       break
     case TriggerTypeEnum.SUBWORKFLOW_TRIGGER:
-      details = 'Workflow trigger'
+      // No secondary detail line; the node renders the "Workflow trigger" type label itself.
+      details = null
       break
   }
 
