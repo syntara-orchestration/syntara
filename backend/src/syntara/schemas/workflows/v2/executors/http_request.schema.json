@@ -8,6 +8,10 @@
     "required": [
       "method"
     ],
+    "not": {
+      "required": ["credential_id", "credential_bindings"],
+      "properties": {"credential_bindings": {"minItems": 1}}
+    },
     "anyOf": [
       {"required": ["url"]},
       {"required": ["credential_id"]},
@@ -39,7 +43,7 @@
       },
       "headers": {
         "type": "object",
-        "description": "HTTP headers (values support templating)",
+        "description": "HTTP headers (values support templating). Configure Authorization, Proxy-Authorization, Cookie and X-API-Key through a project credential.",
         "additionalProperties": {
           "type": "string"
         }
@@ -65,16 +69,13 @@
         }
       },
       "body": {
-        "description": "Request body (supports templating). Can be object (serialized as JSON), string (sent as-is), array, or null.",
+        "description": "Request body (supports templating). Can be object (serialized as JSON), string (sent as-is), or null.",
         "oneOf": [
           {
             "type": "object"
           },
           {
             "type": "string"
-          },
-          {
-            "type": "array"
           },
           {
             "type": "null"
@@ -85,7 +86,9 @@
         "$ref": "../common-definitions.schema.json#/$defs/credential_id"
       },
       "credential_bindings": {
-        "$ref": "../common-definitions.schema.json#/$defs/credential_bindings"
+        "$ref": "../common-definitions.schema.json#/$defs/credential_bindings",
+        "maxItems": 1,
+        "items": {"properties": {"credential_recipe_id": {"const": "syntara.http.credential"}}}
       },
       "execution_profile": {
         "type": ["object", "null"],
@@ -101,7 +104,8 @@
     "additionalProperties": false
   },
   "settingSchema": {
-    "$ref": "../common-definitions.schema.json#/$defs/nodeSettingsFull"
+    "$ref": "../common-definitions.schema.json#/$defs/nodeSettingsFull",
+    "properties": {"timeout": {"maximum": 3600}}
   },
   "resultSchema": {
     "description": "Result structure available in result namespace (discriminated union)",

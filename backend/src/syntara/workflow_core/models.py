@@ -445,6 +445,11 @@ class BashScriptExecutorParameters(ScriptExecutorParametersBase):
     """Parameters for Bash script executor."""
 
 
+HTTP_CREDENTIAL_RECIPE = "syntara.http.credential"
+HTTP_MAX_TIMEOUT_SECONDS = 3600
+HTTP_RESERVED_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "x-api-key"})
+
+
 class APIExecutorParameters(ExecutionPlaneMixin, CredentialBindingsMixin, TemplateAwareBaseModel):
     """Parameters for API executor (http_request activity)."""
 
@@ -457,6 +462,19 @@ class APIExecutorParameters(ExecutionPlaneMixin, CredentialBindingsMixin, Templa
         default=None,
         description="Syntara credential UUID for authentication or Secret URL.",
     )
+
+    def http_credential_ref(self) -> str | None:
+        """Identify the single credential that this persisted HTTP node authorizes."""
+        if not self.credential_bindings:
+            return self.credential_id
+        if self.credential_id is not None or len(self.credential_bindings) != 1:
+            msg = "Select a single HTTP project credential before running this request"
+            raise SafeValueError(msg)
+        binding = self.credential_bindings[0]
+        if binding.credential_recipe_id != HTTP_CREDENTIAL_RECIPE:
+            msg = "Select a single HTTP project credential before running this request"
+            raise SafeValueError(msg)
+        return str(binding.credential_ref)
 
     @field_validator("url")
     @classmethod

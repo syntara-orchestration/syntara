@@ -93,6 +93,17 @@ class AoClient:
             pytest.fail("no AO project found; the Kind stack must be seeded")
         return str(project_id)
 
+    def project_integration_count(self, project_id: str) -> int:
+        response = self._client.get(
+            f"{self.api}/integrations",
+            headers=self._headers(),
+            params={"project_id": project_id, "include_total": "true", "limit": 1},
+        )
+        body = self._json(response)
+        assert isinstance(body, dict)
+        assert isinstance(body.get("total"), int)
+        return body["total"]
+
     def create_workflow(self, body: dict[str, Any]) -> dict[str, Any]:
         created = self._json(
             self._client.post(

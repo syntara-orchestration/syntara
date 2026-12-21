@@ -70,6 +70,7 @@ const apiActionSchema = z.object({
   body: z.string().optional(),
   parameters: z.string().optional(),
   credential_id: z.string().optional(),
+  credentialSuppliesUrl: z.boolean().optional(),
   affinity: z.enum([ScriptAffinityEnum.NONE, ScriptAffinityEnum.REQUIRED_TARGET]).default(ScriptAffinityEnum.NONE),
   execution_target_id: z.uuid('Select a valid execution target').optional(),
   settings: stepSettingsSchema.extend({ timeout: z.number().int().min(1).max(3600).optional() }).optional(),
@@ -78,6 +79,14 @@ const apiActionSchema = z.object({
 export const actionFormSchema = z
   .discriminatedUnion('executor', [pythonScriptActionSchema, bashScriptActionSchema, apiActionSchema])
   .superRefine((data, context) => {
+    if (data.executor === ExecutorTypeEnum.HTTP_REQUEST) {
+      if (!data.url?.trim() && (!data.credential_id || data.credentialSuppliesUrl === false)) {
+        context.addIssue({ code: 'custom', path: ['url'], message: 'Enter a URL or select a Secret URL credential' })
+      }
+      if (data.url && data.credential_id && data.credentialSuppliesUrl) {
+        context.addIssue({ code: 'custom', path: ['url'], message: 'Clear the URL or select a different credential' })
+      }
+    }
     if (data.affinity === ScriptAffinityEnum.REQUIRED_TARGET && !data.execution_target_id?.trim()) {
       context.addIssue({
         code: 'custom',

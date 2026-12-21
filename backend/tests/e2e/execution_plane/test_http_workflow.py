@@ -290,6 +290,8 @@ def test_http_project_credential_serves_two_origins(ao_client, ep_client, http_f
         pytest.skip(message)
     assert urlsplit(second).scheme == "https"
     assert urlsplit(second).hostname != urlsplit(http_fixture[0]).hostname
+    project_id = ao_client.default_project_id()
+    starting_integrations = ao_client.project_integration_count(project_id)
     execution_id, marker = _start(
         ao_client,
         http_workflows,
@@ -300,11 +302,17 @@ def test_http_project_credential_serves_two_origins(ao_client, ep_client, http_f
     )
     execution = _wait_terminal(ao_client, execution_id)
     assert execution["status"] == "completed"
+    item_ids = set()
     for node_id in (_NODE_ID, "second_request"):
         item = _work(ep_client, execution_id, node_id)
         assert item is not None
         assert item["status"] == "completed"
         assert item["runtime_context"]["canvas_node_id"] == node_id
+        item_ids.add(item["id"])
+        placed = ep_client.list_work_items(work_item_id=str(item["id"]), execution_target_id=http_fixture[1])
+        assert [str(row["id"]) for row in placed] == [str(item["id"])]
         body = item["result"]["output"]["body"]
         assert body.get("authenticated") is True
         assert body.get("args", {}).get("marker") == marker
+    assert len(item_ids) == 2
+    assert ao_client.project_integration_count(project_id) == starting_integrations

@@ -9,15 +9,19 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.core.config.base import get_settings
 from syntara.execution_plane.http_results import http_failure_error, project_http_error, project_http_result
-from syntara.workflow_core.models import APIExecutorParameters, ExecutionTargetProfile
+from syntara.workflow_core.models import (
+    HTTP_CREDENTIAL_RECIPE,
+    HTTP_MAX_TIMEOUT_SECONDS,
+    HTTP_RESERVED_HEADERS,
+    APIExecutorParameters,
+    ExecutionTargetProfile,
+)
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
     ExecutionPlaneWorkTerminalError,
     _dispatch_to_ep,
 )
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
 
-HTTP_CREDENTIAL_RECIPE = "syntara.http.credential"
-_MAX_HTTP_TIMEOUT_SECONDS = 3600
 _HTTP_ALLOWED_HOSTS_CONTEXT_KEY = "workflowHttpRequestAllowedHosts"
 
 
@@ -33,7 +37,7 @@ def _http_headers(values: object) -> dict[str, str]:
     if any(not isinstance(value, str) for value in headers.values()):
         message = "HTTP header values must be strings for EP"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    if any(name.lower() in {"authorization", "proxy-authorization", "cookie", "x-api-key"} for name in headers):
+    if any(name.strip().lower() in HTTP_RESERVED_HEADERS for name in headers):
         message = "HTTP EP authentication must use a stored credential binding"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
     return {name: value for name, value in headers.items() if isinstance(value, str)}
@@ -73,11 +77,12 @@ def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     result["headers"] = _http_headers(inputs.get("headers") or {})
     result["query_params"] = _http_query_params(inputs.get("query_params") or {})
     timeout = inputs.get(ENGINE_TIMEOUT_SECONDS_KEY, 30)
-    if type(timeout) is not int or not 1 <= timeout <= _MAX_HTTP_TIMEOUT_SECONDS:
+    if type(timeout) is not int or not 1 <= timeout <= HTTP_MAX_TIMEOUT_SECONDS:
         message = "HTTP timeout must be between 1 and 3600 seconds"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
     result["timeout_seconds"] = timeout
-    result[ENGINE_TIMEOUT_SECONDS_KEY] = timeout
+    # Let the workload classify the HTTP timeout before the SDK cancels the invocation.
+    result[ENGINE_TIMEOUT_SECONDS_KEY] = timeout + 5
     return result
 
 
@@ -99,18 +104,12 @@ def _bound_http_inputs(inputs: dict[str, Any], config: APIExecutorParameters) ->
     else:
         workload_inputs.pop("url", None)
     workload_inputs.update(method=config.method.value, body=config.body)
-    if config.credential_bindings:
-        if len(config.credential_bindings) != 1:
-            message = "HTTP requests support one credential binding"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True)
-        binding = config.credential_bindings[0]
-        if config.credential_id or binding.credential_recipe_id != HTTP_CREDENTIAL_RECIPE:
-            message = "Select a single HTTP project credential before running this request"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True)
-        workload_inputs["credential_bindings"] = [binding.model_dump(mode="json")]
-        workload_inputs["credential_name"] = HTTP_CREDENTIAL_RECIPE
-    elif config.credential_id:
-        workload_inputs["credential_id"] = config.credential_id
+    try:
+        credential_ref = config.http_credential_ref()
+    except ValueError as error:
+        raise ApplicationError(str(error), type="ConfigError", non_retryable=True) from error
+    if credential_ref:
+        workload_inputs["credential_id"] = credential_ref
         workload_inputs["credential_name"] = HTTP_CREDENTIAL_RECIPE
     return workload_inputs
 
@@ -156,12 +155,12 @@ async def dispatch_http_to_ep(
         failure = http_failure_error(
             error.work_result, config.method.value, allow_retry=runtime_context.get("httpRequestRetries") is True
         )
-        raise project_http_error(failure, output_config) from error
+        raise project_http_error(failure, output_config) from None
     except ApplicationError as error:
         mapped_error = project_http_error(error, output_config)
         if mapped_error is error:
             raise
-        raise mapped_error from error
+        raise mapped_error from None
     if result is None:
         activity.raise_complete_async()
     return project_http_result(result, output_config) if result is not None else {}

@@ -169,6 +169,9 @@ async def execute_http_request_activity(
     if execution_id is not None:
         return await dispatch_http_to_ep(input_config, output_config, execution_id, config, canvas_node_id)
 
+    if config.credential_bindings or (config.credential_id and not input_config.get("_resolved_credentials")):
+        msg = "The native HTTP activity requires a resolved project credential"
+        raise ApplicationError(msg, type="ConfigurationError", non_retryable=True)
     headers = dict(config.headers)
     request_url, url_from_credential = _resolve_credentials_and_url(input_config, config, headers)
 

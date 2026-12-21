@@ -28,6 +28,7 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError, CommandResourceStateReason
 from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.commands.partial_result import PartialResult
+from syntara.execution_plane.output_validation import output_validation_error
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import aap_job_result as aap_job_result_module
@@ -1280,7 +1281,9 @@ async def test_aap_job_callback_rejects_output_schema_errors(monkeypatch: pytest
     resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
     output_error = ApplicationError("invalid output", type="ExecutionPlaneProtocolError", non_retryable=True)
     monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
-    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=output_error))
+    monkeypatch.setattr(
+        "syntara.execution_plane.commands.completion.output_validation_error", MagicMock(return_value=output_error)
+    )
 
     await handler._deliver_aap_job_outcome(
         context=AOCommandContext(AsyncMock(), temporal_service),
@@ -1305,7 +1308,9 @@ async def test_aap_job_callback_rejects_missing_output_object(monkeypatch: pytes
     handler = CompletionCommandHandler()
     resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
     monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
-    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "syntara.execution_plane.commands.completion.output_validation_error", MagicMock(return_value=None)
+    )
 
     await handler._deliver_aap_job_outcome(
         context=AOCommandContext(AsyncMock(), temporal_service),
@@ -1330,7 +1335,9 @@ async def test_aap_job_callback_fails_when_projected_result_has_no_job_id(monkey
     handler = CompletionCommandHandler()
     resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
     monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
-    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "syntara.execution_plane.commands.completion.output_validation_error", MagicMock(return_value=None)
+    )
 
     await handler._deliver_aap_job_outcome(
         context=AOCommandContext(AsyncMock(), temporal_service),
@@ -1401,8 +1408,8 @@ async def test_completion_schema_validation_error_omits_payload_values(invalid_v
     plugin = cast("ExecutionPlanePlugin", SimpleNamespace(name="script-bash", manifest=_plugin_manifest()))
     result = {"output": {"return_code": invalid_value, "stdout": "", "stderr": ""}}
 
-    with patch.object(command_completion, "logger") as logger:
-        error = await CompletionCommandHandler._output_validation_error(plugin, result)
+    with patch("syntara.execution_plane.output_validation.logger") as logger:
+        error = output_validation_error(plugin, result)
 
     assert error is not None
     assert error.type == "ExecutionPlaneProtocolError"
@@ -1411,8 +1418,7 @@ async def test_completion_schema_validation_error_omits_payload_values(invalid_v
     assert "$.return_code" in error.message
     assert "type" in error.message
     logger.debug.assert_called_once()
-    logged_error = logger.debug.call_args.kwargs["validation_error"]
-    assert "secret-value" in str(logged_error)
+    assert "secret-value" not in str(logger.debug.call_args)
 
 
 @pytest.mark.parametrize("outcome", [CompletionStatus.COMPLETED, CompletionStatus.FAILED, CompletionStatus.CANCELLED])

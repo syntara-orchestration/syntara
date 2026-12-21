@@ -38,7 +38,7 @@ from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
 from syntara.integrations.lib.infrastructure_credentials import is_infrastructure_credential
 from syntara.integrations.models.integration import Integration, IntegrationType
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import HTTP_CREDENTIAL_RECIPE, APIExecutorParameters, NodeType
 from syntara.workflows.models.workflow_definition import WorkflowNode
 
 if TYPE_CHECKING:
@@ -209,9 +209,19 @@ class CredentialResolveWorkloadCommandHandler:
         if resolution.temporal_activity_is_terminal:
             raise CommandResourceStateError(CommandResourceStateReason.WORK_ITEM_INELIGIBLE)
         node = resolution.node
-        if not self._binding_matches(node, payload) and not await self._legacy_binding_matches(
-            context.session, node, payload
-        ):
+        if isinstance(node.parameters, APIExecutorParameters):
+            try:
+                bound = (
+                    node.parameters.http_credential_ref() == str(payload.credential_ref)
+                    and payload.credential_recipe_id == HTTP_CREDENTIAL_RECIPE
+                )
+            except ValueError:
+                bound = False
+        else:
+            bound = self._binding_matches(node, payload) or await self._legacy_binding_matches(
+                context.session, node, payload
+            )
+        if not bound:
             raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_NOT_BOUND)
         if not await self._recipe_is_plugin_reachable(context.session, node, payload.credential_recipe_id):
             raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_RECIPE_UNAVAILABLE)

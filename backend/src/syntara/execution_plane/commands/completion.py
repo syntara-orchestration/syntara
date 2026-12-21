@@ -11,8 +11,6 @@ from execution_plane_client.commands.control import Completion, CompletionStatus
 from execution_plane_client.errors import ProtocolConflict
 from execution_plane_client.handlers import HandlingResult
 from execution_plane_client.protocol import MessageEnvelope, ResourceReference
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.commands.activity_resolution import (
@@ -25,9 +23,9 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
 from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.http_results import http_failure_error, project_http_error, project_http_result
+from syntara.execution_plane.output_validation import output_validation_error
 from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 from syntara.execution_plane.registry.repository import (
-    execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
@@ -59,39 +57,6 @@ class CompletionCommandHandler:
     def __init__(self) -> None:
         """Prepare callback resolution from runtime context."""
         self._resolution_strategy: CompletionResolutionStrategy = CompletionRuntimeContextResolutionStrategy()
-
-    @staticmethod
-    async def _output_validation_error(plugin: ExecutionPlanePlugin, result: dict[str, Any]) -> ApplicationError | None:
-        """Return an error when a completed result violates its action contract."""
-        try:
-            schema = execution_plane_plugin_output_schema(plugin)
-        except ValueError as error:
-            message = f"Execution Plane completion has no plugin action output contract: {error}"
-            return ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True)
-
-        output = result.get("output")
-        if not isinstance(output, dict):
-            return ApplicationError(
-                "Execution Plane result does not contain an output object",
-                type="ExecutionPlaneProtocolError",
-                non_retryable=True,
-            )
-        try:
-            Draft202012Validator(schema).validate(output)
-        except JsonSchemaValidationError as error:
-            logger.debug(
-                "execution_plane.output_schema_validation_failed",
-                validation_error=error,
-            )
-            missing_fields = ""
-            if error.validator == "required" and isinstance(error.validator_value, list):
-                missing_fields = f", missing: {', '.join(str(field) for field in error.validator_value)}"
-            message = (
-                "Execution Plane result violates the plugin action output schema "
-                f"at {error.json_path} (validator: {error.validator}{missing_fields})"
-            )
-            return ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True)
-        return None
 
     @staticmethod
     def _failure_error(status: CompletionStatus, result: dict[str, Any]) -> ApplicationError:
@@ -229,12 +194,12 @@ class CompletionCommandHandler:
         duration_ms = int((datetime.now(UTC) - started_at).total_seconds() * 1000) if started_at is not None else 0
 
         if status is CompletionStatus.COMPLETED:
-            output_validation_error = await self._output_validation_error(plugin, result)
-            if output_validation_error is not None:
+            validation_error = output_validation_error(plugin, result)
+            if validation_error is not None:
                 await temporal_service.fail_async_activity(
                     temporal_workflow_id=temporal_workflow_id,
                     activity_id=activity_id,
-                    error=output_validation_error,
+                    error=validation_error,
                 )
                 return
             raw_output = result.get("output")
@@ -310,23 +275,21 @@ class CompletionCommandHandler:
         runtime_context: Mapping[str, object] | None,
     ) -> None:
         """Deliver a non-AAP completion through the generic Temporal activity signaling."""
-        output_validation_error = (
-            await self._output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
-        )
+        validation_error = output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
         if (
             status is CompletionStatus.COMPLETED
-            and output_validation_error is None
+            and validation_error is None
             and isinstance(parameters, APIExecutorParameters)
         ):
             try:
                 result = project_http_result(result, outputs)
             except ApplicationError as error:
-                output_validation_error = error
-        if output_validation_error is not None:
+                validation_error = error
+        if validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
-                error=output_validation_error,
+                error=validation_error,
             )
         elif status is CompletionStatus.COMPLETED:
             await temporal_service.complete_async_activity(
@@ -345,7 +308,7 @@ class CompletionCommandHandler:
                 failure = project_http_error(
                     http_failure_error(
                         result,
-                        parameters.method.value,
+                        parameters.method,
                         allow_retry=(runtime_context or {}).get("httpRequestRetries") is True,
                     ),
                     outputs,
@@ -374,12 +337,12 @@ class CompletionCommandHandler:
         fails it, anything else is completed through the projection — so the
         caller reports delivery unconditionally.
         """
-        output_validation_error = await self._output_validation_error(plugin, result)
-        if output_validation_error is not None:
+        validation_error = output_validation_error(plugin, result)
+        if validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
-                error=output_validation_error,
+                error=validation_error,
             )
             return
         started_at = await self._aap_activity_started_at(context, resolution)

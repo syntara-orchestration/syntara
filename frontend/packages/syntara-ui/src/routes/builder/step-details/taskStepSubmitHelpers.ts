@@ -55,6 +55,13 @@ export function buildRegistryActionInitialData(
   const executionFields = parseScriptExecutionFormFields(parameters)
   const credFields = parameters as { credentialId?: string; credential_id?: string }
 
+  const savedCredentialId = credFields.credentialId ?? credFields.credential_id
+  const hasBindings = Array.isArray(parameters.credential_bindings) && parameters.credential_bindings.length > 0
+  // A mixed node needs an explicit new selection before the builder can replace its binding.
+  let credentialId = savedCredentialId
+  if (hasBindings)
+    credentialId = savedCredentialId ? undefined : genericHttpCredentialId(parameters.credential_bindings)
+
   return {
     name: taskData.name,
     executor: formExecutor,
@@ -81,8 +88,7 @@ export function buildRegistryActionInitialData(
       }
       return typeof parameters.body === 'string' ? parameters.body : JSON.stringify(parameters.body, null, 2)
     })(),
-    credential_id:
-      credFields.credentialId ?? credFields.credential_id ?? genericHttpCredentialId(parameters.credential_bindings),
+    credential_id: credentialId,
     parameters: isScript && parameters.environment ? JSON.stringify(parameters.environment, null, 2) : undefined,
     ...executionFields,
     settings: taskData.settings,
@@ -117,7 +123,14 @@ function buildHttpRequestParameters(
     parameters.credential_id = data.credential_id
     delete parameters.credentialId
   } else {
-    if (genericHttpCredentialId(parameters.credential_bindings)) delete parameters.credential_bindings
+    if (
+      Array.isArray(parameters.credential_bindings) &&
+      parameters.credential_bindings.length &&
+      (parameters.credential_id || parameters.credentialId || !genericHttpCredentialId(parameters.credential_bindings))
+    ) {
+      return parameters
+    }
+    delete parameters.credential_bindings
     delete parameters.credential_id
     delete parameters.credentialId
   }
@@ -164,7 +177,12 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
 
 function parseHttpBodyField(body: string): unknown {
   try {
-    return JSON.parse(body, safeJSONReviver) as unknown
+    const parsed: unknown = JSON.parse(body, safeJSONReviver)
+    // The HTTP Action accepts JSON objects or raw request text.
+    if (parsed === null || typeof parsed === 'string' || (typeof parsed === 'object' && !Array.isArray(parsed))) {
+      return parsed
+    }
+    return body
   } catch {
     return body
   }

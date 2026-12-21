@@ -43,6 +43,17 @@ def test_plugin_revision_match_requires_exact_identity_and_revision() -> None:
     assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
 
 
+def test_http_action_reaches_one_project_recipe_and_prefers_explicit_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    action = seeder._load_manifest("http-request.yaml", "http-request")
+    integration = seeder._load_manifest("http-credential-type.yaml", "http", "IntegrationType")
+    recipe = seeder._load_manifest("http-credential.yaml", "http-credential", "CredentialRecipe")
+    assert action["spec"]["integrationType"] == integration["spec"]["id"]
+    assert integration["spec"]["credentialTypes"] == [recipe["spec"]["id"]] == ["syntara.http.credential"]
+    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", "operator-image")
+    monkeypatch.setenv("RELATED_IMAGE_AO_HTTP", "override-image")
+    assert seeder._resolve_image_reference("http-request", "RELATED_IMAGE_HTTP_REQUEST", "default") == "override-image"
+
+
 def test_aap_job_manifest_uses_seeded_integration_and_secrets() -> None:
     action = seeder._load_manifest("aap-job.yaml", "aap-job")
     integration = seeder._load_manifest("integration-aap.yaml", "aap", "IntegrationType")

@@ -39,5 +39,5 @@ def project_http_error(error: ApplicationError, outputs: dict[str, str] | None) 
     try:
         projected_result = project_http_result(result, outputs)
     except ApplicationError:
-        return error
+        projected_result = {**result, "output": {}}
     return ApplicationError(error.message, projected_result, type=error.type, non_retryable=error.non_retryable)

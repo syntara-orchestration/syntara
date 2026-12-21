@@ -1611,7 +1611,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         ):
             args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
             return await self._execute_http_ep_attempts(
-                node, resolved_activity_name, args, timeout_seconds, retry_policy
+                node,
+                resolved_activity_name,
+                args,
+                timeout_seconds,
+                retry_policy,
+                total_deadline=workflow.patched("http-ep-total-deadline-v1"),
             )
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the
@@ -1643,12 +1648,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         args: list[Any],
         timeout_seconds: int,
         policy: RetryPolicy | None,
+        *,
+        total_deadline: bool = False,
     ) -> dict[str, Any]:
         """Schedule classified HTTP retries with distinct callback and work-item identities."""
         policy = policy or RetryPolicy(maximum_attempts=1)
         base_id = loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data)
         delay = policy.initial_interval.total_seconds()
         maximum_delay = (policy.maximum_interval or policy.initial_interval * 100).total_seconds()
+        remaining = timeout_seconds
+        deadline = workflow.time() + remaining if total_deadline else None
         attempt = 1
         while True:
             activity_id = base_id if attempt == 1 else f"__internal__http_retry_{attempt}::{base_id}"
@@ -1662,7 +1671,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                         activity_name,
                         args=args,
                         activity_id=activity_id,
-                        start_to_close_timeout=timedelta(seconds=timeout_seconds),
+                        start_to_close_timeout=timedelta(seconds=remaining),
+                        schedule_to_close_timeout=timedelta(seconds=remaining) if total_deadline else None,
                         heartbeat_timeout=None,
                         retry_policy=RetryPolicy(maximum_attempts=1),
                     ),
@@ -1670,7 +1680,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             except ActivityError as error:
                 if self._http_retry_exhausted(error.cause, attempt, policy):
                     raise
-            await workflow.sleep(delay)
+                if deadline is not None and deadline - workflow.time() < delay + self._TEMPORAL_MARGIN + 1:
+                    raise
+                await workflow.sleep(delay)
+                if deadline is not None:
+                    remaining = int(deadline - workflow.time())
+                    if remaining <= self._TEMPORAL_MARGIN:
+                        raise
+                    args = [{**args[0], ENGINE_TIMEOUT_SECONDS_KEY: remaining - self._TEMPORAL_MARGIN}, *args[1:]]
             delay = min(delay * policy.backoff_coefficient, maximum_delay)
             attempt += 1
 

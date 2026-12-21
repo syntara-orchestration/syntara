@@ -180,6 +180,7 @@ class TestWorkflowWithValidCredential:
             name=workflow_name,
             url=f"{HTTPBIN_URL}/bearer",
             credential_id=str(cred_id),
+            method="HEAD",
         )
         execution = create_and_run_workflow(
             syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
@@ -190,8 +191,6 @@ class TestWorkflowWithValidCredential:
         )
         output = _get_activity_output(execution, "api_call")
         assert output.get("status_code") == 200
-        body = output.get("body", {})
-        assert _httpbin_auth_succeeded(body), f"Expected httpbin auth success, got: {body}"
 
     def test_basic_auth_credential_resolves(
         self,
@@ -296,6 +295,7 @@ class TestWorkflowWithDisabledCredential:
             name=workflow_name,
             url=f"{HTTPBIN_URL}/bearer",
             credential_id=str(cred_id),
+            method="HEAD",
         )
         execution = create_and_run_workflow(
             syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
@@ -386,17 +386,17 @@ class TestWorkflowWithDeletedCredential:
 class TestCredentialScrubbing:
     """Verify secret values are scrubbed from execution history (AAP-79021)."""
 
-    def test_http_request_response_secret_is_scrubbed(
+    def test_http_request_response_secret_is_rejected_without_leaking(
         self,
         syntara_api: SyntaraApiRegistry,
         first_project_id: UUID,
         create_credential: CredentialFactory,
     ) -> None:
-        """HTTP request node echoes bearer token in response — must be [REDACTED] in execution history.
+        """Reject an HTTP response that echoes the bearer token without exposing it.
 
         The credential token value is injected into the Authorization header by the
         credential resolution machinery. httpbin /bearer echoes it back in the response
-        body, giving us a realistic surface to assert value-based scrubbing.
+        body, so the runtime must refuse the result before it reaches execution history.
         """
         from orchestrator_test_sdk.e2e.helpers import create_and_run_workflow
 
@@ -409,7 +409,7 @@ class TestCredentialScrubbing:
         definition = {
             "schema_version": "2.1.0",
             "name": workflow_name,
-            "description": "AAP-79021: verify value-based credential scrubbing via http_request",
+            "description": "E2E: verify credential-output protection via http_request",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -420,6 +420,7 @@ class TestCredentialScrubbing:
                         "url": f"{HTTPBIN_URL}/bearer",
                         "method": "GET",
                         "credential_id": str(cred_id),
+                        "timeout_seconds": 10,
                     },
                 }
             ],
@@ -427,16 +428,10 @@ class TestCredentialScrubbing:
         }
 
         execution = create_and_run_workflow(
-            syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
+            syntara_api, workflow_name, definition, timeout=60, project_id=first_project_id
         )
 
-        if execution.status == ExecutionStatus.FAILED:
-            output = _get_activity_output(execution, "fetch_with_cred")
-            if not output.get("status_code"):
-                pytest.skip("Backend could not reach httpbin — network connectivity issue in this environment")
-
-        status_str = str(execution.status)
-        assert status_str in {"completed", "completed_with_errors"}, f"Unexpected status: {status_str}"
+        assert execution.status == ExecutionStatus.FAILED
 
         full_response = str(execution.to_dict())
         assert plaintext_secret not in full_response, "Plaintext secret leaked into execution response"
@@ -445,10 +440,9 @@ class TestCredentialScrubbing:
         http_activities = [a for a in activities if a.activity_id == "fetch_with_cred"]
         assert len(http_activities) == 1, "Expected exactly one fetch_with_cred activity"
 
-        output = http_activities[0].to_dict().get("output_data") or {}
-        output_str = str(output)
-        assert plaintext_secret not in output_str, "Plaintext secret leaked into activity output_data"
-        assert "[REDACTED]" in output_str, "Expected [REDACTED] in scrubbed output_data"
+        activity = http_activities[0].to_dict()
+        assert activity["status"] == "failed"
+        assert "unknown execution outcome" in str(activity.get("error_details", "")).lower()
 
 
 # ===================================================================

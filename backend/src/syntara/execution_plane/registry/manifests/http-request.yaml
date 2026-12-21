@@ -13,6 +13,7 @@ spec:
   input:
     kind: inline
     value:
+      $schema: https://json-schema.org/draft/2020-12/schema
       type: object
       anyOf:
         - required: [url]
@@ -28,7 +29,7 @@ spec:
           description: Target URL (http:// or https:// only; SSRF protection blocks private/loopback/reserved IPs and validates redirect destinations).
         credential_name:
           type: string
-          description: Declared logical HTTP credential name to read through the SDK. A Secret URL credential can supply the URL.
+          description: Declared logical HTTP credential name to read through the SDK. A Secret URL credential can provide the URL when this field is omitted.
         method:
           type: string
           enum: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
@@ -56,6 +57,7 @@ spec:
   output:
     kind: inline
     value:
+      $schema: https://json-schema.org/draft/2020-12/schema
       type: object
       required: [status_code, body, headers, elapsed]
       additionalProperties: false
@@ -76,5 +78,6 @@ spec:
   error:
     kind: inline
     value:
+      $schema: https://json-schema.org/draft/2020-12/schema
       type: object
       additionalProperties: true
