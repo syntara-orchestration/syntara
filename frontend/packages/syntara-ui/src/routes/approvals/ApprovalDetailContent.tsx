@@ -1,7 +1,6 @@
 import {
   ActionList,
   ActionListItem,
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -21,6 +20,7 @@ import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynForm } from '../../components/forms/SynForm'
 import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
+import { SynButton } from '../../components/SynButton'
 import { DateCell } from '../../components/table/DateCell'
 import { permissionTooltip } from '../../hooks/permissionUtils'
 import { useMutationErrorHandler } from '../../hooks/useMutationErrorHandler'
@@ -114,14 +114,14 @@ function DecisionButtons({
     <ActionList className={styles.buttonGap}>
       <ActionListItem>
         <DisabledWithTooltip isDisabled={!canDecide && !isCheckingPermission} content={decideTooltip}>
-          <Button icon={<RhUiLikeIcon />} variant="secondary" isAriaDisabled={buttonsDisabled} onClick={onApprove}>
+          <SynButton icon={<RhUiLikeIcon />} variant="secondary" isAriaDisabled={buttonsDisabled} onClick={onApprove}>
             Approve
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       </ActionListItem>
       <ActionListItem>
         <DisabledWithTooltip isDisabled={!canDecide && !isCheckingPermission} content={decideTooltip}>
-          <Button
+          <SynButton
             icon={<RhUiDislikeIcon />}
             variant="secondary"
             isDanger
@@ -129,7 +129,7 @@ function DecisionButtons({
             onClick={onReject}
           >
             Reject
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       </ActionListItem>
     </ActionList>
@@ -152,7 +152,7 @@ function PendingDecisionForm({
     <Stack hasGutter>
       <Split hasGutter>
         <ApprovalStatusBadges status={pendingDecision} />
-        <Button
+        <SynButton
           icon={<RhUiBackwardsIcon />}
           variant="plain"
           isInline
@@ -198,14 +198,14 @@ function ApprovalSummary({
         <DescriptionListTerm>Workflow</DescriptionListTerm>
         <DescriptionListDescription>
           {workflowLink && onWorkflowClick ? (
-            <Button
+            <SynButton
               variant="link"
               isInline
               onClick={() => onWorkflowClick(workflowLink)}
               className={styles.workflowLink}
             >
               {workflowName}
-            </Button>
+            </SynButton>
           ) : (
             workflowName
           )}
@@ -378,9 +378,9 @@ export function ApprovalDetailContent({
           <StackItem>{renderDecisionActions()}</StackItem>
           {isPending && pendingDecision && (
             <StackItem>
-              <Button isDisabled={!canSubmit} isLoading={isSubmitting} onClick={submitNotesForm(submitDecision)}>
+              <SynButton isDisabled={!canSubmit} isLoading={isSubmitting} onClick={submitNotesForm(submitDecision)}>
                 Submit decision
-              </Button>
+              </SynButton>
             </StackItem>
           )}
           <StackItem>

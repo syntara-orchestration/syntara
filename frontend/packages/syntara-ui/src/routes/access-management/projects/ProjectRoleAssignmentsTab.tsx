@@ -1,4 +1,4 @@
-import { Button, LabelGroup, Truncate } from '@patternfly/react-core'
+import { LabelGroup, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
@@ -11,6 +11,7 @@ import { IconLabel } from '../../../components/IconLabel'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu, type KebabAction } from '../../../components/SynKebabMenu'
 import { invalidateAuthzCaches } from '../../../hooks/invalidateAuthzCaches'
 import { useCursorPagination, useCursorReset } from '../../../hooks/useCursorPagination'
@@ -271,13 +272,13 @@ export function ProjectRoleAssignmentsTab({ projectId }: Readonly<{ projectId: s
             addData={assignmentPermissions.canAssign ? () => setAssignModalOpen(true) : undefined}
             secondaryActions={
               <DisabledWithTooltip isDisabled={!rolePermissions.canCreate} content={rolePermissions.tooltips.create}>
-                <Button
+                <SynButton
                   variant="link"
                   isAriaDisabled={!rolePermissions.canCreate}
                   onClick={rolePermissions.canCreate ? () => setCreateRoleOpen(true) : undefined}
                 >
                   Create role
-                </Button>
+                </SynButton>
               </DisabledWithTooltip>
             }
           />
@@ -295,26 +296,26 @@ export function ProjectRoleAssignmentsTab({ projectId }: Readonly<{ projectId: s
                     isDisabled={!assignmentPermissions.canAssign}
                     content={assignmentPermissions.tooltips.assign}
                   >
-                    <Button
+                    <SynButton
                       variant="primary"
                       icon={<RhUiAddIcon />}
                       isAriaDisabled={!assignmentPermissions.canAssign}
                       onClick={assignmentPermissions.canAssign ? () => setAssignModalOpen(true) : undefined}
                     >
                       Assign role
-                    </Button>
+                    </SynButton>
                   </DisabledWithTooltip>
                   <DisabledWithTooltip
                     isDisabled={!rolePermissions.canCreate}
                     content={rolePermissions.tooltips.create}
                   >
-                    <Button
+                    <SynButton
                       variant="secondary"
                       isAriaDisabled={!rolePermissions.canCreate}
                       onClick={rolePermissions.canCreate ? () => setCreateRoleOpen(true) : undefined}
                     >
                       Create role
-                    </Button>
+                    </SynButton>
                   </DisabledWithTooltip>
                 </>
               }

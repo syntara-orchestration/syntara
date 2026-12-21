@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   DescriptionList,
@@ -22,6 +21,7 @@ import { useEffect } from 'react'
 import { AppRoute } from '../../app/AppRoute'
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 import { SynLink } from '../../components/SynLink'
 import { DateCell } from '../../components/table/DateCell'
 import { capitalize } from '../../utils/capitalize'
@@ -77,11 +77,11 @@ export function PolicyDetailSidebar({ policy, onClose, projectName }: Readonly<P
               </Title>
             </FlexItem>
             <FlexItem>
-              <Button variant="plain" onClick={onClose} aria-label="Close policy details">
+              <SynButton variant="plain" onClick={onClose} aria-label="Close policy details">
                 <Icon>
                   <RhUiCloseIcon />
                 </Icon>
-              </Button>
+              </SynButton>
             </FlexItem>
           </Flex>
         </StackItem>

@@ -1,4 +1,4 @@
-import { Button, Flex } from '@patternfly/react-core'
+import { Flex } from '@patternfly/react-core'
 import type {
   ConditionActivity,
   ConvergeActivity,
@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 
 import { SynStepMenu } from '../../components/steps/SynStepMenu'
+import { SynButton } from '../../components/SynButton'
 import { FlowNodeType } from '../../constants/nodeTypes'
 import { RegistryStepId } from '../../constants/registryStepIds'
 import { useAlerts } from '../../providers/alerts/AlertContext'
@@ -350,9 +351,9 @@ function getStepDetailsPanelDisplay(params: StepDetailsPanelDisplayParams) {
   const formId = mode === 'add' ? getAddModeFormId(stepTypeId, stepSubtypeId) : getEditModeFormId(node)
   const tabBarAction =
     mode === 'edit' && node?.type !== FlowNodeType.TRIGGER && !readOnly ? (
-      <Button variant="secondary" onClick={onRunStep} type="button">
+      <SynButton variant="secondary" onClick={onRunStep} type="button">
         Run step
-      </Button>
+      </SynButton>
     ) : undefined
   const panelHeadingText = mode === 'edit' ? getStepDisplayNameForNode(node?.id, node?.data.name) : undefined
 

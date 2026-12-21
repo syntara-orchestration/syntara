@@ -1,5 +1,4 @@
 import {
-  Button,
   MenuToggle,
   type MenuToggleElement,
   TextInputGroup,
@@ -8,6 +7,8 @@ import {
 } from '@patternfly/react-core'
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import React from 'react'
+
+import { SynButton } from '../../../components/SynButton'
 
 export type TypeaheadMenuToggleProps = Readonly<{
   toggleRef: React.Ref<MenuToggleElement>
@@ -70,14 +71,14 @@ export function TypeaheadMenuToggle({
         />
         {showClearFilter && (
           <TextInputGroupUtilities>
-            <Button variant="plain" onClick={() => onFilterChange('')} aria-label="Clear filter">
+            <SynButton variant="plain" onClick={() => onFilterChange('')} aria-label="Clear filter">
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
         {showClearSelection && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(e) => {
                 e.stopPropagation()
@@ -86,7 +87,7 @@ export function TypeaheadMenuToggle({
               aria-label="Clear selection"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>

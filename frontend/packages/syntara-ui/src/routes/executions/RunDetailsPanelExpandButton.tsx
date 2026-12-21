@@ -1,5 +1,7 @@
-import { Button, Tooltip } from '@patternfly/react-core'
+import { Tooltip } from '@patternfly/react-core'
 import { RhUiCompressArrowsIcon, RhUiExpandArrowsIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../components/SynButton'
 
 export type RunDetailsPanelExpandControl = {
   isExpanded: boolean
@@ -12,7 +14,7 @@ export function RunDetailsPanelExpandButton({ isExpanded, onToggle }: Readonly<R
 
   return (
     <Tooltip content={tooltip}>
-      <Button
+      <SynButton
         variant="plain"
         aria-label={ariaLabel}
         aria-pressed={isExpanded}

@@ -2,7 +2,6 @@ import {
   ActionList,
   ActionListGroup,
   ActionListItem,
-  Button,
   WizardFooterWrapper,
   useWizardContext,
 } from '@patternfly/react-core'
@@ -10,6 +9,7 @@ import { useCallback } from 'react'
 import { type UseFormTrigger } from 'react-hook-form'
 
 import { SynFormCancelButton } from '../../../../components/forms/SynFormCancelButton'
+import { SynButton } from '../../../../components/SynButton'
 import { detachPromise } from '../../../../utils/detachPromise'
 
 import { type IdentityProviderFormData } from './identityProviderFormSchema'
@@ -55,20 +55,20 @@ export function WizardNavFooter({ trigger, submitLabel, isSaving, onSubmit, canc
         <ActionListGroup>
           {!isFirst && (
             <ActionListItem>
-              <Button variant="secondary" onClick={goToPrevStep}>
+              <SynButton variant="secondary" onClick={goToPrevStep}>
                 Back
-              </Button>
+              </SynButton>
             </ActionListItem>
           )}
           <ActionListItem>
             {isLast ? (
-              <Button isLoading={isSaving} isDisabled={isSaving} onClick={() => onSubmit?.(goToStepById)}>
+              <SynButton isLoading={isSaving} isDisabled={isSaving} onClick={() => onSubmit?.(goToStepById)}>
                 {submitLabel}
-              </Button>
+              </SynButton>
             ) : (
-              <Button variant="primary" onClick={() => detachPromise(handleNext())}>
+              <SynButton variant="primary" onClick={() => detachPromise(handleNext())}>
                 Next
-              </Button>
+              </SynButton>
             )}
           </ActionListItem>
         </ActionListGroup>

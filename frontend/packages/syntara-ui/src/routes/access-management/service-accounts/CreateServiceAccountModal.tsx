@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Checkbox,
   ClipboardCopy,
   Form,
@@ -24,6 +23,7 @@ import { SynForm } from '../../../components/forms/SynForm'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../components/forms/SynTextField'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 import { useCanI } from '../../../hooks/useCanI'
 import { useSynForm } from '../../../hooks/useSynForm'
@@ -172,12 +172,12 @@ function CredentialsRevealPhase({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" isDisabled={!savedAck} onClick={handleProceed}>
+        <SynButton variant="primary" isDisabled={!savedAck} onClick={handleProceed}>
           Proceed to assignments
-        </Button>
-        <Button variant="link" isDisabled={!savedAck} onClick={onClose}>
+        </SynButton>
+        <SynButton variant="link" isDisabled={!savedAck} onClick={onClose}>
           Close
-        </Button>
+        </SynButton>
       </ModalFooter>
     </>
   )
@@ -378,7 +378,7 @@ function CreateServiceAccountFormPhase({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="create-service-account-form"
@@ -387,10 +387,10 @@ function CreateServiceAccountFormPhase({
           icon={<RhUiAddIcon />}
         >
           Create service account
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </>
   )

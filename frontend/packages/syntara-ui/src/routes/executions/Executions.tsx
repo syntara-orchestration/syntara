@@ -9,6 +9,7 @@ import { FilterBar } from '../../components/filters/FilterBar'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from '../../components/layout/SynPanelCompactListBody'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
 import { SynEmptyStateAccessDenied } from '../../components/states/SynEmptyStateAccessDenied'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
@@ -216,7 +217,9 @@ export default function Executions() {
         <SynPageTitle segments={['Workflow Runs']} />
         <SynPageHeader title="Workflow Runs" docLink={executionsDocLink} projectSelector={ProjectSelector} />
         <SynPageBody>
-          <SynPanel isFullHeight>{queryState}</SynPanel>
+          <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
+            {queryState}
+          </SynPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -227,7 +230,7 @@ export default function Executions() {
       <SynPageTitle segments={['Workflow Runs']} />
       <SynPageHeader title="Workflow Runs" docLink={executionsDocLink} projectSelector={ProjectSelector} />
       <SynPageBody>
-        <SynPanel isFullHeight>
+        <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
           {visibleExecutions.length === 0 && !hasActiveFilters ? (
             <SynPageBody isCentered>
               <SynEmptyStateNoData title="No executions yet" description="No workflow runs have been recorded yet." />

@@ -1,7 +1,8 @@
-import { Button, Icon, Timestamp, Tooltip } from '@patternfly/react-core'
+import { Icon, Timestamp, Tooltip } from '@patternfly/react-core'
 import { RhUiSaveFillIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 
+import { SynButton } from '../../components/SynButton'
 import { toDisplayDate } from '../../utils/dateUtils'
 
 import styles from './SaveWorkflowButton.module.css'
@@ -58,7 +59,7 @@ export function SaveWorkflowButton({
   const enabledTooltip = lastSavedText ?? 'Save workflow'
 
   const button = (
-    <Button
+    <SynButton
       variant="plain"
       onClick={!isDisabled ? onSave : undefined}
       isLoading={isPending}
@@ -71,7 +72,7 @@ export function SaveWorkflowButton({
       iconPosition="start"
     >
       {isPending ? 'Saving...' : 'Save'}
-    </Button>
+    </SynButton>
   )
 
   // Keep a single Tooltip wrapper so pending/clean transitions do not remount the button tree.

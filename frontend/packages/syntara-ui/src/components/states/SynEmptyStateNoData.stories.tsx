@@ -1,7 +1,8 @@
-import { Button } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import type { ReactNode } from 'react'
 import { fn } from 'storybook/test'
+
+import { SynButton } from '../SynButton'
 
 import { pageDecorator } from './storyDecorators'
 import { SynEmptyStateNoData } from './SynEmptyStateNoData'
@@ -43,7 +44,7 @@ export const WithSecondaryActions: Story = {
     description: 'Add credentials to connect to external services.',
     buttonText: 'Add credential',
     addData: fn(),
-    secondaryActions: <Button variant="link">Learn more</Button>,
+    secondaryActions: <SynButton variant="link">Learn more</SynButton>,
   },
 }
 

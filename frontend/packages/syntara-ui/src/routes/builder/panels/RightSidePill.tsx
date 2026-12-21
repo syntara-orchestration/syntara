@@ -1,10 +1,11 @@
-import { Button, Dropdown, DropdownItem, DropdownList, Icon, MenuToggle, Tooltip } from '@patternfly/react-core'
+import { Dropdown, DropdownItem, DropdownList, Icon, MenuToggle, Tooltip } from '@patternfly/react-core'
 import type { MenuToggleElement } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { EdgeHandleEnum, type SwitchActivity, type SwitchConfig } from '@syntara/contracts'
 import type { Node } from '@xyflow/react'
 import { useCallback, useMemo, useState, type Ref } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { FlowNodeType } from '../../../constants/nodeTypes'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import { buildSwitchCasePort } from '../utils/switchCaseHelpers'
@@ -188,7 +189,7 @@ type NonBranchingAddStepProps = {
 function NonBranchingAddStep({ onAddStep }: Readonly<NonBranchingAddStepProps>) {
   return (
     <Tooltip content="Add step">
-      <Button
+      <SynButton
         variant="plain"
         type="button"
         className={styles.addStepButton}

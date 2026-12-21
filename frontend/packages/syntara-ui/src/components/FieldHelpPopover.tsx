@@ -1,8 +1,9 @@
-import { Button, Popover } from '@patternfly/react-core'
+import { Popover } from '@patternfly/react-core'
 import { type ReactNode, useRef } from 'react'
 
 import { FieldHelpIcon } from './FieldHelpIcon'
 import styles from './FieldHelpIcon.module.css'
+import { SynButton } from './SynButton'
 
 export type FieldHelpPopoverProps = Readonly<{
   /** Body content for the popover (plain text or rich React nodes). */
@@ -31,7 +32,7 @@ export function FieldHelpPopover({
 
   return (
     <Popover triggerRef={triggerRef} bodyContent={helpText} headerContent={headerContent} aria-label={ariaLabel}>
-      <Button
+      <SynButton
         ref={triggerRef}
         variant="plain"
         aria-label={triggerAriaLabel}

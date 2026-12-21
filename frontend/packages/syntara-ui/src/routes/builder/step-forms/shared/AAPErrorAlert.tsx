@@ -1,5 +1,6 @@
-import { Alert, Button, StackItem } from '@patternfly/react-core'
+import { Alert, StackItem } from '@patternfly/react-core'
 
+import { SynButton } from '../../../../components/SynButton'
 import { getErrorMessage, isRetryableError } from '../../../../utils/apiErrors'
 
 type AAPErrorAlertProps = {
@@ -22,9 +23,9 @@ export function AAPErrorAlert({ error, onRetry }: AAPErrorAlertProps) {
         isInline
         actionLinks={
           isRetryableError(error) ? (
-            <Button variant="link" onClick={onRetry}>
+            <SynButton variant="link" onClick={onRetry}>
               Retry
-            </Button>
+            </SynButton>
           ) : undefined
         }
       >

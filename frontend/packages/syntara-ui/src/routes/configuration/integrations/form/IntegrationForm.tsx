@@ -2,7 +2,6 @@ import {
   ActionList,
   ActionListGroup,
   ActionListItem,
-  Button,
   Wizard,
   WizardFooterWrapper,
   WizardStep,
@@ -21,6 +20,7 @@ import { SynFormCancelButton } from '../../../../components/forms/SynFormCancelB
 import { SynPage, SynPageBody } from '../../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../../components/layout/SynPanel'
+import { SynButton } from '../../../../components/SynButton'
 import { SynPageTitle } from '../../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../../hooks/useDirtyFormGuard'
 import { useSynForm } from '../../../../hooks/useSynForm'
@@ -105,24 +105,28 @@ function WizardNavFooter({
         <ActionListGroup>
           {!isFirst && (
             <ActionListItem>
-              <Button variant="secondary" onClick={goToPrevStep}>
+              <SynButton variant="secondary" onClick={goToPrevStep}>
                 Back
-              </Button>
+              </SynButton>
             </ActionListItem>
           )}
           <ActionListItem>
             {isLast ? (
-              <Button variant="primary" onClick={isSaveDisabled ? undefined : onSubmit} isAriaDisabled={isSaveDisabled}>
+              <SynButton
+                variant="primary"
+                onClick={isSaveDisabled ? undefined : onSubmit}
+                isAriaDisabled={isSaveDisabled}
+              >
                 Save integration
-              </Button>
+              </SynButton>
             ) : (
-              <Button
+              <SynButton
                 variant="primary"
                 onClick={isNextDisabled ? undefined : () => detachPromise(handleNext())}
                 isAriaDisabled={isNextDisabled}
               >
                 Next
-              </Button>
+              </SynButton>
             )}
           </ActionListItem>
         </ActionListGroup>

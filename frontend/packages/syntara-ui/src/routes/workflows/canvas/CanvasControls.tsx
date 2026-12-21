@@ -1,4 +1,4 @@
-import { Button, Flex, FlexItem, Icon, Popover } from '@patternfly/react-core'
+import { Flex, FlexItem, Icon, Popover } from '@patternfly/react-core'
 import {
   RhUiInformationIcon,
   RhUiCaretDownIcon,
@@ -13,6 +13,7 @@ import React, { useCallback, useRef, useState } from 'react'
 
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { SynStepExpandedAllContext } from '../../../components/steps/SynStepExpandedAllContext'
+import { SynButton } from '../../../components/SynButton'
 
 import { CanvasLegend } from './CanvasLegend'
 
@@ -69,7 +70,7 @@ function CanvasLegendPopoverBlock() {
         aria-label="Legend"
         bodyContent={legendPopoverBodyContent}
       >
-        <Button
+        <SynButton
           ref={legendToggleRef}
           variant="plain"
           isCircle
@@ -101,7 +102,7 @@ export function CanvasControls(
         <Flex gap={{ default: 'gapNone' }}>
           <CanvasLegendPopoverBlock />
           <FlexItem>
-            <Button
+            <SynButton
               variant="plain"
               isCircle
               onClick={() => zoomIn()}
@@ -114,7 +115,7 @@ export function CanvasControls(
             />
           </FlexItem>
           <FlexItem>
-            <Button
+            <SynButton
               variant="plain"
               isCircle
               onClick={() => zoomOut()}
@@ -127,7 +128,7 @@ export function CanvasControls(
             />
           </FlexItem>
           <FlexItem>
-            <Button
+            <SynButton
               variant="plain"
               isCircle
               onClick={() => fitView()}
@@ -142,7 +143,7 @@ export function CanvasControls(
           {!props.hideLayout && (
             <>
               <FlexItem>
-                <Button
+                <SynButton
                   variant="plain"
                   isCircle
                   onClick={() => collapseAllEvent.dispatchEvent(new Event('collapseAll'))}
@@ -155,7 +156,7 @@ export function CanvasControls(
                 />
               </FlexItem>
               <FlexItem>
-                <Button
+                <SynButton
                   variant="plain"
                   isCircle
                   onClick={() => expandAllEvent.dispatchEvent(new Event('expandAll'))}
@@ -168,7 +169,7 @@ export function CanvasControls(
                 />
               </FlexItem>
               <FlexItem>
-                <Button
+                <SynButton
                   variant="plain"
                   isCircle
                   onClick={() => props.onLayout({ markDirty: true })}

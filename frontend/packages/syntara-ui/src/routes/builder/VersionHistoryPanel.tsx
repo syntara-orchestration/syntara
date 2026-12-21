@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Divider,
@@ -21,6 +20,7 @@ import { MultiSelectFilter } from '../../components/filters/MultiSelectFilter'
 import pageMainSlotStyles from '../../components/layout/SynPage.module.css'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
+import { SynButton } from '../../components/SynButton'
 import type { PaginationFooterProps } from '../../components/table/PaginationFooter'
 import { PaginationFooter } from '../../components/table/PaginationFooter'
 import type { FilterConfig } from '../../types/filters'
@@ -195,11 +195,11 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
                 </Stack>
               </FlexItem>
               <FlexItem>
-                <Button variant="plain" onClick={onClose} aria-label="Close version history">
+                <SynButton variant="plain" onClick={onClose} aria-label="Close version history">
                   <Icon>
                     <RhUiCloseIcon />
                   </Icon>
-                </Button>
+                </SynButton>
               </FlexItem>
             </Flex>
           </StackItem>
@@ -223,9 +223,13 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
             <StackItem className={styles.filterSection}>
               <Content component={ContentVariants.small}>
                 Currently published:{' '}
-                <Button variant="link" isInline onClick={() => onStatusFilterChange(['published'] as VersionStatus[])}>
+                <SynButton
+                  variant="link"
+                  isInline
+                  onClick={() => onStatusFilterChange(['published'] as VersionStatus[])}
+                >
                   {publishedVersionName}
-                </Button>
+                </SynButton>
               </Content>
             </StackItem>
           )}

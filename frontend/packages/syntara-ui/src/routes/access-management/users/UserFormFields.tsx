@@ -1,5 +1,4 @@
 import {
-  Button,
   FormHelperText,
   HelperText,
   HelperTextItem,
@@ -22,6 +21,7 @@ import type { ControllerFieldState, ControllerRenderProps } from 'react-hook-for
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynTextField } from '../../../components/forms/SynTextField'
 import { SynLabel } from '../../../components/labels/SynLabel'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 import { useAllGroups } from '../../access/useAllGroups'
 import { excludeAuthenticatedGroup } from '../adminConstants'
@@ -113,9 +113,9 @@ function GroupMultiSelect({
         </TextInputGroupMain>
         {selected.length > 0 && (
           <TextInputGroupUtilities>
-            <Button variant="plain" onClick={handleClear} aria-label="Clear all groups">
+            <SynButton variant="plain" onClick={handleClear} aria-label="Clear all groups">
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>
@@ -226,14 +226,14 @@ function PasswordFieldInput({ field, fieldState, isEdit, isDisabled }: Readonly<
           />
         </InputGroupItem>
         <InputGroupItem>
-          <Button
+          <SynButton
             variant="control"
             isDisabled={isDisabled}
             onClick={() => setIsPasswordVisible((visible) => !visible)}
             aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
           >
             {isPasswordVisible ? <RhUiViewOffIcon /> : <RhUiViewIcon />}
-          </Button>
+          </SynButton>
         </InputGroupItem>
       </InputGroup>
       {!fieldState.error && (

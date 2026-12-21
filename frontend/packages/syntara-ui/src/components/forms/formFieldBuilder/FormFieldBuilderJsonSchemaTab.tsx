@@ -1,14 +1,4 @@
-import {
-  Alert,
-  Button,
-  Content,
-  ContentVariants,
-  FormGroup,
-  Stack,
-  StackItem,
-  TextArea,
-  Title,
-} from '@patternfly/react-core'
+import { Alert, Content, ContentVariants, FormGroup, Stack, StackItem, TextArea, Title } from '@patternfly/react-core'
 import type { FormDefinition } from '@syntara/contracts'
 import { useId, useMemo, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
@@ -17,6 +7,7 @@ import { safeParseFormDefinition, type FormDefinitionSchemaInput } from '../../.
 import { formDefinitionToJsonSchemaString } from '../../../forms/formDefinitionToJsonSchema'
 import { jsonSchemaStringToFormDefinition } from '../../../forms/jsonSchemaToFormDefinition'
 import { SynConfirmationDialog } from '../../dialogs/SynConfirmationDialog'
+import { SynButton } from '../../SynButton'
 
 import styles from './formFieldBuilder.module.css'
 import { useFormFieldBuilderCommit } from './formFieldBuilderCommitContext'
@@ -102,9 +93,9 @@ export function FormFieldBuilderJsonSchemaTab({ isDisabled }: Readonly<FormField
         {importError && (
           <Alert variant="danger" title={importError} isInline className={styles.jsonSchemaImportError} />
         )}
-        <Button variant="secondary" onClick={handleLoadSchema} isDisabled={isDisabled || importText.trim() === ''}>
+        <SynButton variant="secondary" onClick={handleLoadSchema} isDisabled={isDisabled || importText.trim() === ''}>
           Load into builder
-        </Button>
+        </SynButton>
       </StackItem>
       <StackItem>
         {content.error ? (

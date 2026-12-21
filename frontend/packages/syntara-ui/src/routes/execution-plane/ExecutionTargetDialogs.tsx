@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Modal,
@@ -14,6 +13,7 @@ import type { ExecutionPlaneAPI } from '@syntara/contracts'
 import type { ReactNode } from 'react'
 
 import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
+import { SynButton } from '../../components/SynButton'
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
 import type { DialogState } from '../../hooks/useDialogState'
 
@@ -155,9 +155,9 @@ function CannotDeleteDefaultExecutionTargetModal({
         </Content>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={onClose}>
+        <SynButton variant="primary" onClick={onClose}>
           Close
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

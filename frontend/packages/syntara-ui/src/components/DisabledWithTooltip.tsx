@@ -32,7 +32,7 @@ type DisabledWithTooltipProps = {
  *   isDisabled={!canDelete}
  *   content={permissionTooltip('delete this workflow', 'workflow:delete')}
  * >
- *   <Button isAriaDisabled={!canDelete} onClick={handleDelete}>Delete</Button>
+ *   <SynButton isAriaDisabled={!canDelete} onClick={handleDelete}>Delete</SynButton>
  * </DisabledWithTooltip>
  * ```
  */

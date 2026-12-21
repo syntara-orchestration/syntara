@@ -1,6 +1,7 @@
-import { Button, Popover } from '@patternfly/react-core'
+import { Popover } from '@patternfly/react-core'
 
 import { FieldHelpIcon } from './FieldHelpIcon'
+import { SynButton } from './SynButton'
 
 type FormLabelWithHelpProps = {
   label: string
@@ -15,7 +16,7 @@ export function FormLabelWithHelp({ label, helpText }: Readonly<FormLabelWithHel
       {label}
       {helpText && (
         <Popover bodyContent={helpText} aria-label={helpAriaLabel}>
-          <Button
+          <SynButton
             variant="plain"
             aria-label={helpAriaLabel}
             style={{ padding: 0, marginLeft: 'var(--pf-t--global--spacer--xs)' }}

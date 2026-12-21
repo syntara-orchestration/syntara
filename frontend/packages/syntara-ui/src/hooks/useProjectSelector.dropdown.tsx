@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Divider,
@@ -19,6 +18,7 @@ import { RhUiAddIcon, RhUiCloseIcon } from '@patternfly/react-icons'
 import { useRef } from 'react'
 import type { CSSProperties, Dispatch, MouseEvent, ReactNode, SetStateAction } from 'react'
 
+import { SynButton } from '../components/SynButton'
 import { SynSelect } from '../components/SynSelect'
 import type { ProjectRead } from '../routes/access/types'
 import { ProjectFormModal } from '../routes/access-management/ProjectFormModal'
@@ -133,7 +133,7 @@ function renderInputUtilities(isOpen: boolean, filterValue: string, isFilterFetc
   return (
     <TextInputGroupUtilities style={{ visibility: isOpen ? undefined : 'hidden' }}>
       {isFilterFetching && <Spinner size="sm" aria-label="Filtering projects" />}
-      <Button
+      <SynButton
         variant="plain"
         aria-label="Clear filter"
         onClick={onClear}

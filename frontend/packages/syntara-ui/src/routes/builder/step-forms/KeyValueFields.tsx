@@ -1,7 +1,8 @@
-import { Button, Flex, FlexItem, FormGroup, TextInput } from '@patternfly/react-core'
+import { Flex, FlexItem, FormGroup, TextInput } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import type { ReactElement } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { generateUUID } from '../../../utils/generateUUID'
 
 import styles from './KeyValueFields.module.css'
@@ -87,21 +88,21 @@ function KeyValueFields({
           </FlexItem>
           {!isDisabled && (
             <FlexItem>
-              <Button
+              <SynButton
                 variant="plain"
                 aria-label={`Remove header ${String(index + 1)}`}
                 onClick={() => onChange(removeEntry(entries, index))}
               >
                 <RhUiTrashIcon />
-              </Button>
+              </SynButton>
             </FlexItem>
           )}
         </Flex>
       ))}
       {!isDisabled && (
-        <Button variant="link" icon={<RhUiAddIcon />} onClick={() => onChange(addEntry(entries))}>
+        <SynButton variant="link" icon={<RhUiAddIcon />} onClick={() => onChange(addEntry(entries))}>
           {resolvedAddButtonLabel}
-        </Button>
+        </SynButton>
       )}
     </FormGroup>
   )

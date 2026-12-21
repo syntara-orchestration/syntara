@@ -1,4 +1,4 @@
-import { Alert, Button, Content, FormGroup, Stack, StackItem, TextArea, Title } from '@patternfly/react-core'
+import { Alert, Content, FormGroup, Stack, StackItem, TextArea, Title } from '@patternfly/react-core'
 import type { Activity } from '@syntara/contracts'
 import type { FormEvent, ReactNode } from 'react'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,6 +8,7 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import type { FormDefinitionFieldServerError } from '../../../components/forms/formFieldBuilder/formDefinitionFieldServerError'
 import { SynFormFieldBuilder } from '../../../components/forms/SynFormFieldBuilder'
+import { SynButton } from '../../../components/SynButton'
 import {
   FORM_PREVIEW_INCOMPLETE_TOOLTIP,
   isFormDefinitionReadyForPreview,
@@ -267,7 +268,7 @@ function FormPromptFormFields({
       </StackItem>
       <StackItem>
         <DisabledWithTooltip isDisabled={!isVersionView && !previewReady} content={FORM_PREVIEW_INCOMPLETE_TOOLTIP}>
-          <Button
+          <SynButton
             variant="link"
             isInline
             className={stepFormStyles.previewFormLink}
@@ -275,7 +276,7 @@ function FormPromptFormFields({
             onClick={previewBlocked ? undefined : () => setIsPreviewOpen(true)}
           >
             Preview form
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       </StackItem>
       <ResponderEligibilityPanelAlerts status={responderPanelStatus} />

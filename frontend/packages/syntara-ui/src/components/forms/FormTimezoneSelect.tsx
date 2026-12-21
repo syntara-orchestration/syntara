@@ -1,5 +1,4 @@
 import {
-  Button,
   MenuToggle,
   type MenuToggleElement,
   SelectList,
@@ -12,6 +11,7 @@ import { RhUiCloseIcon } from '@patternfly/react-icons'
 import { type MouseEvent, type Ref, useCallback, useMemo, useRef, useState } from 'react'
 
 import { getIanaTimezones } from '../../utils/timezoneList'
+import { SynButton } from '../SynButton'
 import { SynSelect } from '../SynSelect'
 
 /** Props for an optional, searchable IANA timezone selector. */
@@ -106,7 +106,7 @@ export function FormTimezoneSelect({
           />
           {(value || filter) && !isDisabled && (
             <TextInputGroupUtilities>
-              <Button
+              <SynButton
                 variant="plain"
                 onClick={(event) => {
                   event.stopPropagation()
@@ -117,7 +117,7 @@ export function FormTimezoneSelect({
                 aria-label="Clear time zone"
               >
                 <RhUiCloseIcon />
-              </Button>
+              </SynButton>
             </TextInputGroupUtilities>
           )}
         </TextInputGroup>

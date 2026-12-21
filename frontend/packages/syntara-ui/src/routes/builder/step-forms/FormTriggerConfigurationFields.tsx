@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Content,
   FormGroup,
   FormHelperText,
@@ -19,6 +18,7 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import type { FormDefinitionFieldServerError } from '../../../components/forms/formFieldBuilder/formDefinitionFieldServerError'
 import { SynFormFieldBuilder } from '../../../components/forms/SynFormFieldBuilder'
+import { SynButton } from '../../../components/SynButton'
 import {
   FORM_PREVIEW_INCOMPLETE_TOOLTIP,
   isFormDefinitionReadyForPreview,
@@ -75,7 +75,7 @@ export function FormTriggerConfigurationFields({
         </StackItem>
         <StackItem>
           <DisabledWithTooltip isDisabled={!isVersionView && !previewReady} content={FORM_PREVIEW_INCOMPLETE_TOOLTIP}>
-            <Button
+            <SynButton
               variant="link"
               isInline
               className={stepFormStyles.previewFormLink}
@@ -83,7 +83,7 @@ export function FormTriggerConfigurationFields({
               onClick={previewBlocked ? undefined : () => setIsPreviewOpen(true)}
             >
               Preview form
-            </Button>
+            </SynButton>
           </DisabledWithTooltip>
         </StackItem>
         <StackItem>

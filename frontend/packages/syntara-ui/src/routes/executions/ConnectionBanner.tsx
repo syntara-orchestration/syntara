@@ -1,13 +1,7 @@
-import {
-  Alert,
-  AlertActionCloseButton,
-  Button,
-  Content,
-  ContentVariants,
-  Stack,
-  StackItem,
-} from '@patternfly/react-core'
+import { Alert, AlertActionCloseButton, Content, ContentVariants, Stack, StackItem } from '@patternfly/react-core'
 import { useState } from 'react'
+
+import { SynButton } from '../../components/SynButton'
 
 type ConnectionBannerProps = {
   isVisible: boolean
@@ -45,9 +39,9 @@ export function ConnectionBanner({ isVisible }: ConnectionBannerProps) {
           </Content>
         </StackItem>
         <StackItem>
-          <Button variant="link" isInline onClick={handleRefresh}>
+          <SynButton variant="link" isInline onClick={handleRefresh}>
             Refresh
-          </Button>
+          </SynButton>
         </StackItem>
       </Stack>
     </Alert>

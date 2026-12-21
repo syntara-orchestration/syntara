@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Button, Card, CardBody, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
+import { Card, CardBody, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiCaretDownIcon, RhUiGripVerticalFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import type { FormDefinition, FormField } from '@syntara/contracts'
 import { useId, useState } from 'react'
@@ -8,6 +8,7 @@ import { useFormContext, useWatch } from 'react-hook-form'
 
 import type { FormFieldUiKind } from '../../../forms/formFieldUiKind'
 import { labelToValueName, slugifyLabelToValueNameBase } from '../../../forms/labelToValueName'
+import { SynButton } from '../../SynButton'
 
 import { replaceFieldType } from './createDefaultField'
 import styles from './formFieldBuilder.module.css'
@@ -89,7 +90,7 @@ export function FormFieldBuilderCard({
     >
       <Flex className={styles.fieldRow} gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsFlexStart' }}>
         <FlexItem>
-          <Button
+          <SynButton
             variant="plain"
             className={styles.dragHandle}
             aria-label={`Reorder field ${index + 1}`}
@@ -98,28 +99,28 @@ export function FormFieldBuilderCard({
             {...(isDisabled ? {} : attributes)}
           >
             <RhUiGripVerticalFillIcon />
-          </Button>
+          </SynButton>
         </FlexItem>
         <FlexItem grow={{ default: 'grow' }}>
           <Card isCompact className={styles.fieldCard}>
             <CardBody className={styles.fieldCardBody}>
               {canRemove && (
                 <div className={styles.headerActions}>
-                  <Button
+                  <SynButton
                     variant="plain"
                     aria-label={`Remove field ${index + 1}`}
                     isDisabled={isDisabled}
                     onClick={onRemove}
                   >
                     <RhUiTrashIcon />
-                  </Button>
+                  </SynButton>
                 </div>
               )}
               <Stack hasGutter>
                 <StackItem className={styles.headerRow}>
                   <Flex alignItems={{ default: 'alignItemsFlexStart' }} gap={{ default: 'gapSm' }}>
                     <FlexItem className={styles.headerToggle}>
-                      <Button
+                      <SynButton
                         variant="plain"
                         className={styles.toggleButton}
                         aria-expanded={isExpanded}
@@ -129,7 +130,7 @@ export function FormFieldBuilderCard({
                         isDisabled={isDisabled}
                       >
                         <RhUiCaretDownIcon className={styles.toggleIcon} />
-                      </Button>
+                      </SynButton>
                     </FlexItem>
                     <FlexItem grow={{ default: 'grow' }} className={styles.headerLabelField}>
                       <FormFieldBuilderCardHeaderLabel

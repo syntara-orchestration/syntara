@@ -1,6 +1,5 @@
 import {
   Brand,
-  Button,
   CompassDockMain,
   Divider,
   Dropdown,
@@ -29,6 +28,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 
 import { authClient } from '../client'
+import { SynButton } from '../components/SynButton'
 import { useAlerts } from '../providers/alerts/AlertContext'
 import { useBrand } from '../providers/brand/useBrand'
 import { useColorScheme } from '../providers/theme/useColorScheme'
@@ -277,7 +277,7 @@ export function AppDockedNav() {
       <Masthead display={{ default: undefined }} id="docked-masthead" variant="docked">
         <MastheadMain>
           <MastheadToggle>
-            <Button
+            <SynButton
               ref={dockedToggleRef}
               variant="plain"
               isHamburger
@@ -377,7 +377,7 @@ export function AppDockedNav() {
                   <ThemeMenu showTooltip={showTooltips} />
                 </ToolbarItem>
                 <ToolbarItem>
-                  <Button
+                  <SynButton
                     variant="plain"
                     isDocked
                     icon={<RhUiQuestionMarkCircleIcon />}
@@ -386,7 +386,7 @@ export function AppDockedNav() {
                     onClick={() => openExternalDoc(docsHomeUrl)}
                   >
                     Documentation
-                  </Button>
+                  </SynButton>
                 </ToolbarItem>
                 <ToolbarItem>
                   <UserMenuDropdown showTooltip={showTooltips} requestNavigation={requestNavigation} />

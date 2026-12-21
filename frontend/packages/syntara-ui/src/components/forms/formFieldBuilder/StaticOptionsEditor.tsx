@@ -9,13 +9,14 @@ import {
 } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { Button, Stack, StackItem, Title } from '@patternfly/react-core'
+import { Stack, StackItem, Title } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import type { FormDefinition } from '@syntara/contracts'
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 
 import { FORM_STATIC_OPTIONS_MAX_LENGTH } from '../../../forms/formConstants'
 import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import { SynButton } from '../../SynButton'
 
 import { createDefaultStaticOption } from './createDefaultField'
 import styles from './formFieldBuilder.module.css'
@@ -101,7 +102,7 @@ export function StaticOptionsEditor({ fieldIndex, isDisabled, hideTitle = false 
           </Stack>
         </SortableContext>
       </DndContext>
-      <Button
+      <SynButton
         className={styles.staticOptionsAdd}
         variant="link"
         icon={<RhUiAddIcon />}
@@ -114,7 +115,7 @@ export function StaticOptionsEditor({ fieldIndex, isDisabled, hideTitle = false 
         }}
       >
         Add option
-      </Button>
+      </SynButton>
     </div>
   )
 }

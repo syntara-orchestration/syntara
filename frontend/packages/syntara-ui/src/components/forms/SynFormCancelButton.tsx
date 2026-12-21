@@ -1,5 +1,4 @@
-import { Button } from '@patternfly/react-core'
-
+import { SynButton } from '../SynButton'
 import { SynLink } from '../SynLink'
 
 type SynFormCancelButtonProps = {
@@ -18,9 +17,9 @@ export function SynFormCancelButton({ to, onClick, isDisabled }: Readonly<SynFor
   if (to) {
     if (isDisabled) {
       return (
-        <Button variant="link" isAriaDisabled>
+        <SynButton variant="link" isAriaDisabled>
           Cancel
-        </Button>
+        </SynButton>
       )
     }
     return (
@@ -31,8 +30,8 @@ export function SynFormCancelButton({ to, onClick, isDisabled }: Readonly<SynFor
   }
 
   return (
-    <Button variant="link" onClick={isDisabled ? undefined : onClick} isAriaDisabled={isDisabled}>
+    <SynButton variant="link" onClick={isDisabled ? undefined : onClick} isAriaDisabled={isDisabled}>
       Cancel
-    </Button>
+    </SynButton>
   )
 }

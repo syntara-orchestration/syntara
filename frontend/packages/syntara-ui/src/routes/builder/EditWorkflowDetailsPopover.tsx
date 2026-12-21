@@ -5,7 +5,6 @@
  */
 
 import {
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -22,6 +21,8 @@ import {
 } from '@patternfly/react-core'
 import { RhUiEditIcon, RhUiErrorIcon } from '@patternfly/react-icons'
 import { useEffect, useState } from 'react'
+
+import { SynButton } from '../../components/SynButton'
 
 export type EditWorkflowDetailsPopoverProps = {
   /** Current name (from builder state) */
@@ -109,9 +110,9 @@ export function EditWorkflowDetailsPopover({ name, description, onApply }: Reado
         </FormGroup>
       </StackItem>
       <StackItem>
-        <Button variant="primary" onClick={handleClose}>
+        <SynButton variant="primary" onClick={handleClose}>
           Close
-        </Button>
+        </SynButton>
       </StackItem>
     </Stack>
   )
@@ -135,7 +136,7 @@ export function EditWorkflowDetailsPopover({ name, description, onApply }: Reado
       triggerAction="click"
       showClose
     >
-      <Button
+      <SynButton
         variant="plain"
         icon={
           <Icon isInline>

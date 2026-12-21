@@ -1,7 +1,8 @@
-import { Button, Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
 import { useSessionTimeout } from '../../hooks/useSessionTimeout'
+import { SynButton } from '../SynButton'
 
 const TITLE_ID = 'session-timeout-title'
 const BODY_ID = 'session-timeout-body'
@@ -42,12 +43,12 @@ export function SessionTimeoutWarning() {
         </Content>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={continueSession}>
+        <SynButton variant="primary" onClick={continueSession}>
           Continue session
-        </Button>
-        <Button variant="link" onClick={logOut}>
+        </SynButton>
+        <SynButton variant="link" onClick={logOut}>
           Log out
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

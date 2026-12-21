@@ -1,5 +1,4 @@
 import {
-  Button,
   DatePicker,
   FormGroup,
   FormHelperText,
@@ -25,6 +24,7 @@ import { formatDateYMD, parseDateYMD } from '../../utils/dateUtils'
 import { getIanaTimezones } from '../../utils/timezoneList'
 import type { ScheduleFrequency } from '../../utils/triggerFormatting'
 import { FieldHelpPopover } from '../FieldHelpPopover'
+import { SynButton } from '../SynButton'
 import { SynSelect } from '../SynSelect'
 
 import { to12HourTimeString } from './formDateTimeUtils'
@@ -179,9 +179,9 @@ function StartDateTimeField({
                 />
                 {tzFilter && (
                   <TextInputGroupUtilities>
-                    <Button variant="plain" onClick={() => setTzFilter('')} aria-label="Clear timezone filter">
+                    <SynButton variant="plain" onClick={() => setTzFilter('')} aria-label="Clear timezone filter">
                       <RhUiCloseIcon />
-                    </Button>
+                    </SynButton>
                   </TextInputGroupUtilities>
                 )}
               </TextInputGroup>

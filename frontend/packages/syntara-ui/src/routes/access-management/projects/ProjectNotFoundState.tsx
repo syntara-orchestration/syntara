@@ -1,6 +1,7 @@
-import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { RhUiArrowLeftIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynLink } from '../../../components/SynLink'
 
 type ProjectNotFoundStateProps = {
@@ -17,9 +18,9 @@ export function ProjectNotFoundState({ backTo, onRetry }: Readonly<ProjectNotFou
           <SynLink to={backTo} variant="primary" icon={<RhUiArrowLeftIcon />}>
             Back to projects
           </SynLink>
-          <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
+          <SynButton variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
             Retry
-          </Button>
+          </SynButton>
         </EmptyStateActions>
       </EmptyStateFooter>
     </EmptyState>

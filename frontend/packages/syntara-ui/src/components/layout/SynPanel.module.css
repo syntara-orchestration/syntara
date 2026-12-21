@@ -10,3 +10,14 @@
   border-block-start: var(--pf-t--global--border--width--divider--default) solid
     var(--pf-t--global--border--color--default);
 }
+
+/*
+ * Compact list/table panel body. Default `SynPanel` body padding is lg (24px).
+ * Use md (16px) on top/sides for CRUD list panels (via `SynListPanel` or this constant).
+ */
+.compactListPanelBody {
+  --pf-v6-c-panel__main-body--PaddingBlockStart: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingBlockEnd: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingInlineStart: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingInlineEnd: var(--pf-t--global--spacer--md);
+}

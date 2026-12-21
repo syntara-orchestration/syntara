@@ -1,6 +1,5 @@
 import {
   ActionGroup,
-  Button,
   Content,
   ContentVariants,
   DescriptionList,
@@ -30,6 +29,7 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
 import { useSynForm } from '../../../hooks/useSynForm'
@@ -262,14 +262,14 @@ function EditIntegrationFormFields({
       </SynFormField>
 
       <FormGroup fieldId="test-connection">
-        <Button
+        <SynButton
           variant="secondary"
           onClick={isTestDisabled ? undefined : onTestConnection}
           isLoading={isTesting}
           isAriaDisabled={isTestDisabled}
         >
           Test connection
-        </Button>
+        </SynButton>
       </FormGroup>
     </>
   )
@@ -278,7 +278,7 @@ function EditIntegrationFormFields({
 function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; cancelTo: string }>) {
   return (
     <ActionGroup>
-      <Button
+      <SynButton
         variant="primary"
         type="submit"
         form="edit-integration-form"
@@ -286,7 +286,7 @@ function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; ca
         isAriaDisabled={isSaving}
       >
         Save integration
-      </Button>
+      </SynButton>
       <SynFormCancelButton to={cancelTo} isDisabled={isSaving} />
     </ActionGroup>
   )

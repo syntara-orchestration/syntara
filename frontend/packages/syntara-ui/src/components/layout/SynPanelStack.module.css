@@ -10,6 +10,16 @@
   overflow: visible;
 }
 
+/* Use with Stack `gap` between panes: flex-fill instead of height 100% so gaps do not overflow the slot. */
+.stackWithItemGap {
+  height: auto;
+  flex: 1 1 0%;
+}
+
+.itemGapSm {
+  gap: var(--pf-t--global--spacer--sm);
+}
+
 .item {
   min-width: 0;
   overflow: visible;

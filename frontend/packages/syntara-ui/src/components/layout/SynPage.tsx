@@ -1,16 +1,54 @@
 import { Stack, StackItem, type StackItemProps } from '@patternfly/react-core'
-import type { ReactNode } from 'react'
+import { type ReactNode, use } from 'react'
 
 import { flexCenteredBothAxes } from '../../app/flexCenteredBothAxes'
 
 import styles from './SynPage.module.css'
+import { SynPageCompactContext } from './SynPageCompactContext'
+
+/**
+ * Global marker for `AppShell` Compass page-gutter overrides (`:has()`).
+ * Not a CSS module class — must stay this exact string.
+ */
+export const SYN_COMPACT_PAGE_CHROME_CLASS = 'syn-compact-page-chrome'
+
+export type SynPageProps = Readonly<{
+  children: React.ReactNode
+  className?: string
+  /**
+   * Opt out of default compact page chrome (wider Compass gutters and legacy header-to-body gap).
+   * Use in Storybook or tests only; product routes use the default compact layout.
+   */
+  spaciousPageChrome?: boolean
+}>
+
+function useInheritedPageCompact(spaciousPageChrome: boolean | undefined): boolean {
+  const inherited = use(SynPageCompactContext)
+  return spaciousPageChrome === true ? false : inherited
+}
 
 /** Fills `CompassContent` (last child gets `flex-grow` in Compass CSS) so the page column + `SynPanel` heights resolve. */
-export function SynPage(props: { children: React.ReactNode }) {
+export function SynPage({ children, className, spaciousPageChrome }: SynPageProps) {
+  const compact = useInheritedPageCompact(spaciousPageChrome)
+  const mergedClass = [
+    compact ? styles.compactPageChrome : undefined,
+    compact ? SYN_COMPACT_PAGE_CHROME_CLASS : undefined,
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <Stack hasGutter style={{ flex: 1, minHeight: 0 }}>
-      {props.children}
-    </Stack>
+    <SynPageCompactContext.Provider value={compact}>
+      <Stack
+        data-testid="syn-page-root"
+        hasGutter={!compact}
+        className={mergedClass || undefined}
+        style={{ flex: 1, minHeight: 0 }}
+      >
+        {children}
+      </Stack>
+    </SynPageCompactContext.Provider>
   )
 }
 

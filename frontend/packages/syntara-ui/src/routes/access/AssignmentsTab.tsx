@@ -1,4 +1,4 @@
-import { Button, Content, LabelGroup, Truncate } from '@patternfly/react-core'
+import { Content, LabelGroup, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { ActionsColumn, ExpandableRowContent, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { IAction, ThProps } from '@patternfly/react-table'
@@ -11,6 +11,7 @@ import { IconLabel } from '../../components/IconLabel'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../components/SynButton'
 import { useCursorReset } from '../../hooks/useCursorPagination'
 import { useDialogState } from '../../hooks/useDialogState'
 import { useExpandableRowIds } from '../../hooks/useExpandableRowIds'
@@ -330,14 +331,14 @@ export function AssignmentsTab() {
               clearAllFilters={handleClearAllFilters}
               actions={
                 <DisabledWithTooltip isDisabled={!canOpenAssign} content={permissions.tooltips.assign}>
-                  <Button
+                  <SynButton
                     variant="primary"
                     icon={<RhUiAddIcon />}
                     isAriaDisabled={!canOpenAssign}
                     onClick={openAddDialog}
                   >
                     Add assignment
-                  </Button>
+                  </SynButton>
                 </DisabledWithTooltip>
               }
             />

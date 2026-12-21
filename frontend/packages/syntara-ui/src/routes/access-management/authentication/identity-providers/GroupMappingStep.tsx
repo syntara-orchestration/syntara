@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Content,
   ContentVariants,
   ExpandableSection,
@@ -21,6 +20,7 @@ import { useFieldArray, useWatch, type Control, type UseFormSetValue } from 'rea
 
 import { FormFieldHintOrError } from '../../../../components/FormFieldError'
 import { SynFormField } from '../../../../components/forms/SynFormField'
+import { SynButton } from '../../../../components/SynButton'
 import { SynSelect } from '../../../../components/SynSelect'
 import { APP_TITLE } from '../../../../utils/appTitle'
 import { useAllGroups } from '../../../access/useAllGroups'
@@ -142,7 +142,12 @@ function MappingEntryRow({ index, control, mappedGroups, onRemove }: Readonly<Ma
           </div>
         )}
       </SynFormField>
-      <Button variant="plain" aria-label={`Remove mapping ${index + 1}`} onClick={onRemove} icon={<RhUiTrashIcon />} />
+      <SynButton
+        variant="plain"
+        aria-label={`Remove mapping ${index + 1}`}
+        onClick={onRemove}
+        icon={<RhUiTrashIcon />}
+      />
     </div>
   )
 }
@@ -221,9 +226,9 @@ export function GroupMappingStep({ control, setValue, providerId }: Readonly<Gro
     <Form>
       {providerId && (
         <FormGroup fieldId="test-signin">
-          <Button variant="secondary" onClick={openTestSignIn} isLoading={isListening} isDisabled={isListening}>
+          <SynButton variant="secondary" onClick={openTestSignIn} isLoading={isListening} isDisabled={isListening}>
             {isListening ? 'Waiting for sign-in...' : 'Discover groups'}
-          </Button>
+          </SynButton>
           <FormHelperText>
             <HelperText>
               <HelperTextItem>
@@ -268,9 +273,13 @@ export function GroupMappingStep({ control, setValue, providerId }: Readonly<Gro
             onRemove={() => remove(index)}
           />
         ))}
-        <Button variant="link" icon={<RhUiAddIcon />} onClick={() => append({ idpGroupValue: '', mappedGroupId: '' })}>
+        <SynButton
+          variant="link"
+          icon={<RhUiAddIcon />}
+          onClick={() => append({ idpGroupValue: '', mappedGroupId: '' })}
+        >
           Add mapping
-        </Button>
+        </SynButton>
       </FormGroup>
 
       <ExpandableSection toggleText="Advanced: Group Extraction Expression">

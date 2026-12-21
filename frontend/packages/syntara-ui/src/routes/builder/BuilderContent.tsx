@@ -670,54 +670,52 @@ export function BuilderContent(props: BuilderContentProps) {
       <SynStepExpandedAllContext.Provider value={nodeExpandedAllContextValue}>
         <VersionViewProvider value={versionPanel.isViewingVersion}>
           <SynPage>
+            <BuilderWorkflowPageHeader
+              workflowName={workflowName}
+              workflowDescription={workflowDescription}
+              isNew={isNew}
+              workflow={workflow?.id ? { id: workflow.id } : undefined}
+              isPending={isCreating || isUpdating}
+              isDirty={isDirty}
+              lastSavedAt={workflow?.updated_at}
+              isKebabOpen={isKebabOpen}
+              publishedVersionId={workflow?.published_version_id ?? null}
+              currentVersionId={workflow?.version?.id}
+              isPublishing={isPublishing}
+              ProjectSelector={ProjectSelector}
+              dispatch={dispatch}
+              markDirty={markDirty}
+              handleToggleHistory={handleToggleHistory}
+              handleToggleVersionHistory={versionPanel.handleToggleVersionHistory}
+              handleToggleDetails={handleToggleDetails}
+              handleSaveWorkflow={guardedSaveWorkflow}
+              onPublish={onPublish}
+              onUnpublish={onUnpublish}
+              onDuplicate={handleDuplicateWorkflow}
+              onPendingImport={setPendingImport}
+              isLiveRunActive={isLiveRunActive}
+              executionId={mostRecentExecutionId}
+              executionStatus={mostRecentExecution?.status}
+              projectId={builderProjectId}
+              onBackToEditor={isLiveRunActive ? handleCloseMostRecentRunPanel : undefined}
+              hasApprovalPending={!!pendingApproval}
+              isApprovalLoading={isApprovalLoading}
+              isApprovalPanelOpen={approvalViewOpen}
+              onReviewApproval={openApprovalView}
+              triggers={triggers}
+              isAddStepPanelOpen={isAddStepPanelOpen}
+              hasNoWorkflowSteps={hasNoWorkflowSteps}
+              isBuiltin={currentWorkflow?.is_builtin === true}
+              builderPermissions={builderPermissions}
+              isViewingVersion={versionPanel.isViewingVersion}
+              versionHistoryOpen={versionHistoryOpen}
+              viewedVersionDate={versionPanel.viewedVersionDate}
+              viewedVersionStatus={versionPanel.viewedVersionStatus}
+              onExitVersionView={versionPanel.handleExitVersionView}
+              onRestoreVersion={versionPanel.openRestoreDialogForCurrentVersion}
+              isStepEditorOpen={isStepEditorOpen}
+            />
             <SynReactFlowViewportGuard>
-              <StackItem>
-                <BuilderWorkflowPageHeader
-                  workflowName={workflowName}
-                  workflowDescription={workflowDescription}
-                  isNew={isNew}
-                  workflow={workflow?.id ? { id: workflow.id } : undefined}
-                  isPending={isCreating || isUpdating}
-                  isDirty={isDirty}
-                  lastSavedAt={workflow?.updated_at}
-                  isKebabOpen={isKebabOpen}
-                  publishedVersionId={workflow?.published_version_id ?? null}
-                  currentVersionId={workflow?.version?.id}
-                  isPublishing={isPublishing}
-                  ProjectSelector={ProjectSelector}
-                  dispatch={dispatch}
-                  markDirty={markDirty}
-                  handleToggleHistory={handleToggleHistory}
-                  handleToggleVersionHistory={versionPanel.handleToggleVersionHistory}
-                  handleToggleDetails={handleToggleDetails}
-                  handleSaveWorkflow={guardedSaveWorkflow}
-                  onPublish={onPublish}
-                  onUnpublish={onUnpublish}
-                  onDuplicate={handleDuplicateWorkflow}
-                  onPendingImport={setPendingImport}
-                  isLiveRunActive={isLiveRunActive}
-                  executionId={mostRecentExecutionId}
-                  executionStatus={mostRecentExecution?.status}
-                  projectId={builderProjectId}
-                  onBackToEditor={isLiveRunActive ? handleCloseMostRecentRunPanel : undefined}
-                  hasApprovalPending={!!pendingApproval}
-                  isApprovalLoading={isApprovalLoading}
-                  isApprovalPanelOpen={approvalViewOpen}
-                  onReviewApproval={openApprovalView}
-                  triggers={triggers}
-                  isAddStepPanelOpen={isAddStepPanelOpen}
-                  hasNoWorkflowSteps={hasNoWorkflowSteps}
-                  isBuiltin={currentWorkflow?.is_builtin === true}
-                  builderPermissions={builderPermissions}
-                  isViewingVersion={versionPanel.isViewingVersion}
-                  versionHistoryOpen={versionHistoryOpen}
-                  viewedVersionDate={versionPanel.viewedVersionDate}
-                  viewedVersionStatus={versionPanel.viewedVersionStatus}
-                  onExitVersionView={versionPanel.handleExitVersionView}
-                  onRestoreVersion={versionPanel.openRestoreDialogForCurrentVersion}
-                  isStepEditorOpen={isStepEditorOpen}
-                />
-              </StackItem>
               <BuilderReadOnlyBanner
                 canEdit={builderPermissions.canEdit}
                 isLoading={builderPermissions.isLoading}

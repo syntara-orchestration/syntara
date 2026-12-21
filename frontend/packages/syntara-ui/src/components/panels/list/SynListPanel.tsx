@@ -1,12 +1,13 @@
 import { Skeleton, StackItem } from '@patternfly/react-core'
 import type { TabsProps } from '@patternfly/react-core'
 import { Tbody, Td, Tr } from '@patternfly/react-table'
-import React, { createContext, use, useId, useMemo } from 'react'
+import React from 'react'
 import type { ReactNode } from 'react'
 
 import type { FilterConfig, FilterFieldDefinition } from '../../../types/filters'
 import { FilterBar } from '../../filters/FilterBar'
 import { SynPanel } from '../../layout/SynPanel'
+import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from '../../layout/SynPanelCompactListBody'
 import { SynPanelContentStack } from '../../layout/SynPanelContentStack'
 import { SynEmptyStateFilter } from '../../states/SynEmptyStateFilter'
 import { SynEmptyStateNoData } from '../../states/SynEmptyStateNoData'
@@ -14,24 +15,10 @@ import { SynErrorState } from '../../states/SynErrorState'
 import { SynLoadingState } from '../../states/SynLoadingState'
 import { type TableFooterProps, SynScrollableTableContainer } from '../../table/SynScrollableTableContainer'
 import { SynUrlTabs } from '../../tabs/SynUrlTabs'
+import { useSynPanelTabContext } from '../SynPanelTabContext'
+import { SynPanelTabContextProvider } from '../SynPanelTabContextProvider'
 
 import styles from './SynListPanel.module.css'
-
-/**
- * Shared between `SynListPanelTabs` and `SynListPanelView`. Placed at `SynListPanel`
- * (not `SynListPanelTabs`) so `SynListPanelView` rendered via a TanStack Router `<Outlet>`
- * can still consume it as a descendant of `SynListPanel` but not of `SynListPanelTabs`.
- */
-type SynListPanelTabContextValue = {
-  /** Returns the stable DOM id to use as a tabpanel id for the given tab eventKey. */
-  getPanelId: (eventKey: string) => string
-}
-
-const SynListPanelTabContext = createContext<SynListPanelTabContextValue | null>(null)
-
-function useSynListPanelTabContext() {
-  return use(SynListPanelTabContext)
-}
 
 export type SynListPanelProps = {
   children: ReactNode
@@ -39,17 +26,12 @@ export type SynListPanelProps = {
 
 /** Full-height scrollable list panel wrapper. */
 export function SynListPanel({ children }: SynListPanelProps) {
-  const uid = useId()
-  const tabContextValue = useMemo<SynListPanelTabContextValue>(
-    () => ({ getPanelId: (eventKey: string) => `${uid}-tab-panel-${eventKey}` }),
-    [uid]
-  )
   return (
-    <SynListPanelTabContext.Provider value={tabContextValue}>
-      <SynPanel isFullHeight>
+    <SynPanelTabContextProvider>
+      <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
         <SynPanelContentStack hasGutter>{children}</SynPanelContentStack>
       </SynPanel>
-    </SynListPanelTabContext.Provider>
+    </SynPanelTabContextProvider>
   )
 }
 
@@ -151,7 +133,7 @@ export function SynListPanelView({
   tabLabel,
 }: SynListPanelViewProps) {
   const showBody = !isPending && !error && !isEmpty
-  const tabCtx = useSynListPanelTabContext()
+  const tabCtx = useSynPanelTabContext()
   const disableToolbar = Boolean(isFetching && !showBody)
 
   const content = (
@@ -334,7 +316,7 @@ export function SynListPanelTabs({
   routePanelLayout,
   ...tabsProps
 }: SynListPanelTabsProps) {
-  const tabCtx = useSynListPanelTabContext()
+  const tabCtx = useSynPanelTabContext()
 
   // Inject tabContentId into each Tab so PF's aria-controls targets the panel rendered by
   // the corresponding SynListPanelView (which provides the matching id via SynListPanelTabContext).

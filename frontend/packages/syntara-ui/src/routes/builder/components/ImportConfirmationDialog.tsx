@@ -1,15 +1,7 @@
-import {
-  Button,
-  Content,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-  Radio,
-  Stack,
-  StackItem,
-} from '@patternfly/react-core'
+import { Content, Modal, ModalBody, ModalFooter, ModalHeader, Radio, Stack, StackItem } from '@patternfly/react-core'
 import { useState } from 'react'
+
+import { SynButton } from '../../../components/SynButton'
 
 type ImportChoice = 'new' | 'current'
 
@@ -98,12 +90,12 @@ export function ImportConfirmationDialog({
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={handleConfirm} isDisabled={isPending} isLoading={isPending}>
+        <SynButton variant="primary" onClick={handleConfirm} isDisabled={isPending} isLoading={isPending}>
           Import workflow
-        </Button>
-        <Button variant="link" onClick={onClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={onClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

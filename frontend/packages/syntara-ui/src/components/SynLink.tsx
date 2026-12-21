@@ -1,10 +1,11 @@
-import { Button } from '@patternfly/react-core'
 import { createLink } from '@tanstack/react-router'
 import type { LinkComponent, LinkComponentProps } from '@tanstack/react-router'
 import type { AnchorHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref } from 'react'
 
-type ButtonIcon = ComponentProps<typeof Button>['icon']
-type ButtonVariant = ComponentProps<typeof Button>['variant']
+import { SynButton } from './SynButton'
+
+type ButtonIcon = ComponentProps<typeof SynButton>['icon']
+type ButtonVariant = ComponentProps<typeof SynButton>['variant']
 type AnchorSpecificProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof HTMLAttributes<HTMLElement> | 'type'>
 
 type SynLinkHostCommonProps = Omit<HTMLAttributes<HTMLElement>, 'type'> &
@@ -25,7 +26,7 @@ type SynLinkButtonProps = SynLinkHostCommonProps & {
   /** Optional icon; only used when rendering the styled link. */
   icon?: ButtonIcon
   /** Keeps the styled link focusable while preventing activation. */
-  isAriaDisabled?: ComponentProps<typeof Button>['isAriaDisabled']
+  isAriaDisabled?: ComponentProps<typeof SynButton>['isAriaDisabled']
   /** Render a router anchor directly so menu semantics apply to the link itself. */
   asMenuItem?: false
   type?: never
@@ -57,7 +58,7 @@ function SynLinkHost(props: SynLinkHostProps) {
 
   const buttonVariant = variant ?? 'link'
   return (
-    <Button
+    <SynButton
       {...anchorProps}
       ref={ref}
       component="a"
@@ -67,7 +68,7 @@ function SynLinkHost(props: SynLinkHostProps) {
       isAriaDisabled={isAriaDisabled}
     >
       {children}
-    </Button>
+    </SynButton>
   )
 }
 

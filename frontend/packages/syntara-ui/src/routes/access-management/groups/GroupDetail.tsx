@@ -1,6 +1,5 @@
 import {
   Badge,
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -14,7 +13,7 @@ import {
 import { RhUiEditIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import type { Group } from '@syntara/contracts'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
-import { createContext, use, useMemo, useState } from 'react'
+import { createContext, use, useMemo, useState, type ReactNode } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsGroupDetail, breadcrumbsGroupDetailEarlyShell } from '../../../app/breadcrumbBuilders'
@@ -23,8 +22,10 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { IconLabel } from '../../../components/IconLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
-import { SynListPanel, SynListPanelTabs, SynListPanelView } from '../../../components/panels/list/SynListPanel'
+import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
+import { SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
@@ -88,14 +89,14 @@ function GroupDetailToolbar({
   return (
     <>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
+        <SynButton
           variant="primary"
           icon={<RhUiEditIcon />}
           isAriaDisabled={!permissions.canUpdate}
           onClick={permissions.canUpdate ? onEdit : undefined}
         >
           Edit group
-        </Button>
+        </SynButton>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[
@@ -120,12 +121,14 @@ function GroupTabBar({
   showAssignments,
   memberCount,
   roleAssignmentCount,
+  renderPanel,
 }: Readonly<{
   basePath: string
   showMembers: boolean
   showAssignments: boolean
   memberCount: number
   roleAssignmentCount: number
+  renderPanel: () => ReactNode
 }>) {
   const validTabs = useMemo(() => {
     const tabs: string[] = ['details']
@@ -134,7 +137,14 @@ function GroupTabBar({
     return tabs
   }, [showMembers, showAssignments])
   return (
-    <SynListPanelTabs basePath={basePath} defaultTab="details" validTabs={validTabs} aria-label="Group details">
+    <SynDetailsPanelTabs
+      basePath={basePath}
+      defaultTab="details"
+      validTabs={validTabs}
+      aria-label="Group details"
+      routePanelLayout="detail"
+      renderPanel={renderPanel}
+    >
       <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
       {showMembers && (
         <Tab
@@ -156,7 +166,7 @@ function GroupTabBar({
           }
         />
       )}
-    </SynListPanelTabs>
+    </SynDetailsPanelTabs>
   )
 }
 
@@ -354,18 +364,20 @@ export function GroupDetail() {
         }
       />
       <SynPageBody>
-        <SynListPanel>
+        <SynDetailsPanel>
           <GroupTabBar
             basePath={basePath}
             showMembers={showMembers}
             showAssignments={showAssignments}
             memberCount={memberCount}
             roleAssignmentCount={roleAssignmentCount}
+            renderPanel={() => (
+              <GroupDetailRouteContext.Provider value={groupDetailRouteContextValue}>
+                <Outlet />
+              </GroupDetailRouteContext.Provider>
+            )}
           />
-          <GroupDetailRouteContext.Provider value={groupDetailRouteContextValue}>
-            <Outlet />
-          </GroupDetailRouteContext.Provider>
-        </SynListPanel>
+        </SynDetailsPanel>
       </SynPageBody>
 
       <GroupFormModal

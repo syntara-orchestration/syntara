@@ -1,6 +1,7 @@
-import { Button, DropdownItem } from '@patternfly/react-core'
+import { DropdownItem } from '@patternfly/react-core'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
+import { SynButton } from '../../components/SynButton'
 import { permissionTooltip } from '../../hooks/permissionUtils'
 import { useCanI } from '../../hooks/useCanI'
 
@@ -43,14 +44,14 @@ export function RetryFromFailureButton({ projectId, onClick, asDropdownItem = fa
     </DropdownItem>
   ) : (
     <DisabledWithTooltip isDisabled={permissionDenied} content={retryTooltip}>
-      <Button
+      <SynButton
         variant="secondary"
         onClick={isDisabled ? undefined : (event) => onClick?.(event.currentTarget)}
         isAriaDisabled={isDisabled}
         data-testid="retry-from-failure-button"
       >
         Retry run from failure
-      </Button>
+      </SynButton>
     </DisabledWithTooltip>
   )
 }

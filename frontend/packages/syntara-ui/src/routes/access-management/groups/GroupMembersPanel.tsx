@@ -1,4 +1,4 @@
-import { Button, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
+import { Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useMemo, useState } from 'react'
@@ -12,6 +12,7 @@ import { SynPanelContentStack } from '../../../components/layout/SynPanelContent
 import { SynEmptyStateFilter } from '../../../components/states/SynEmptyStateFilter'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { LinkCell } from '../../../components/table/LinkCell'
@@ -187,14 +188,14 @@ export function GroupMembersPanel({ groupId, onMembershipChange }: Readonly<Grou
                 isDisabled={!permissions.canManageMembers}
                 content={permissions.tooltips.manageMembers}
               >
-                <Button
+                <SynButton
                   variant="primary"
                   icon={<RhUiAddIcon />}
                   isAriaDisabled={!permissions.canManageMembers}
                   onClick={permissions.canManageMembers ? () => setAddModalOpen(true) : undefined}
                 >
                   Add member
-                </Button>
+                </SynButton>
               </DisabledWithTooltip>
             </FlexItem>
           </Flex>

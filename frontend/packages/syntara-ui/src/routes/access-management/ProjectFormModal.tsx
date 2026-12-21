@@ -1,4 +1,4 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import { SynForm } from '../../components/forms/SynForm'
 import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 import { useSynForm } from '../../hooks/useSynForm'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { detachPromise } from '../../utils/detachPromise'
@@ -147,7 +148,7 @@ export function ProjectFormModal({ project, isOpen, onClose, onSuccess, onCreate
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="project-form"
@@ -157,10 +158,10 @@ export function ProjectFormModal({ project, isOpen, onClose, onSuccess, onCreate
           iconPosition={isEditMode ? undefined : 'start'}
         >
           {isEditMode ? 'Save project' : 'Create project'}
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

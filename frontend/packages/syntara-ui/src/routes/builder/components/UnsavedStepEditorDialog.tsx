@@ -1,4 +1,6 @@
-import { Button, Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+
+import { SynButton } from '../../../components/SynButton'
 
 type UnsavedStepEditorDialogProps = Readonly<{
   isOpen: boolean
@@ -15,9 +17,9 @@ export function UnsavedStepEditorDialog({ isOpen, onClose }: UnsavedStepEditorDi
         </Content>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={onClose}>
+        <SynButton variant="primary" onClick={onClose}>
           Return to editor
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

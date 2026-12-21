@@ -1,6 +1,7 @@
-import { Alert, Button, FormGroup, HelperText, HelperTextItem, Stack, StackItem } from '@patternfly/react-core'
+import { Alert, FormGroup, HelperText, HelperTextItem, Stack, StackItem } from '@patternfly/react-core'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 
+import { SynButton } from '../../../components/SynButton'
 import { useEffectiveContinueOnFailure } from '../hooks/useEffectiveContinueOnFailure'
 import { useIsVersionView } from '../VersionViewContext'
 
@@ -81,9 +82,9 @@ export function FormPromptFallbackDecisionField() {
                   {showDisabledGuidance ? (
                     <>
                       {' '}
-                      <Button variant="link" isInline type="button" onClick={handleEnableContinueOnFailure}>
+                      <SynButton variant="link" isInline type="button" onClick={handleEnableContinueOnFailure}>
                         {FORM_PROMPT_FALLBACK_ENABLE_LINK}
-                      </Button>
+                      </SynButton>
                     </>
                   ) : null}
                 </HelperTextItem>

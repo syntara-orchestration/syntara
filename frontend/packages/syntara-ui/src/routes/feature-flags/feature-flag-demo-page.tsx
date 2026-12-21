@@ -3,17 +3,18 @@ import { Content, ContentVariants } from '@patternfly/react-core'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from '../../components/layout/SynPanelCompactListBody'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
-import { toPageTitle } from '../../utils/toPageTitle'
+import { SynPageTitle } from '../../components/SynPageTitle'
 
 /** Direct-link page that is only loaded when its feature flag route guard passes. */
 export function FeatureFlagDemo() {
   return (
     <SynPage>
-      <title>{toPageTitle(['Feature flag route demo'])}</title>
+      <SynPageTitle segments={['Feature flag route demo']} />
       <SynPageHeader title="Feature flag route demo" />
       <SynPageBody>
-        <SynPanel isFullHeight>
+        <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
           <SynPanelContentStack hasGutter>
             <Content component={ContentVariants.p}>
               This direct-link route is guarded by the `workflow_builder_qol` feature flag.

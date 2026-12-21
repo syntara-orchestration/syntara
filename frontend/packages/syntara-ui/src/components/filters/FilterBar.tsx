@@ -1,9 +1,10 @@
-import { Button, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, ToolbarFilter } from '@patternfly/react-core'
+import { Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, ToolbarFilter } from '@patternfly/react-core'
 import type { ReactNode } from 'react'
 import { useCallback } from 'react'
 
 import type { FilterConfig, FilterFieldDefinition } from '../../types/filters'
 import { FilterTypeEnum } from '../../types/filters'
+import { SynButton } from '../SynButton'
 
 import { ActiveFilterChips } from './ActiveFilterChips'
 import styles from './FilterBar.module.css'
@@ -209,9 +210,9 @@ export function FilterBar({
         {/* Clear All Filters Button */}
         {effectiveShowClearAll && hasActiveFilters && (
           <ToolbarItem alignSelf="center">
-            <Button variant="link" onClick={handleClearAll} isInline>
+            <SynButton variant="link" onClick={handleClearAll} isInline>
               Clear all filters
-            </Button>
+            </SynButton>
           </ToolbarItem>
         )}
 

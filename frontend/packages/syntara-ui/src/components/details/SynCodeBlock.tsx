@@ -1,5 +1,4 @@
 import {
-  Button,
   CodeBlock as PFCodeBlock,
   CodeBlockAction,
   CodeBlockCode,
@@ -14,6 +13,7 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { detachPromise } from '../../utils/detachPromise'
+import { SynButton } from '../SynButton'
 
 import type { ShikiLanguage, ShikiToken, ShikiTokenLines } from './shiki-service'
 import styles from './SynCodeBlock.module.css'
@@ -219,7 +219,12 @@ function CodeBlockActions(props: {
       {props.enableExpand && (
         <CodeBlockAction>
           <Tooltip content="Expand">
-            <Button variant="plain" aria-label="Expand code" icon={<RhUiExternalLinkIcon />} onClick={props.onExpand} />
+            <SynButton
+              variant="plain"
+              aria-label="Expand code"
+              icon={<RhUiExternalLinkIcon />}
+              onClick={props.onExpand}
+            />
           </Tooltip>
         </CodeBlockAction>
       )}

@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -9,6 +8,8 @@ import {
   ModalFooter,
   Spinner,
 } from '@patternfly/react-core'
+
+import { SynButton } from '../../components/SynButton'
 
 type WorkflowRunPreparingModalProps = Readonly<{
   isOpen: boolean
@@ -29,9 +30,9 @@ export function WorkflowRunPreparingModal({ isOpen, onClose }: WorkflowRunPrepar
         </Flex>
       </ModalBody>
       <ModalFooter>
-        <Button variant="link" onClick={onClose}>
+        <SynButton variant="link" onClick={onClose}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

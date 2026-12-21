@@ -1,4 +1,4 @@
-import { Badge, Button, Truncate } from '@patternfly/react-core'
+import { Badge, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
@@ -16,6 +16,7 @@ import {
   SynListPanelToolbar,
   SynListPanelView,
 } from '../../../components/panels/list/SynListPanel'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
@@ -206,9 +207,9 @@ export default function Integrations() {
                   Configure integration
                 </SynLink>
               ) : (
-                <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
                   Configure integration
-                </Button>
+                </SynButton>
               )}
             </DisabledWithTooltip>
           ) : undefined

@@ -1,18 +1,9 @@
-import {
-  Alert,
-  Button,
-  Content,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-  Stack,
-  StackItem,
-} from '@patternfly/react-core'
+import { Alert, Content, Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
 import { ExecutionsAPI } from '@syntara/contracts'
 import { useState, useCallback, useRef, useEffect } from 'react'
 
 import { workflowFetchClient } from '../../../client'
+import { SynButton } from '../../../components/SynButton'
 import { FlowNodeType } from '../../../constants/nodeTypes'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { getErrorMessage } from '../../../utils/apiErrors'
@@ -246,7 +237,7 @@ function ChoiceView({
       </ModalBody>
       <ModalFooter>
         {runState === 'error' ? (
-          <Button
+          <SynButton
             variant="primary"
             onClick={() => {
               setRunState('idle')
@@ -254,29 +245,29 @@ function ChoiceView({
             }}
           >
             Retry
-          </Button>
+          </SynButton>
         ) : (
           <>
-            <Button
+            <SynButton
               variant="primary"
               onClick={handleRunAllPrevious}
               isDisabled={runState !== 'idle'}
               isLoading={runState === 'running'}
             >
               {runState === 'running' ? 'Running...' : 'Run all previous steps'}
-            </Button>
-            <Button
+            </SynButton>
+            <SynButton
               variant="secondary"
               onClick={handleSetMockData}
               isDisabled={runState !== 'idle' || !hasPredecessors}
             >
               {hasPinnedData ? 'Use mock data' : 'Set mock data'}
-            </Button>
+            </SynButton>
           </>
         )}
-        <Button variant="link" onClick={handleClose} isDisabled={runState === 'running'}>
+        <SynButton variant="link" onClick={handleClose} isDisabled={runState === 'running'}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )
@@ -352,7 +343,7 @@ function MockEditorView({
       </ModalBody>
       <ModalFooter>
         {runState === 'error' ? (
-          <Button
+          <SynButton
             variant="primary"
             onClick={() => {
               setRunState('idle')
@@ -360,20 +351,20 @@ function MockEditorView({
             }}
           >
             Retry
-          </Button>
+          </SynButton>
         ) : (
-          <Button
+          <SynButton
             variant="primary"
             onClick={() => detachPromise(handleRunWithMockData())}
             isDisabled={runState !== 'idle'}
             isLoading={runState === 'running'}
           >
             {runState === 'running' ? 'Running...' : 'Run'}
-          </Button>
+          </SynButton>
         )}
-        <Button variant="link" onClick={handleClose} isDisabled={runState === 'running'}>
+        <SynButton variant="link" onClick={handleClose} isDisabled={runState === 'running'}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

@@ -636,7 +636,7 @@ export function isAdminConfigurationError(error: unknown): boolean {
  *
  * @example
  * if (isRetryableError(error)) {
- *   return <Button onClick={retry}>Retry</Button>
+ *   return <SynButton onClick={retry}>Retry</SynButton>
  * }
  */
 export function isRetryableError(error: unknown): boolean {

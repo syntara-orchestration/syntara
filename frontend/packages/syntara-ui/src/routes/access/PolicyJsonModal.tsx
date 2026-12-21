@@ -1,6 +1,7 @@
-import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
+import { SynButton } from '../../components/SynButton'
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
 
 import { buildPolicyDefinitionJson } from './policyUtils'
@@ -32,9 +33,9 @@ export function PolicyJsonModal({ isOpen, policy, onClose }: Readonly<PolicyJson
         <SynCodeBlock jsonObject={policyJson} language="json" noMaxHeight enableCopy />
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={onClose} aria-label="Close policy definition">
+        <SynButton variant="primary" onClick={onClose} aria-label="Close policy definition">
           Close
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

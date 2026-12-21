@@ -20,7 +20,7 @@ import { breadcrumbsUserDetail } from '../../../app/breadcrumbBuilders'
 import { authClient } from '../../../client'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
-import { SynListPanel, SynListPanelTabs } from '../../../components/panels/list/SynListPanel'
+import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
@@ -246,7 +246,7 @@ function UserDetailTabBar({
   renderPanel?: (activeTab: string) => ReactNode
 }>) {
   return (
-    <SynListPanelTabs
+    <SynDetailsPanelTabs
       basePath={basePath}
       defaultTab="details"
       validTabs={validTabs}
@@ -292,7 +292,7 @@ function UserDetailTabBar({
       {validTabs.includes('check-access') && (
         <Tab eventKey="check-access" title={<TabTitleText>Check my access</TabTitleText>} />
       )}
-    </SynListPanelTabs>
+    </SynDetailsPanelTabs>
   )
 }
 
@@ -494,7 +494,7 @@ export function UserDetail({ isMyProfile }: Readonly<UserDetailProps> = {}) {
           }
         />
         <SynPageBody>
-          <SynListPanel>
+          <SynDetailsPanel>
             <UserDetailTabBar
               basePath={basePath}
               validTabs={validTabs}
@@ -514,7 +514,7 @@ export function UserDetail({ isMyProfile }: Readonly<UserDetailProps> = {}) {
                 isOwnProfile={isOwnProfile}
               />
             ) : null}
-          </SynListPanel>
+          </SynDetailsPanel>
         </SynPageBody>
 
         <UserDetailConfirmationDialogs

@@ -1,6 +1,5 @@
 import {
   Alert,
-  Button,
   Checkbox,
   Content,
   ContentVariants,
@@ -20,6 +19,8 @@ import {
   Title,
   TitleSizes,
 } from '@patternfly/react-core'
+
+import { SynButton } from '../../components/SynButton'
 
 import type { RetryFromFailurePreview, RetryPlanPoint } from './retryFromFailure'
 import styles from './RetryFromFailureSidePanel.module.css'
@@ -498,7 +499,7 @@ export function RetryFooter(props: RetryFooterProps) {
   return (
     <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
       <FlexItem>
-        <Button
+        <SynButton
           variant="primary"
           onClick={onRetry}
           isLoading={isRetryPending}
@@ -507,12 +508,12 @@ export function RetryFooter(props: RetryFooterProps) {
           data-testid="retry-from-failure-confirm"
         >
           {getRetryButtonLabel(stepCount)}
-        </Button>
+        </SynButton>
       </FlexItem>
       <FlexItem>
-        <Button variant="link" onClick={onCancel} isDisabled={isRetryPending}>
+        <SynButton variant="link" onClick={onCancel} isDisabled={isRetryPending}>
           Cancel
-        </Button>
+        </SynButton>
       </FlexItem>
     </Flex>
   )

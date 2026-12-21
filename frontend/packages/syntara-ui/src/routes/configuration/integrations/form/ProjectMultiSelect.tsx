@@ -1,5 +1,4 @@
 import {
-  Button,
   LabelGroup,
   MenuToggle,
   type MenuToggleElement,
@@ -13,6 +12,7 @@ import { RhUiCloseIcon } from '@patternfly/react-icons'
 import { type Ref, useCallback, useMemo, useRef, useState } from 'react'
 
 import { SynLabel } from '../../../../components/labels/SynLabel'
+import { SynButton } from '../../../../components/SynButton'
 import { SynSelect } from '../../../../components/SynSelect'
 import { useSelectableProjects } from '../../../access/useAllProjects'
 
@@ -84,7 +84,7 @@ function ProjectSelectToggle({
         </TextInputGroupMain>
         {selectedLabels.length > 0 && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(e) => {
                 e.stopPropagation()
@@ -93,7 +93,7 @@ function ProjectSelectToggle({
               aria-label="Clear all"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>

@@ -1,18 +1,9 @@
-import {
-  Button,
-  EmptyState,
-  EmptyStateBody,
-  Flex,
-  FlexItem,
-  Label,
-  Stack,
-  StackItem,
-  Title,
-} from '@patternfly/react-core'
+import { EmptyState, EmptyStateBody, Flex, FlexItem, Label, Stack, StackItem, Title } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiCloseIcon } from '@patternfly/react-icons'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { SynPanel } from '../../../components/layout/SynPanel'
+import { SynButton } from '../../../components/SynButton'
 import { useMockDataStore } from '../../../stores/useMockDataStore'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { selectActivities, selectTriggers } from '../../../stores/workflowStoreSelectors'
@@ -132,16 +123,16 @@ function OutputPanelMockControls({
       )}
       {!isVersionView && (
         <FlexItem>
-          <Button variant="link" icon={<RhUiAddIcon />} onClick={onSetMockData} className={styles.linkToggle}>
+          <SynButton variant="link" icon={<RhUiAddIcon />} onClick={onSetMockData} className={styles.linkToggle}>
             Set mock data
-          </Button>
+          </SynButton>
         </FlexItem>
       )}
       {!isVersionView && hasPinnedMock && (
         <FlexItem>
-          <Button variant="link" isDanger onClick={onUnpinData} className={styles.dangerToggle}>
+          <SynButton variant="link" isDanger onClick={onUnpinData} className={styles.dangerToggle}>
             <RhUiCloseIcon /> Unpin data
-          </Button>
+          </SynButton>
         </FlexItem>
       )}
     </Flex>

@@ -1,4 +1,4 @@
-import { Alert, Button, LabelGroup, StackItem, Truncate } from '@patternfly/react-core'
+import { Alert, LabelGroup, StackItem, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { ExpandableRowContent, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
@@ -12,6 +12,7 @@ import { SynLabel } from '../../components/labels/SynLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../components/SynButton'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
 import { LinkCell } from '../../components/table/LinkCell'
@@ -371,14 +372,14 @@ export function RoleAssignmentsPanel({
                 clearAllFilters={handleClearAllFiltersWithReset}
                 actions={
                   <DisabledWithTooltip isDisabled={!canOpenAssign} content={assignmentPermissions.tooltips.assign}>
-                    <Button
+                    <SynButton
                       variant="primary"
                       icon={<RhUiAddIcon />}
                       isAriaDisabled={!canOpenAssign}
                       onClick={openAssignIfAllowed}
                     >
                       Assign role
-                    </Button>
+                    </SynButton>
                   </DisabledWithTooltip>
                 }
               />

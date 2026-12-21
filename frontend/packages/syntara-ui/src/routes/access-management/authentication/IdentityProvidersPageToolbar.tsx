@@ -1,8 +1,8 @@
-import { Button } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
+import { SynButton } from '../../../components/SynButton'
 import { SynLink } from '../../../components/SynLink'
 
 import type { useIdentityProviderPermissions } from './useIdentityProviderPermissions'
@@ -21,9 +21,9 @@ export function AddProviderButton({ permissions }: Readonly<{ permissions: Ident
           Add OIDC provider
         </SynLink>
       ) : (
-        <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+        <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
           Add OIDC provider
-        </Button>
+        </SynButton>
       )}
     </DisabledWithTooltip>
   )
@@ -45,13 +45,13 @@ export function IdentityProvidersPageToolbar({
     <>
       {showAapButton && (
         <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-          <Button
+          <SynButton
             variant="secondary"
             isAriaDisabled={!permissions.canCreate}
             onClick={permissions.canCreate ? onAapSetup : undefined}
           >
             Add Ansible Automation Platform
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       )}
       <AddProviderButton permissions={permissions} />

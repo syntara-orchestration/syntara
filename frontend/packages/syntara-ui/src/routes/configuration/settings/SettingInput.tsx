@@ -1,5 +1,4 @@
 import {
-  Button,
   Label,
   LabelGroup,
   MenuToggle,
@@ -18,6 +17,7 @@ import type { SettingsAPI } from '@syntara/contracts'
 import React, { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 
 type RuntimeSetting = SettingsAPI.components['schemas']['RuntimeSettingRead']
@@ -142,7 +142,7 @@ function JsonInput({ setting, value, pattern, onChange, stringError, onStringErr
       </TextInputGroupMain>
       {!readOnlyVariant && items.length > 0 && (
         <TextInputGroupUtilities>
-          <Button
+          <SynButton
             variant="plain"
             aria-label="Clear all"
             onClick={() => {

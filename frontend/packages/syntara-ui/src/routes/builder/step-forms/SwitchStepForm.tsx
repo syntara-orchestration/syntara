@@ -14,7 +14,6 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import {
   Alert,
-  Button,
   Content,
   ExpandableSection,
   Flex,
@@ -37,6 +36,7 @@ import { Controller, useFieldArray, useFormContext } from 'react-hook-form'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { ExpressionBuilderCore as ExpressionBuilder } from '../../../components/expressions/ExpressionBuilderCore'
 import { SynForm } from '../../../components/forms/SynForm'
+import { SynButton } from '../../../components/SynButton'
 import { useSynForm } from '../../../hooks/useSynForm'
 import type { Expression } from '../../../utils/expressions/types'
 import { generateUUID } from '../../../utils/generateUUID'
@@ -134,7 +134,7 @@ function SwitchCaseHeader({
     <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
       <FlexItem>
         <DisabledWithTooltip isDisabled={hasError} content="Fill in all required fields before collapsing">
-          <Button
+          <SynButton
             variant="plain"
             className={styles.toggleButton}
             aria-expanded={isExpanded}
@@ -144,7 +144,7 @@ function SwitchCaseHeader({
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} path ${index + 1}`}
           >
             <RhUiCaretDownIcon className={styles.toggleIcon} />
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       </FlexItem>
       <FlexItem grow={{ default: 'grow' }}>
@@ -160,9 +160,9 @@ function SwitchCaseHeader({
       </FlexItem>
       {canRemove && !isDisabled && (
         <FlexItem>
-          <Button variant="plain" isDanger onClick={onRemove} aria-label={`Remove path ${index + 1}`} size="sm">
+          <SynButton variant="plain" isDanger onClick={onRemove} aria-label={`Remove path ${index + 1}`} size="sm">
             <RhUiTrashIcon />
-          </Button>
+          </SynButton>
         </FlexItem>
       )}
     </Flex>
@@ -218,7 +218,7 @@ function SwitchCaseItem({
           return (
             <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsFlexStart' }}>
               <FlexItem>
-                <Button
+                <SynButton
                   variant="plain"
                   className={styles.dragHandle}
                   aria-label={`Reorder path ${index + 1}`}
@@ -227,7 +227,7 @@ function SwitchCaseItem({
                   {...(isDisabled ? {} : attributes)}
                 >
                   <RhUiGripVerticalFillIcon />
-                </Button>
+                </SynButton>
               </FlexItem>
               <FlexItem grow={{ default: 'grow' }}>
                 <Stack hasGutter>
@@ -411,14 +411,14 @@ function SwitchFormFields({ onHeaderContentChange }: { onHeaderContentChange?: (
             <FlexItem>
               {fields.length >= MAX_CASES ? (
                 <Tooltip content="Maximum of 100 paths reached.">
-                  <Button variant="link" icon={<RhUiAddCircleIcon />} isDisabled>
+                  <SynButton variant="link" icon={<RhUiAddCircleIcon />} isDisabled>
                     Add path
-                  </Button>
+                  </SynButton>
                 </Tooltip>
               ) : (
-                <Button variant="link" icon={<RhUiAddCircleIcon />} onClick={handleAddPath}>
+                <SynButton variant="link" icon={<RhUiAddCircleIcon />} onClick={handleAddPath}>
                   Add path
-                </Button>
+                </SynButton>
               )}
             </FlexItem>
           </Flex>

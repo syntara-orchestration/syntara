@@ -1,5 +1,4 @@
 import {
-  Button,
   Flex,
   FlexItem,
   Label,
@@ -13,6 +12,7 @@ import {
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import { type Ref, useCallback, useMemo, useRef, useState } from 'react'
 
+import { SynButton } from '../../components/SynButton'
 import { SynSelect } from '../../components/SynSelect'
 
 export type TypeaheadOptionTag = {
@@ -172,7 +172,7 @@ export function TypeaheadSelect({
         />
         {selected && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(e) => {
                 e.stopPropagation()
@@ -181,7 +181,7 @@ export function TypeaheadSelect({
               aria-label="Clear selection"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>

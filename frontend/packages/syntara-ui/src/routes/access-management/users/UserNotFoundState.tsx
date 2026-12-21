@@ -1,6 +1,7 @@
-import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { RhUiArrowLeftIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynLink } from '../../../components/SynLink'
 
 type UserNotFoundStateProps = {
@@ -18,9 +19,9 @@ export function UserNotFoundState({ backTo, onRetry, backLabel = 'Back to users'
           <SynLink to={backTo} variant="primary" icon={<RhUiArrowLeftIcon />}>
             {backLabel}
           </SynLink>
-          <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
+          <SynButton variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
             Retry
-          </Button>
+          </SynButton>
         </EmptyStateActions>
       </EmptyStateFooter>
     </EmptyState>

@@ -60,7 +60,7 @@ export type UseFilterStateResult = {
  *     <>
  *       <SearchInput onSearch={handleSearch} />
  *       <FilterChips filters={filters} onRemove={removeFilter} />
- *       <Button onClick={handleClearAll}>Clear All</Button>
+ *       <SynButton onClick={handleClearAll}>Clear All</SynButton>
  *     </>
  *   )
  * }

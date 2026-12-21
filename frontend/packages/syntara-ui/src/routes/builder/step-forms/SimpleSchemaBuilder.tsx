@@ -1,5 +1,4 @@
 import {
-  Button,
   Checkbox,
   Flex,
   FlexItem,
@@ -14,6 +13,7 @@ import {
 import { RhUiAddIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { useId, useState } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 
 import styles from './SimpleSchemaBuilder.module.css'
@@ -112,9 +112,9 @@ function FieldRow({
         <Checkbox id={requiredId} label="Required" isChecked={field.required} onChange={handleRequiredChange} />
       </FlexItem>
       <FlexItem>
-        <Button variant="plain" aria-label={removeLabel} onClick={handleRemove}>
+        <SynButton variant="plain" aria-label={removeLabel} onClick={handleRemove}>
           <RhUiTrashIcon />
-        </Button>
+        </SynButton>
       </FlexItem>
     </Flex>
   )
@@ -141,9 +141,9 @@ export function SimpleSchemaBuilder({ fields, onFieldsChange }: Readonly<SimpleS
         </StackItem>
       ))}
       <StackItem>
-        <Button variant="link" icon={<RhUiAddIcon />} onClick={handleAdd}>
+        <SynButton variant="link" icon={<RhUiAddIcon />} onClick={handleAdd}>
           Add field
-        </Button>
+        </SynButton>
       </StackItem>
     </Stack>
   )

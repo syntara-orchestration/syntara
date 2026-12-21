@@ -1,8 +1,9 @@
-import { Button, Divider, Dropdown, Icon, MenuToggle, type MenuToggleElement } from '@patternfly/react-core'
+import { Divider, Dropdown, Icon, MenuToggle, type MenuToggleElement } from '@patternfly/react-core'
 import { RhUiEllipsisVerticalFillIcon, RhUiAddSquareIcon } from '@patternfly/react-icons'
 import { useCallback, type Dispatch, type Ref } from 'react'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
+import { SynButton } from '../../components/SynButton'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 
 import type { BuilderAction } from './builderReducer'
@@ -222,7 +223,7 @@ export function BuilderEditorToolbar({
     <>
       {showAddStep && (
         <DisabledWithTooltip isDisabled={!builderPermissions.canEdit} content={builderPermissions.tooltips.edit}>
-          <Button
+          <SynButton
             variant="plain"
             isClicked={isAddStepPanelOpen}
             aria-pressed={isAddStepPanelOpen}
@@ -245,7 +246,7 @@ export function BuilderEditorToolbar({
             iconPosition="start"
           >
             Add step
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       )}
 

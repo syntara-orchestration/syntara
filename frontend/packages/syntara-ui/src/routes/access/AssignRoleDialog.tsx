@@ -1,5 +1,7 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../components/SynButton'
 
 import { AssignRoleFormBody } from './AssignRoleFormBody'
 import { useAssignRoleDialog } from './useAssignRoleDialog'
@@ -25,7 +27,7 @@ export function AssignRoleDialog({ canAssignSystem, onClose, onSuccess }: Readon
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           form="assign-role-form"
           type="submit"
@@ -34,10 +36,10 @@ export function AssignRoleDialog({ canAssignSystem, onClose, onSuccess }: Readon
           icon={<RhUiAddIcon />}
         >
           Add assignment
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

@@ -1,6 +1,7 @@
-import { Button, Flex, FlexItem, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
+import { Flex, FlexItem, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
 import { useId } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { ExpandableCodeEditor } from '../components/ExpandableCodeEditor'
 
 type InlineMockEditorProps = {
@@ -49,14 +50,14 @@ export function InlineMockEditor({
       <StackItem>
         <Flex spaceItems={{ default: 'spaceItemsSm' }}>
           <FlexItem>
-            <Button variant="primary" onClick={onPin} aria-describedby={jsonError ? errorId : undefined}>
+            <SynButton variant="primary" onClick={onPin} aria-describedby={jsonError ? errorId : undefined}>
               {pinButtonLabel}
-            </Button>
+            </SynButton>
           </FlexItem>
           <FlexItem>
-            <Button variant="link" onClick={onCancel}>
+            <SynButton variant="link" onClick={onCancel}>
               Cancel
-            </Button>
+            </SynButton>
           </FlexItem>
         </Flex>
       </StackItem>

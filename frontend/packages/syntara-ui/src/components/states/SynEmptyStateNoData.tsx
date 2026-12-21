@@ -1,7 +1,8 @@
-import { Button, EmptyState, EmptyStateBody, EmptyStateActions, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateBody, EmptyStateActions, EmptyStateFooter } from '@patternfly/react-core'
 import { PlusCircleIcon, RhUiAddIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 
+import { SynButton } from '../SynButton'
 import { SynLink } from '../SynLink'
 
 import { SynEmptyStateImageIcon } from './SynEmptyStateImageIcon'
@@ -54,9 +55,9 @@ export function SynEmptyStateNoData(props: SynEmptyStateNoDataProps) {
                   {buttonText ?? defaultButtonText}
                 </SynLink>
               ) : (
-                <Button variant="primary" icon={<RhUiAddIcon />} onClick={addData}>
+                <SynButton variant="primary" icon={<RhUiAddIcon />} onClick={addData}>
                   {buttonText ?? defaultButtonText}
-                </Button>
+                </SynButton>
               )}
             </EmptyStateActions>
           )}

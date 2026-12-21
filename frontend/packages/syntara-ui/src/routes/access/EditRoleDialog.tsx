@@ -1,9 +1,10 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
 import { useSynForm } from '../../hooks/useSynForm'
 import { useAlerts } from '../../providers/alerts/AlertContext'
@@ -93,12 +94,12 @@ export function EditRoleDialog({ role, onClose, onSuccess }: Readonly<EditRoleDi
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" form="edit-role-form" type="submit" isDisabled={isPending} isLoading={isPending}>
+        <SynButton variant="primary" form="edit-role-form" type="submit" isDisabled={isPending} isLoading={isPending}>
           Save role
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

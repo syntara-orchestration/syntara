@@ -30,9 +30,9 @@ import { useApprovalDecideProjects } from './useApprovalDecideProjects'
  * if (!permissions.canRead) return <SynEmptyStateAccessDenied />
  *
  * <DisabledWithTooltip isDisabled={!permissions.canDecide} content={permissions.tooltips.decide}>
- *   <Button isAriaDisabled={!permissions.canDecide} onClick={permissions.canDecide ? handleDecide : undefined}>
+ *   <SynButton isAriaDisabled={!permissions.canDecide} onClick={permissions.canDecide ? handleDecide : undefined}>
  *     Approve
- *   </Button>
+ *   </SynButton>
  * </DisabledWithTooltip>
  * ```
  */

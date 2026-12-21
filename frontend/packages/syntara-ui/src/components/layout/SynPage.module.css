@@ -6,3 +6,13 @@
 .main {
   min-height: 0;
 }
+
+/*
+ * Default `SynPage` product chrome (opt out with `spaciousPageChrome`).
+ * sm (8px) gap between the header panel and the list/detail body panel.
+ */
+.compactPageChrome {
+  flex: 1;
+  min-height: 0;
+  gap: var(--pf-t--global--spacer--sm);
+}

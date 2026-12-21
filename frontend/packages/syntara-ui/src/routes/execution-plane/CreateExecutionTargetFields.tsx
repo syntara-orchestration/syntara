@@ -1,5 +1,4 @@
 import {
-  Button,
   Checkbox,
   Content,
   Flex,
@@ -18,6 +17,7 @@ import { useFieldArray, useFormContext } from 'react-hook-form'
 
 import { SynFormField } from '../../components/forms/SynFormField'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 
 import styles from './CreateExecutionTargetFields.module.css'
 import {
@@ -149,7 +149,7 @@ export function CreateExecutionTargetFields({
                     </SynFormField>
                   </FlexItem>
                   <FlexItem>
-                    <Button
+                    <SynButton
                       variant="plain"
                       icon={<RhUiTrashIcon />}
                       aria-label={`Remove node selector ${String(index + 1)}`}
@@ -161,9 +161,9 @@ export function CreateExecutionTargetFields({
               </StackItem>
             ))}
             <StackItem>
-              <Button variant="link" icon={<RhUiAddIcon />} onClick={() => append({ key: '', value: '' })}>
+              <SynButton variant="link" icon={<RhUiAddIcon />} onClick={() => append({ key: '', value: '' })}>
                 Add selector label
-              </Button>
+              </SynButton>
             </StackItem>
             <StackItem>
               <FormHelperText>

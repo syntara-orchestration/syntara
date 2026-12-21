@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   List,
@@ -11,6 +10,8 @@ import {
   Stack,
   StackItem,
 } from '@patternfly/react-core'
+
+import { SynButton } from '../../components/SynButton'
 
 type CopyToEditorDialogProps = Readonly<{
   isOpen: boolean
@@ -63,15 +64,15 @@ export function CopyToEditorDialog({
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button key="replace" variant="primary" onClick={onReplace} isDisabled={isForkLoading}>
+        <SynButton key="replace" variant="primary" onClick={onReplace} isDisabled={isForkLoading}>
           Replace current workflow
-        </Button>
-        <Button key="fork" variant="secondary" onClick={onFork} isLoading={isForkLoading} isDisabled={isForkLoading}>
+        </SynButton>
+        <SynButton key="fork" variant="secondary" onClick={onFork} isLoading={isForkLoading} isDisabled={isForkLoading}>
           Fork as new workflow
-        </Button>
-        <Button key="cancel" variant="link" onClick={onClose} isDisabled={isForkLoading}>
+        </SynButton>
+        <SynButton key="cancel" variant="link" onClick={onClose} isDisabled={isForkLoading}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )
