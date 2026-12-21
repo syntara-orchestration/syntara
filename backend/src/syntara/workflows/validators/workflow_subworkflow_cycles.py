@@ -99,7 +99,7 @@ async def _load_published_workflows(
     workflow_ids: set[UUID],
     project_id: UUID,
     can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
-) -> tuple[dict[UUID, tuple[UUID | None, Mapping[str, Any]]], dict[UUID, str]]:
+) -> tuple[dict[UUID, tuple[UUID | None, Mapping[str, Any]]], dict[UUID | None, str]]:
     if not workflow_ids:
         return {}, {}
 
@@ -125,7 +125,7 @@ async def _load_published_workflows(
     version_result = await session.exec(select(WorkflowVersion).where(col(WorkflowVersion.id).in_(version_ids)))
     versions = {version.id: version for version in version_result.all()}
     published: dict[UUID, tuple[UUID | None, Mapping[str, Any]]] = {}
-    names: dict[UUID, str] = {}
+    names: dict[UUID | None, str] = {}
     for workflow_id, workflow in workflows.items():
         version_id = workflow.published_version_id
         version = versions.get(version_id) if version_id is not None else None
