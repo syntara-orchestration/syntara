@@ -44,6 +44,7 @@ import { useBuilderSaveWorkflow } from './hooks/useBuilderSaveWorkflow'
 import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderToolbarHandlers } from './hooks/useBuilderToolbarHandlers'
 import { useBuilderValidation } from './hooks/useBuilderValidation'
+import { loadDefinitionIntoStore } from './hooks/useBuilderVersionHistory'
 import { useBuilderVersionPanel } from './hooks/useBuilderVersionPanel'
 import { useBuilderWindowEffects } from './hooks/useBuilderWindowEffects'
 import { useBuilderWorkflowLifecycle } from './hooks/useBuilderWorkflowLifecycle'
@@ -62,6 +63,9 @@ import { useBuilderPermissions } from './useBuilderPermissions'
 import { builderStepNotFoundAlert } from './utils/builderStepRouteMessages'
 import { clearNodeValidationErrorsIfFormDefinitionValid } from './utils/clearNodeValidationErrors'
 import { createAddStepHandler } from './utils/panelActions'
+import { requestWorkflowRun } from './utils/requestWorkflowRun'
+import { getRunConfirmDismissed } from './utils/runConfirmPreference'
+import { activitiesReferenceTrigger, hasNonEmptyInputSchema } from './utils/triggerReferenceCheck'
 import { buildWorkflowDefinition, transformStepParameters } from './utils/workflowDefinitionBuilder'
 import { ValidationBanner } from './ValidationBanner'
 import { VersionInfoCard } from './VersionInfoCard'
@@ -134,6 +138,7 @@ export function BuilderContent(props: BuilderContentProps) {
     defaultSort: { field: 'created_at', direction: 'desc' as const },
   })
   const [state, dispatch] = useReducer(builderReducer, getInitialBuilderState())
+  const appliedViewingVersionRef = useRef<number | null>(null)
   const autoSubmitRef = useStepEditorAutoSubmitRef()
   const {
     confirmDialogOpen,
@@ -184,7 +189,6 @@ export function BuilderContent(props: BuilderContentProps) {
     workflowId,
     isNew,
     workflow,
-    workflowName,
     initialViewVersion,
     workflowsListResources: workflowsListQuery.data?.resources,
     workflowsListDataUndefined: workflowsListQuery.data === undefined,
@@ -213,7 +217,7 @@ export function BuilderContent(props: BuilderContentProps) {
     dispatch,
   ])
 
-  useExecutionCopyToEditor({
+  const applyExecutionCopy = useExecutionCopyToEditor({
     executionCopy,
     isWorkflowInitialized,
     mostRecentExecutionId,
@@ -222,6 +226,7 @@ export function BuilderContent(props: BuilderContentProps) {
     markDirty,
     showSuccess,
   })
+  useEffect(() => applyExecutionCopy(), [applyExecutionCopy])
 
   const initialViewVersionRef = useRef(initialViewVersion)
   useEffect(() => {
@@ -389,6 +394,29 @@ export function BuilderContent(props: BuilderContentProps) {
     loadedVersionCreatedAt: workflow?.version?.created_at ?? null,
     onRunConflict: handleConflict('run'),
   })
+  const handleRequestWorkflowRun = useCallback(
+    (triggerIndex?: number) => {
+      const workflowTriggers = currentWorkflow?.triggers ?? []
+      const trigger = workflowTriggers[triggerIndex ?? selectedTriggerIndex] ?? workflowTriggers[0]
+      const triggerInputSchema = trigger?.parameters?.input_schema
+      const requiresInput =
+        hasNonEmptyInputSchema(triggerInputSchema) ||
+        activitiesReferenceTrigger(
+          currentWorkflow?.workflow.activities ?? [],
+          workflowTriggers.map((workflowTrigger) => workflowTrigger.id).filter(Boolean)
+        )
+
+      requestWorkflowRun({
+        triggerIndex,
+        triggerNodeId: trigger?.id,
+        requiresInput,
+        skipConfirmation: getRunConfirmDismissed(),
+        dispatch,
+        handleRunWorkflow,
+      })
+    },
+    [currentWorkflow, dispatch, handleRunWorkflow, selectedTriggerIndex]
+  )
   useEffect(() => {
     registerSaveHandler(handleSaveWorkflow)
     setActions({ handleSaveWorkflow, onPublish, handleRunWorkflow })
@@ -572,6 +600,18 @@ export function BuilderContent(props: BuilderContentProps) {
     onDuplicateVersion: (v: WorkflowVersion) => detachPromise(handleDuplicateVersion(v)),
     onVersionUpdated,
   })
+  useEffect(() => {
+    if (viewingVersion === null) {
+      appliedViewingVersionRef.current = null
+      return
+    }
+    if (!versionPanel.viewedVersionDefinition || appliedViewingVersionRef.current === viewingVersion) return
+
+    appliedViewingVersionRef.current = viewingVersion
+    loadDefinitionIntoStore(versionPanel.viewedVersionDefinition, loadWorkflowWithEdges)
+    markClean()
+    expandAllEvent.dispatchEvent(new Event('expandAll'))
+  }, [viewingVersion, versionPanel.viewedVersionDefinition, loadWorkflowWithEdges, markClean, expandAllEvent])
 
   const {
     handleNodeClick,
@@ -686,6 +726,7 @@ export function BuilderContent(props: BuilderContentProps) {
                   isPublishing={isPublishing}
                   ProjectSelector={ProjectSelector}
                   dispatch={dispatch}
+                  onRequestWorkflowRun={handleRequestWorkflowRun}
                   markDirty={markDirty}
                   handleToggleHistory={handleToggleHistory}
                   handleToggleVersionHistory={versionPanel.handleToggleVersionHistory}
