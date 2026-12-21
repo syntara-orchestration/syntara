@@ -177,6 +177,7 @@ const baseMockAAPBrowserData = {
   loadingLabels: false,
   loadingTemplateDetail: false,
   templateDetail: undefined,
+  templateResolutionStatus: 'idle' as const,
   error: null,
   retryAll: mockRetryAll,
   searchOrganizations: vi.fn(),
@@ -322,6 +323,32 @@ describe('AAPStepForm', () => {
       expect(screen.getByLabelText('Extra Variables')).toBeInTheDocument()
       expect(screen.getByLabelText('Limit')).toBeInTheDocument()
     })
+  })
+
+  it('passes templateName to useAAPBrowser when reopening with job template name but no id', () => {
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          integration_id: 'int-123',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          use_input_variables: false,
+        }}
+      />
+    )
+
+    expect(mockUseAAPBrowser).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        organization: 'Default',
+        templateName: 'Deploy App',
+      }),
+      undefined,
+      'int-123'
+    )
+    expect(screen.getByLabelText('Extra Variables')).toBeInTheDocument()
   })
 
   it('re-resolves job_template_id after editing the template name in expression mode', async () => {
@@ -606,6 +633,11 @@ describe('AAPStepForm', () => {
     await waitFor(() => {
       expect(orgInput).toHaveValue('Engineering')
     })
+
+    await waitFor(() => {
+      const browserArgs = mockUseAAPBrowser.mock.calls.at(-1)?.[1] as { templateName?: string } | undefined
+      expect(browserArgs?.templateName).toBe('')
+    })
   })
 
   it('clears downstream values when template changes', async () => {
@@ -860,6 +892,45 @@ describe('AAPStepForm', () => {
 
       expect(screen.getByRole('switch', { name: 'Use input variables' })).not.toBeChecked()
       expect(screen.queryByPlaceholderText('{"key": "value"} or drag expression')).not.toBeInTheDocument()
+    })
+
+    it('shows saved extra vars after reopening picker mode with template name only', async () => {
+      mockUseAAPBrowser.mockReturnValue(createMockAAPBrowser(defaultTemplateDetail))
+
+      const savedExtraVars = '{"key": "value"}'
+      const { unmount } = renderWithHeader(
+        <AAPStepForm
+          onSubmit={mockOnSubmit}
+          onCancel={vi.fn()}
+          initialData={{
+            name: 'Deploy with vars',
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            use_input_variables: true,
+            extra_vars: savedExtraVars,
+          }}
+        />
+      )
+
+      unmount()
+
+      renderWithHeader(
+        <AAPStepForm
+          onSubmit={mockOnSubmit}
+          onCancel={vi.fn()}
+          initialData={{
+            name: 'Deploy with vars',
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            use_input_variables: false,
+            extra_vars: savedExtraVars,
+          }}
+        />
+      )
+
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: 'Extra Variables' })).toHaveValue(savedExtraVars)
+      })
     })
   })
 })
