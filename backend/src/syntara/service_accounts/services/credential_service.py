@@ -142,7 +142,9 @@ class ServiceAccountCredentialService(UserReferenceResolverMixin, BaseService):
 
         return credential, plaintext_secret
 
-    async def get_credential(self, credential_id: UUID, *, service_account_id: UUID) -> ServiceAccountCredential:
+    async def get_credential(
+        self, credential_id: UUID, *, service_account_id: UUID, for_update: bool = False
+    ) -> ServiceAccountCredential:
         """Get a credential by ID, scoped to the owning service account.
 
         Raises:
@@ -153,6 +155,8 @@ class ServiceAccountCredentialService(UserReferenceResolverMixin, BaseService):
             ServiceAccountCredential.id == credential_id,
             ServiceAccountCredential.service_account_id == service_account_id,
         )
+        if for_update:
+            query = query.with_for_update()
         result = await self.session.exec(query)
         credential = result.one_or_none()
 
@@ -181,7 +185,7 @@ class ServiceAccountCredentialService(UserReferenceResolverMixin, BaseService):
             Tuple of (updated credential, new plaintext secret/key).
 
         """
-        credential = await self.get_credential(credential_id, service_account_id=service_account_id)
+        credential = await self.get_credential(credential_id, service_account_id=service_account_id, for_update=True)
 
         if expires_at is None and credential.expires_at is not None and credential.expires_at <= datetime.now(tz=UTC):
             msg = f"Credential {credential_id} has already expired; pass expires_at to set a new expiry when rotating"
