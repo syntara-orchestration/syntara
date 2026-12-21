@@ -99,9 +99,9 @@ async def _load_published_workflows(
     workflow_ids: set[UUID],
     project_id: UUID,
     can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
-) -> dict[UUID, tuple[UUID | None, Mapping[str, Any]]]:
+) -> tuple[dict[UUID, tuple[UUID | None, Mapping[str, Any]]], dict[UUID, str]]:
     if not workflow_ids:
-        return {}
+        return {}, {}
 
     workflow_result = await session.exec(
         select(Workflow).where(col(Workflow.id).in_(workflow_ids), Workflow.project_id == project_id)
@@ -120,11 +120,12 @@ async def _load_published_workflows(
     version_ids = {workflow.published_version_id for workflow in workflows.values()}
     version_ids.discard(None)
     if not version_ids:
-        return {}
+        return {}, {}
 
     version_result = await session.exec(select(WorkflowVersion).where(col(WorkflowVersion.id).in_(version_ids)))
     versions = {version.id: version for version in version_result.all()}
     published: dict[UUID, tuple[UUID | None, Mapping[str, Any]]] = {}
+    names: dict[UUID, str] = {}
     for workflow_id, workflow in workflows.items():
         version_id = workflow.published_version_id
         version = versions.get(version_id) if version_id is not None else None
@@ -135,7 +136,8 @@ async def _load_published_workflows(
         ):
             continue
         published[workflow_id] = (workflow.project_id, version.workflow_definition)
-    return published
+        names[workflow_id] = workflow.name
+    return published, names
 
 
 def _has_selected_subworkflow_trigger(definition: Mapping[str, Any], trigger_id: str) -> bool:
@@ -150,6 +152,47 @@ def _has_selected_subworkflow_trigger(definition: Mapping[str, Any], trigger_id:
     )
 
 
+async def _lookup_root_workflow_name(session: AsyncSession, workflow_id: UUID, project_id: UUID) -> str | None:
+    """Return the root workflow's display name (the draft definition being validated does not carry it)."""
+    result = await session.exec(
+        select(Workflow.name).where(Workflow.id == workflow_id, Workflow.project_id == project_id)
+    )
+    name = result.first()
+    return name if isinstance(name, str) else None
+
+
+async def _initial_workflow_names(
+    session: AsyncSession, workflow_id: UUID | None, project_id: UUID
+) -> dict[UUID | None, str]:
+    """Seed the workflow-id -> name map with the root workflow's name, when it has one."""
+    if workflow_id is None:
+        return {}
+    name = await _lookup_root_workflow_name(session, workflow_id, project_id)
+    return {workflow_id: name} if name is not None else {}
+
+
+def _collect_trigger_names(
+    definitions: Mapping[UUID, tuple[UUID | None, Mapping[str, Any]]],
+) -> dict[WorkflowContext, str]:
+    """Map each (workflow, trigger) context to the trigger's display name, falling back to its id."""
+    trigger_names: dict[WorkflowContext, str] = {}
+    for context_workflow_id, (_project_id, definition) in definitions.items():
+        raw_triggers = definition.get("triggers")
+        if not isinstance(raw_triggers, list):
+            continue
+        for trigger in raw_triggers:
+            if not isinstance(trigger, Mapping):
+                continue
+            trigger_id = trigger.get("id")
+            if not isinstance(trigger_id, str):
+                continue
+            trigger_label = trigger.get("name")
+            trigger_names[(context_workflow_id, trigger_id)] = (
+                trigger_label if isinstance(trigger_label, str) and trigger_label else trigger_id
+            )
+    return trigger_names
+
+
 async def _build_dependency_graph(
     session: AsyncSession,
     workflow_definition: Mapping[str, Any],
@@ -158,11 +201,21 @@ async def _build_dependency_graph(
     *,
     excluded_workflow_ids: set[UUID] | None = None,
     can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
-) -> tuple[dict[WorkflowContext, list[_DependencyEdge]], list[WorkflowContext]]:
+) -> tuple[
+    dict[WorkflowContext, list[_DependencyEdge]],
+    list[WorkflowContext],
+    dict[UUID | None, str],
+    dict[WorkflowContext, str],
+]:
     root_contexts = [(workflow_id, trigger_id) for trigger_id in _trigger_ids(workflow_definition)]
     definitions: dict[UUID, tuple[UUID | None, Mapping[str, Any]]] = {}
     if workflow_id is not None:
         definitions[workflow_id] = (project_id, workflow_definition)
+
+    # Human-readable names so cycle findings read "wf-A → wf-B → wf-A" rather than raw UUIDs.
+    # Child names come from the loaded Workflow rows; the root's name is looked up once (the draft
+    # definition does not carry it). Any name that cannot be resolved falls back to the id.
+    workflow_names = await _initial_workflow_names(session, workflow_id, project_id)
 
     graph: dict[WorkflowContext, list[_DependencyEdge]] = {}
     pending = deque((context, workflow_definition) for context in root_contexts)
@@ -184,10 +237,11 @@ async def _build_dependency_graph(
             for reference in references
             if reference.workflow_id != workflow_id and reference.workflow_id not in (excluded_workflow_ids or set())
         }
-        newly_loaded = await _load_published_workflows(
+        newly_loaded, newly_names = await _load_published_workflows(
             session, target_ids - definitions.keys(), project_id, can_read_target_workflow=can_read_target_workflow
         )
         definitions.update(newly_loaded)
+        workflow_names.update(newly_names)
 
         for context, _ in contexts:
             graph[context] = []
@@ -206,13 +260,17 @@ async def _build_dependency_graph(
                 if target_context not in graph:
                     pending.append((target_context, target_definition))
 
-    return graph, root_contexts
+    return graph, root_contexts, workflow_names, _collect_trigger_names(definitions)
 
 
 def _cycle_findings(
     graph: Mapping[WorkflowContext, list[_DependencyEdge]],
     roots: list[WorkflowContext],
+    workflow_names: Mapping[UUID | None, str] | None = None,
+    trigger_names: Mapping[WorkflowContext, str] | None = None,
 ) -> list[ValidationFinding]:
+    workflow_names = workflow_names or {}
+    trigger_names = trigger_names or {}
     colors: dict[WorkflowContext, int] = {}
     findings: dict[tuple[str | None, tuple[WorkflowContext, ...]], ValidationFinding] = {}
 
@@ -241,8 +299,12 @@ def _cycle_findings(
                 cycle_start = active_positions[edge.target]
                 cycle = (*active_path[cycle_start:], edge.target)
                 key = (edge.node_id, cycle)
-                workflow_path = " → ".join(str(workflow_id) for workflow_id, _ in cycle)
-                trigger_path = " → ".join(trigger_id for _, trigger_id in cycle)
+                workflow_path = " → ".join(
+                    workflow_names.get(workflow_id) or str(workflow_id) for workflow_id, _ in cycle
+                )
+                trigger_path = " → ".join(
+                    trigger_names.get((workflow_id, trigger_id)) or trigger_id for workflow_id, trigger_id in cycle
+                )
                 findings[key] = ValidationFinding(
                     severity=ValidationSeverity.error,
                     category=ValidationCategory.invalid_reference,
@@ -271,7 +333,7 @@ async def validate_subworkflow_dependency_cycles(
     can_read_target_workflow: Callable[[UUID, UUID, Mapping[str, str]], Awaitable[bool]] | None = None,
 ) -> list[ValidationFinding]:
     """Report cycles reachable from workflow triggers through selected child triggers."""
-    graph, roots = await _build_dependency_graph(
+    graph, roots, workflow_names, trigger_names = await _build_dependency_graph(
         session,
         workflow_definition,
         project_id,
@@ -279,4 +341,4 @@ async def validate_subworkflow_dependency_cycles(
         excluded_workflow_ids=excluded_workflow_ids,
         can_read_target_workflow=can_read_target_workflow,
     )
-    return _cycle_findings(graph, roots)
+    return _cycle_findings(graph, roots, workflow_names, trigger_names)
