@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { getUserDetailDestination } from '../routes/access-management/accessManagementPaths'
+
 import { SynLink } from './SynLink'
 import type { SynLinkMenuItemProps } from './SynLink'
 
@@ -11,6 +13,22 @@ describe('SynLink', () => {
   it('renders as an anchor tag with the correct href', () => {
     render(<SynLink to="/some/path">Go somewhere</SynLink>)
     expect(screen.getByRole('link', { name: 'Go somewhere' })).toHaveAttribute('href', '/some/path')
+  })
+
+  it('resolves params from a typed route destination', () => {
+    render(<SynLink to={getUserDetailDestination('u-123')}>User detail</SynLink>)
+    expect(screen.getByRole('link', { name: 'User detail' })).toHaveAttribute(
+      'href',
+      '/system-administration/access-management/users/u-123'
+    )
+  })
+
+  it('allows a typed destination to receive keyboard focus', async () => {
+    const user = userEvent.setup()
+    render(<SynLink to={getUserDetailDestination('u-123')}>User detail</SynLink>)
+
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'User detail' })).toHaveFocus()
   })
 
   it('applies PatternFly link button classes', () => {

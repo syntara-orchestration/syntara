@@ -415,6 +415,18 @@ const { executionId }: { executionId: string } = useParams({ strict: false })
 
 Use `SynLink` for UI links and TanStack Router's `useNavigate` for programmatic navigation. Route modules may validate URL search state with `validateSearch`; components read router state with TanStack Router hooks. Some existing destinations still use reusable strings from `AppRoute.tsx` while route APIs are being migrated.
 
+**Typed route destinations:**
+
+`app/typed-route-destinations.ts` defines opt-in typed destination objects checked against the registered TanStack Router type: the route name in `to` and the required path params in `params` are validated at compile time, so a wrong route or a missing param fails `tsc` instead of producing a dead link. Factories in `routes/access-management/accessManagementPaths.ts` (e.g. `getUserDetailDestination(userId)`) build these objects for Access Management detail routes. During the staged rollout, prefer the typed factories for Access Management detail links; keep the legacy `getXDetailPath(...)` string helpers for routes that are not yet migrated. Typed destinations flow through `SynLink` (`to`), `LinkCell` (`href`), and unsaved-change navigation (`requestNavigation`).
+
+```tsx
+// Typed destination — preferred for Access Management detail links
+<SynLink to={getUserDetailDestination(user.id)}>{user.name}</SynLink>
+
+// Legacy string helper — for routes not yet migrated
+<SynLink to={getUserDetailPath(user.id)}>{user.name}</SynLink>
+```
+
 **Routing strategy details:**
 
 - Path params for entity selection and mode switching

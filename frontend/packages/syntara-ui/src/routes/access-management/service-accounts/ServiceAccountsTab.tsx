@@ -22,7 +22,7 @@ import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
 import type { FilterFieldDefinition } from '../../../types/filters'
 import { detachPromise } from '../../../utils/detachPromise'
 import { accessClient } from '../../access/accessClient'
-import { getProjectDetailPath, getServiceAccountDetailPath } from '../accessManagementPaths'
+import { getProjectDetailDestination, getServiceAccountDetailDestination } from '../accessManagementPaths'
 
 import { CreateServiceAccountModal } from './CreateServiceAccountModal'
 import { EditServiceAccountModal } from './EditServiceAccountModal'
@@ -82,7 +82,7 @@ function getRowActions(
 /** Renders the owning-project cell: project link when the name is known, the raw ID when it is not, or Global. */
 function renderOwningProject(sa: ServiceAccountRead): ReactNode {
   if (sa.project_id && sa.project_name) {
-    return <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
+    return <SynLink to={getProjectDetailDestination(sa.project_id)}>{sa.project_name}</SynLink>
   }
   if (sa.project_id) {
     return <Truncate content={sa.project_id} />
@@ -108,7 +108,7 @@ function ServiceAccountRow({
   return (
     <Tr>
       <Td dataLabel="Name">
-        <SynLink to={getServiceAccountDetailPath(sa.id)}>
+        <SynLink to={getServiceAccountDetailDestination(sa.id)}>
           <Truncate content={sa.name} />
         </SynLink>
       </Td>

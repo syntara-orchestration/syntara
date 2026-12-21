@@ -1,7 +1,9 @@
 import { Button } from '@patternfly/react-core'
 import { createLink } from '@tanstack/react-router'
-import type { LinkComponent, LinkComponentProps } from '@tanstack/react-router'
+import type { LinkComponentProps } from '@tanstack/react-router'
 import type { AnchorHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref } from 'react'
+
+import type { AccessManagementDetailDestination } from '../app/typed-route-destinations'
 
 type ButtonIcon = ComponentProps<typeof Button>['icon']
 type ButtonVariant = ComponentProps<typeof Button>['variant']
@@ -81,8 +83,18 @@ export type SynLinkMenuItemProps = Omit<
   children: ReactNode
 }
 
+type SynLinkProps = Omit<LinkComponentProps<typeof SynLinkHost>, 'to'> & {
+  /** Route path or typed Access Management detail destination. */
+  to: LinkComponentProps<typeof SynLinkHost>['to'] | AccessManagementDetailDestination
+}
+
 /**
  * Application route link styled with PatternFly. TanStack Router's link options
  * pass through, and the rendered anchor preserves modified-click navigation.
+ * Typed Access Management destinations spread their route and params into the
+ * router link while plain string destinations navigate unchanged.
  */
-export const SynLink: LinkComponent<typeof SynLinkHost> = (props) => <RouterSynLink {...props} />
+export function SynLink({ to, ...rest }: SynLinkProps) {
+  const linkProps = typeof to === 'string' ? { ...rest, to } : { ...rest, ...to }
+  return <RouterSynLink {...(linkProps as LinkComponentProps<typeof SynLinkHost>)} />
+}

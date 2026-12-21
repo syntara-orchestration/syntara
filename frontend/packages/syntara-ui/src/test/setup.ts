@@ -33,31 +33,47 @@ export const mockUseSearch = vi.fn(() => ({}))
 
 export function MockLink({
   to,
+  params,
   children,
   className,
   style,
   ...rest
 }: {
   to: string
+  params?: Record<string, string>
   children: React.ReactNode
   className?: string
   style?: React.CSSProperties
 }) {
-  return React.createElement('a', { href: String(to), className, style, ...rest }, children)
+  return React.createElement(
+    'a',
+    { href: resolveRouteParams(to, params), className, style, ...rest },
+    children
+  )
+}
+
+/** Resolves `$param` placeholders in a route template, as TanStack Router does at render time. */
+function resolveRouteParams(path: string, params?: Record<string, string>): string {
+  return Object.entries(params ?? {}).reduce(
+    (resolved, [key, value]) => resolved.replaceAll(`$${key}`, encodeURIComponent(value)),
+    String(path)
+  )
 }
 
 /** Stand-in for TanStack `createLink` so `SynLink` renders without a live `RouterProvider`. */
 export function mockCreateLink(Host: React.ComponentType<Record<string, unknown>>) {
   function MockCreatedLink({
     to,
+    params,
     children,
     ...rest
   }: {
     to: string
+    params?: Record<string, string>
     children?: React.ReactNode
     [key: string]: unknown
   }) {
-    return React.createElement(Host, { href: String(to), ...rest }, children)
+    return React.createElement(Host, { href: resolveRouteParams(to, params), ...rest }, children)
   }
   return MockCreatedLink
 }
