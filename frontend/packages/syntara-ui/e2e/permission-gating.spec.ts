@@ -19,7 +19,7 @@
  */
 
 import { loginAsUser } from './authorization/fixtures'
-import { type Page, test, expect, toAppUrl, appBaseUrl } from './fixtures'
+import { type Page, type Request, test, expect, toAppUrl, appBaseUrl } from './fixtures'
 import { clickMainNavEntry, expectDockedNavGroupChildLinks, mainNavGroup, mainNavigation } from './helpers/docked-nav'
 import {
   createExecutionTargetViaApi,
@@ -27,7 +27,7 @@ import {
   isExecutionPlaneListReachable,
 } from './helpers/execution-plane'
 import { openRowKebab } from './helpers/patternfly'
-import { buildUniqueName } from './helpers/workflows'
+import { buildUniqueName, clickStep, openWorkflowInBuilder } from './helpers/workflows'
 import { createIntegrationViaApi, deleteIntegrationViaApi } from './seeds/resources'
 import {
   apiRequest,
@@ -663,6 +663,72 @@ test.describe('Permission gating — Workflow actions', () => {
         'true'
       )
     } finally {
+      if (workflowId) await deleteTestWorkflow(app, workflowId)
+      if (projectId) await apiRequest(app, 'delete', `/projects/${projectId}`)
+      if (userId) await deleteUserViaApi(app, userId)
+    }
+  })
+
+  test('project-admin: can select a required execution target without target read permission', async ({
+    app,
+    projectAdminApp,
+    roleSetup,
+  }) => {
+    test.setTimeout(90_000)
+    test.skip(
+      !(await isExecutionPlaneListReachable(app)),
+      'Execution Plane API is not available in this environment (compose CI does not start execution-plane-api)'
+    )
+
+    let workflowId: string | undefined
+    let projectId: string | undefined
+    let userId: string | undefined
+    let recordExecutionTargetListRequest: ((request: Request) => void) | undefined
+    try {
+      const workflow = await createPublishedWorkflowForProjectAdmin(app, roleSetup)
+      workflowId = workflow.id
+      projectId = workflow.projectId
+      userId = workflow.userId
+
+      if (workflow.username && workflow.password) {
+        await loginAsUser(projectAdminApp, { username: workflow.username, password: workflow.password })
+      }
+
+      const executionTargetListUrl = /\/api\/execution_plane\/v1\/execution_targets(?:\?|$)/
+      const executionTargetOptionUrl = /\/api\/execution_plane\/v1\/execution_target_options(?:\?|$)/
+      const executionTargetListRequests: string[] = []
+      recordExecutionTargetListRequest = (request) => {
+        if (executionTargetListUrl.test(request.url())) executionTargetListRequests.push(request.url())
+      }
+      projectAdminApp.on('request', recordExecutionTargetListRequest)
+
+      const optionResponsePromise = projectAdminApp.waitForResponse((response) =>
+        executionTargetOptionUrl.test(response.url())
+      )
+
+      await openWorkflowInBuilder(projectAdminApp, workflow.name, workflow.id)
+      await clickStep(projectAdminApp, 'E2E admin step')
+      await projectAdminApp.getByRole('tab', { name: 'Execution' }).click()
+      await projectAdminApp.getByRole('button', { name: 'Affinity', exact: true }).click()
+      await projectAdminApp.getByRole('option', { name: /Required target/i }).click()
+
+      await projectAdminApp.getByRole('button', { name: 'Execution target', exact: true }).click()
+      await projectAdminApp.getByRole('option', { name: /Prod OpenShift West/i }).click()
+
+      const optionResponse = await optionResponsePromise
+      const executionTargetOptionRequests = [optionResponse.request().url()]
+      const executionTargetOptionResponseBodies = [await optionResponse.text()]
+      await expect(projectAdminApp.getByRole('button', { name: 'Execution target', exact: true })).toHaveText(
+        /Prod OpenShift West/
+      )
+      expect(executionTargetOptionRequests).toHaveLength(1)
+      expect(executionTargetOptionResponseBodies).toHaveLength(1)
+      expect(executionTargetOptionResponseBodies[0]).toContain('Prod OpenShift West')
+      expect(executionTargetListRequests).toEqual([])
+    } finally {
+      if (recordExecutionTargetListRequest) {
+        projectAdminApp.off('request', recordExecutionTargetListRequest)
+      }
       if (workflowId) await deleteTestWorkflow(app, workflowId)
       if (projectId) await apiRequest(app, 'delete', `/projects/${projectId}`)
       if (userId) await deleteUserViaApi(app, userId)

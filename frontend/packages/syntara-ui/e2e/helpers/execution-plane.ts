@@ -16,7 +16,9 @@ export async function isExecutionPlaneListReachable(app: Page): Promise<boolean>
   try {
     const url = new URL('/api/execution_plane/v1/execution_targets?limit=1', appBaseUrl).toString()
     const response = await app.request.get(url, { headers: { Authorization: `Bearer ${token}` } })
-    return response.ok()
+    const isReachable = response.ok()
+    await response.dispose()
+    return isReachable
   } catch {
     return false
   }

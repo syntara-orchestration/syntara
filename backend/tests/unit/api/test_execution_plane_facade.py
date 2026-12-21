@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import get_type_hints
+from uuid import UUID
 
 import pytest
 from execution_plane_client.models.execution_target import ExecutionTargetListParams, ExecutionTargetRead
@@ -48,6 +49,26 @@ def test_execution_plane_facade_uses_shared_client_models() -> None:
     assert get_type_hints(facade.list_work_items)["return"] == ResourcesResponse[WorkItemRead]
     assert get_type_hints(facade.list_execution_targets)["params"] is ExecutionTargetListParams
     assert get_type_hints(facade.list_work_items)["params"] is WorkItemListParams
+
+
+def test_execution_target_options_contract_is_minimal() -> None:
+    assert (
+        get_type_hints(facade.list_execution_target_options)["return"]
+        == ResourcesResponse[facade.ExecutionTargetOption]
+    )
+    assert get_type_hints(facade.list_execution_target_options)["params"] is facade.ExecutionTargetOptionsParams
+
+    option = facade.ExecutionTargetOption(
+        id=UUID("7beaf7e4-0000-4000-8000-000000000001"),
+        name="workers",
+        is_default=True,
+    )
+
+    assert option.model_dump(mode="json") == {
+        "id": "7beaf7e4-0000-4000-8000-000000000001",
+        "name": "workers",
+        "is_default": True,
+    }
 
 
 def test_execution_plane_public_contract_excludes_callback_commands() -> None:
