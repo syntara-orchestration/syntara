@@ -28,6 +28,15 @@ logger = structlog.stdlib.get_logger(__name__)
 
 _PLUGIN_SEEDS = (
     (
+        "http-request",
+        NodeType.HTTP_REQUEST,
+        "syntara.http-request.http-request",
+        "http-request.yaml",
+        "RELATED_IMAGE_HTTP_REQUEST",
+        "quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel",
+        None,
+    ),
+    (
         "script-python",
         NodeType.SCRIPT_PYTHON,
         "syntara.script-python.script-python",
@@ -75,10 +84,16 @@ _PLUGIN_SEEDS = (
 )
 
 # (integration_type_id, manifest name, filename)
-_INTEGRATION_TYPE_SEEDS = (("syntara.aap", "aap", "integration-aap.yaml"),)
+_INTEGRATION_TYPE_SEEDS = (
+    ("syntara.aap", "aap", "integration-aap.yaml"),
+    ("syntara.http", "http", "http-credential-type.yaml"),
+)
 
 # (credential_recipe_id, integration_type_id, manifest name, filename)
-_CREDENTIAL_RECIPE_SEEDS = (("syntara.aap.auth", "syntara.aap", "aap-credential", "credential-aap.yaml"),)
+_CREDENTIAL_RECIPE_SEEDS = (
+    ("syntara.aap.auth", "syntara.aap", "aap-credential", "credential-aap.yaml"),
+    ("syntara.http.credential", "syntara.http", "http-credential", "http-credential.yaml"),
+)
 
 
 def _load_manifest(filename: str, expected_name: str, expected_kind: str = "Action") -> dict[str, Any]:
@@ -118,6 +133,8 @@ def _load_resolved_execution(filename: str | None, expected_identity: str) -> di
 
 
 def _resolve_image_reference(name: str, image_env_var: str | None, default: str) -> str:
+    if name == "http-request" and (image := os.environ.get("RELATED_IMAGE_AO_HTTP")):
+        return image
     if name == "ao-task-agent":
         return get_settings().agent_runtime_image
     if image_env_var is None:

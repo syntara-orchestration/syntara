@@ -137,6 +137,8 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         lambda: SimpleNamespace(agent_runtime_image="registry.example/agent@sha256:" + "a" * 64),
     )
     monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python@sha256:" + "b" * 64)
+    monkeypatch.delenv("RELATED_IMAGE_AO_HTTP", raising=False)
+    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", "registry.example/http:fixture")
     session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
 
     await seeder.seed_execution_plane_plugins(cast("AsyncSession", session))
@@ -147,10 +149,14 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     assert isinstance(integration_statement.rows, list)
     assert isinstance(recipe_statement.rows, list)
     assert isinstance(plugin_statement.rows, list)
-    assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap"]
-    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == ["syntara.aap.auth"]
+    assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap", "syntara.http"]
+    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == [
+        "syntara.aap.auth",
+        "syntara.http.credential",
+    ]
 
     assert {row["name"] for row in plugin_statement.rows} == {
+        "http-request",
         "script-python",
         "script-bash",
         "ao-task-agent",
@@ -159,6 +165,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     }
     by_name = {row["name"]: row for row in plugin_statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
+    assert by_name["http-request"]["image_reference"] == "registry.example/http:fixture"
     assert by_name["script-bash"]["resolved_execution"] is None
     assert by_name["ao-task-agent"]["image_reference"] == "registry.example/agent@sha256:" + "a" * 64
     assert by_name["ao-task-agent"]["resolved_execution"]["bindings"][0]["step_identity"] == (

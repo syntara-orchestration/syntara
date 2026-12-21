@@ -6,8 +6,12 @@
   "parameterSchema": {
     "type": "object",
     "required": [
-      "method",
-      "url"
+      "method"
+    ],
+    "anyOf": [
+      {"required": ["url"]},
+      {"required": ["credential_id"]},
+      {"required": ["credential_bindings"], "properties": {"credential_bindings": {"minItems": 1}}}
     ],
     "properties": {
       "method": {
@@ -17,7 +21,9 @@
           "POST",
           "PUT",
           "PATCH",
-          "DELETE"
+          "DELETE",
+          "HEAD",
+          "OPTIONS"
         ],
         "description": "HTTP method"
       },
@@ -80,6 +86,16 @@
       },
       "credential_bindings": {
         "$ref": "../common-definitions.schema.json#/$defs/credential_bindings"
+      },
+      "execution_profile": {
+        "type": ["object", "null"],
+        "description": "Execution Plane placement. Omit it to use the configured default execution target.",
+        "required": ["type", "execution_target_id"],
+        "properties": {
+          "type": { "const": "execution_target" },
+          "execution_target_id": { "type": "string", "format": "uuid" }
+        },
+        "additionalProperties": false
       }
     },
     "additionalProperties": false
