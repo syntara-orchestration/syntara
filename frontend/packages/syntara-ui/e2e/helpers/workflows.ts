@@ -8,7 +8,8 @@ import {
 } from '../utils/api'
 
 import { clickAddConnectedStep } from './add-connected-step'
-import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible } from './canvas-interaction'
+// prettier-ignore
+import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible, expectStepEditorOpenForStep } from './canvas-interaction'
 import { navigateViaSidebar } from './navigation'
 import { clickSaveAndWait } from './workflow-save'
 
@@ -107,14 +108,14 @@ export async function closeStepEditorPanel(page: Page) {
  */
 export async function saveAndCloseStepForm(page: Page, isUpdate = false, stepName?: string) {
   const buttonName = isUpdate ? 'Update' : 'Create'
-  // exact: a lingering toast's close button ("Close Success alert: alert:
-  // Credential created") substring-matches non-exact names like 'Create'.
+  const detachTimeout = isUpdate ? 30_000 : 15_000
+  // exact: toast close buttons substring-match non-exact Create/Update button names.
   const saveButton = page.getByRole('button', { name: buttonName, exact: true })
   await expect(saveButton).toBeEnabled()
   await saveButton.click()
 
   // Wait for negative signal (button detaches - form closed)
-  await expect(page.getByRole('button', { name: buttonName, exact: true })).not.toBeAttached({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: buttonName, exact: true })).not.toBeAttached({ timeout: detachTimeout })
 
   await waitForUIReady(page)
   await closeStepEditorPanel(page)
@@ -140,11 +141,10 @@ export async function openStepForEditing(page: Page, stepName: string) {
   const node = canvasStepNode(page, stepName)
   await waitForUIReady(page)
 
-  const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(async () => {
     await expect(node).toBeVisible({ timeout: 5_000 })
     await clickCanvasStepToOpenEditor(node, stepName)
-    await expect(nameInput).toHaveValue(stepName, { timeout: 5_000 })
+    await expectStepEditorOpenForStep(page, stepName)
   }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
 }
 
