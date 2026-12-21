@@ -10,11 +10,8 @@ metadata:
     pipelinesascode.tekton.dev/max-keep-runs: "3"
     pipelinesascode.tekton.dev/on-cel-expression: >-
       event == "push" && target_branch == "devel" &&
-      body.commits.exists(c,
-        c.added.exists(f, f.startsWith("backend/") || f == ".tekton/ansible-automation-orchestrator-backend-devel-push.yaml") ||
-        c.modified.exists(f, f.startsWith("backend/") || f == ".tekton/ansible-automation-orchestrator-backend-devel-push.yaml") ||
-        c.removed.exists(f, f.startsWith("backend/") || f == ".tekton/ansible-automation-orchestrator-backend-devel-push.yaml")
-      )
+      ("backend/***".pathChanged() ||
+      ".tekton/ansible-automation-orchestrator-backend-devel-push.yaml".pathChanged())
   creationTimestamp: null
   labels:
     appstudio.openshift.io/application: ansible-automation-orchestrator-devel
