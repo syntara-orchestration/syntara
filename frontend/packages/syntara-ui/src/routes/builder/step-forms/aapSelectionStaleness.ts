@@ -1,17 +1,19 @@
 import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 
-/** The parts of the AAP browser result that staleness detection depends on. */
-export type AAPStalenessBrowser = Pick<
-  ReturnType<typeof useAAPBrowser>,
-  'isActive' | 'error' | 'loadingOrgs' | 'loadingTemplates' | 'organizations' | 'templates'
->
-
 export type AAPSelectionStaleness = {
   /** True when the selected organization is absent from the loaded org list. */
   organization: boolean
   /** True when the selected template is absent from the loaded template list. */
   template: boolean
 }
+
+const NO_STALE: AAPSelectionStaleness = { organization: false, template: false }
+
+/** The parts of the AAP browser result that staleness detection depends on. */
+export type AAPStalenessBrowser = Pick<
+  ReturnType<typeof useAAPBrowser>,
+  'isActive' | 'error' | 'loadingOrgs' | 'loadingTemplates' | 'organizations' | 'templates'
+>
 
 /**
  * Determine which saved selections the currently loaded AAP resource lists no
@@ -34,7 +36,7 @@ export function getAAPSelectionStaleness(
   const { isActive, error, loadingOrgs, loadingTemplates, organizations, templates } = browser
 
   if (!isActive || error || loadingOrgs || loadingTemplates) {
-    return { organization: false, template: false }
+    return NO_STALE
   }
 
   // An organization list with no matching entries — including an empty one —

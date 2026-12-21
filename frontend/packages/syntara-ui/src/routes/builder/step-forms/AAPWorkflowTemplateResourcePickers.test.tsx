@@ -350,8 +350,13 @@ describe('AAPWorkflowTemplateResourcePickers', () => {
     it('clears a stale organization and resets the browser selection scope', () => {
       const selectOrganization = vi.fn()
       const selectTemplate = vi.fn()
-      const freshLists = createMockBrowser({ selectOrganization, selectTemplate })
-      const staleLists = createMockBrowser({ organizations: [], selectOrganization, selectTemplate })
+      const freshLists = createMockBrowser({ selectOrganization, selectTemplate, credentialId: 'cred-1' })
+      const staleLists = createMockBrowser({
+        organizations: [],
+        selectOrganization,
+        selectTemplate,
+        credentialId: 'cred-2',
+      })
 
       const view = render(
         <TestWrapper defaultValues={savedSelection}>
@@ -375,11 +380,12 @@ describe('AAPWorkflowTemplateResourcePickers', () => {
     it('clears a stale template and resets the browser template selection', () => {
       const selectOrganization = vi.fn()
       const selectTemplate = vi.fn()
-      const freshLists = createMockBrowser({ selectOrganization, selectTemplate })
+      const freshLists = createMockBrowser({ selectOrganization, selectTemplate, credentialId: 'cred-1' })
       const staleLists = createMockBrowser({
         templates: [{ id: 2, name: 'Workflow Template 2', description: null }],
         selectOrganization,
         selectTemplate,
+        credentialId: 'cred-2',
       })
 
       const view = render(
@@ -405,8 +411,13 @@ describe('AAPWorkflowTemplateResourcePickers', () => {
     it('keeps saved selections in the read-only version view', () => {
       const selectOrganization = vi.fn()
       const selectTemplate = vi.fn()
-      const freshLists = createMockBrowser({ selectOrganization, selectTemplate })
-      const staleLists = createMockBrowser({ organizations: [], selectOrganization, selectTemplate })
+      const freshLists = createMockBrowser({ selectOrganization, selectTemplate, credentialId: 'cred-1' })
+      const staleLists = createMockBrowser({
+        organizations: [],
+        selectOrganization,
+        selectTemplate,
+        credentialId: 'cred-2',
+      })
 
       const view = render(
         <VersionViewProvider value={true}>
@@ -429,6 +440,37 @@ describe('AAPWorkflowTemplateResourcePickers', () => {
       expect(screen.getByLabelText('Workflow template')).toHaveValue('Workflow Template 1')
       expect(selectOrganization).not.toHaveBeenCalled()
       expect(selectTemplate).not.toHaveBeenCalled()
+    })
+
+    it('retains saved selections when a search narrows the lists under the same credential', () => {
+      const selectOrganization = vi.fn()
+      const selectTemplate = vi.fn()
+      const freshLists = createMockBrowser({ selectOrganization, selectTemplate, credentialId: 'cred-1' })
+      // A search that omits the saved selection (or returns zero rows) — the
+      // credential itself has not changed, so nothing should be cleared.
+      const filteredLists = createMockBrowser({
+        organizations: [],
+        orgSearch: 'zzz-no-match',
+        selectOrganization,
+        selectTemplate,
+        credentialId: 'cred-1',
+      })
+
+      const view = render(
+        <TestWrapper defaultValues={savedSelection}>
+          <AAPWorkflowTemplateResourcePickers browser={freshLists} />
+        </TestWrapper>
+      )
+      expect(screen.getByLabelText('Organization')).toHaveValue('Org 1')
+
+      view.rerender(
+        <TestWrapper defaultValues={savedSelection}>
+          <AAPWorkflowTemplateResourcePickers browser={filteredLists} />
+        </TestWrapper>
+      )
+
+      expect(screen.getByLabelText('Organization')).toHaveValue('Org 1')
+      expect(screen.getByLabelText('Workflow template')).toHaveValue('Workflow Template 1')
     })
   })
 })

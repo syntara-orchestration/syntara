@@ -76,8 +76,9 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
     clearPromptOverrides()
   }, [setValue, selectJobTemplate, clearPromptOverrides])
 
-  // Drop selections the currently loaded lists no longer offer (for example
-  // after a credential switch); selections that remain visible are retained
+  // Drop selections the new credential binding no longer offers (in the read-only
+  // version view, never). The binding is reconciled once; list refreshes under
+  // the same binding never wipe a selection.
   useAAPSelectionReconciliation(browser, {
     selectedOrganization: organizationName || undefined,
     selectedTemplateName: templateName || undefined,

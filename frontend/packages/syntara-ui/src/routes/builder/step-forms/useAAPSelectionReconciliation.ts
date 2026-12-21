@@ -1,8 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
+import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 import { useIsVersionView } from '../VersionViewContext'
 
-import { getAAPSelectionStaleness, type AAPStalenessBrowser } from './aapSelectionStaleness'
+import { getAAPSelectionStaleness } from './aapSelectionStaleness'
+
+export type AAPReconciliationBrowser = Pick<
+  ReturnType<typeof useAAPBrowser>,
+  | 'isActive'
+  | 'error'
+  | 'loadingOrgs'
+  | 'loadingTemplates'
+  | 'organizations'
+  | 'templates'
+  | 'credentialId'
+  | 'integrationId'
+  | 'orgSearch'
+  | 'templateSearch'
+>
 
 export type AAPSelectionReconciliationOptions = Readonly<{
   /** Currently selected organization name; empty or undefined when none. */
@@ -19,16 +34,18 @@ export type AAPSelectionReconciliationOptions = Readonly<{
  * Reconcile saved organization/template selections against the resource lists
  * loaded under the currently selected credential.
  *
- * When the credential changes, `useAAPBrowser` re-fetches its lists under the
- * new credential. Once those lists arrive, a selection the new credential can
- * no longer see is stale: a stale organization clears the whole cascade
- * (organization, template, prompt-on-launch overrides), while a stale template
- * clears only itself. Selections that remain visible are retained untouched.
- * Staleness is reported only on positive evidence — never while lists are
- * loading, browsing is inactive, or a query has errored.
+ * Clearing is bound to the credential/integration binding changing — not to
+ * continuous list membership. The browser's lists are only a valid judgment
+ * base when they cover the full, unsearched scope: a typeahead search already
+ * narrowed them, so a search that omits the saved selection must never wipe
+ * it. The binding is reconciled once; the ref records which binding was last
+ * reconciled so list refreshes under the same binding never wipe a selection.
+ * Staleness is reported only on positive evidence — never in the read-only
+ * version view, while a search is active, while lists are loading, while
+ * browsing is inactive, or when a query has errored.
  */
 export function useAAPSelectionReconciliation(
-  browser: AAPStalenessBrowser,
+  browser: AAPReconciliationBrowser,
   {
     selectedOrganization,
     selectedTemplateName,
@@ -37,17 +54,36 @@ export function useAAPSelectionReconciliation(
   }: AAPSelectionReconciliationOptions
 ): void {
   const isVersionView = useIsVersionView()
-
-  const staleness = getAAPSelectionStaleness(browser, {
-    selectedOrganization,
-    selectedTemplateName,
-  })
+  const reconciledKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    // The read-only version view displays the saved selections exactly as
-    // stored — never reconcile them against the live resource lists.
     if (isVersionView) return
-    if (staleness.organization) onStaleOrganization()
-    else if (staleness.template) onStaleTemplate()
-  }, [staleness.organization, staleness.template, isVersionView, onStaleOrganization, onStaleTemplate])
+    if (browser.orgSearch || browser.templateSearch) return
+
+    const reconciliationKey = `${browser.credentialId ?? ''}|${browser.integrationId ?? ''}`
+    if (reconciledKeyRef.current === reconciliationKey) return
+    if (!browser.isActive || browser.loadingOrgs || browser.loadingTemplates || browser.error) return
+
+    const staleness = getAAPSelectionStaleness(browser, {
+      selectedOrganization,
+      selectedTemplateName,
+    })
+
+    if (staleness.organization) {
+      onStaleOrganization()
+      reconciledKeyRef.current = reconciliationKey
+    } else if (staleness.template) {
+      onStaleTemplate()
+      reconciledKeyRef.current = reconciliationKey
+    }
+  }, [
+    isVersionView,
+    browser,
+    browser.orgSearch,
+    browser.templateSearch,
+    selectedOrganization,
+    selectedTemplateName,
+    onStaleOrganization,
+    onStaleTemplate,
+  ])
 }

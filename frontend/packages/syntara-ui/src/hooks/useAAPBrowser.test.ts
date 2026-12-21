@@ -351,6 +351,27 @@ describe('useAAPBrowser', () => {
       expect(result.current.isActive).toBe(true)
     })
 
+    it('exposes credentialId, integrationId, and search state on the result', () => {
+      const { result } = renderHook(() => useAAPBrowser('cred-1', undefined, 'job', 'int-123'))
+
+      expect(result.current.credentialId).toBe('cred-1')
+      expect(result.current.integrationId).toBe('int-123')
+      expect(result.current.orgSearch).toBe('')
+      expect(result.current.templateSearch).toBe('')
+    })
+
+    it('exposes search state after selecting search input values', () => {
+      const { result } = renderHook(() => useAAPBrowser('cred-1', undefined, 'job', 'int-123'))
+
+      act(() => {
+        result.current.searchOrganizations('Default')
+        result.current.searchTemplates('Deploy')
+      })
+
+      expect(result.current.orgSearch).toBe('Default')
+      expect(result.current.templateSearch).toBe('Deploy')
+    })
+
     it('disables every resource query when only integrationId is provided', () => {
       renderHook(() => useAAPBrowser(undefined, undefined, 'job', 'int-123'))
 

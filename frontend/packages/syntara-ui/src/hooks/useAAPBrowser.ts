@@ -396,5 +396,11 @@ export function useAAPBrowser(
     retryAll,
     /** True while a credential is selected and resource queries are running. */
     isActive,
+    /** The credential and integration the browser is bound to (undefined when unset). */
+    credentialId,
+    integrationId,
+    /** Current typeahead filters — lets callers tell a full list from a search result. */
+    orgSearch: state.orgSearch,
+    templateSearch: state.templateSearch,
   }
 }

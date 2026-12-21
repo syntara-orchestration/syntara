@@ -459,8 +459,13 @@ describe('AAPResourcePickers', () => {
     it('clears a stale organization and resets the browser selection scope', () => {
       const selectOrganization = vi.fn()
       const selectJobTemplate = vi.fn()
-      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate })
-      const staleLists = createMockBrowser({ organizations: [], selectOrganization, selectJobTemplate })
+      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate, credentialId: 'cred-1' })
+      const staleLists = createMockBrowser({
+        organizations: [],
+        selectOrganization,
+        selectJobTemplate,
+        credentialId: 'cred-2',
+      })
 
       const view = render(
         <TestWrapper defaultValues={savedSelection}>
@@ -484,11 +489,12 @@ describe('AAPResourcePickers', () => {
     it('clears a stale template and resets the browser template selection', () => {
       const selectOrganization = vi.fn()
       const selectJobTemplate = vi.fn()
-      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate })
+      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate, credentialId: 'cred-1' })
       const staleLists = createMockBrowser({
         templates: [{ id: 2, name: 'Template 2', description: null }],
         selectOrganization,
         selectJobTemplate,
+        credentialId: 'cred-2',
       })
 
       const view = render(
@@ -511,11 +517,47 @@ describe('AAPResourcePickers', () => {
       expect(selectOrganization).not.toHaveBeenCalledWith('')
     })
 
+    it('retains saved selections when a search narrows the lists under the same credential', () => {
+      const selectOrganization = vi.fn()
+      const selectJobTemplate = vi.fn()
+      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate, credentialId: 'cred-1' })
+      // A search that omits the saved selection (or returns zero rows) — the
+      // credential itself has not changed, so nothing should be cleared.
+      const filteredLists = createMockBrowser({
+        organizations: [],
+        orgSearch: 'zzz-no-match',
+        selectOrganization,
+        selectJobTemplate,
+        credentialId: 'cred-1',
+      })
+
+      const view = render(
+        <TestWrapper defaultValues={savedSelection}>
+          <AAPResourcePickers browser={freshLists} />
+        </TestWrapper>
+      )
+      expect(screen.getByLabelText('Organization')).toHaveValue('Org 1')
+
+      view.rerender(
+        <TestWrapper defaultValues={savedSelection}>
+          <AAPResourcePickers browser={filteredLists} />
+        </TestWrapper>
+      )
+
+      expect(screen.getByLabelText('Organization')).toHaveValue('Org 1')
+      expect(screen.getByLabelText('Job template')).toHaveValue('Template 1')
+    })
+
     it('keeps saved selections in the read-only version view', () => {
       const selectOrganization = vi.fn()
       const selectJobTemplate = vi.fn()
-      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate })
-      const staleLists = createMockBrowser({ organizations: [], selectOrganization, selectJobTemplate })
+      const freshLists = createMockBrowser({ selectOrganization, selectJobTemplate, credentialId: 'cred-1' })
+      const staleLists = createMockBrowser({
+        organizations: [],
+        selectOrganization,
+        selectJobTemplate,
+        credentialId: 'cred-2',
+      })
 
       const view = render(
         <VersionViewProvider value={true}>
