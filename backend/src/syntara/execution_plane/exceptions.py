@@ -16,6 +16,7 @@ class ExecutionPlaneError(RuntimeError):
     """Base exception for failed Execution Plane requests."""
 
 
+@fastapi_exception(handler="syntara.execution_plane.error_handlers.execution_plane_unavailable_handler")
 class ExecutionPlaneUnavailableError(ExecutionPlaneError):
     """Raised when EP cannot accept or answer a request temporarily."""
 
@@ -70,6 +71,7 @@ class ExecutionPlaneRejectedError(ExecutionPlaneError):
         return cls(detail_str, status_code=response.status_code, detail=raw_detail, code=error_code)
 
 
+@fastapi_exception(handler="syntara.execution_plane.error_handlers.execution_plane_invalid_response_handler")
 class ExecutionPlaneInvalidResponseError(ExecutionPlaneError):
     """Raised when EP returns a response that violates its transport contract."""
 

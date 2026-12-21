@@ -33,6 +33,7 @@ from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin, EnrichQueryMixin
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
 from syntara.execution_plane.cancellation import cancel_execution_plane_work_for_execution
+from syntara.execution_plane.target_validation import validate_execution_targets_for_execution
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.emission import emit_completion_metrics
 from syntara.metrics.interface_tag import interface_context_var
@@ -414,6 +415,7 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
         workflow_def = workflow_version.workflow_definition
         trigger_node_id, trigger_node = resolve_trigger_node(workflow_def, trigger_node_id)
         normalized = self._normalize_trigger_input(trigger_node, input_data, workflow_id=workflow_id)
+        await validate_execution_targets_for_execution(workflow_def)
 
         execution = await self._start_temporal_and_create_execution(
             workflow=workflow,
