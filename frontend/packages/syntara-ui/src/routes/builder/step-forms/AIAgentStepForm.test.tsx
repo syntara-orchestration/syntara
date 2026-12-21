@@ -185,6 +185,21 @@ describe('AIAgentStepForm', () => {
     expect(screen.getByLabelText('Tools')).toBeInTheDocument()
   })
 
+  it('shows the AI transparency notice in the Task Agent configuration', () => {
+    renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} />)
+
+    expect(screen.getByText('AI transparency notice')).toBeVisible()
+    expect(
+      screen.getByText(
+        /This Task Agent step sends its configured prompt, mapped workflow data, and any attached context files/
+      )
+    ).toBeVisible()
+    expect(screen.getByText(/AI-generated responses may be inaccurate/)).toBeVisible()
+    expect(screen.getByText(/Review the response before using it in downstream automation/)).toBeVisible()
+    expect(screen.getByText(/If MCP tools are enabled, the model may call those tools/)).toBeVisible()
+    expect(screen.getByText(/it does not generate or change the graph/)).toBeVisible()
+  })
+
   it('submits form even with empty prompt (permissive schema)', async () => {
     const user = userEvent.setup()
     renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', llm_model_id: 'model-1' }} />)

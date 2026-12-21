@@ -195,6 +195,14 @@ function AIAgentFormFields({
 
   const parametersContent = (
     <Stack hasGutter>
+      <StackItem>
+        <Alert variant="info" isInline title="AI transparency notice">
+          This Task Agent step sends its configured prompt, mapped workflow data, and any attached context files to the
+          selected LLM provider. AI-generated responses may be inaccurate. Review the response before using it in
+          downstream automation. If MCP tools are enabled, the model may call those tools. The Task Agent returns output
+          to the workflow graph you authored; it does not generate or change the graph.
+        </Alert>
+      </StackItem>
       <LLMSection isVersionView={isVersionView} projectId={projectId} />
       <StackItem>
         <FormGroup label="Prompt" labelHelp={stepHelp.aiPrompt} fieldId="agent-prompt" isRequired>
