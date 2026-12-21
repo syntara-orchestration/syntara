@@ -36,6 +36,7 @@ from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
 )
+from syntara.execution_plane.target_validation import validate_execution_targets_for_authoring
 from syntara.integrations.lib.infrastructure_credentials import (
     INFRASTRUCTURE_CREDENTIAL_MESSAGE,
     find_infrastructure_credential_ids,
@@ -513,9 +514,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
     async def _validate_execution_target_references(self, workflow_definition: dict[str, Any]) -> None:
         """Reject Execution Target references that Execution Plane cannot resolve."""
-        findings = await workflow_validator.collect_execution_target_findings(workflow_definition)
-        if findings:
-            raise SafeValueError(findings[0].message)
+        await validate_execution_targets_for_authoring(workflow_definition)
 
     async def _check_credential_use_permission(
         self,
@@ -708,8 +707,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         await self._validate_credential_project_scope(workflow_definition, project_id)
         await self._validate_credential_binding_recipes(workflow_definition)
-        await self._validate_execution_target_references(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
+        target_findings = (
+            await workflow_validator.collect_execution_target_findings(workflow_definition) if result.is_valid else []
+        )
         ref_findings = await validate_workflow_references(
             self.session,
             workflow_definition,
@@ -718,8 +719,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             user=self.user,
             evaluator=self.opa_client,
         )
-        if ref_findings:
-            result = ValidationResult.from_findings([*result.findings, *ref_findings])
+        if ref_findings or target_findings:
+            result = ValidationResult.from_findings([*result.findings, *target_findings, *ref_findings])
             has_validation_issues = True
 
         schema_version = workflow_definition.get("schema_version")
@@ -1295,8 +1296,12 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 previous_cred_ids = self._extract_credential_ids(previous_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
-            await self._validate_execution_target_references(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
+            target_findings = (
+                await workflow_validator.collect_execution_target_findings(workflow_definition)
+                if result.is_valid
+                else []
+            )
             ref_findings = await validate_workflow_references(
                 self.session,
                 workflow_definition,
@@ -1305,8 +1310,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 evaluator=self.opa_client,
                 previous_definition=previous_definition,
             )
-            if ref_findings:
-                result = ValidationResult.from_findings([*result.findings, *ref_findings])
+            if ref_findings or target_findings:
+                result = ValidationResult.from_findings([*result.findings, *target_findings, *ref_findings])
                 workflow.has_validation_issues = True
 
         version = await self._create_version_record(workflow, workflow_definition, change_description)

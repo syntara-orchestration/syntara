@@ -20,6 +20,10 @@ from referencing.jsonschema import DRAFT202012
 
 from syntara.core.constants import JsonbLimits
 from syntara.core.exceptions import SafeValueError
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneUnavailableError,
+)
 from syntara.execution_plane.target_validation import validate_execution_targets_for_authoring
 from syntara.forms.exceptions import FormDefinitionError
 from syntara.forms.models.form_fields import FORM_FIELD_TYPES, OPTIONS_SOURCES
@@ -1299,6 +1303,17 @@ class WorkflowValidator:
                     severity=ValidationSeverity.error,
                     category=ValidationCategory.invalid_reference,
                     message=str(error),
+                )
+            ]
+        except (ExecutionPlaneUnavailableError, ExecutionPlaneInvalidResponseError):
+            return [
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.invalid_reference,
+                    message=(
+                        "Execution Target references could not be validated because Execution Plane is "
+                        "unavailable or returned an invalid response"
+                    ),
                 )
             ]
         return []

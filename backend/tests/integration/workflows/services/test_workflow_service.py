@@ -92,6 +92,15 @@ def _warnings_result(message: str = "Missing recommended field") -> ValidationRe
     )
 
 
+def _execution_target_finding() -> ValidationFinding:
+    """Return an error finding representing an unresolved Execution Target."""
+    return ValidationFinding(
+        severity=ValidationSeverity.error,
+        category=ValidationCategory.invalid_reference,
+        message="Workflow references Execution Targets that do not exist",
+    )
+
+
 def _mock_validator_valid(result: ValidationResult | None = None) -> MagicMock:
     """Return a mock workflow validator with the requested findings result."""
     mock = MagicMock()
@@ -355,6 +364,29 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
             assert workflow.has_validation_issues is True
             assert val_result.error_count > 0
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_target_error_saves_with_issues(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+    ) -> None:
+        """Test workflow creation persists unresolved target references as findings."""
+        service = WorkflowService(test_db_session, test_user)
+        workflow_definition = self._create_workflow_definition()
+        mock_val = _mock_validator_valid()
+        mock_val.collect_execution_target_findings.return_value = [_execution_target_finding()]
+
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
+            workflow, _version, val_result = await service.create_workflow(
+                name="invalid-target-workflow",
+                description=None,
+                labels={},
+                workflow_definition=workflow_definition,
+                project_id=test_project_id,
+            )
+
+        assert workflow.has_validation_issues is True
+        assert val_result.error_count == 1
+        assert val_result.findings[0].category is ValidationCategory.invalid_reference
 
     @pytest.mark.asyncio
     async def test_create_workflow_duplicate_name(
@@ -796,6 +828,36 @@ class TestWorkflowServiceCreateVersion(TestWorkflowServiceBase):
             assert version is not None
             assert workflow.has_validation_issues is True
             assert val_result.error_count > 0
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_version_target_error_saves_with_issues(
+        self, test_db_session: AsyncSession, test_user: User
+    ) -> None:
+        """Test version creation persists unresolved target references as findings."""
+        service = WorkflowService(test_db_session, test_user)
+        workflow = self._create_test_workflow(name="invalid-target-version", current_version=1, created_by=test_user.id)
+        current_version = self._create_test_workflow_version(
+            workflow_id=workflow.id, version=1, workflow_definition={"original": "def"}, created_by=test_user.id
+        )
+        test_db_session.add(workflow)
+        test_db_session.add(current_version)
+        await test_db_session.commit()
+
+        new_definition = self._create_workflow_definition(description="Updated workflow")  # type: ignore[arg-type]
+        mock_val = _mock_validator_valid()
+        mock_val.collect_execution_target_findings.return_value = [_execution_target_finding()]
+
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
+            version, val_result = await service.create_workflow_version(
+                workflow,
+                new_definition,
+                "Updated with unresolved target",
+            )
+
+        assert version is not None
+        assert workflow.has_validation_issues is True
+        assert val_result.error_count == 1
+        assert val_result.findings[0].category is ValidationCategory.invalid_reference
 
 
 class TestWorkflowServiceUpdateWorkflow(TestWorkflowServiceBase):

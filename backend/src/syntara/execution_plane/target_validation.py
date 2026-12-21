@@ -59,7 +59,12 @@ def extract_execution_target_ids(workflow_definition: Mapping[str, Any] | Workfl
             profile_data = raw_parameters.get("execution_profile")
             if profile_data is None:
                 continue
-            profile = _EXECUTION_PROFILE_ADAPTER.validate_python(profile_data)
+            try:
+                profile = _EXECUTION_PROFILE_ADAPTER.validate_python(profile_data)
+            except ValidationError as error:
+                node_id = node.get("id", "<unknown>")
+                message = f"Node {node_id} contains an invalid execution_profile"
+                raise SafeValueError(message) from error
         if not isinstance(profile, ExecutionTargetProfile):
             continue
         target_ids.add(profile.execution_target_id)

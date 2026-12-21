@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from execution_plane_client.models.execution_target import ExecutionTargetRead
+from pydantic import ValidationError
 
 from syntara.core.exceptions import SafeValueError
 from syntara.execution_plane.target_validation import (
@@ -89,6 +90,30 @@ def test_extracts_execution_target_ids_from_typed_definition() -> None:
     target_ids = extract_execution_target_ids(_definition(target_id))
 
     assert target_ids == {target_id}
+
+
+@pytest.mark.parametrize(
+    "profile_data",
+    [
+        "execution_target",
+        {"type": "invalid_profile"},
+    ],
+)
+def test_extract_rejects_malformed_raw_execution_profile(profile_data: object) -> None:
+    workflow_definition = {
+        "nodes": [
+            {
+                "id": "script",
+                "type": "script_python",
+                "parameters": {"code": "print('hello')", "execution_profile": profile_data},
+            }
+        ]
+    }
+
+    with pytest.raises(SafeValueError, match="Node script contains an invalid execution_profile") as error:
+        extract_execution_target_ids(workflow_definition)
+
+    assert isinstance(error.value.__cause__, ValidationError)
 
 
 @pytest.mark.asyncio
