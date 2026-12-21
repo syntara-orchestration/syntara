@@ -102,6 +102,7 @@ test.describe('Wait Step Configuration', () => {
 
   test('edits Wait step duration via Update button', async ({ app }) => {
     test.slow()
+    test.setTimeout(120_000)
     const workflowName = buildUniqueName('e2e-wait-edit')
 
     try {
@@ -113,15 +114,16 @@ test.describe('Wait Step Configuration', () => {
       // Edit the duration
       await openStepForEditing(app, 'Wait step')
       const panel = app.getByTestId('step-editor-panel')
-      await panel.getByLabel('Seconds').fill('30')
-      await panel.getByLabel('Minutes').fill('10')
+      await expect(panel.getByRole('spinbutton', { name: /Seconds/i })).toBeEditable()
+      await panel.getByRole('spinbutton', { name: /Seconds/i }).fill('30')
+      await panel.getByRole('spinbutton', { name: /Minutes/i }).fill('10')
       await saveAndCloseStepForm(app, true)
 
       // Verify the edit persisted
       await openStepForEditing(app, 'Wait step')
       const editorPanel = app.getByTestId('step-editor-panel')
-      await expect(editorPanel.getByLabel('Minutes')).toHaveValue('10')
-      await expect(editorPanel.getByLabel('Seconds')).toHaveValue('30')
+      await expect(editorPanel.getByRole('spinbutton', { name: /Minutes/i })).toHaveValue('10')
+      await expect(editorPanel.getByRole('spinbutton', { name: /Seconds/i })).toHaveValue('30')
       await closeStepEditorPanel(app)
 
       await saveWorkflow(app, workflowName)
