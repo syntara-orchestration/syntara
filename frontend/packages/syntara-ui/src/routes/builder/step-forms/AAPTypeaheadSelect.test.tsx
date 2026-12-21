@@ -231,6 +231,12 @@ describe('AAPTypeaheadSelect', () => {
       expect(getInput()).toBeDisabled()
     })
 
+    it('forwards the describedBy attribute to the filter input', () => {
+      renderSelect({ describedBy: 'aap-org-helper-text' })
+
+      expect(getInput()).toHaveAttribute('aria-describedby', 'aap-org-helper-text')
+    })
+
     it('renders an enabled filter input when isDisabled is not set', () => {
       renderSelect()
       expect(getInput()).toBeEnabled()
@@ -259,6 +265,32 @@ describe('AAPTypeaheadSelect', () => {
     it('has no accessibility violations while disabled', async () => {
       const { container } = renderSelect({ selected: 'opt-1', isDisabled: true })
       expect(await axe(container)).toHaveNoViolations()
+    })
+
+    it('closes an open dropdown and clears the filter when it becomes disabled', async () => {
+      const user = userEvent.setup()
+      const onChange = vi.fn()
+      const onSearchChange = vi.fn()
+      const props = {
+        id: 'test-typeahead',
+        ariaLabel: 'Test typeahead',
+        options: [...defaultOptions],
+        selected: '',
+        onChange,
+        onSearchChange,
+      }
+      const { rerender } = render(<AAPTypeaheadSelect {...props} />)
+
+      await user.click(getInput())
+      await user.type(getInput(), 'Alpha')
+      expect(screen.getByRole('listbox')).toBeInTheDocument()
+
+      rerender(<AAPTypeaheadSelect {...props} isDisabled />)
+
+      await waitFor(() => {
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      })
+      expect(getInput()).toBeDisabled()
     })
   })
 

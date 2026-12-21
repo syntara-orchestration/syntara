@@ -160,10 +160,14 @@ function stubCredentialResource(
   credentialResources.set(`${credentialId}:${path}`, page)
 }
 
-/** Disabled queries must look idle with no data, exactly like a real one. */
+/**
+ * Disabled queries must look like a real one: a disabled TanStack Query v5
+ * query reports `isPending: true` with no data. Production only treats these
+ * as idle because the hook ANDs `isPending` with `isActive`.
+ */
 const idleQuery = {
   data: undefined,
-  isPending: false,
+  isPending: true,
   isError: false,
   error: null,
   refetch: vi.fn(),
@@ -231,7 +235,7 @@ describe('AAP credential gating', () => {
       expect(screen.queryByRole('option', { name: /Deploy App/ })).not.toBeInTheDocument()
       await closeDropdown(user)
 
-      expect(screen.getByText(AAP_CREDENTIAL_REQUIRED_HINT)).toBeInTheDocument()
+      expect(screen.getAllByText(AAP_CREDENTIAL_REQUIRED_HINT)).toHaveLength(2)
     })
 
     it('offers organizations and job templates after a credential is selected', async () => {
@@ -320,6 +324,14 @@ describe('AAP credential gating', () => {
 
       expect(orgInput).toHaveValue('')
       expect(templateInput).toHaveValue('')
+
+      // The browser stops tracking the cleared template: its detail query is disabled
+      const detailCalls = mockAapUseQuery.mock.calls.filter(
+        (c: unknown[]) => c[1] === '/proxies/aap/job_templates/{job_template_id}'
+      )
+      const lastDetailCall = detailCalls.at(-1)
+      expect(lastDetailCall).toBeDefined()
+      expect(lastDetailCall?.[3]).toMatchObject({ enabled: false })
     })
 
     it('clears only the template when the new credential keeps the organization', async () => {
@@ -366,7 +378,7 @@ describe('AAP credential gating', () => {
       expect(screen.queryByRole('option', { name: /Deploy Workflow/ })).not.toBeInTheDocument()
       await closeDropdown(user)
 
-      expect(screen.getByText(AAP_CREDENTIAL_REQUIRED_HINT)).toBeInTheDocument()
+      expect(screen.getAllByText(AAP_CREDENTIAL_REQUIRED_HINT)).toHaveLength(2)
     })
 
     it('offers organizations and workflow templates after a credential is selected', async () => {
@@ -414,6 +426,14 @@ describe('AAP credential gating', () => {
 
       expect(orgInput).toHaveValue('')
       expect(templateInput).toHaveValue('')
+
+      // The browser stops tracking the cleared template: its detail query is disabled
+      const detailCalls = mockAapUseQuery.mock.calls.filter(
+        (c: unknown[]) => c[1] === '/proxies/aap/workflow_job_templates/{workflow_job_template_id}'
+      )
+      const lastDetailCall = detailCalls.at(-1)
+      expect(lastDetailCall).toBeDefined()
+      expect(lastDetailCall?.[3]).toMatchObject({ enabled: false })
     })
   })
 })

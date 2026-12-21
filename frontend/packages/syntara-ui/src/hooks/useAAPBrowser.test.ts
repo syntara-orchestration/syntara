@@ -373,6 +373,20 @@ describe('useAAPBrowser', () => {
       expect(options.enabled).toBe(false)
     })
 
+    it('does not activate browsing for an empty-string credential', () => {
+      mockUseQuery.mockReturnValue({
+        data: undefined,
+        isPending: true,
+        isError: false,
+        error: null,
+      })
+
+      const { result } = renderHook(() => useAAPBrowser('', undefined, 'job', 'int-123'))
+
+      expect(result.current.isActive).toBe(false)
+      expect(result.current.loadingOrgs).toBe(false)
+    })
+
     it('passes integrationId and credentialId to query params together', () => {
       renderHook(() => useAAPBrowser('cred-1', undefined, 'job', 'int-456'))
 

@@ -66,6 +66,24 @@ describe('getAAPSelectionStaleness', () => {
     expect(staleness).toEqual({ organization: false, template: false })
   })
 
+  it('reports a stale organization but keeps the template when the org list is empty', () => {
+    const staleness = getAAPSelectionStaleness(createBrowser({ organizations: [], templates: [] }), {
+      selectedOrganization: 'Gone Org',
+      selectedTemplateName: 'Gone Template',
+    })
+
+    expect(staleness).toEqual({ organization: true, template: false })
+  })
+
+  it('reports nothing for the template while the loaded template list is empty', () => {
+    const staleness = getAAPSelectionStaleness(createBrowser({ templates: [] }), {
+      selectedOrganization: 'Org 1',
+      selectedTemplateName: 'Gone Template',
+    })
+
+    expect(staleness).toEqual({ organization: false, template: false })
+  })
+
   it('reports nothing while browsing is inactive', () => {
     const staleness = getAAPSelectionStaleness(createBrowser({ isActive: false }), {
       selectedOrganization: 'Gone Org',

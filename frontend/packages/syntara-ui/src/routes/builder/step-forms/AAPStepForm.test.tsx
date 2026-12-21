@@ -153,7 +153,6 @@ const baseMockAAPBrowserData = {
     { id: 2, name: 'Engineering' },
   ],
   jobTemplates: baseMockJobTemplates,
-  templates: baseMockJobTemplates,
   inventories: [{ id: 1, name: 'Demo Inventory', description: 'Demo hosts', organization_name: 'Default' }],
   executionEnvironments: [
     { id: 1, name: 'Default EE', description: 'Default execution environment' },
@@ -195,9 +194,15 @@ const baseMockAAPBrowserData = {
 
 // Helper function to create mock return value with a specific template detail
 function createMockAAPBrowser(templateDetail: AAPJobTemplateDetail) {
-  return {
+  const merged = {
     ...baseMockAAPBrowserData,
     templateDetail,
+  }
+  // Keep the generic template list consistent with the job-specific list.
+  // Callers that need different values override via object spread afterwards.
+  return {
+    ...merged,
+    templates: merged.jobTemplates,
   }
 }
 
@@ -264,7 +269,7 @@ describe('AAPStepForm', () => {
 
     expect(screen.getByPlaceholderText(/Select an organization/i)).toBeDisabled()
     expect(screen.getByPlaceholderText(/Select a job template/i)).toBeDisabled()
-    expect(screen.getByText(AAP_CREDENTIAL_REQUIRED_HINT)).toBeInTheDocument()
+    expect(screen.getAllByText(AAP_CREDENTIAL_REQUIRED_HINT)).toHaveLength(2)
   })
 
   it('submits form even without organization selected (permissive schema)', async () => {
@@ -422,6 +427,7 @@ describe('AAPStepForm', () => {
             ...baseMockAAPBrowserData,
             templateDetail: undefined,
             jobTemplates: [],
+            templates: [],
             loadingTemplates: false,
             selectJobTemplate: mockSelectJobTemplate,
           }
@@ -472,6 +478,7 @@ describe('AAPStepForm', () => {
     mockUseAAPBrowser.mockReturnValue({
       ...createMockAAPBrowser(defaultTemplateDetail),
       jobTemplates: [],
+      templates: [],
       loadingTemplates: false,
       selectJobTemplate: mockSelectJobTemplate,
     })

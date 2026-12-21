@@ -358,7 +358,7 @@ export function useAAPBrowser(
   // Browsing requires an explicitly selected credential. An integration alone
   // only resolves the connection — it must not expose resources, since the
   // backend would fall back to the integration's management credential.
-  const isActive = credentialId !== undefined
+  const isActive = Boolean(credentialId)
 
   const queries = useAAPQueries({ state, isActive, credentialId, templateType, integrationId })
   const actions = useAAPActions(setState)

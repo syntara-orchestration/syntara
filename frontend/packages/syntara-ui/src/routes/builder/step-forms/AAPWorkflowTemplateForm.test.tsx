@@ -144,7 +144,6 @@ const baseMockAAPBrowserData = {
     { id: 2, name: 'Engineering' },
   ],
   workflowTemplates: baseMockWorkflowTemplates,
-  templates: baseMockWorkflowTemplates,
   inventories: [{ id: 1, name: 'Demo Inventory', description: 'Demo hosts', organization_name: 'Default' }],
   labels: [],
   selectedOrg: '',
@@ -168,9 +167,15 @@ const baseMockAAPBrowserData = {
 
 // Helper function to create mock return value with a specific workflow template detail
 function createMockAAPBrowser(workflowTemplateDetail: AAPWorkflowTemplateDetail) {
-  return {
+  const merged = {
     ...baseMockAAPBrowserData,
     workflowTemplateDetail,
+  }
+  // Keep the generic template list consistent with the workflow-specific list.
+  // Callers that need different values override via object spread afterwards.
+  return {
+    ...merged,
+    templates: merged.workflowTemplates,
   }
 }
 
@@ -237,7 +242,7 @@ describe('AAPWorkflowTemplateForm', () => {
 
     expect(screen.getByPlaceholderText(/Select an organization/i)).toBeDisabled()
     expect(screen.getByPlaceholderText(/Select a workflow template/i)).toBeDisabled()
-    expect(screen.getByText(AAP_CREDENTIAL_REQUIRED_HINT)).toBeInTheDocument()
+    expect(screen.getAllByText(AAP_CREDENTIAL_REQUIRED_HINT)).toHaveLength(2)
   })
 
   it('submits form even without organization selected (permissive schema)', async () => {

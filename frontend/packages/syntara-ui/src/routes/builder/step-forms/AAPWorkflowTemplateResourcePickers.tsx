@@ -1,17 +1,18 @@
 import { Button, FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
-import { useCallback, useEffect } from 'react'
+import { useCallback } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
 import { SynFormField } from '../../../components/forms/SynFormField'
 import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 import { isValidAAPTemplateURL } from '../../../utils/urlValidation'
 
-import { getAAPSelectionStaleness } from './aapSelectionStaleness'
+import { AAPOrganizationSelectField } from './AAPOrganizationSelectField'
 import { AAPTypeaheadSelect } from './AAPTypeaheadSelect'
 import type { AAPWorkflowTemplateFormData } from './aapWorkflowTemplateSchema'
 import { AAPErrorAlert } from './shared/AAPErrorAlert'
 import { stepHelp } from './shared/stepFieldHelp'
 import { AAP_CREDENTIAL_REQUIRED_HINT } from './shared/stepFieldHelpText'
+import { useAAPSelectionReconciliation } from './useAAPSelectionReconciliation'
 
 type AAPWorkflowTemplateResourcePickersProps = {
   readonly browser: ReturnType<typeof useAAPBrowser>
@@ -35,7 +36,6 @@ export function AAPWorkflowTemplateResourcePickers({ browser }: AAPWorkflowTempl
     retryAll,
   } = browser
 
-  const orgOptions = organizations.map((org) => ({ value: org.name, label: org.name }))
   const templateOptions = workflowTemplates.map((template) => ({
     value: template.name,
     label: template.name,
@@ -59,59 +59,52 @@ export function AAPWorkflowTemplateResourcePickers({ browser }: AAPWorkflowTempl
   const organizationName = useWatch({ control, name: 'organization_name' })
   const templateName = useWatch({ control, name: 'workflow_job_template_name' })
 
+  /**
+   * Clear a stale organization selection. Also resets the browser's internal
+   * scope so the template list stops filtering by the cleared organization
+   * and the template detail query stops tracking the cleared template id
+   * under the new credential.
+   */
+  const clearStaleOrganization = useCallback(() => {
+    setValue('organization_name', '')
+    setValue('workflow_job_template_name', '')
+    setValue('workflow_job_template_id', undefined)
+    selectOrganization('')
+    clearPromptOverrides()
+  }, [setValue, selectOrganization, clearPromptOverrides])
+
+  /** Clear a stale template selection and the browser's tracked template id. */
+  const clearStaleTemplate = useCallback(() => {
+    setValue('workflow_job_template_name', '')
+    setValue('workflow_job_template_id', undefined)
+    selectTemplate(undefined)
+    clearPromptOverrides()
+  }, [setValue, selectTemplate, clearPromptOverrides])
+
   // Drop selections the currently loaded lists no longer offer (for example
   // after a credential switch); selections that remain visible are retained
-  const staleness = getAAPSelectionStaleness(browser, {
+  useAAPSelectionReconciliation(browser, {
     selectedOrganization: organizationName || undefined,
     selectedTemplateName: templateName || undefined,
+    onStaleOrganization: clearStaleOrganization,
+    onStaleTemplate: clearStaleTemplate,
   })
-
-  useEffect(() => {
-    if (staleness.organization) {
-      setValue('organization_name', '')
-      setValue('workflow_job_template_name', '')
-      setValue('workflow_job_template_id', undefined)
-      clearPromptOverrides()
-    } else if (staleness.template) {
-      setValue('workflow_job_template_name', '')
-      setValue('workflow_job_template_id', undefined)
-      clearPromptOverrides()
-    }
-  }, [staleness.organization, staleness.template, setValue, clearPromptOverrides])
 
   return (
     <>
-      <StackItem>
-        <SynFormField<AAPWorkflowTemplateFormData, 'organization_name'>
-          name="organization_name"
-          label="Organization"
-          labelHelp={stepHelp.aapOrganization}
-          isRequired
-          fieldId="aap-wf-organization"
-          hint={isActive ? 'AAP organization to browse resources from' : AAP_CREDENTIAL_REQUIRED_HINT}
-        >
-          {({ field, fieldState }) => (
-            <AAPTypeaheadSelect
-              id="aap-wf-organization"
-              ariaLabel="Organization"
-              options={orgOptions}
-              selected={field.value ?? ''}
-              onChange={(value) => {
-                field.onChange(value)
-                selectOrganization(value)
-                setValue('workflow_job_template_name', '')
-                setValue('workflow_job_template_id', undefined)
-                clearPromptOverrides()
-              }}
-              onSearchChange={searchOrganizations}
-              placeholder="Select an organization"
-              isLoading={loadingOrgs}
-              isDisabled={!isActive}
-              hasError={!!fieldState.error}
-            />
-          )}
-        </SynFormField>
-      </StackItem>
+      <AAPOrganizationSelectField
+        fieldId="aap-wf-organization"
+        organizations={organizations}
+        isLoading={loadingOrgs}
+        isActive={isActive}
+        onSearch={searchOrganizations}
+        onOrganizationChange={(value) => {
+          selectOrganization(value)
+          setValue('workflow_job_template_name', '')
+          setValue('workflow_job_template_id', undefined)
+          clearPromptOverrides()
+        }}
+      />
 
       <StackItem>
         <SynFormField<AAPWorkflowTemplateFormData, 'workflow_job_template_name'>
@@ -120,9 +113,9 @@ export function AAPWorkflowTemplateResourcePickers({ browser }: AAPWorkflowTempl
           labelHelp={stepHelp.aapWorkflowTemplate}
           isRequired
           fieldId="aap-wf-workflowTemplate"
-          hint="AAP workflow template to launch"
+          hint={isActive ? 'AAP workflow template to launch' : AAP_CREDENTIAL_REQUIRED_HINT}
         >
-          {({ field, fieldState }) => (
+          {({ field, fieldState, describedBy }) => (
             <AAPTypeaheadSelect
               id="aap-wf-workflowTemplate"
               ariaLabel="Workflow template"
@@ -139,6 +132,7 @@ export function AAPWorkflowTemplateResourcePickers({ browser }: AAPWorkflowTempl
               placeholder="Select a workflow template"
               isLoading={loadingTemplates}
               isDisabled={!isActive}
+              describedBy={describedBy}
               hasError={!!fieldState.error}
             />
           )}

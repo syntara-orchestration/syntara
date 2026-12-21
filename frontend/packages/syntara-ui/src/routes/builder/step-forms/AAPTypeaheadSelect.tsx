@@ -33,6 +33,8 @@ type AAPTypeaheadSelectProps = {
   readonly hasError?: boolean
   /** Disables the picker: no typing, no dropdown, and no clear control. */
   readonly isDisabled?: boolean
+  /** ID of the helper text describing this control; forwarded as `aria-describedby`. */
+  readonly describedBy?: string
 }
 
 export function AAPTypeaheadSelect({
@@ -46,11 +48,25 @@ export function AAPTypeaheadSelect({
   isLoading,
   hasError,
   isDisabled,
+  describedBy,
 }: AAPTypeaheadSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [filterValue, setFilterValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  // A disabled picker closes its menu and drops any typed filter immediately,
+  // without waiting for an effect or a re-enable toggle to clean up.
+  // Render-phase state adjustment per the "adjusting state from a prop
+  // change" pattern; the previous value is tracked in state rather than a ref.
+  const [prevIsDisabled, setPrevIsDisabled] = useState(isDisabled)
+  if (isDisabled !== prevIsDisabled) {
+    setPrevIsDisabled(isDisabled)
+    if (isDisabled) {
+      setIsOpen(false)
+      setFilterValue('')
+    }
+  }
 
   const selectedLabel = options.find((o) => o.value === selected)?.label ?? selected
 
@@ -112,6 +128,7 @@ export function AAPTypeaheadSelect({
           placeholder={placeholder}
           autoComplete="off"
           innerRef={inputRef}
+          inputProps={describedBy ? { 'aria-describedby': describedBy } : undefined}
         />
         <TextInputGroupUtilities>
           {isLoading && <Spinner size="sm" aria-label="Loading" />}

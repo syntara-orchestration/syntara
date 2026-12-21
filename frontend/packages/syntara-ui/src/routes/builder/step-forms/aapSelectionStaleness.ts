@@ -22,8 +22,10 @@ export type AAPSelectionStaleness = {
  * stale: a stale organization invalidates the template selection with it, and
  * a stale template clears only itself. Staleness is reported only on positive
  * evidence — never while lists are loading, while browsing is inactive, or
- * when a query has errored; transient failures surface through the browser
- * error alert instead.
+ * when a query has errored. The template flag additionally requires a
+ * non-empty loaded list (an empty list may just mean the credential cannot
+ * browse; the saved template reference is preserved so it can resolve later).
+ * Transient failures surface through the browser error alert instead.
  */
 export function getAAPSelectionStaleness(
   browser: AAPStalenessBrowser,
@@ -35,11 +37,16 @@ export function getAAPSelectionStaleness(
     return { organization: false, template: false }
   }
 
+  // An organization list with no matching entries — including an empty one —
+  // means the saved organization is not visible to this credential, so clear it.
   const organizationStale =
     !!selections.selectedOrganization && !organizations.some((org) => org.name === selections.selectedOrganization)
 
+  // An empty template list carries no evidence of staleness: the saved template
+  // reference is preserved (an imported workflow may still resolve its id later).
   const templateStale =
     !!selections.selectedTemplateName &&
+    templates.length > 0 &&
     !templates.some((template) => template.name === selections.selectedTemplateName)
 
   return {
