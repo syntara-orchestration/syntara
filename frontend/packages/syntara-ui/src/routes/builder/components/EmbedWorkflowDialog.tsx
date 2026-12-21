@@ -237,6 +237,11 @@ export function EmbedWorkflowDialog({ isOpen, onClose, projectId, currentWorkflo
     return (
       <SynSelect
         id="embed-workflow-select"
+        // Render the menu inline (inside the dialog) instead of SynSelect's default body-level
+        // popper: a PatternFly modal makes everything outside it inert/aria-hidden, so a
+        // body-portaled menu's options are unreachable by screen readers, keyboard, and tests.
+        // (Trade-off: a very long list can clip within the small modal — tracked separately.)
+        popperProps={{ appendTo: 'inline' }}
         isOpen={isSelectOpen}
         selected={selectedId || undefined}
         onSelect={(_event, value) => {

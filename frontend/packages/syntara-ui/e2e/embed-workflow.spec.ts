@@ -98,11 +98,10 @@ test.describe('Embed published workflow', () => {
 
       // Pick the published source.
       await dialog.getByRole('button', { name: 'Select a published workflow' }).click()
-      // The picker uses SynSelect's overflow-safe default (no inline pin), so the menu renders
-      // in a body-level popper that stays scrollable and is never clipped by the small modal
-      // (DEF-002). Because the menu is portaled to the document body, its options live outside
-      // the dialog subtree, so scope the option to the app and assert it is actually reachable
-      // before clicking.
+      // The picker menu renders inline, inside the dialog, so its options stay within the modal's
+      // accessibility scope. A body-level popper would be rendered outside the modal and made
+      // inert/aria-hidden, so screen-reader/keyboard users (and this role-based query) could not
+      // reach it — assert the option is actually reachable, then click it.
       const sourceOption = app.getByRole('option', { name: new RegExp(sourceName) })
       await expect(sourceOption).toBeVisible()
       await sourceOption.click()
