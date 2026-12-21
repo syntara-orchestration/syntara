@@ -9,6 +9,7 @@ import { expect, type Page } from '@playwright/test'
 
 import { AppRoute } from '../../src/app/AppRoute'
 import { toAppUrl } from '../fixtures'
+import { clickCanvasStepToOpenEditor } from '../helpers/canvas-interaction'
 import { credentialTypeOptionName } from '../helpers/credentials'
 
 import { MOCK_IDENTITY_PROVIDER_ID } from './mock-ids'
@@ -93,10 +94,12 @@ async function openStepEditorFromCanvasTitle(page: Page, title: string | RegExp)
   await page.getByRole('button', { name: 'Fit view' }).click()
   const heading = canvas.getByRole('heading', { name: title, level: 2 }).first()
   await expect(heading).toBeVisible({ timeout: 15_000 })
-  if (typeof title === 'string') {
+  const node = page.locator('[role="group"][aria-roledescription="node"]').filter({ has: heading })
+  if (title === 'Task Agent') {
     await canvas.getByRole('button', { name: `Edit ${title}`, exact: true }).click({ timeout: 5_000 })
+  } else if (typeof title === 'string') {
+    await clickCanvasStepToOpenEditor(node, title)
   } else {
-    const node = page.locator('[role="group"][aria-roledescription="node"]').filter({ has: heading })
     await node
       .getByRole('button', { name: /^Edit / })
       .first()
