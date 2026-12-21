@@ -12,89 +12,36 @@ credential is author input.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, cast
-from uuid import UUID
+from typing import Any
 
-import structlog
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflow_core.models import AAPWorkflowJobTemplateExecutorParameters
+from syntara.workflow_core.models import AAPWorkflowJobTemplateExecutorParameters, ActivityName
 from syntara.workflow_runtime.engines.temporal.activities.common import HEARTBEAT_STOP_MONITOR
-from syntara.workflow_runtime.engines.temporal.activities.ep.aap_runtime_context import (
-    AAP_CA_CERTIFICATE_CONTEXT_KEY,
-    AAP_ENDPOINT_CONTEXT_KEY,
-    AAP_JOB_TEMPLATE_ID_CONTEXT_KEY,
-    AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY,
-    AAP_OUTPUT_CONFIG_CONTEXT_KEY,
-    AAP_VERIFY_SSL_CONTEXT_KEY,
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_dispatch_common import (
+    aap_canvas_node_id,
+    aap_workload_output,
+    build_aap_runtime_context,
+    complete_aap_dispatch_async_if_accepted,
+    dispatch_aap_action,
+    parse_aap_actor_uuid,
+    parse_aap_execution_uuid,
 )
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
     emit_aap_terminal_work_item_failure,
     project_aap_workflow_result,
 )
-from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
-    ExecutionPlaneWorkTerminalError,
-    _dispatch_to_ep,
-)
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
-logger = structlog.stdlib.get_logger(__name__)
-
-_RESOLVED_INTEGRATION_FIELD = "_resolved_integration"
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import ExecutionPlaneWorkTerminalError
 
 _PLUGIN_NAME = "aap-wf"
 
 
-def _aap_runtime_context(input_config: dict[str, Any]) -> dict[str, object]:
-    """Project the resolved AAP integration into plugin-visible context keys.
-
-    The dispatcher injects the resolved integration (base URL, TLS settings)
-    before the executor runs; URL and SSL come exclusively from it, exactly as
-    in the in-process activity.
-    """
-    resolved_integration = input_config.get(_RESOLVED_INTEGRATION_FIELD)
-    if not isinstance(resolved_integration, dict) or not resolved_integration:
-        msg = "AAP integration not configured. Attach an AAP integration to this node."
-        raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
-
-    base_url = resolved_integration.get("base_url")
-    if not base_url:
-        msg = "AAP host not configured. Attach an AAP integration to this node."
-        raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
-
-    verify_ssl = bool(resolved_integration.get("verify_ssl", True))
-    context: dict[str, object] = {
-        AAP_ENDPOINT_CONTEXT_KEY: base_url,
-        AAP_VERIFY_SSL_CONTEXT_KEY: verify_ssl,
-    }
-    # The container step rejects a CA certificate combined with disabled
-    # verification, while the in-process TLS helper ignores the CA in that
-    # case. Mirror the in-process behavior: only forward the CA when
-    # verification is enabled.
-    ca_certificate = resolved_integration.get("ca_certificate")
-    if verify_ssl and ca_certificate:
-        context[AAP_CA_CERTIFICATE_CONTEXT_KEY] = ca_certificate
-    return context
-
-
-def _parse_optional_uuid(value: str | None, field: str) -> UUID | None:
-    """Parse an optional correlation UUID, disabling audit events on bad input."""
-    try:
-        return UUID(value) if value else None
-    except ValueError:
-        logger.warning("Invalid identifier, audit events disabled", field=field, value=value)
-        return None
-
-
-@activity.defn
-async def execute_aap_workflow_ep_activity(
+@activity.defn(name=ActivityName.AAP_WORKFLOW_JOB_TEMPLATE)
+async def execute_aap_workflow_job_template_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str | None = None,
-    canvas_node_id: str | None = None,
     created_by_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Submit one AAP workflow job template Action, then await callback completion.
@@ -102,7 +49,7 @@ async def execute_aap_workflow_ep_activity(
     The container step launches the workflow job template, observes the parent
     workflow job to a terminal status, and returns the preserved result fields
     as a discriminated union on ``status``. A ``failed`` status is translated
-    into the same non-retryable activity error the in-process activity raises,
+    into the same non-retryable activity error exposed by the workflow node,
     so workflow-level error handling is unchanged.
 
     AAP job audit events are emitted from the projected result. AO does not
@@ -118,25 +65,24 @@ async def execute_aap_workflow_ep_activity(
         config = AAPWorkflowJobTemplateExecutorParameters.model_validate(
             {key: value for key, value in input_config.items() if not key.startswith("_")}
         )
-        execution_uuid = _parse_optional_uuid(execution_id, "execution_id")
-        actor_id = _parse_optional_uuid(created_by_user_id, "created_by_user_id")
     except Exception:  # noqa: BLE001
-        msg = "AAP workflow activity configuration or execution ID is invalid"
+        msg = "AAP workflow activity configuration is invalid"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
-    if execution_uuid is None:
-        msg = "AAP workflow activity requires an execution ID"
-        raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
-
-    runtime_context = _aap_runtime_context(input_config)
-    base_url = str(runtime_context[AAP_ENDPOINT_CONTEXT_KEY])
+    execution_uuid = parse_aap_execution_uuid(
+        execution_id,
+        error_message="AAP workflow activity requires an execution ID",
+    )
+    actor_id = parse_aap_actor_uuid(created_by_user_id)
     template_id = config.workflow_job_template_id
-    # The callback path normalizes the Completion result with the same
-    # projection as the fast path below; it re-derives the projection inputs
-    # from these echoed context keys plus the persisted execution row.
-    runtime_context[AAP_JOB_TEMPLATE_ID_CONTEXT_KEY] = config.workflow_job_template_id
-    runtime_context[AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY] = config.workflow_job_template_name
-    runtime_context[AAP_OUTPUT_CONFIG_CONTEXT_KEY] = output_config
+    runtime = build_aap_runtime_context(
+        input_config,
+        template_id=config.workflow_job_template_id,
+        template_name=config.workflow_job_template_name,
+        output_config=output_config,
+    )
+    base_url = runtime.base_url
+    runtime_context = runtime.values
 
     # ``integration_id`` is an AO-only identifier: the resolved integration is
     # projected into the runtime context above, and the plugin's input schema
@@ -144,19 +90,16 @@ async def execute_aap_workflow_ep_activity(
     # ``credential_bindings`` are consumed by the invocation builder.
     dispatch_config = {key: value for key, value in input_config.items() if key != "integration_id"}
 
-    if not canvas_node_id:
-        msg = "AAP workflow activity requires a canvas node ID"
-        raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
+    canvas_node_id = aap_canvas_node_id()
 
     try:
-        result = await _dispatch_to_ep(
+        result = await dispatch_aap_action(
             dispatch_config,
             output_config,
             execution_uuid,
             canvas_node_id,
-            None,
             _PLUGIN_NAME,
-            runtime_context_additions=runtime_context,
+            runtime_context,
         )
     except ExecutionPlaneWorkTerminalError as exc:
         # A work item already terminal at the dispatch read never becomes
@@ -172,20 +115,12 @@ async def execute_aap_workflow_ep_activity(
             fallback_message=str(exc.message),
         )
         raise
-    if result is None:
-        # The work item was accepted; completion arrives through the
-        # AO-owned callback path.
-        raise_complete_async = cast("Callable[[], Any]", activity.raise_complete_async)
-        raise_complete_async()
+    if complete_aap_dispatch_async_if_accepted(result):
         return {}
 
     # The work-item result envelope carries the plugin's business fields
     # under ``output`` — the same shape the completion handler validates.
-    envelope_output = result.get("output")
-    if not isinstance(envelope_output, dict):
-        msg = "Execution Plane result does not contain an output object"
-        raise ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
-    workload_result = envelope_output
+    workload_result = aap_workload_output(result, action_label="AAP workflow job template", wrapped_only=True)
 
     projection = project_aap_workflow_result(
         workload_result,

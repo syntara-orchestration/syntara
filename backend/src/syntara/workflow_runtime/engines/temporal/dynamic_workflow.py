@@ -101,37 +101,14 @@ LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH = "loop-wait-completion-activity-id"
 # get_settings() from workflow code would perform configuration I/O during a
 # deterministic workflow replay.
 _EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
-# AAP workflow nodes moved from the in-process executor to the Execution
-# Plane. Histories from before the switch must keep scheduling the legacy
-# in-process activity, so every dispatch decision for that node type is
-# gated on the patch ID below.
-AAP_WORKFLOW_EP_DISPATCH_PATCH = "aap-workflow-ep-dispatch"
 _SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
 _SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
 _SCRIPT_NODE_TYPES = frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH})
 _FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH = "full-workflow-definition-validation"
 
 
-def _use_aap_workflow_ep_dispatch() -> bool:
-    """Return whether this execution dispatches AAP workflow nodes to the Execution Plane.
-
-    The Execution Plane is the only supported executor for AAP workflow
-    nodes: every new history dispatches to it. Pre-patch histories keep the
-    legacy in-process activity so the scheduled Activity type matches the
-    existing history (replay determinism). The patch marker lets new code
-    replay old histories. It does not let old code replay histories created by
-    this version, so rollback requires draining those workflow executions.
-    """
-    if not workflow.in_workflow():
-        return True
-    return workflow.patched(AAP_WORKFLOW_EP_DISPATCH_PATCH)
-
-
 def _ep_supported_node_type(node_type: str) -> bool:
     """Return whether a node type is dispatched to the Execution Plane now."""
-    if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
-        # The only gated type: pre-patch histories keep the in-process activity.
-        return _use_aap_workflow_ep_dispatch()
     return node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES
 
 
@@ -1015,12 +992,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         }
 
     def _runs_on_execution_plane(self, node: ActivityNode) -> bool:
-        """Return whether this node is dispatched to the Execution Plane.
-
-        Both AAP node types always use EP for new executions; pre-patch
-        histories keep the legacy in-process activity for AAP workflow
-        nodes during replay.
-        """
+        """Return whether this node is dispatched to the Execution Plane."""
         return _ep_supported_node_type(node.type)
 
     async def _schedule_successors(
@@ -1583,11 +1555,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         outputs: dict[str, str] | None,
         timeout_seconds: int,
         extra_args: list[Any] | None = None,
-        activity_name: str | None = None,
     ) -> dict[str, Any]:
         """Execute an executor node via the activity map."""
-        resolved_activity_name = activity_name or self._EXECUTOR_ACTIVITY_MAP.get(node_type)
-        if not resolved_activity_name:
+        activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
+        if not activity_name:
             message = f"Unknown executor type: {node_type}"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
@@ -1609,7 +1580,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return cast(
             "dict[str, Any]",
             await workflow.execute_activity(
-                resolved_activity_name,
+                activity_name,
                 args=args,
                 activity_id=loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data),
                 start_to_close_timeout=timedelta(seconds=timeout_seconds),
@@ -2414,32 +2385,13 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self._scrub_activity_credentials(resolved_parameters)
 
-    def _resolve_executor_activity_name(self, node_type: str) -> str | None:
-        """Return an activity-name override, or None to use the executor map.
-
-        AAP workflow nodes run as the containerized Action on the Execution
-        Plane; the node contract is identical, only the activity changes.
-        Pre-patch replays keep the map's legacy in-process activity so the
-        scheduled Activity type matches the existing history.
-        """
-        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch():
-            return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
-        return None
-
     def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
         """Build activity arguments that depend on the executor node type."""
-        if node_type == NodeType.AAP_JOB_TEMPLATE:
-            # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
+        if node_type in self._AAP_NODE_TYPES:
+            # Keep the AAP activity argument layout used by existing histories.
             return [self.execution_id, self._created_by_user_id]
         if _ep_supported_node_type(node_type):
-            extra_args: list[Any] = [self.execution_id, node_id]
-            if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
-                # The AAP workflow activity also attributes audit events
-                # to the user who started the execution.
-                extra_args.append(self._created_by_user_id)
-            return extra_args
-        if node_type in self._AAP_NODE_TYPES:
-            return [self.execution_id, self._created_by_user_id]
+            return [self.execution_id, node_id]
         if node_type == NodeType.AGENTIC:
             return [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
         return None
@@ -2480,7 +2432,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 node.outputs,
                 timeout_seconds=temporal_timeout,
                 extra_args=extra_args,
-                activity_name=self._resolve_executor_activity_name(node_type),
             )
         if node_type == NodeType.APPROVAL:
             return await self._execute_approval_node(node, graph, resolved_parameters)
