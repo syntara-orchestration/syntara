@@ -153,6 +153,7 @@ const baseMockAAPBrowserData = {
   loadingLabels: false,
   loadingTemplateDetail: false,
   workflowTemplateDetail: undefined,
+  templateResolutionStatus: 'idle' as const,
   error: null,
   retryAll: mockRetryAll,
   searchOrganizations: vi.fn(),
