@@ -3,10 +3,16 @@ import type { UseFormGetValues, UseFormReset, UseFormSetValue } from 'react-hook
 
 import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
 
-import { clearJobTemplatePromptOverrides } from './aapFormHelpers'
+import {
+  applyDefaultValues,
+  clearJobTemplatePromptOverrides,
+  resolveTemplateDefaultApplication,
+} from './aapFormHelpers'
 import type { AAPJobTemplateFormData } from './aapJobTemplateSchema'
 
 type Browser = Pick<ReturnType<typeof useAAPBrowser>, 'jobTemplates' | 'loadingTemplates' | 'selectJobTemplate'>
+
+type DetailBrowser = Pick<ReturnType<typeof useAAPBrowser>, 'loadingTemplateDetail' | 'templateDetail'>
 
 type Params = {
   browser: Browser
@@ -81,4 +87,39 @@ export function useResolveJobTemplateFromName({
 
 export function useJobTemplateLastIdRef(initialJobTemplateId: number | undefined) {
   return useRef<number | undefined>(initialJobTemplateId)
+}
+
+/** Apply prompt-on-launch defaults when template detail loads without clobbering saved overrides. */
+export function useApplyJobTemplateDetailDefaults({
+  browser,
+  lastTemplateIdRef,
+  getValues,
+  initialJobTemplateId,
+  jobTemplateName,
+  setValue,
+}: {
+  browser: DetailBrowser
+  lastTemplateIdRef: MutableRefObject<number | undefined>
+  getValues: UseFormGetValues<AAPJobTemplateFormData>
+  initialJobTemplateId: number | undefined
+  jobTemplateName: string | undefined
+  setValue: UseFormSetValue<AAPJobTemplateFormData>
+}): void {
+  useEffect(() => {
+    const detail = browser.templateDetail
+    if (!detail || browser.loadingTemplateDetail) return
+
+    const { shouldApply, templateChanged } = resolveTemplateDefaultApplication({
+      detail,
+      lastTemplateIdRef,
+      getValues,
+      initialJobTemplateId,
+      jobTemplateName,
+    })
+    if (!shouldApply) return
+
+    applyDefaultValues(detail, templateChanged, getValues, setValue)
+    // getValues is stable from react-hook-form, no need to include in deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [browser.loadingTemplateDetail, browser.templateDetail, initialJobTemplateId, jobTemplateName, setValue])
 }
