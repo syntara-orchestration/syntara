@@ -1,6 +1,7 @@
 """Exercise the AO HTTP contract through the real EP transport and shared command catalog."""
 
 import json
+from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
@@ -18,6 +19,7 @@ from syntara.execution_plane.client import ExecutionPlaneHttpClient
 PREFIX = "/api/execution_plane/v1/execution_targets"
 CLUSTER_ID = uuid4()
 TARGET_ID = uuid4()
+DEFAULT_ID = uuid4()
 PLACEMENT = {"type": "kubernetes", "namespace": "workloads", "node_selectors": ["pool=batch"]}
 TARGET = {
     "id": str(TARGET_ID),
@@ -38,6 +40,29 @@ TARGET = {
 
 async def allow():
     return None
+
+
+def _ep_get_response(request: httpx.Request, state: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
+    if request.url.path == "/v1/work-items":
+        return {
+            "resources": [],
+            "next": None,
+            "prev": None,
+            "total": state.get("work_item_total", 0),
+        }
+    if request.url.path == "/v1/clusters":
+        return {
+            "resources": state.get("resources", [dict(state)]),
+            "next": state.get("next"),
+            "prev": None,
+        }
+    if request.url.path == "/v1/execution-targets":
+        return {
+            "resources": state.get("default_resources", []),
+            "next": None,
+            "prev": None,
+        }
+    return {**target, **state.get("target_patch", {})}
 
 
 @pytest.fixture
@@ -72,25 +97,6 @@ def harness(monkeypatch):
 
     def handle(request) -> httpx.Response:
         requests.append(request)
-        if request.url.path == "/v1/work-items":
-            return httpx.Response(
-                200,
-                json={
-                    "resources": [],
-                    "next": None,
-                    "prev": None,
-                    "total": state.get("work_item_total", 0),
-                },
-            )
-        if request.url.path == "/v1/clusters":
-            return httpx.Response(
-                200,
-                json={
-                    "resources": state.get("resources", [dict(state)]),
-                    "next": state.get("next"),
-                    "prev": None,
-                },
-            )
         if request.method == "POST":
             message = MessageEnvelope.model_validate_json(request.content)
             CommandCatalog().validate(message)
@@ -119,7 +125,7 @@ def harness(monkeypatch):
                     **state.get("receipt_patch", {}),
                 },
             )
-        return httpx.Response(200, json={**target, **state.get("target_patch", {})})
+        return httpx.Response(200, json=_ep_get_response(request, state, target))
 
     def make_client() -> ExecutionPlaneHttpClient:
         client = object.__new__(ExecutionPlaneHttpClient)
@@ -469,20 +475,34 @@ async def test_readback_cannot_return_another_target(harness, method):
 
 @pytest.mark.asyncio
 async def test_default_promotion_is_forwarded_without_cluster_mutation(harness):
-    app, requests, _ = harness
+    app, requests, state = harness
+    state["default_resources"] = [
+        {
+            **TARGET,
+            "id": str(DEFAULT_ID),
+            "name": "old-batch",
+            "is_default": True,
+        }
+    ]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="https://ao.example") as client:
         response = await client.patch(f"{PREFIX}/{TARGET_ID}", json={"is_default": True})
     assert response.status_code == 200
-    payload = json.loads(requests[1].content)["command"]["payload"]
+    payload = json.loads(requests[2].content)["command"]["payload"]
     assert payload == {"resource_id": str(TARGET_ID), "is_default": True}
     assert [request.url.path for request in requests] == [
         f"/v1/execution-targets/{TARGET_ID}",
+        "/v1/execution-targets",
         "/v1/commands",
         f"/v1/execution-targets/{TARGET_ID}",
     ]
+    assert requests[1].url.params["cluster_id"] == str(CLUSTER_ID)
+    assert requests[1].url.params["is_default"] == "true"
+    assert requests[1].url.params["limit"] == "2"
     assert app.state.audit_events[0].updated_fields == ["is_default"]
-    assert app.state.audit_events[1].target_id == TARGET_ID
-    assert app.state.audit_events[1].target_name == "batch"
+    assert app.state.audit_events[1].target_id == DEFAULT_ID
+    assert app.state.audit_events[1].target_name == "old-batch"
+    assert app.state.audit_events[2].target_id == TARGET_ID
+    assert app.state.audit_events[2].target_name == "batch"
 
 
 @pytest.mark.asyncio

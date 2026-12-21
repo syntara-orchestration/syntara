@@ -5,6 +5,8 @@ from uuid import uuid4
 from syntara.execution_plane.audit.execution_target import (
     ExecutionTargetCreatedEvent,
     ExecutionTargetCreatedHandler,
+    ExecutionTargetDefaultDemotedEvent,
+    ExecutionTargetDefaultDemotedHandler,
     ExecutionTargetDefaultPromotedEvent,
     ExecutionTargetDefaultPromotedHandler,
     ExecutionTargetDeletedEvent,
@@ -71,3 +73,17 @@ def test_deleted_and_promotion_handlers_normalize_target_events() -> None:
     assert promoted.event_action == "execution_target_default_promoted"
     assert promoted.event_message == "Execution target promoted to default: batch"
     assert deleted.resource_urn == promoted.resource_urn
+
+
+def test_demotion_handler_normalizes_target_event() -> None:
+    target_id = uuid4()
+    demoted = ExecutionTargetDefaultDemotedHandler().handle(
+        ExecutionTargetDefaultDemotedEvent(target_id=target_id, target_name="old-batch")
+    )
+    structured_data = demoted.structured_data.model_dump(mode="json")
+
+    assert demoted.event_action == "execution_target_default_demoted"
+    assert demoted.event_message == "Execution target demoted from default: old-batch"
+    assert demoted.resource_urn == f"urn:syntara:execution_target:{target_id}"
+    assert "target_id" not in structured_data
+    assert "target_name" not in structured_data

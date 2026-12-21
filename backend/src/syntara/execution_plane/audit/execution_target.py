@@ -51,6 +51,14 @@ class ExecutionTargetDefaultPromotedEvent:
     target_name: str
 
 
+@dataclass
+class ExecutionTargetDefaultDemotedEvent:
+    """Domain event representing demotion of the default execution target."""
+
+    target_id: UUID
+    target_name: str
+
+
 def _audit_event(
     *,
     event_action: str,
@@ -86,8 +94,6 @@ class ExecutionTargetCreatedHandler(AuditEventHandler[ExecutionTargetCreatedEven
             target_id=event.target_id,
             target_name=event.target_name,
             context={
-                "target_id": event.target_id,
-                "target_name": event.target_name,
                 "placement": event.placement,
                 "labels": event.labels,
                 "is_default": event.is_default,
@@ -107,8 +113,6 @@ class ExecutionTargetUpdatedHandler(AuditEventHandler[ExecutionTargetUpdatedEven
             target_id=event.target_id,
             target_name=event.target_name,
             context={
-                "target_id": event.target_id,
-                "target_name": event.target_name,
                 "updated_fields": event.updated_fields,
                 "changes": event.changes,
             },
@@ -126,10 +130,7 @@ class ExecutionTargetDeletedHandler(AuditEventHandler[ExecutionTargetDeletedEven
             data_type="execution-target-delete-context",
             target_id=event.target_id,
             target_name=event.target_name,
-            context={
-                "target_id": event.target_id,
-                "target_name": event.target_name,
-            },
+            context={},
         )
 
 
@@ -144,8 +145,20 @@ class ExecutionTargetDefaultPromotedHandler(AuditEventHandler[ExecutionTargetDef
             data_type="execution-target-default-promotion-context",
             target_id=event.target_id,
             target_name=event.target_name,
-            context={
-                "target_id": event.target_id,
-                "target_name": event.target_name,
-            },
+            context={},
+        )
+
+
+class ExecutionTargetDefaultDemotedHandler(AuditEventHandler[ExecutionTargetDefaultDemotedEvent]):
+    """Maps a default-target demotion event to a normalized audit event."""
+
+    def handle(self, event: ExecutionTargetDefaultDemotedEvent) -> AuditEvent:
+        """Normalize a default-demotion event."""
+        return _audit_event(
+            event_action="execution_target_default_demoted",
+            event_message=f"Execution target demoted from default: {event.target_name}",
+            data_type="execution-target-default-demotion-context",
+            target_id=event.target_id,
+            target_name=event.target_name,
+            context={},
         )

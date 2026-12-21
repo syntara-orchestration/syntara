@@ -41,6 +41,7 @@ from syntara.core.models.base import BaseListParams
 from syntara.core.syntara_router import SyntaraRouter
 from syntara.execution_plane.audit.execution_target import (
     ExecutionTargetCreatedEvent,
+    ExecutionTargetDefaultDemotedEvent,
     ExecutionTargetDefaultPromotedEvent,
     ExecutionTargetDeletedEvent,
     ExecutionTargetUpdatedEvent,
@@ -276,6 +277,26 @@ async def get_execution_target_usage(target_id: UUID) -> ExecutionTargetUsageRea
         return ExecutionTargetUsageRead(target_id=target_id, active_workload_count=page.total)
 
 
+async def _get_default_execution_target(
+    client: ExecutionPlaneHttpClient,
+    target: ExecutionTargetRead,
+) -> ExecutionTargetRead | None:
+    """Return the current default for a target's cluster, enforcing the single-default invariant."""
+    if target.is_default:
+        return target
+
+    page = ResourcesResponse[ExecutionTargetRead].model_validate(
+        await client.list_execution_targets(
+            limit=2,
+            filters={"cluster_id": str(target.cluster_id), "is_default": "true"},
+        )
+    )
+    defaults = [ExecutionTargetRead.model_validate(resource) for resource in page.resources]
+    if len(defaults) > 1:
+        raise ExecutionPlaneRejectedError
+    return defaults[0] if defaults else None
+
+
 @router.patch(
     "/execution_targets/{target_id}",
     operation_id="update_execution_target",
@@ -286,13 +307,13 @@ async def get_execution_target_usage(target_id: UUID) -> ExecutionTargetUsageRea
 async def update_execution_target(target_id: UUID, data: ExecutionTargetUpdate) -> ExecutionTargetRead:
     """Patch target placement, routing labels, name, enabled state, or default selection through EP."""
     async with _target_client() as client:
-        before = (
-            ExecutionTargetRead.model_validate(await client.get_execution_target(target_id=target_id))
-            if data.is_default
-            else None
-        )
-        if before is not None and before.id != target_id:
-            raise ExecutionPlaneRejectedError
+        before = None
+        previous_default = None
+        if data.is_default:
+            before = ExecutionTargetRead.model_validate(await client.get_execution_target(target_id=target_id))
+            if before.id != target_id:
+                raise ExecutionPlaneRejectedError
+            previous_default = await _get_default_execution_target(client, before)
         after = ExecutionTargetRead.model_validate(await update_target(client, target_id, data))
     changes = {field_name: _target_change(getattr(after, field_name)) for field_name in sorted(data.model_fields_set)}
     AuditEventDispatcher.dispatch(
@@ -303,7 +324,14 @@ async def update_execution_target(target_id: UUID, data: ExecutionTargetUpdate) 
             changes=changes,
         )
     )
-    if before is not None and not before.is_default and after.is_default:
+    if previous_default is not None and before is not None and not before.is_default and after.is_default:
+        if previous_default.id != after.id:
+            AuditEventDispatcher.dispatch(
+                ExecutionTargetDefaultDemotedEvent(
+                    target_id=previous_default.id,
+                    target_name=previous_default.name,
+                )
+            )
         AuditEventDispatcher.dispatch(ExecutionTargetDefaultPromotedEvent(target_id=after.id, target_name=after.name))
     return after
 
