@@ -1,14 +1,19 @@
 """Explicit HTTP EP placement and compatibility boundaries."""
 
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import uuid4, uuid5
 
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflow_core.models import APIExecutorParameters
-from syntara.workflow_runtime.engines.temporal.activities.ep import http_dispatch
+from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
+from syntara.execution_plane.registry.models import ExecutionPlanePlugin
+from syntara.execution_plane.registry.seeder import _load_manifest
+from syntara.workflow_core.models import APIExecutorParameters, NodeType
+from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity, http_dispatch
+from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
 
 
@@ -69,6 +74,46 @@ async def test_selected_target_and_full_outputs_reach_shared_dispatch() -> None:
     assert "_internal" not in args[0]
     assert "execution_profile" not in args[0]
     assert args[1:] == (None, execution_id, "http-node", config.execution_profile.execution_target_id, "http-request")
+
+
+@pytest.mark.asyncio
+async def test_post_recovers_existing_work_after_lost_submission_response() -> None:
+    execution_id = uuid4()
+    work_item_id = uuid5(execution_id, "http-node")
+    inputs = _inputs() | {"method": "POST", "body": {"item": "one"}}
+    result = {"output": {"status_code": 201, "body": {"id": "one"}, "headers": {}, "elapsed": 0.1}}
+    plugin = ExecutionPlanePlugin(
+        name="http-request",
+        node_type=NodeType.HTTP_REQUEST,
+        image_reference="registry.example/http:fixture",
+        step_identity="syntara.http-request.http-request",
+        manifest=_load_manifest("http-request.yaml", "http-request"),
+    )
+    client = AsyncMock()
+    client.submit_command.side_effect = [
+        ExecutionPlaneUnavailableError("submission response lost"),
+        ExecutionPlaneRejectedError("work already exists", status_code=HTTPStatus.CONFLICT),
+    ]
+    client.get_work_item.return_value = {"id": str(work_item_id), "status": "completed", "result": result}
+    with (
+        patch("temporalio.activity.heartbeat"),
+        patch.object(ep_dispatch_activity, "get_execution_plane_plugin", AsyncMock(return_value=plugin)),
+        patch.object(ep_dispatch_activity, "execution_plane_plugin_credential_recipe_ids", AsyncMock(return_value=())),
+        patch.object(ep_dispatch_activity, "_work_runtime_context", AsyncMock(return_value={})),
+        patch.object(ep_dispatch_activity, "ExecutionPlaneHttpClient") as transport,
+        patch.object(ep_dispatch_activity.asyncio, "sleep", AsyncMock()),
+    ):
+        transport.return_value.__aenter__.return_value = client
+        recovered = await execute_http_request_activity(inputs, None, str(execution_id), "http-node")
+
+    assert recovered == result
+    first, retry = client.submit_command.await_args_list
+    assert first == retry
+    payload = first.args[0].command.payload
+    assert str(payload["work_item_id"]) == str(work_item_id)
+    assert payload["invocation"]["inputs"]["method"] == "POST"
+    assert payload["invocation"]["inputs"]["body"] == inputs["body"]
+    client.get_work_item.assert_awaited_once_with(work_item_id=work_item_id)
 
 
 @pytest.mark.asyncio
