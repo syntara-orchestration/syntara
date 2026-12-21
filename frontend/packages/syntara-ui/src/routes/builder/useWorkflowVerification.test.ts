@@ -695,7 +695,7 @@ describe('useWorkflowVerification', () => {
     })
   })
 
-  it('does not fall back to activity id on verify findings when the activity has no name', async () => {
+  it('falls back to the step-type label (not the activity id) on verify findings when the activity has no name', async () => {
     mockGetState.mockReturnValue({
       ...workflowState,
       currentWorkflow: {
@@ -726,7 +726,7 @@ describe('useWorkflowVerification', () => {
           {
             message: 'Invalid configuration',
             nodeId: 'script_no_name',
-            nodeName: undefined,
+            nodeName: 'Python Script',
             severity: 'error',
             fieldPath: null,
           },

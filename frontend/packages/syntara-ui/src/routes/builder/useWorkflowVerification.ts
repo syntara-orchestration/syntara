@@ -14,6 +14,7 @@ import { formatValidationFindingMessage } from './utils/validation/formatValidat
 import {
   filterFrontendFormDefinitionErrorsCoveredByBackend,
   lookupValidationNodeName,
+  lookupValidationNodeTypeLabel,
   mapUtilsValidationErrorsToBanner,
 } from './utils/validation/mapFrontendValidationErrorsToBanner'
 import { validateMinimumWorkflow } from './utils/validation/rules/validateMinimumWorkflow'
@@ -61,7 +62,7 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
   return findings.flatMap((f) => {
     const severity: ValidationSeverity = f.severity === 'warning' ? 'warning' : 'error'
     const nodeId = f.node_id ?? null
-    const nodeName = lookupValidationNodeName(nodeId)
+    const nodeName = lookupValidationNodeName(nodeId) ?? lookupValidationNodeTypeLabel(nodeId)
     const fieldPath = f.field_path ?? null
     const outputPath = fieldPath?.startsWith('outputs.') ? fieldPath.slice('outputs.'.length) : null
     const consumers = nodeId && outputPath ? findOutputConsumers(nodeId, outputPath) : []
