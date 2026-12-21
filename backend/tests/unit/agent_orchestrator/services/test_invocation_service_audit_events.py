@@ -37,6 +37,10 @@ def _attach_cancel_update(mock_session: AsyncMock, *, rowcount: int = 1) -> None
 class TestInvocationServiceCreateAuditEvents:
     """Tests for audit event emission from InvocationService.create_invocation()."""
 
+    @pytest.fixture(autouse=True)
+    def _runtime_settings(self, ensure_runtime_settings: None) -> None:
+        """Ensure a settings cache exists (create_invocation reads agentic.max_prompt_length)."""
+
     def setup_method(self) -> None:
         """Register invocations audit handlers before each test."""
         from syntara.invocations.audit.invocation_created import (

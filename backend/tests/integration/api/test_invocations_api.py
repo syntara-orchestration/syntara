@@ -459,8 +459,8 @@ async def test_chat_invoke_invalid_project_id(
 async def test_invoke_with_very_long_prompt(
     auth_client_with_mocked_llm: AsyncClient, test_user, test_project_id: str
 ) -> None:
-    """Test invocation with very long prompt (near max length)."""
-    # OpenAPI spec shows maxLength: 10000 for prompt
+    """Test invocation with a very long prompt (near the default limit)."""
+    # Prompt length is enforced at runtime against agentic.max_prompt_length
     long_prompt = "Deploy application " * 500  # ~9000 chars
 
     response = await auth_client_with_mocked_llm.post(
@@ -479,24 +479,55 @@ async def test_invoke_with_very_long_prompt(
 
 
 @pytest.mark.asyncio
-async def test_invoke_validation_prompt_exceeds_max_length(
+async def test_invoke_with_prompt_over_previous_hardcoded_limit(
     auth_client_with_mocked_llm: AsyncClient, test_user, test_project_id: str
 ) -> None:
-    """Test validation error for prompt exceeding max length (10000 chars)."""
-    # Create a prompt that exceeds 10000 characters
-    too_long_prompt = "a" * 10001
+    """Prompts above the old hardcoded 10000-char cap are accepted (AAP-85840).
+
+    The limit is now the configurable agentic.max_prompt_length setting
+    (default 100000), so a 10001-char prompt must no longer be rejected.
+    """
+    long_prompt = "a" * 10001
 
     response = await auth_client_with_mocked_llm.post(
         "/api/v1/invocations",
         json={
-            "prompt": too_long_prompt,
+            "prompt": long_prompt,
             "created_by": str(test_user.id),
             "session_id": "session-001",
             "project_id": test_project_id,
         },
     )
 
-    assert response.status_code in (400, 422)  # Validation error
+    assert response.status_code == 202
+    data = response.json()
+    assert data["prompt"] == long_prompt
+
+
+@pytest.mark.asyncio
+async def test_invoke_validation_prompt_exceeds_configured_max_length(
+    auth_client_with_mocked_llm: AsyncClient,
+    test_user,
+    test_project_id: str,
+    override_runtime_settings,
+) -> None:
+    """Test validation error for prompt exceeding the configured max length."""
+    with override_runtime_settings({"agentic.max_prompt_length": 100}):
+        too_long_prompt = "a" * 101
+
+        response = await auth_client_with_mocked_llm.post(
+            "/api/v1/invocations",
+            json={
+                "prompt": too_long_prompt,
+                "created_by": str(test_user.id),
+                "session_id": "session-001",
+                "project_id": test_project_id,
+            },
+        )
+
+    assert response.status_code == 422
+    assert "101" in response.json()["detail"]
+    assert "100" in response.json()["detail"]
 
 
 # Sorting tests

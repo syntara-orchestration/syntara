@@ -86,9 +86,11 @@ class Invocation(UserOwnedResource, table=True):
     # Required fields
     prompt: str = Field(
         min_length=1,
-        max_length=10000,
         sa_type=Text(),  # type: ignore[call-overload]
-        description="Natural language user request",
+        description=(
+            "Natural language user request. Maximum length is enforced at "
+            "runtime against the agentic.max_prompt_length setting."
+        ),
     )
 
     session_id: str = Field(

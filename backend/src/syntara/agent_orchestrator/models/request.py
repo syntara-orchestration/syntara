@@ -34,8 +34,11 @@ class InvocationCreateRequest(SQLModel, populate_by_name=True):
 
     prompt: str = Field(
         min_length=1,
-        max_length=10000,
-        description="Natural language request describing desired automation task",
+        description=(
+            "Natural language request describing desired automation task. "
+            "Maximum length is enforced at runtime against the "
+            "agentic.max_prompt_length setting."
+        ),
     )
 
     session_id: str = Field(

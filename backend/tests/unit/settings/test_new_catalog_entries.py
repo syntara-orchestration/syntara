@@ -14,6 +14,7 @@ _NEW_KEYS = [
     "workflow_engine.max_prompt_length",
     "agentic.max_completion_tokens",
     "agentic.max_response_size_bytes",
+    "agentic.max_prompt_length",
     "workflow_engine.script_max_output_kb",
 ]
 
@@ -61,6 +62,14 @@ class TestNewCatalogEntries:
         assert d.value_type == SettingValueType.INTEGER
         assert d.default_value == 1_048_576
         assert d.validation_schema == {"min": 1}
+
+    def test_agentic_max_prompt_length(self) -> None:
+        d = _catalog_by_key["agentic.max_prompt_length"]
+        assert d.category == SettingCategory.AI_LLM
+        assert d.value_type == SettingValueType.INTEGER
+        assert d.default_value == 100000
+        assert d.validation_schema == {"min": 1}
+        assert d.requires_restart is False
 
     def test_script_max_output_kb(self) -> None:
         d = _catalog_by_key["workflow_engine.script_max_output_kb"]
