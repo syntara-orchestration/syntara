@@ -3,11 +3,11 @@ name: CI Backend
 
 on:
   pull_request:
-    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', 'fix/week-of-*', foundations]
+    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', foundations]
   merge_group:
     branches: [devel, early-access]
   push:
-    branches: [devel, early-access, 'fix/week-of-*', foundations]
+    branches: [devel, early-access, foundations]
 
 concurrency:
   group: ci-backend-${{ github.head_ref || github.run_id }}
@@ -448,6 +448,12 @@ jobs:
         uses: ./.github/actions/setup-test-env
         with:
           python-version: ${{ matrix.python-version }}
+
+      # TestOasdiffIntegration exercises the real oasdiff binary and is skipped
+      # when it is missing; install it so those tests run in CI.
+      - name: Install oasdiff
+        run: ./scripts/openapi/install-oasdiff.sh
+        working-directory: backend
 
       - name: Run unit tests with coverage
         run: make test-unit-coverage
