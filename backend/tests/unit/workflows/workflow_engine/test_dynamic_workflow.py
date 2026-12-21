@@ -1102,6 +1102,36 @@ class TestConvergeAnyStrategy:
         ]
         assert wf._active_ep_nodes == {"node_b"}
 
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("_mock_temporal_workflow")
+    async def test_cancel_execution_plane_work_nodes_uses_dispatched_loop_iteration_id(self) -> None:
+        """A loop-body node must be cancelled by the ID Execution Plane actually dispatched.
+
+        `_execute_executor_node` dispatches loop-body EP work under a Temporal
+        activity ID that carries the loop's current iteration (e.g. "slow_iter_1"),
+        not the bare canvas ID. Cancelling by the canvas ID hashes to a work-item
+        ID EP never received, so the real job keeps running untouched.
+        """
+        wf = _make_workflow()
+        wf.execution_id = "11111111-2222-3333-4444-555555555555"
+        wf._active_ep_nodes = {"slow"}
+        wf.loop_body_map = {"slow": "loop"}
+        wf.node_control_data = {"loop": {"current_index": 1}}
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new=AsyncMock(return_value={}),
+        ) as mock_execute_activity:
+            await wf._cancel_execution_plane_work_nodes(["slow"], reason="converge fired")
+
+        assert mock_execute_activity.await_args is not None
+        assert mock_execute_activity.await_args.kwargs["args"] == [
+            "11111111-2222-3333-4444-555555555555",
+            ["slow_iter_1"],
+            "converge fired",
+        ]
+        assert wf._active_ep_nodes == set()
+
     def test_skip_incomplete_predecessors_marks_and_propagates(self) -> None:
         graph = _build_fanin_graph()
         wf = _make_workflow()
