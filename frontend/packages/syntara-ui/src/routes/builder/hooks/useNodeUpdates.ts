@@ -204,8 +204,16 @@ export function useNodeUpdates({
       // and synced to Zustand by useEdgeSynchronization
       // Resetting from initialEdges causes race conditions
     } else if (!isInitialized) {
-      // Initial load - use positions from initialNodes and run layout
-      setNodes(initialNodes)
+      // Initial load. Merge rather than blindly replace so we preserve positions that
+      // useWorkflowGraphInit already applied AND let brand-new nodes adopt their stored position.
+      // Embedding into an as-yet-uninitialized canvas (e.g. a brand-new workflow) writes the copied
+      // block's layout to the store before isInitialized flips; a plain setNodes(initialNodes) here
+      // would clobber those nodes to the (0,0) default, and because the store then already has
+      // complete stored positions, useWorkflowInitialization skips the layout that would recover them,
+      // leaving the whole block stacked on the origin.
+      const { nodePositions, currentWorkflow } = useWorkflowStore.getState()
+      const storedTriggers = currentWorkflow?.triggers ?? []
+      setNodes((prevNodes) => mergeNodesPreservingPositions(prevNodes, initialNodes, nodePositions, storedTriggers))
       // DO NOT setEdges here - initialization is handled by BuilderFlow's controlled state
       // Setting edges here conflicts with the controlled state initialization and causes race conditions
       previousNodeIdsRef.current = currentNodeIds

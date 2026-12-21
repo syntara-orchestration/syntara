@@ -194,7 +194,13 @@ describe('useNodeUpdates', () => {
 
     rerender({ initialNodes: loadedNodes })
 
-    expect(mockSetNodes).toHaveBeenCalledWith(loadedNodes)
+    // Initial load now merges (preserving positions already applied and adopting stored ones for
+    // brand-new nodes) instead of blindly replacing, so setNodes receives an updater. With no prior
+    // nodes and no stored positions it resolves to the loaded nodes.
+    expect(mockSetNodes).toHaveBeenCalledTimes(1)
+    const updater = mockSetNodes.mock.calls[0][0] as (prev: unknown[]) => unknown[]
+    expect(typeof updater).toBe('function')
+    expect(updater([])).toEqual(loadedNodes)
   })
 
   // --- Adding nodes ---

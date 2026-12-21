@@ -19,12 +19,13 @@ vi.mock('../../stores/workflowStoreSelectors', () => ({
 
 const makeResult = (
   activityIds: string[],
-  edges: Array<{ id: string; source: string; target: string }> = []
+  edges: Array<{ id: string; source: string; target: string }> = [],
+  positions: Record<string, { x: number; y: number }> = {}
 ): CopyWorkflowGraphResult =>
   ({
     activities: activityIds.map((id) => ({ id })),
     edges,
-    positions: {},
+    positions,
     idMap: new Map(),
     droppedEdgeCount: 0,
     resourceReferenceNodes: [],
@@ -38,16 +39,13 @@ describe('useEmbedWorkflow', () => {
     storeState = { edges: [{ id: 'e0' }], nodePositions: {}, updateNodePositions }
   })
 
-  it('lays the copied graph out as a left-to-right flow, clear of existing nodes', () => {
-    storeState.nodePositions = { a: { x: 0, y: 0 }, b: { x: 100, y: 50 } }
+  it('appends the copied activities and merges their edges in one transaction', () => {
     const { result } = renderHook(() => useEmbedWorkflow())
-    result.current.insertEmbeddedGraph(makeResult(['c1', 'c2'], [{ id: 'e1', source: 'c1', target: 'c2' }]))
-
-    // baseX = existingMaxX(100) + NODE_WIDTH(300) + GAP(120) = 520 ; baseY = existingMinY(0).
-    // c1 is rank 0, c2 rank 1 => c2.x = 520 + (NODE_WIDTH 300 + RANK_GAP 120) = 940, same row.
-    expect(updateNodePositions).toHaveBeenCalledWith(
-      { c1: { x: 520, y: 0 }, c2: { x: 940, y: 0 } },
-      { skipTracking: true }
+    result.current.insertEmbeddedGraph(
+      makeResult(['c1', 'c2'], [{ id: 'e1', source: 'c1', target: 'c2' }], {
+        c1: { x: 0, y: 0 },
+        c2: { x: 300, y: 0 },
+      })
     )
     expect(batchAddActivitiesAndEdges).toHaveBeenCalledWith({
       activities: [{ id: 'c1' }, { id: 'c2' }],
@@ -55,99 +53,87 @@ describe('useEmbedWorkflow', () => {
     })
   })
 
-  it('lays out from the origin when the canvas has no existing nodes', () => {
+  it('reproduces the source relative layout, shifted clear of existing nodes', () => {
+    storeState.nodePositions = { a: { x: 0, y: 0 }, b: { x: 100, y: 50 } }
+    const { result } = renderHook(() => useEmbedWorkflow())
+    // Source block: s1 top-left, s2/s3 one rank right with s2 above s3 (a condition-like branch).
+    result.current.insertEmbeddedGraph(
+      makeResult(['s1', 's2', 's3'], [], {
+        s1: { x: 1000, y: 200 },
+        s2: { x: 1400, y: 100 },
+        s3: { x: 1400, y: 400 },
+      })
+    )
+    const placed = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
+
+    // baseX = maxExistingX(100) + NODE_WIDTH(300) + GAP(120) = 520 ; baseY = min(existing, origin) = 0.
+    // Source top-left = (1000, 100); every node is translated by the same delta, so the shape is kept.
+    expect(placed.s1).toEqual({ x: 520, y: 100 })
+    expect(placed.s2).toEqual({ x: 920, y: 0 })
+    expect(placed.s3).toEqual({ x: 920, y: 300 })
+    // Relative offsets are identical to the source (rigid translation).
+    expect(placed.s2.x - placed.s1.x).toBe(1400 - 1000)
+    expect(placed.s3.y - placed.s2.y).toBe(400 - 100)
+  })
+
+  it('anchors the block off the origin on an empty canvas', () => {
     storeState.nodePositions = {}
     const { result } = renderHook(() => useEmbedWorkflow())
-    result.current.insertEmbeddedGraph(makeResult(['c1']))
-    // Anchored off the origin (baseX = NODE_WIDTH + PLACEMENT_GAP) so useNodePositioning doesn't
-    // treat the copied step as unplaced and yank it out of the block.
-    expect(updateNodePositions).toHaveBeenCalledWith({ c1: { x: 420, y: 0 } }, { skipTracking: true })
-  })
-
-  it('stacks sibling (same-rank) copied nodes without overlap, clear of existing nodes', () => {
-    storeState.nodePositions = { a: { x: 0, y: 0 }, b: { x: 200, y: 0 } }
-    const { result } = renderHook(() => useEmbedWorkflow())
-    // Three nodes with no internal edges => all rank 0, stacked vertically.
-    result.current.insertEmbeddedGraph(makeResult(['n1', 'n2', 'n3']))
-
+    result.current.insertEmbeddedGraph(makeResult(['s1', 's2'], [], { s1: { x: 50, y: 50 }, s2: { x: 350, y: 50 } }))
     const placed = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
-    expect(Object.keys(placed).sort()).toEqual(['n1', 'n2', 'n3'])
-    const pts = Object.values(placed)
-    // Distinct points (no stacking bug), all sharing the first rank's x clear of existing width.
-    expect(new Set(pts.map((p) => `${p.x},${p.y}`)).size).toBe(3)
-    expect(pts.every((p) => p.x === 200 + 300 + 120)).toBe(true)
-    // Vertical pitch must clear an expanded card (header + parameters) so stacked
-    // siblings never overlap; guards against regressing to the collapsed-height pitch.
-    const ys = pts.map((p) => p.y).sort((m, n) => m - n)
-    expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(300)
-    expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(300)
+    // Origin is reserved, so baseX = max(0) + 300 + 120 = 420; source top-left = (50, 50).
+    expect(placed.s1).toEqual({ x: 420, y: 0 })
+    expect(placed.s2).toEqual({ x: 720, y: 0 })
+    expect(placed.s2.x - placed.s1.x).toBe(300)
   })
 
-  it('reserves the origin so the block clears existing nodes placed at negative coordinates', () => {
-    // Every existing node is positioned off to the left (negative X). The origin (0,0) is still
-    // reserved because an unpositioned activity or trigger renders there (useNodePositioning's
-    // "unplaced" sentinel), so the block anchors at baseX = max(existingX, 0) + NODE_WIDTH + GAP =
-    // 420 rather than snug to the right of the negative nodes. baseY tracks the top-most row.
+  it('clears existing nodes and never places a node on the (0,0) sentinel', () => {
+    // Every existing node is off to the left (negative X). The origin is still reserved because an
+    // unpositioned activity/trigger renders at (0,0), so the block anchors at baseX = max(x, 0) + 420.
     storeState.nodePositions = { a: { x: -900, y: -200 }, b: { x: -500, y: -40 } }
     const { result } = renderHook(() => useEmbedWorkflow())
-    result.current.insertEmbeddedGraph(makeResult(['c1']))
-    expect(updateNodePositions).toHaveBeenCalledWith({ c1: { x: 420, y: -200 } }, { skipTracking: true })
+    result.current.insertEmbeddedGraph(makeResult(['s1'], [], { s1: { x: 10, y: 10 } }))
+    const placed = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
+    expect(placed.s1).toEqual({ x: 420, y: -200 })
+    expect(placed.s1.x === 0 && placed.s1.y === 0).toBe(false)
   })
 
-  it('keeps every copied node — not just the first — off the (0,0) unplaced sentinel', () => {
-    // Existing coords mix the origin itself and negatives. A multi-rank, multi-row copied graph must
-    // never place ANY node at (0,0), which useNodePositioning would otherwise yank out of the block.
-    // baseX is guaranteed >= NODE_WIDTH + GAP (420) > 0, so x > 0 for every rank and row.
-    storeState.nodePositions = { a: { x: 0, y: 0 }, b: { x: -300, y: -300 } }
+  it("keeps a branch's true step above its false step, as in the source (DEF-003)", () => {
+    // A condition whose TRUE target sits above its FALSE target in the source. The activities are
+    // listed false-first on purpose: order must follow the source coordinates, not the array order,
+    // so the embedded copy keeps the original arrangement and the true/false edges do not cross.
+    storeState.nodePositions = {}
     const { result } = renderHook(() => useEmbedWorkflow())
     result.current.insertEmbeddedGraph(
       makeResult(
-        ['c1', 'c2', 'c3', 'c4'],
+        ['cond', 'falseTarget', 'trueTarget'],
         [
-          { id: 'e1', source: 'c1', target: 'c2' },
-          { id: 'e2', source: 'c1', target: 'c3' },
-          { id: 'e3', source: 'c2', target: 'c4' },
-        ]
+          { id: 'e1', source: 'cond', target: 'trueTarget' },
+          { id: 'e2', source: 'cond', target: 'falseTarget' },
+        ],
+        {
+          cond: { x: 0, y: 100 },
+          trueTarget: { x: 400, y: 0 }, // above in the source
+          falseTarget: { x: 400, y: 260 }, // below in the source
+        }
       )
     )
     const placed = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
-    expect(Object.keys(placed)).toHaveLength(4)
-    expect(Object.values(placed).every((pt) => !(pt.x === 0 && pt.y === 0))).toBe(true)
-    expect(Object.values(placed).every((pt) => pt.x > 0)).toBe(true)
+    expect(placed.trueTarget.x).toBe(placed.falseTarget.x)
+    expect(placed.trueTarget.y).toBeLessThan(placed.falseTarget.y)
   })
 
-  it('preserves the copied graph\u2019s relative layout regardless of where the block is anchored', () => {
-    // Branch: c1 -> c2, c1 -> c3, c2 -> c4. Ranks: c1=0, c2=1, c3=1, c4=2. The inter-node offsets
-    // (rank spacing on X, sibling pitch on Y) must be identical on an empty canvas and when placed
-    // clear of existing nodes; only the shared anchor shifts.
-    const graph = makeResult(
-      ['c1', 'c2', 'c3', 'c4'],
-      [
-        { id: 'e1', source: 'c1', target: 'c2' },
-        { id: 'e2', source: 'c1', target: 'c3' },
-        { id: 'e3', source: 'c2', target: 'c4' },
-      ]
-    )
-
+  it('stacks a source-unpositioned copied node below the preserved block without overlap', () => {
     storeState.nodePositions = {}
-    const { result: onEmptyCanvas } = renderHook(() => useEmbedWorkflow())
-    onEmptyCanvas.current.insertEmbeddedGraph(graph)
-    const onEmpty = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
-
-    vi.clearAllMocks()
-    storeState.nodePositions = { a: { x: 640, y: 80 } }
-    const { result: clearOfExisting } = renderHook(() => useEmbedWorkflow())
-    clearOfExisting.current.insertEmbeddedGraph(graph)
-    const onClear = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
-
-    for (const layout of [onEmpty, onClear]) {
-      expect(layout.c2.x - layout.c1.x).toBe(300 + 120) // one rank: NODE_WIDTH + RANK_GAP
-      expect(layout.c3.x).toBe(layout.c2.x) // c2 and c3 share rank 1
-      expect(layout.c4.x - layout.c2.x).toBe(300 + 120) // rank 2
-      expect(layout.c3.y - layout.c2.y).toBe(340) // SIBLING_PITCH between same-rank siblings
-      expect(layout.c1.y).toBe(layout.c2.y) // rank-0 and first rank-1 row share the top row
-    }
-    // Only the shared anchor differs: empty baseX = 420; clear baseX = 640 + 420 = 1060.
-    expect(onClear.c1.x - onEmpty.c1.x).toBe(640)
+    const { result } = renderHook(() => useEmbedWorkflow())
+    // 'orphan' has no source position (the source never positioned it).
+    result.current.insertEmbeddedGraph(
+      makeResult(['s1', 's2', 'orphan'], [], { s1: { x: 0, y: 0 }, s2: { x: 0, y: 200 } })
+    )
+    const placed = updateNodePositions.mock.calls[0][0] as Record<string, { x: number; y: number }>
+    expect(Object.keys(placed).sort()).toEqual(['orphan', 's1', 's2'])
+    const lowestPositionedY = Math.max(placed.s1.y, placed.s2.y)
+    expect(placed.orphan.y).toBeGreaterThan(lowestPositionedY)
+    expect(placed.orphan.x).toBeGreaterThan(0)
   })
 })

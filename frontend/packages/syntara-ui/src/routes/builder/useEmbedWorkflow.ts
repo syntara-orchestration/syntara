@@ -13,94 +13,64 @@ import { useCallback } from 'react'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { useWorkflowStoreActions } from '../../stores/workflowStoreSelectors'
 
-import type { EdgeConnection } from './types/edge'
 import type { CopyWorkflowGraphResult } from './utils/embed/copyWorkflowGraph'
 
-/** Card width (px) for the pre-render layout math; mirrors the builder's default node width. */
+/** Card width (px); mirrors the builder's default node width, used only to clear existing nodes. */
 const NODE_WIDTH = 300
-/** Horizontal gap between consecutive ranks; mirrors the dagre engine's ranksep. */
-const RANK_GAP = 120
-/**
- * Vertical pitch between stacked same-rank siblings. Card height varies and is unmeasured
- * pre-render, so this assumes an expanded card (header + parameters) plus a gap, erring
- * toward separation rather than overlap; the canvas "Reset layout" later tightens the
- * spacing using the real measured heights.
- */
-const SIBLING_PITCH = 340
 /** Gap between the farthest-right existing node and the embedded block. */
 const PLACEMENT_GAP = 120
+/** Vertical pitch for a copied node the source never positioned (rare; keeps it from stacking). */
+const FALLBACK_PITCH = 340
 
 /**
- * Rank each copied node by its longest path from a root, so a copied pipeline reads left to
- * right as a pipeline. Self-loops are ignored, and any node left unranked by a cycle (or with
- * no internal edges) falls back to rank 0 rather than being dropped.
+ * Place the copied block so it reproduces the SOURCE workflow's exact relative layout — the same
+ * coordinates the steps had in the parent — translated as one rigid block to sit clear of the
+ * existing nodes (to the right, top-aligned) and off the (0,0) "unplaced" sentinel.
+ *
+ * Preserving the source coordinates (rather than re-laying the block out) is deliberate: the
+ * embedded copy should look exactly like the steps did in the parent, including a condition's
+ * branches and any manual arrangement. Every node is shifted by the same (dx, dy), so relative
+ * distances — and therefore the whole shape — are untouched. A copied node the source never
+ * positioned is stacked below the block so it stays visible and never overlaps the rest.
  */
-function rankCopiedNodes(copiedIds: string[], edges: EdgeConnection[]): Map<string, number> {
-  const ids = new Set(copiedIds)
-  const children = new Map<string, string[]>()
-  const indegree = new Map<string, number>()
-  for (const id of copiedIds) {
-    children.set(id, [])
-    indegree.set(id, 0)
-  }
-  for (const e of edges) {
-    // Internal edges only; skip self-loops so a node never blocks its own ranking.
-    if (!ids.has(e.source) || !ids.has(e.target) || e.source === e.target) continue
-    children.get(e.source)?.push(e.target)
-    indegree.set(e.target, (indegree.get(e.target) ?? 0) + 1)
-  }
-
-  const rank = new Map<string, number>(copiedIds.map((id) => [id, 0]))
-  const remaining = new Map(indegree)
-  // Kahn's algorithm relaxing to the longest path; nodes stuck in a cycle keep rank 0.
-  const queue = copiedIds.filter((id) => (remaining.get(id) ?? 0) === 0)
-  while (queue.length > 0) {
-    const id = queue.shift() as string
-    for (const child of children.get(id) ?? []) {
-      rank.set(child, Math.max(rank.get(child) ?? 0, (rank.get(id) ?? 0) + 1))
-      const left = (remaining.get(child) ?? 0) - 1
-      remaining.set(child, left)
-      if (left === 0) queue.push(child)
-    }
-  }
-  return rank
-}
-
-/**
- * Lay the copied block out fresh as a left-to-right flow, placed clear of the existing nodes
- * (to the right, top-aligned). Source coordinates are intentionally ignored: a source saved
- * with collapsed or overlapping cards would otherwise reproduce that overlap in the copy. The
- * layout is deterministic and needs no measured widths, so it runs synchronously inside the
- * insert (one undo entry); the canvas "Reset layout" still applies the full dagre layout.
- */
-function autoLayoutClearOfExisting(
+function placePreservingSourceCoords(
   copiedIds: string[],
-  edges: EdgeConnection[],
+  sourcePositions: Record<string, { x: number; y: number }>,
   existing: Record<string, { x: number; y: number }>
 ): Record<string, { x: number; y: number }> {
   if (copiedIds.length === 0) return {}
 
-  const rank = rankCopiedNodes(copiedIds, edges)
-  const rowInRank = new Map<number, number>()
+  const positioned = copiedIds.filter((id) => sourcePositions[id])
+  const unpositioned = copiedIds.filter((id) => !sourcePositions[id])
+
   // Existing nodes not yet in nodePositions render at (0,0) — useNodePositioning's "unplaced"
-  // sentinel — so anchor the occupied set on the origin. This clears those unpositioned nodes
-  // AND guarantees the copied block never lands on (0,0) itself (baseX is always >= NODE_WIDTH +
-  // PLACEMENT_GAP), which useNodePositioning would otherwise yank to the viewport, splitting the block.
+  // sentinel — so anchor the occupied region on the origin too. This clears those unpositioned
+  // nodes AND guarantees the block never lands on (0,0) itself (baseX is always >= NODE_WIDTH +
+  // PLACEMENT_GAP > 0), which useNodePositioning would otherwise yank to the viewport.
   const existingVals = [...Object.values(existing), { x: 0, y: 0 }]
-  // Clear the full width of the farthest-right existing node, not just its origin point.
   const baseX = Math.max(...existingVals.map((p) => p.x)) + NODE_WIDTH + PLACEMENT_GAP
   const baseY = Math.min(...existingVals.map((p) => p.y))
 
+  // Normalize the source block to its own top-left, then translate it rigidly to (baseX, baseY) so
+  // relative distances (the parent's shape) are preserved exactly.
+  const srcMinX = positioned.length > 0 ? Math.min(...positioned.map((id) => sourcePositions[id].x)) : 0
+  const srcMinY = positioned.length > 0 ? Math.min(...positioned.map((id) => sourcePositions[id].y)) : 0
+
   const placed: Record<string, { x: number; y: number }> = {}
-  for (const id of copiedIds) {
-    const r = rank.get(id) ?? 0
-    const row = rowInRank.get(r) ?? 0
-    rowInRank.set(r, row + 1)
+  for (const id of positioned) {
     placed[id] = {
-      x: baseX + r * (NODE_WIDTH + RANK_GAP),
-      y: baseY + row * SIBLING_PITCH,
+      x: baseX + (sourcePositions[id].x - srcMinX),
+      y: baseY + (sourcePositions[id].y - srcMinY),
     }
   }
+
+  // Any node the source never positioned: stack it below the preserved block so it stays visible.
+  let blockMaxY = baseY
+  for (const p of Object.values(placed)) blockMaxY = Math.max(blockMaxY, p.y)
+  unpositioned.forEach((id, i) => {
+    placed[id] = { x: baseX, y: blockMaxY + (i + 1) * FALLBACK_PITCH }
+  })
+
   return placed
 }
 
@@ -117,10 +87,10 @@ export function useEmbedWorkflow() {
         activities: result.activities,
         edges: [...edges, ...result.edges],
       })
-      // Lay the copied block out fresh and place it clear of existing nodes, folded into the
-      // same undo entry so insert + placement are one undoable step.
+      // Preserve the source coordinates, shifted clear of existing nodes, folded into the same
+      // undo entry so insert + placement are one undoable step.
       const copiedIds = result.activities.map((a) => a.id)
-      const positions = autoLayoutClearOfExisting(copiedIds, result.edges, nodePositions)
+      const positions = placePreservingSourceCoords(copiedIds, result.positions, nodePositions)
       useWorkflowStore.getState().updateNodePositions(positions, { skipTracking: true })
     },
     [batchAddActivitiesAndEdges]
