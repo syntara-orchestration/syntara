@@ -4,6 +4,8 @@ import { SynTextField } from '../../../../components/forms/SynTextField'
 import { useIsVersionView } from '../../VersionViewContext'
 
 import styles from './ActivityNameField.module.css'
+import { StepEditorInlineTitleField } from './StepEditorInlineTitleField'
+import { useStepEditorHeaderLayout } from './useStepEditorHeaderLayout'
 
 type ActivityNameFieldProps<T extends FieldValues & { name?: string }> = {
   fieldId: string
@@ -26,7 +28,16 @@ export function ActivityNameField<T extends FieldValues & { name?: string }>({
   control,
 }: ActivityNameFieldProps<T>) {
   const isVersionView = useIsVersionView()
+  const headerLayout = useStepEditorHeaderLayout()
   const label = ariaLabel ?? placeholder
+
+  if (headerLayout === 'qol' && hideFormGroupLabel && !isVersionView) {
+    return (
+      <div className={styles.rootQol}>
+        <StepEditorInlineTitleField control={control} fieldId={fieldId} placeholder={placeholder} ariaLabel={label} />
+      </div>
+    )
+  }
 
   return (
     <div className={styles.root}>

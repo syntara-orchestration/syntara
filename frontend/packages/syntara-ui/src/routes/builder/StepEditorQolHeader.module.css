@@ -1,0 +1,85 @@
+.root {
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.inner {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--md);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.workflowSegment,
+.titleSegment {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.workflowSegment {
+  flex: 1 1 0;
+  max-width: 42%;
+}
+
+.titleSegment {
+  flex: 1 1 0;
+  max-width: 58%;
+}
+
+.divider {
+  align-self: stretch;
+  flex-shrink: 0;
+}
+
+.workflowLabel {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.workflowName,
+.readOnlyTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.readOnlyTitle {
+  margin: 0;
+}
+
+@container (max-width: 36rem) {
+  .inner {
+    flex-wrap: wrap;
+    row-gap: var(--pf-t--global--spacer--sm);
+  }
+
+  .workflowSegment,
+  .titleSegment {
+    flex: 1 1 100%;
+    padding: var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--sm);
+    border-radius: var(--pf-t--global--border--radius--pill);
+    background-color: var(--pf-t--global--background--color--secondary--default);
+  }
+
+  .divider {
+    display: none;
+  }
+}
+
+@container (max-width: 22rem) {
+  .inner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

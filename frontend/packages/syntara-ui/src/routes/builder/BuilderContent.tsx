@@ -855,6 +855,7 @@ export function BuilderContent(props: BuilderContentProps) {
                       validationErrors={state.validationErrors}
                       onFormDefinitionCommitted={handleFormDefinitionCommitted}
                       canEdit={builderPermissions.canEdit}
+                      workflowDisplayName={workflowName}
                     />
                   </StepEditorAutoSubmitContext.Provider>
                 </Flex>

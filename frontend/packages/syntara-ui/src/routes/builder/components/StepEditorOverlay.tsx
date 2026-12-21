@@ -33,6 +33,7 @@ type StepEditorOverlayProps = {
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
   canEdit?: boolean
+  workflowDisplayName?: string
 }
 
 export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEditorOverlayProps) {
@@ -58,6 +59,7 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     validationErrors,
     onFormDefinitionCommitted,
     canEdit = true,
+    workflowDisplayName,
   } = props
 
   const isPanelReadOnly = isVersionView || !canEdit
@@ -107,6 +109,7 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
             onStepAdded={onStepAdded}
             validationErrors={validationErrors}
             onFormDefinitionCommitted={onFormDefinitionCommitted}
+            workflowDisplayName={workflowDisplayName}
           />
         </VersionViewProvider>
       </FlexItem>

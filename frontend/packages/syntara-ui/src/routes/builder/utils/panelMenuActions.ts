@@ -7,6 +7,7 @@ type MenuActions = ReturnType<typeof useStepMenuActions>
 
 type BuildPanelMenuActionsOptions = {
   onClose: () => void
+  readOnly?: boolean
   resetViewAction?: StepMenuAction
 }
 
@@ -14,13 +15,17 @@ export function buildPanelMenuActions(
   mode: 'add' | 'edit',
   node: Node<NodeType['data']> | undefined,
   menuActions: MenuActions,
-  { onClose, resetViewAction }: BuildPanelMenuActionsOptions
+  { onClose, readOnly, resetViewAction }: BuildPanelMenuActionsOptions
 ) {
   if (mode === 'add') {
     return resetViewAction ? [resetViewAction] : []
   }
 
   if (!node) return []
+
+  if (readOnly) {
+    return resetViewAction ? [resetViewAction] : []
+  }
 
   const actions = menuActions
     .filter((action) => action.id !== 'view-details')
