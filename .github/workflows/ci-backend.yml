@@ -449,6 +449,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # TestOasdiffIntegration exercises the real oasdiff binary and is skipped
+      # when it is missing; install it so those tests run in CI.
+      - name: Install oasdiff
+        run: ./scripts/openapi/install-oasdiff.sh
+        working-directory: backend
+
       - name: Run unit tests with coverage
         run: make test-unit-coverage
         working-directory: backend
@@ -785,8 +791,8 @@ jobs:
       - name: Run E2E tests (excluding global revocation)
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
-          timeout_minutes: 30
-          max_attempts: 3
+          timeout_minutes: 60
+          max_attempts: 2
           retry_wait_seconds: 30
           command: cd backend && make test-e2e
         env:

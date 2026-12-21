@@ -848,10 +848,13 @@ jobs:
           CURRENTS_RECORD_KEY: ${{ (github.event_name == 'schedule' || inputs.enable_currents) && secrets.CURRENTS_RECORD_KEY || '' }}
           CURRENTS_API_KEY: ${{ (github.event_name == 'schedule' || inputs.enable_currents) && secrets.CURRENTS_API_KEY || '' }}
         run: |
+          # The Playwright config gates retries, worker count and reporter on the CI
+          # env var; export it into the container so the suite runs with CI settings.
           podman run --rm \
             --network host \
             -v "$PWD/frontend:/work:z" \
             -w /work/packages/syntara-ui \
+            -e CI=true \
             -e SYNTARA_E2E_SKIP_WEB_SERVER=1 \
             -e SYNTARA_E2E_BASE_URL=http://localhost:8080 \
             -e SYNTARA_E2E_PASSWORD="${E2E_PASSWORD}" \

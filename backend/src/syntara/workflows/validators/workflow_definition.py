@@ -13,6 +13,7 @@ from functools import lru_cache
 from typing import Any
 
 import jsonschema
+import structlog
 from pydantic import BaseModel, ValidationError
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
@@ -38,11 +39,85 @@ from syntara.workflows.models.validation_finding import (
 )
 from syntara.workflows.validators.template_expressions import check_template_expressions
 
+logger = structlog.stdlib.get_logger(__name__)
+
 _SCHEMA_DIR = SCHEMA_DIR / "workflows" / "v2"
 _BASE_URI = "https://automation.example.com/schemas/workflows/v2/"
 _FEEDBACK_PORTS: frozenset[str] = frozenset({"iterate"})
 _PARAMETERS_PATH_PREFIX = "parameters."
 _FORM_FIELD_TYPE_LOCATION_PARTS = 3
+
+
+def has_empty_tool_selection(workflow_definition: dict[str, Any]) -> bool:
+    """Report whether any agentic node is stuck at SELECTED with no tools.
+
+    Non-mutating companion to :func:`canonicalize_empty_tool_selections` so
+    callers can cheaply check whether the healing rewrite would change
+    anything before copying the definition to heal it.
+    """
+    nodes = workflow_definition.get("nodes")
+    if not isinstance(nodes, list):
+        return False
+
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("type") != NodeType.AGENTIC:
+            continue
+        params = node.get("parameters")
+        if not isinstance(params, dict):
+            continue
+        if params.get("tool_selection_strategy") == "SELECTED" and not params.get("tool_selections"):
+            return True
+
+    return False
+
+
+def canonicalize_empty_tool_selections(workflow_definition: dict[str, Any]) -> None:
+    """Rewrite agentic nodes stuck at SELECTED with no tools to the canonical NONE form.
+
+    A Task Agent node can end up with ``tool_selection_strategy: "SELECTED"`` and a
+    missing or empty ``tool_selections`` list — most commonly because no MCP tools
+    were available to pick when the strategy was set. That shape fails the agentic
+    node's JSON Schema (``tool_selections`` is required and non-empty when strategy
+    is SELECTED) and is rejected again at execution time, even though "no tools
+    selected" is otherwise a valid, supported configuration under NONE.
+
+    This is a purely syntactic pre-pass — no database lookups — so it must run
+    *before* ``WorkflowValidator.collect_findings`` and before any version record is
+    committed, on every save path. It intentionally does not touch non-empty
+    ``tool_selections`` (that's ``_clean_unavailable_tool_selections``'s job: a
+    DB-driven check for deleted/disabled tool IDs). Template expressions
+    (``${...}``) are naturally left for schema validation to reject: they never
+    compare equal to the literal ``"SELECTED"``.
+
+    Mutates ``workflow_definition`` in place, matching the mutation style of
+    ``_clean_unavailable_tool_selections``.
+    """
+    nodes = workflow_definition.get("nodes")
+    if not isinstance(nodes, list):
+        return
+
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("type") != NodeType.AGENTIC:
+            continue
+        params = node.get("parameters")
+        if not isinstance(params, dict):
+            continue
+
+        strategy = params.get("tool_selection_strategy")
+        if strategy != "SELECTED":
+            continue
+
+        if params.get("tool_selections"):
+            continue
+
+        params["tool_selection_strategy"] = "NONE"
+        params.pop("tool_selections", None)
+
+        logger.info(
+            "Canonicalized empty SELECTED tool strategy to NONE",
+            node_id=node.get("id"),
+            reason="empty_tool_selections_canonicalized",
+        )
 
 
 def _retrieve_schema(uri: str) -> Resource:

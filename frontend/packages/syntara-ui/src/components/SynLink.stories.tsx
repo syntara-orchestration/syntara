@@ -15,6 +15,7 @@ type SynLinkStoryArgs = {
   children: string
   className?: string
   preload?: 'intent' | 'render' | 'viewport' | false
+  isInline?: boolean
 }
 
 const meta: Meta<SynLinkStoryArgs> = {
@@ -29,7 +30,7 @@ const meta: Meta<SynLinkStoryArgs> = {
     docs: {
       description: {
         component:
-          'A PatternFly-styled TanStack Router link that preserves right-click, cmd-click, and middle-click semantics. TanStack link options such as route parameters and preloading pass through. The asMenuItem option renders the router anchor directly so PatternFly can apply menu item styles and keyboard behavior to it.',
+          'A PatternFly-styled TanStack Router link that preserves right-click, cmd-click, and middle-click semantics. TanStack link options such as route parameters and preloading pass through. The asMenuItem option renders the router anchor directly so PatternFly can apply menu item styles and keyboard behavior to it. Defaults to `isInline` (dotted underline, text baseline) for links inside text; pass `isInline={false}` for link buttons placed alongside other buttons (for example a form footer Cancel).',
       },
     },
   },
@@ -51,6 +52,15 @@ export const WithCustomClassName: Story = {
     to: '/workflows',
     children: 'Styled link',
     className: 'pf-v6-u-font-weight-bold',
+  },
+}
+
+export const FooterLinkButton: Story = {
+  name: 'Footer link button (non-inline)',
+  args: {
+    to: '/workflows',
+    children: 'Cancel',
+    isInline: false,
   },
 }
 

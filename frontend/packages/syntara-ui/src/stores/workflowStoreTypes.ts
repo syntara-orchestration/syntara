@@ -159,12 +159,6 @@ export type WorkflowStore = {
    * NOT partialized — temporal does not track this.
    */
   _preserveHistoryOnLayout: boolean
-  /**
-   * Whether nodePositions represent user intent (drag, API load, import)
-   * and should be serialized into the workflow definition on save/export.
-   * false when positions are only auto-layout computed or were cleared.
-   */
-  _positionsUserModified: boolean
   isDirty: boolean // Tracks whether changes have been made since last save/load
   _undoBaselineMatchesSave: boolean // true when temporal baseline (pastStates=0) is the saved state
   _nonTemporalDirty: boolean // true when markDirty() was called for changes not tracked by undo

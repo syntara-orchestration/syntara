@@ -927,6 +927,11 @@ class TestOidcCallback:
             patch("syntara.auth.router._get_token_service", return_value=mock_token_service),
             patch("syntara.auth.router.create_session_store", _patch_session_store(mock_store)),
             patch("syntara.auth.router.get_settings", return_value=mock_settings),
+            patch(
+                "syntara.auth.router.get_database_time",
+                new_callable=AsyncMock,
+                return_value=datetime.now(UTC),
+            ),
             patch("syntara.auth.router.sync_idp_groups", new_callable=AsyncMock, return_value=True),
             pytest.raises(SessionStoreUnavailableError),
         ):
