@@ -26,6 +26,8 @@ import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { SynSelect } from '../../../components/SynSelect'
+import { permissionTooltip } from '../../../hooks/permissionUtils'
+import { useCanI } from '../../../hooks/useCanI'
 import { detachPromise } from '../../../utils/detachPromise'
 import {
   useExecutionTargetPermissions,
@@ -37,7 +39,7 @@ import { useIsVersionView } from '../VersionViewContext'
 import type { ActionFormValues } from './actionFormSchema'
 import { stepHelp } from './shared/stepFieldHelp'
 import stepFormStyles from './shared/stepFormStyles.module.css'
-import { useAllEnabledExecutionTargets, type ExecutionTargetRead } from './useAllEnabledExecutionTargets'
+import { useAllEnabledExecutionTargets, type ExecutionTargetOption } from './useAllEnabledExecutionTargets'
 
 const AFFINITY_OPTIONS: Array<{ value: ScriptAffinity; label: string; description: string }> = [
   {
@@ -86,7 +88,7 @@ type AffinitySelectProps = Readonly<{
   value: ScriptAffinity
   onChange: (value: ScriptAffinity) => void
   isDisabled?: boolean
-  /** Safe-false: only true after can_i confirms execution_target:read. */
+  /** Safe-false: only true after can_i confirms workflow:create. */
   canSelectRequiredTarget: boolean
   requiredTargetAccessMessage: string
 }>
@@ -196,7 +198,7 @@ export const CLEAR_UNAVAILABLE_TARGET_LABEL = 'Clear unavailable target'
 type ExecutionTargetSelectProps = Readonly<{
   value: string
   onChange: (value: string) => void
-  targets: ExecutionTargetRead[]
+  targets: ExecutionTargetOption[]
   isLoading: boolean
   isUnavailable: boolean
   isDisabled?: boolean
@@ -309,7 +311,7 @@ function UnavailableTargetWarning({ isDisabled, onClear }: Readonly<{ isDisabled
 }
 
 /**
- * Mounted only when Affinity is Required target and the user can read targets,
+ * Mounted only when Affinity is Required target and the user can author workflows,
  * so the list query does not run on the default None path or without permission.
  */
 function RequiredTargetFields({ isDisabled, canConfigure }: Readonly<{ isDisabled: boolean; canConfigure: boolean }>) {
@@ -391,17 +393,20 @@ export function ScriptExecutionTab() {
   const { setValue } = useFormContext<ActionFormValues>()
   const isVersionView = useIsVersionView()
   const permissions: ExecutionTargetPermissions = useExecutionTargetPermissions()
-  const canSelectRequiredTarget = permissions.canRead
-  const requiredTargetAccessMessage = permissions.tooltips.read
+  const { allowed: canCreateWorkflow, isChecking: isCheckingWorkflowCreate } = useCanI('create', 'workflow', {
+    checkAnyProject: true,
+  })
+  const canSelectRequiredTarget = canCreateWorkflow
+  const requiredTargetAccessMessage = permissionTooltip('create a workflow', 'workflow:create')
   const watchedAffinity = useWatch<ActionFormValues, 'affinity'>({ name: 'affinity' })
   const affinity = toScriptAffinity(watchedAffinity)
   const showRequiredTarget = affinity === ScriptAffinityEnum.REQUIRED_TARGET
 
   let requiredTargetContent: React.ReactNode = null
   if (showRequiredTarget) {
-    if (permissions.isLoading) {
+    if (isCheckingWorkflowCreate) {
       requiredTargetContent = <Spinner size="md" aria-label="Checking execution target permissions" />
-    } else if (permissions.canRead) {
+    } else if (canCreateWorkflow) {
       requiredTargetContent = <RequiredTargetFields isDisabled={isVersionView} canConfigure={permissions.canCreate} />
     } else {
       requiredTargetContent = <RequiredTargetAccessDenied message={requiredTargetAccessMessage} />
@@ -431,7 +436,7 @@ export function ScriptExecutionTab() {
                   setValue('execution_target_id', undefined)
                 }
               }}
-              isDisabled={isVersionView || permissions.isLoading}
+              isDisabled={isVersionView || isCheckingWorkflowCreate}
               canSelectRequiredTarget={canSelectRequiredTarget}
               requiredTargetAccessMessage={requiredTargetAccessMessage}
             />

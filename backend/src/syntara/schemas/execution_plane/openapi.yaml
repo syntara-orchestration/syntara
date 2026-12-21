@@ -421,6 +421,53 @@ paths:
       x-app-permission:
         resource: execution_target
         action: read
+  /api/execution_plane/v1/execution_target_options:
+    get:
+      tags:
+        - Execution Plane
+      summary: List execution target options
+      description: Return only the fields needed to select an enabled execution target while authoring a workflow. The endpoint is available to users with workflow:create in any project because targets are global. It does not accept filters and always sorts by name.
+      operationId: list_execution_target_options
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 100
+            exclusiveMinimum: 0
+            default: 100
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcesResponse_ExecutionTargetOption_'
+        '502':
+          description: Invalid Execution Plane response
+        '503':
+          description: Execution Plane unavailable
+        '422':
+          description: Validation Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-app-permission:
+        resource: workflow
+        action: create
   /api/execution_plane/v1/work_items:
     get:
       tags:
@@ -641,6 +688,25 @@ components:
         - healthy
       title: ExecutionTargetHealthResult
       description: Shallow view of an EP on-demand target health probe.
+    ExecutionTargetOption:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        is_default:
+          type: boolean
+          title: Is Default
+      type: object
+      required:
+        - id
+        - name
+        - is_default
+      title: ExecutionTargetOption
+      description: Minimal target data needed to pin a workflow step to a target.
     ExecutionTargetRead:
       properties:
         id:
@@ -847,6 +913,32 @@ components:
       type: object
       title: RHELPlacement
       description: Placeholder for RHEL-specific execution-target metadata.
+    ResourcesResponse_ExecutionTargetOption_:
+      properties:
+        resources:
+          items:
+            $ref: '#/components/schemas/ExecutionTargetOption'
+          type: array
+          title: Resources
+        next:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Next
+        prev:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Prev
+        total:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Total
+      type: object
+      required:
+        - resources
+      title: ResourcesResponse[ExecutionTargetOption]
     ResourcesResponse_ExecutionTargetRead_:
       properties:
         resources:

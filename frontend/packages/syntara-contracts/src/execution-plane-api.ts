@@ -96,6 +96,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/execution_plane/v1/execution_target_options': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List execution target options
+     * @description Return only the fields needed to select an enabled execution target while authoring a workflow. The endpoint is available to users with workflow:create in any project because targets are global. It does not accept filters and always sorts by name.
+     */
+    get: operations['list_execution_target_options']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/execution_plane/v1/work_items': {
     parameters: {
       query?: never
@@ -185,6 +205,21 @@ export interface components {
        * @default false
        */
       skipped?: boolean
+    }
+    /**
+     * ExecutionTargetOption
+     * @description Minimal target data needed to pin a workflow step to a target.
+     */
+    ExecutionTargetOption: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Name */
+      name: string
+      /** Is Default */
+      is_default: boolean
     }
     /**
      * ExecutionTargetRead
@@ -365,6 +400,17 @@ export interface components {
        * @enum {string}
        */
       type: 'rhel'
+    }
+    /** ResourcesResponse[ExecutionTargetOption] */
+    ResourcesResponse_ExecutionTargetOption_: {
+      /** Resources */
+      resources: components['schemas']['ExecutionTargetOption'][]
+      /** Next */
+      next?: string | null
+      /** Prev */
+      prev?: string | null
+      /** Total */
+      total?: number | null
     }
     /** ResourcesResponse[ExecutionTargetRead] */
     ResourcesResponse_ExecutionTargetRead_: {
@@ -912,6 +958,52 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['HTTPValidationError']
+        }
+      }
+      /** @description Invalid Execution Plane response */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Execution Plane unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  list_execution_target_options: {
+    parameters: {
+      query?: {
+        limit?: number
+        cursor?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourcesResponse_ExecutionTargetOption_']
+        }
       }
       /** @description Validation Error */
       422: {

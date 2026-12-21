@@ -450,6 +450,72 @@ class PermissionChecker:
             raise AuthorizationDeniedError(msg)
 
 
+class AnyProjectPermissionChecker:
+    """FastAPI dependency that allows an action when the user has it in any project.
+
+    This supports list endpoints for global resources whose callers need a
+    project-scoped authoring permission but whose resource inventory is global.
+    An empty project context is never treated as a wildcard by itself.
+    """
+
+    def __init__(self, resource_type: str, action: str) -> None:
+        """Initialize the permission requirement."""
+        self.resource_type = resource_type
+        self.action = action
+
+    async def __call__(
+        self,
+        request: Request,
+        current_user: User = Depends(get_current_user),  # noqa: B008
+        db: AsyncSession = Depends(get_db),  # noqa: B008
+    ) -> None:
+        """Authorize the current user for the configured action in any project."""
+        if getattr(request.state, "is_cert_authenticated", False):
+            return
+
+        start = time.perf_counter()
+        evaluator = get_authz_evaluator(request)
+        allowed_projects = await resolve_allowed_projects(
+            db=db,
+            evaluator=evaluator,
+            user_id=current_user.id,
+            resource_type=self.resource_type,
+            action=self.action,
+            user_labels=current_user.labels,
+            user_metadata=current_user.authz_metadata,
+        )
+        allowed = allowed_projects.all_projects or bool(allowed_projects.project_ids)
+        _record_authz_duration(start, self.resource_type, self.action)
+
+        if allowed:
+            return
+
+        from syntara.audit.dispatcher import AuditEventDispatcher  # noqa: PLC0415
+        from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent  # noqa: PLC0415
+
+        AuditEventDispatcher.dispatch(
+            AuthorizationDeniedEvent(
+                user_id=current_user.id,
+                username=current_user.username,
+                resource_id="",
+                resource_type=self.resource_type,
+                resource_name="",
+                action=self.action,
+                denied_by="",
+                principal_type=current_user.__dict__.get("__principal_type__"),
+            )
+        )
+        logger.info(
+            "Authorization denied",
+            user_id=str(current_user.id),
+            resource_type=self.resource_type,
+            action=self.action,
+            denied_by="",
+        )
+        msg = f"Not authorized to perform {self.action} on {self.resource_type}"
+        raise AuthorizationDeniedError(msg)
+
+
 class ProjectScopeFilter:
     """FastAPI dependency that resolves which projects a user can access.
 

@@ -222,7 +222,12 @@ def build_resource_actions(app: FastAPI) -> dict[str, list[str]]:
     (via ``_set_registry``) and returned so the caller can also store it
     on ``app.state``.
     """
-    from syntara.authz.dependencies import PermissionChecker, ProjectScopeFilter, VisibilityFilter  # noqa: PLC0415
+    from syntara.authz.dependencies import (  # noqa: PLC0415
+        AnyProjectPermissionChecker,
+        PermissionChecker,
+        ProjectScopeFilter,
+        VisibilityFilter,
+    )
     from syntara.authz.role_conventions import BUILTIN_POLICIES  # noqa: PLC0415
     from syntara.core.router_discovery import iter_api_routes  # noqa: PLC0415
 
@@ -232,7 +237,10 @@ def build_resource_actions(app: FastAPI) -> dict[str, list[str]]:
     for route in iter_api_routes(app):
         for dep in _iter_route_deps(route):
             inner = _get_dep_instance(dep)
-            if isinstance(inner, (PermissionChecker, ProjectScopeFilter, VisibilityFilter)):
+            if isinstance(
+                inner,
+                (AnyProjectPermissionChecker, PermissionChecker, ProjectScopeFilter, VisibilityFilter),
+            ):
                 pairs.add((inner.resource_type, inner.action))
             if isinstance(inner, PermissionChecker) and (
                 inner.project_param

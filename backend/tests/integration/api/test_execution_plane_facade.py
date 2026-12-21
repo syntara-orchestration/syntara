@@ -787,6 +787,86 @@ async def test_project_grant_cannot_unlock_global_ep_inventory(
     assert not ep_inventory.calls
 
 
+async def _create_project_workflow_author(
+    test_db_session: AsyncSession,
+    user_factory: Callable[..., Awaitable[User]],
+) -> User:
+    """Create a user with workflow:create in one project."""
+    user = await user_factory(group_names=[])
+    project = Project(name=f"ep-project-{uuid4()}")
+    test_db_session.add(project)
+    await test_db_session.flush()
+    policy = Policy(
+        name=f"ep-policy-{uuid4()}",
+        project_id=project.id,
+        scope="project",
+        statements=[{"effect": "allow", "actions": ["workflow:create"], "scope": "project"}],
+    )
+    role = Role(name=f"ep-role-{uuid4()}", project_id=project.id, scope="project", policy_names=[policy.name])
+    test_db_session.add_all([policy, role])
+    await test_db_session.flush()
+    test_db_session.add(RoleAssignment(principal_id=user.id, role_name=role.name, project_id=project.id))
+    await test_db_session.commit()
+    return user
+
+
+async def test_project_workflow_author_lists_minimal_target_options(
+    auth_client: AsyncClient,
+    test_db_session: AsyncSession,
+    user_factory: Callable[..., Awaitable[User]],
+    auth_as: Callable[[User], None],
+    ep_inventory: respx.MockRouter,
+) -> None:
+    """A project workflow author receives only target-selection fields."""
+    user = await _create_project_workflow_author(test_db_session, user_factory)
+    auth_as(user)
+
+    response = await auth_client.get(f"{_PREFIX}/execution_target_options")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "resources": [{"id": _TARGET_1["id"], "name": _TARGET_1["name"], "is_default": _TARGET_1["is_default"]}],
+        "next": None,
+        "prev": None,
+        "total": None,
+    }
+    request = ep_inventory.calls.last.request
+    assert dict(request.url.params) == {"enabled": "true", "limit": "100", "sort": "name"}
+
+
+async def test_workflow_author_cannot_override_target_option_filters(
+    auth_client: AsyncClient,
+    test_db_session: AsyncSession,
+    user_factory: Callable[..., Awaitable[User]],
+    auth_as: Callable[[User], None],
+    ep_inventory: respx.MockRouter,
+) -> None:
+    """Unsupported filters are rejected before EP is contacted."""
+    user = await _create_project_workflow_author(test_db_session, user_factory)
+    auth_as(user)
+
+    response = await auth_client.get(f"{_PREFIX}/execution_target_options", params={"labels[env]": "prod"})
+
+    assert response.status_code == 422, response.text
+    assert not ep_inventory.calls
+
+
+async def test_target_options_require_workflow_authoring(
+    auth_client: AsyncClient,
+    user_factory: Callable[..., Awaitable[User]],
+    auth_as: Callable[[User], None],
+    ep_inventory: respx.MockRouter,
+) -> None:
+    """A user without workflow:create cannot retrieve target options."""
+    user = await user_factory(group_names=[])
+    auth_as(user)
+
+    response = await auth_client.get(f"{_PREFIX}/execution_target_options")
+
+    assert response.status_code == 403, response.text
+    assert not ep_inventory.calls
+
+
 async def test_group_role_grant_and_revocation(
     auth_client: AsyncClient,
     test_db_session: AsyncSession,

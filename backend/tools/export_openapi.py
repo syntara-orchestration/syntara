@@ -35,12 +35,17 @@ from syntara.metrics.internal_api import (
 
 def _extract_route_permission(route: object) -> dict[str, object] | None:
     """Extract x-app-permission dict from a route's dependencies, or None."""
-    from syntara.authz.dependencies import PermissionChecker, ProjectScopeFilter, VisibilityFilter
+    from syntara.authz.dependencies import (
+        AnyProjectPermissionChecker,
+        PermissionChecker,
+        ProjectScopeFilter,
+        VisibilityFilter,
+    )
     from syntara.authz.resource_actions import _get_dep_instance, _iter_route_deps
 
     for dep in _iter_route_deps(route):
         inner = _get_dep_instance(dep)
-        if isinstance(inner, (PermissionChecker, ProjectScopeFilter, VisibilityFilter)):
+        if isinstance(inner, (AnyProjectPermissionChecker, PermissionChecker, ProjectScopeFilter, VisibilityFilter)):
             return {"resource": inner.resource_type, "action": inner.action}
     return None
 
