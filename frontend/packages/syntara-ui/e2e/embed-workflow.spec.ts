@@ -93,10 +93,14 @@ test.describe('Embed published workflow', () => {
 
       // Pick the published source.
       await dialog.getByRole('button', { name: 'Select a published workflow' }).click()
-      // The select menu renders inline within the dialog (SynSelect popperProps
-      // appendTo: 'inline'), so its options are in the dialog's accessibility tree and the
-      // role-based locator scopes cleanly to the dialog.
-      await dialog.getByRole('option', { name: new RegExp(sourceName) }).click()
+      // The picker uses SynSelect's overflow-safe default (no inline pin), so the menu renders
+      // in a body-level popper that stays scrollable and is never clipped by the small modal
+      // (DEF-002). Because the menu is portaled to the document body, its options live outside
+      // the dialog subtree, so scope the option to the app and assert it is actually reachable
+      // before clicking.
+      const sourceOption = app.getByRole('option', { name: new RegExp(sourceName) })
+      await expect(sourceOption).toBeVisible()
+      await sourceOption.click()
 
       // Preview: the copy summary plus the sub-workflow reference note (the source has a
       // sub_workflow step, so the copy keeps calling the same child workflow). The trigger
