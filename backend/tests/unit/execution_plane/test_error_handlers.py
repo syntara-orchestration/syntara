@@ -12,11 +12,15 @@ from syntara.execution_plane.error_handlers import (
     execution_plane_deletion_invalid_response_handler,
     execution_plane_deletion_rejected_handler,
     execution_plane_deletion_unavailable_handler,
+    execution_plane_invalid_response_handler,
+    execution_plane_unavailable_handler,
 )
 from syntara.execution_plane.exceptions import (
     ExecutionPlaneDeletionInvalidResponseError,
     ExecutionPlaneDeletionRejectedError,
     ExecutionPlaneDeletionUnavailableError,
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneUnavailableError,
 )
 
 
@@ -24,6 +28,24 @@ def _request() -> Mock:
     request = Mock(spec=Request)
     request.url = "https://api.example.com/projects/00000000-0000-0000-0000-000000000001"
     return request
+
+
+def test_unavailable_error_returns_retryable_service_problem() -> None:
+    response = execution_plane_unavailable_handler(_request(), ExecutionPlaneUnavailableError())
+
+    assert response.status_code == 503
+    data = json.loads(bytes(response.body).decode())
+    assert data["title"] == "Execution Plane Unavailable"
+    assert data["retryable"] is True
+
+
+def test_invalid_response_error_returns_provider_problem() -> None:
+    response = execution_plane_invalid_response_handler(_request(), ExecutionPlaneInvalidResponseError())
+
+    assert response.status_code == 502
+    data = json.loads(bytes(response.body).decode())
+    assert data["title"] == "Execution Plane Invalid Response"
+    assert data["retryable"] is False
 
 
 @pytest.mark.parametrize(

@@ -511,6 +511,12 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
                     raise SafeValueError(msg)
 
+    async def _validate_execution_target_references(self, workflow_definition: dict[str, Any]) -> None:
+        """Reject Execution Target references that Execution Plane cannot resolve."""
+        findings = await workflow_validator.collect_execution_target_findings(workflow_definition)
+        if findings:
+            raise SafeValueError(findings[0].message)
+
     async def _check_credential_use_permission(
         self,
         credential_ids: set[str],
@@ -702,6 +708,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         await self._validate_credential_project_scope(workflow_definition, project_id)
         await self._validate_credential_binding_recipes(workflow_definition)
+        await self._validate_execution_target_references(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
             self.session,
@@ -1288,6 +1295,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 previous_cred_ids = self._extract_credential_ids(previous_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
+            await self._validate_execution_target_references(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(
                 self.session,
@@ -1526,6 +1534,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 evaluator=self.opa_client,
                 previous_definition=previous_definition,
             )
+
+        await self._validate_execution_target_references(definition)
 
         await self._validate_publish_account_bindings(workflow, target_version)
 

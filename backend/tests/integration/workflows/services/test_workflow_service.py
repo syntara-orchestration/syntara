@@ -52,7 +52,7 @@ from syntara.workflows.models.webhook_trigger import WebhookTrigger
 from syntara.workflows.models.webhook_trigger_service_account import WebhookTriggerServiceAccount
 from syntara.workflows.services.workflow_service import WorkflowConvertResourceMixin, WorkflowService
 
-pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+pytestmark = pytest.mark.usefixtures("ensure_runtime_settings", "ep_deletion_acknowledged")
 
 
 def _valid_result() -> ValidationResult:
@@ -92,10 +92,11 @@ def _warnings_result(message: str = "Missing recommended field") -> ValidationRe
     )
 
 
-def _mock_validator_valid() -> MagicMock:
-    """Return a MagicMock for workflow_validator with collect_findings returning valid."""
+def _mock_validator_valid(result: ValidationResult | None = None) -> MagicMock:
+    """Return a mock workflow validator with the requested findings result."""
     mock = MagicMock()
-    mock.collect_findings.return_value = _valid_result()
+    mock.collect_findings.return_value = result or _valid_result()
+    mock.collect_execution_target_findings = AsyncMock(return_value=[])
     return mock
 
 
@@ -341,8 +342,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
         workflow_definition = self._create_workflow_definition()
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result("Invalid definition")
+        mock_val = _mock_validator_valid(_invalid_result("Invalid definition"))
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             workflow, _version, val_result = await service.create_workflow(
@@ -461,8 +461,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
         workflow_definition = self._create_workflow_definition()
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _warnings_result()
+        mock_val = _mock_validator_valid(_warnings_result())
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             workflow, _version, val_result = await service.create_workflow(
@@ -485,8 +484,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
         workflow_definition = self._create_workflow_definition()
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result()
+        mock_val = _mock_validator_valid(_invalid_result())
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             workflow, _version, val_result = await service.create_workflow(
@@ -786,8 +784,7 @@ class TestWorkflowServiceCreateVersion(TestWorkflowServiceBase):
 
         invalid_definition = self._create_workflow_definition(description="invalid update")  # type: ignore[arg-type]
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result("Invalid definition")
+        mock_val = _mock_validator_valid(_invalid_result("Invalid definition"))
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             version, val_result = await service.create_workflow_version(
@@ -1763,8 +1760,7 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
                 project_id=test_project_id,
             )
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result()
+        mock_val = _mock_validator_valid(_invalid_result())
 
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val),
@@ -1789,8 +1785,7 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
                 project_id=test_project_id,
             )
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _warnings_result()
+        mock_val = _mock_validator_valid(_warnings_result())
 
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val),
@@ -1828,8 +1823,7 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
             v3, _ = await service.create_workflow_version(workflow, v3_def, "update with issues")
         assert v3 is not None
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result()
+        mock_val = _mock_validator_valid(_invalid_result())
 
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val),

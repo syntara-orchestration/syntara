@@ -20,6 +20,7 @@ from referencing.jsonschema import DRAFT202012
 
 from syntara.core.constants import JsonbLimits
 from syntara.core.exceptions import SafeValueError
+from syntara.execution_plane.target_validation import validate_execution_targets_for_authoring
 from syntara.forms.exceptions import FormDefinitionError
 from syntara.forms.models.form_fields import FORM_FIELD_TYPES, OPTIONS_SOURCES
 from syntara.schemas import SCHEMA_DIR
@@ -1287,6 +1288,36 @@ class WorkflowValidator:
                 system_continue_on_failure=system_continue_on_failure,
             )
         )
+
+    async def collect_execution_target_findings(self, workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
+        """Return findings for Execution Target references that EP cannot resolve."""
+        try:
+            await validate_execution_targets_for_authoring(workflow_definition)
+        except SafeValueError as error:
+            return [
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.invalid_reference,
+                    message=str(error),
+                )
+            ]
+        return []
+
+    async def collect_findings_with_execution_targets(
+        self,
+        workflow_definition: dict[str, Any],
+        *,
+        system_continue_on_failure: bool = False,
+    ) -> ValidationResult:
+        """Run normal validation plus Execution Target reference validation."""
+        result = self.collect_findings(
+            workflow_definition,
+            system_continue_on_failure=system_continue_on_failure,
+        )
+        if not result.is_valid:
+            return result
+        target_findings = await self.collect_execution_target_findings(workflow_definition)
+        return ValidationResult.from_findings([*result.findings, *target_findings])
 
     def _validate_graph_structure(self, workflow_definition: dict[str, Any], node_ids: set[str]) -> None:
         edge_findings = _check_edge_references_findings(workflow_definition, node_ids)
