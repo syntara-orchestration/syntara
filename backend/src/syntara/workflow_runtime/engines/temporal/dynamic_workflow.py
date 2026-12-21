@@ -946,15 +946,22 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not active_node_ids:
             return
 
+        activity_ids = sorted(
+            {
+                activity_id
+                for node_id in active_node_ids
+                for activity_id in getattr(self, "_active_ep_activity_ids", {}).get(node_id, {node_id})
+            }
+        )
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
-                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
+                f"cancel-execution-plane:{','.join(activity_ids)}",
             )
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, active_node_ids, reason],
+                    args=[self.execution_id, activity_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
@@ -1595,6 +1602,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             args.extend(extra_args)
 
         retry_policy = resolve_retry_policy(node, self._runtime_settings)
+        if node_type == NodeType.HTTP_REQUEST and (
+            workflow.patched("http-ep-dispatch-v2")
+            or (
+                resolved_parameters.get("execution_profile") is not None
+                and workflow.patched("http-ep-request-retries-v1")
+            )
+        ):
+            args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
+            return await self._execute_http_ep_attempts(
+                node, resolved_activity_name, args, timeout_seconds, retry_policy
+            )
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the
         # beats are dropped and cancelling the workflow leaves a long-running
@@ -1616,6 +1634,55 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 heartbeat_timeout=heartbeat_timeout,
                 retry_policy=retry_policy,
             ),
+        )
+
+    async def _execute_http_ep_attempts(
+        self,
+        node: ActivityNode,
+        activity_name: str,
+        args: list[Any],
+        timeout_seconds: int,
+        policy: RetryPolicy | None,
+    ) -> dict[str, Any]:
+        """Schedule classified HTTP retries with distinct callback and work-item identities."""
+        policy = policy or RetryPolicy(maximum_attempts=1)
+        base_id = loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data)
+        delay = policy.initial_interval.total_seconds()
+        maximum_delay = (policy.maximum_interval or policy.initial_interval * 100).total_seconds()
+        attempt = 1
+        while True:
+            activity_id = base_id if attempt == 1 else f"__internal__http_retry_{attempt}::{base_id}"
+            activity_ids = getattr(self, "_active_ep_activity_ids", {})
+            self._active_ep_activity_ids = activity_ids
+            activity_ids.setdefault(node.id, set()).add(activity_id)
+            try:
+                return cast(
+                    "dict[str, Any]",
+                    await workflow.execute_activity(
+                        activity_name,
+                        args=args,
+                        activity_id=activity_id,
+                        start_to_close_timeout=timedelta(seconds=timeout_seconds),
+                        heartbeat_timeout=None,
+                        retry_policy=RetryPolicy(maximum_attempts=1),
+                    ),
+                )
+            except ActivityError as error:
+                if self._http_retry_exhausted(error.cause, attempt, policy):
+                    raise
+            await workflow.sleep(delay)
+            delay = min(delay * policy.backoff_coefficient, maximum_delay)
+            attempt += 1
+
+    @staticmethod
+    def _http_retry_exhausted(cause: BaseException | None, attempt: int, policy: RetryPolicy) -> bool:
+        """Whether a failed HTTP attempt must propagate instead of retrying."""
+        return (
+            not isinstance(cause, ApplicationError)
+            or cause.type != "HttpRequestTransientError"
+            or cause.non_retryable
+            or attempt >= max(1, policy.maximum_attempts)
+            or cause.type in (policy.non_retryable_error_types or [])
         )
 
     async def _execute_wait_node(
@@ -2290,6 +2357,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # For all other nodes: resolve everything (Tier 1)
         return self.resolver.resolve_dict(node.parameters)
 
+    @staticmethod
+    def _http_ep_holds_credentials(node: ActivityNode, resolved_parameters: dict[str, Any]) -> bool:
+        """Whether HTTP dispatch already routes credentials through EP bindings."""
+        if node.type != NodeType.HTTP_REQUEST:
+            return False
+        if workflow.patched("http-ep-dispatch-v2"):
+            return True
+        return resolved_parameters.get("execution_profile") is not None and workflow.patched(
+            "http-ep-bearer-credentials-v1"
+        )
+
     async def _resolve_and_inject_credentials(
         self,
         node: ActivityNode,
@@ -2300,6 +2378,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         If the node's parameters has a credential_id, calls the credential resolution
         activity to decrypt and inject resolved credentials into the parameters.
         """
+        if self._http_ep_holds_credentials(node, resolved_parameters):
+            return
+
         credential_id = resolved_parameters.get("credential_id")
         if not credential_id:
             return
@@ -2426,7 +2507,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
-    def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+    def _executor_extra_args(
+        self, node_type: str, node_id: str, resolved_parameters: dict[str, Any] | None = None
+    ) -> list[Any] | None:
         """Build activity arguments that depend on the executor node type."""
         if node_type == NodeType.AAP_JOB_TEMPLATE:
             # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
@@ -2437,6 +2520,26 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 # The AAP workflow activity also attributes audit events
                 # to the user who started the execution.
                 extra_args.append(self._created_by_user_id)
+            return extra_args
+        if node_type == NodeType.HTTP_REQUEST and (
+            workflow.patched("http-ep-dispatch-v2")
+            or (
+                (resolved_parameters or {}).get("execution_profile") is not None
+                and workflow.patched("http-ep-dispatch-v1")
+            )
+        ):
+            extra_args = [self.execution_id]
+            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-runtime-context-v1"):
+                extra_args.append(node_id)
+            self._active_ep_nodes.add(node_id)
+            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-cancellation-identity-v1"):
+                activity_ids = getattr(self, "_active_ep_activity_ids", {})
+                self._active_ep_activity_ids = activity_ids
+                activity_ids.setdefault(node_id, set()).add(
+                    loop_body_temporal_activity_id(
+                        node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
+                    )
+                )
             return extra_args
         if node_type in self._AAP_NODE_TYPES:
             return [self.execution_id, self._created_by_user_id]
@@ -2460,7 +2563,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         node_type = node.type
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
-            extra_args = self._executor_extra_args(node_type, node_id)
+            extra_args = self._executor_extra_args(node_type, node_id, resolved_parameters)
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
