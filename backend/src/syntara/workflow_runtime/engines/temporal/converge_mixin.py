@@ -105,9 +105,7 @@ class WorkflowConvergeMixin:
             for pred_id in graph.get_predecessors(current):
                 # Skip loop feedback edges that would create a cycle
                 outgoing = graph.get_outgoing_edges(pred_id)
-                is_feedback = any(
-                    edge.get("to") == current and edge.get("to_port") == "iterate" for edge in outgoing
-                )
+                is_feedback = any(edge.get("to") == current and edge.get("to_port") == "iterate" for edge in outgoing)
                 if is_feedback:
                     continue
                 queue.append(pred_id)
