@@ -7,6 +7,7 @@ These are used by V2 workflow activities for config validation.
 import json
 import re
 import uuid
+from collections.abc import Iterator
 from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, ClassVar, Literal
 from urllib.parse import urlparse
@@ -230,6 +231,13 @@ PORT_ROUTED_NODE_TYPES: frozenset[NodeType] = frozenset(
 #: Port-routed nodes that skip the branches they did not take. A loop is routed
 #: by port too, but its "iterate" and "complete" ports both run in turn.
 BRANCH_SKIPPING_NODE_TYPES: frozenset[NodeType] = PORT_ROUTED_NODE_TYPES - {NodeType.LOOP}
+
+
+def iter_workflow_triggers(definition: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """Yield trigger objects while leaving malformed entries for schema validation."""
+    triggers = definition.get("triggers")
+    if isinstance(triggers, list):
+        yield from (trigger for trigger in triggers if isinstance(trigger, dict))
 
 
 def resolve_trigger_node(

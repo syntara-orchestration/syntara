@@ -9,9 +9,11 @@ import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.authz.engine import AuthzResult
+from syntara.authz.engine import AuthzResult, clear_authz_cache
+from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.authz.models.project import Project
 from syntara.core.models import User
+from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.workflows.exceptions import WorkflowNotPublishedError, WorkflowPublishValidationError
 from syntara.workflows.models import Workflow
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationResult, ValidationSeverity
@@ -1691,3 +1693,188 @@ async def test_cycle_through_unreadable_transitive_child_is_not_disclosed_on_ver
         can_read_target_workflow=allow_all,
     )
     assert any("dependency cycle" in f.message.lower() and "entry_b" in f.message for f in allowed_findings)
+
+
+def _verify_webhook_sa_definition(service_account_id: str) -> dict[str, Any]:
+    """A well-formed webhook-trigger definition that binds one authorized service account."""
+    return {
+        "schema_version": "2.1.0",
+        "triggers": [
+            {
+                "id": "snow_trigger",
+                "type": "webhook_trigger",
+                "parameters": {
+                    "webhook_path": "verify-hook",
+                    "authorized_service_account_ids": [service_account_id],
+                },
+            }
+        ],
+        "nodes": [{"id": "node-1", "type": "task", "parameters": {}}],
+        "edges": [{"from": "snow_trigger", "to": "node-1"}],
+    }
+
+
+async def _create_global_service_account(session: AsyncSession, user: User) -> ServiceAccount:
+    account = ServiceAccount(
+        id=uuid4(),
+        name=f"sa-{uuid4().hex[:8]}",
+        client_id=f"nx_sa_{uuid4().hex[:16]}",
+        hashed_secret="$argon2id$v=19$m=65536,t=3,p=4$test",  # noqa: S106
+        project_id=None,
+        created_by=user.id,
+    )
+    session.add(account)
+    await session.flush()
+    return account
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("ensure_runtime_settings")
+async def test_builder_verify_requires_service_account_read_for_bound_accounts(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Verify enforces service-account read authorization on bound trigger accounts.
+
+    Regression guard: ``validate_workflow_for_builder`` must forward the caller identity and the
+    evaluator into reference validation. Without that, the service-account read check runs with no
+    identity and Verify raises for every bound account, even for a caller allowed to read it.
+    """
+    account = await _create_global_service_account(test_db_session, test_user)
+    definition = _verify_webhook_sa_definition(str(account.id))
+    workflow_id = uuid4()
+    test_db_session.add(
+        Workflow(
+            id=workflow_id,
+            name=f"verify-{workflow_id.hex[:8]}",
+            created_by=test_user.id,
+            project_id=test_project_id,
+        )
+    )
+    await test_db_session.flush()
+
+    allow_evaluator = MagicMock()
+    allow_evaluator.evaluate.return_value = {"allow": True}
+    authorized = WorkflowService(test_db_session, test_user, allow_evaluator)
+    # Authorized caller can read the bound account: Verify completes without raising.
+    result = await authorized.validate_workflow_for_builder(workflow_id, definition)
+    assert isinstance(result, ValidationResult)
+
+    clear_authz_cache()
+    deny_evaluator = MagicMock()
+    deny_evaluator.evaluate.return_value = {"allow": False, "deny": True}
+    unauthorized = WorkflowService(test_db_session, test_user, deny_evaluator)
+    # Caller who cannot read the bound account: Verify raises instead of silently passing.
+    with pytest.raises(AuthorizationDeniedError):
+        await unauthorized.validate_workflow_for_builder(workflow_id, definition)
+
+
+def _verify_webhook_no_sa_definition() -> dict[str, Any]:
+    """Same webhook-trigger shape as ``_verify_webhook_sa_definition`` with no bound accounts."""
+    return {
+        "schema_version": "2.1.0",
+        "triggers": [
+            {
+                "id": "snow_trigger",
+                "type": "webhook_trigger",
+                "parameters": {
+                    "webhook_path": "verify-hook",
+                    "authorized_service_account_ids": [],
+                },
+            }
+        ],
+        "nodes": [{"id": "node-1", "type": "task", "parameters": {}}],
+        "edges": [{"from": "snow_trigger", "to": "node-1"}],
+    }
+
+
+async def _persist_workflow_with_version(
+    session: AsyncSession,
+    user: User,
+    project_id: UUID,
+    definition: dict[str, Any],
+) -> Workflow:
+    """Persist a project workflow whose current version holds ``definition``.
+
+    Built directly (not through the service) so the persisted baseline is
+    established without running service-account authorization at setup time.
+    """
+    workflow = Workflow(
+        id=uuid4(),
+        name=f"verify-baseline-{uuid4().hex[:8]}",
+        created_by=user.id,
+        project_id=project_id,
+        current_version=1,
+    )
+    session.add(workflow)
+    await session.flush()
+    session.add(
+        WorkflowVersion(
+            workflow_id=workflow.id,
+            version=1,
+            schema_version="2.1.0",
+            workflow_definition=definition,
+            created_by=user.id,
+        )
+    )
+    await session.flush()
+    return workflow
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("ensure_runtime_settings")
+async def test_builder_verify_uses_persisted_baseline_for_service_account_bindings(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Verify authorizes only service-account bindings that are new vs the persisted version.
+
+    Mirrors the create/update/publish contract: unchanged bindings on an existing
+    workflow are preserved even for a caller who cannot read them, while newly
+    introduced or changed bindings still require ``service_account:read``. The
+    comparison baseline is the current persisted version, never the submitted
+    candidate definition.
+    """
+    account_a = await _create_global_service_account(test_db_session, test_user)
+    account_b = await _create_global_service_account(test_db_session, test_user)
+    bound_a = _verify_webhook_sa_definition(str(account_a.id))
+    bound_b = _verify_webhook_sa_definition(str(account_b.id))
+    no_binding = _verify_webhook_no_sa_definition()
+
+    # Persisted baseline: the current version already binds account A.
+    workflow = await _persist_workflow_with_version(test_db_session, test_user, test_project_id, bound_a)
+
+    deny_evaluator = MagicMock()
+    deny_evaluator.evaluate.return_value = {"allow": False, "deny": True}
+    deny_service = WorkflowService(test_db_session, test_user, deny_evaluator)
+
+    # Unchanged binding (account A) + no read permission: not rejected.
+    clear_authz_cache()
+    unchanged_result = await deny_service.validate_workflow_for_builder(workflow.id, bound_a)
+    assert isinstance(unchanged_result, ValidationResult)
+
+    # Removed binding + no read permission: not rejected (no new bindings).
+    clear_authz_cache()
+    removed_result = await deny_service.validate_workflow_for_builder(workflow.id, no_binding)
+    assert isinstance(removed_result, ValidationResult)
+
+    # Changed to a new binding (account B) the caller cannot read: rejected.
+    clear_authz_cache()
+    with pytest.raises(AuthorizationDeniedError):
+        await deny_service.validate_workflow_for_builder(workflow.id, bound_b)
+
+    # Changed to a new binding (account B) the caller can read: accepted.
+    allow_evaluator = MagicMock()
+    allow_evaluator.evaluate.return_value = {"allow": True}
+    allow_service = WorkflowService(test_db_session, test_user, allow_evaluator)
+    clear_authz_cache()
+    changed_allowed_result = await allow_service.validate_workflow_for_builder(workflow.id, bound_b)
+    assert isinstance(changed_allowed_result, ValidationResult)
+
+    # Missing authorization context on a genuinely new binding: fail closed.
+    clear_authz_cache()
+    no_authz_service = WorkflowService(test_db_session, test_user)
+    with pytest.raises(AuthorizationDeniedError):
+        await no_authz_service.validate_workflow_for_builder(workflow.id, bound_b)

@@ -8,6 +8,7 @@ import {
   countBlockingValidationErrors,
   filterFrontendFormDefinitionErrorsCoveredByBackend,
   lookupFormFieldLabel,
+  lookupValidationNodeTypeLabel,
   mapUtilsValidationErrorsToBanner,
 } from './mapFrontendValidationErrorsToBanner'
 import type { ValidationError as UtilsValidationError } from './types'
@@ -41,6 +42,29 @@ describe('lookupFormFieldLabel', () => {
     useWorkflowStore.getState().setWorkflow(workflow)
 
     expect(lookupFormFieldLabel('form-1', 'parameters.form_definition.fields.0.type')).toBe('Deployment notes')
+  })
+})
+
+describe('lookupValidationNodeTypeLabel', () => {
+  it('returns the step-type label for an unnamed step so the banner shows a name, not an id', () => {
+    const workflow: WorkflowDefinition = {
+      schema_version: '2.0.0',
+      name: 'Test workflow',
+      description: '',
+      triggers: [],
+      workflow: {
+        activities: [{ id: 'sw-1', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} }],
+      },
+    }
+    useWorkflowStore.getState().setWorkflow(workflow)
+
+    expect(lookupValidationNodeTypeLabel('sw-1')).toBe('Sub-workflow')
+  })
+
+  it('returns undefined for an unknown node so callers fall back to the id', () => {
+    useWorkflowStore.getState().setWorkflow(null)
+
+    expect(lookupValidationNodeTypeLabel('missing')).toBeUndefined()
   })
 })
 

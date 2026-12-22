@@ -91,3 +91,48 @@ def test_long_dependency_chain_is_checked_without_python_recursion() -> None:
     graph[contexts[-1]] = []
 
     assert _cycle_findings(graph, [contexts[0]]) == []
+
+
+def test_cycle_message_uses_workflow_and_trigger_names() -> None:
+    """The finding reads with workflow/trigger names, not raw UUIDs (wf-A -> wf-B -> wf-A)."""
+    wf_a = uuid4()
+    wf_b = uuid4()
+    ctx_a: tuple[UUID | None, str] = (wf_a, "t_a")
+    ctx_b: tuple[UUID | None, str] = (wf_b, "t_b")
+    graph = {
+        ctx_a: [_DependencyEdge(ctx_b, "call_b")],
+        ctx_b: [_DependencyEdge(ctx_a, "call_a")],
+    }
+
+    findings = _cycle_findings(
+        graph,
+        [ctx_a],
+        {wf_a: "wf-A", wf_b: "wf-B"},
+        {ctx_a: "Start", ctx_b: "Child invocation"},
+    )
+
+    assert len(findings) == 1
+    message = findings[0].message
+    assert "wf-A → wf-B → wf-A" in message
+    assert "Start" in message
+    assert "Child invocation" in message
+    # No raw UUIDs leak into the user-facing message.
+    assert str(wf_a) not in message
+    assert str(wf_b) not in message
+
+
+def test_cycle_message_falls_back_to_ids_when_names_missing() -> None:
+    """Without a names map, rendering still works (falls back to ids), proving names are optional."""
+    wf_a = uuid4()
+    wf_b = uuid4()
+    ctx_a: tuple[UUID | None, str] = (wf_a, "t_a")
+    ctx_b: tuple[UUID | None, str] = (wf_b, "t_b")
+    graph = {
+        ctx_a: [_DependencyEdge(ctx_b, "call_b")],
+        ctx_b: [_DependencyEdge(ctx_a, "call_a")],
+    }
+
+    findings = _cycle_findings(graph, [ctx_a])
+
+    assert len(findings) == 1
+    assert str(wf_a) in findings[0].message

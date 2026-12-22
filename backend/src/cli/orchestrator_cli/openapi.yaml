@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.7.0
+  version: 1.8.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -109,6 +109,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -271,6 +273,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -449,6 +453,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -611,6 +617,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -789,6 +797,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -951,6 +961,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -1122,6 +1134,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -1293,6 +1307,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -1455,6 +1471,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -1616,6 +1634,8 @@ paths:
           description: |
             Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
             If omitted, the selected integration's management credential is used.
+            The caller must have credential:use permission on the selected credential,
+            including when the management credential is used by default.
             Credential must be of type "Ansible Automation Platform".
         - in: query
           name: integration_id
@@ -18110,6 +18130,17 @@ paths:
             default: false
             title: Include Total
           description: Include total count in response (expensive)
+        - name: available_for_project
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid
+              - type: 'null'
+            description: Return readable accounts owned by this project, plus readable global accounts
+            title: Available For Project
+          description: Return readable accounts owned by this project, plus readable global accounts
         - name: status
           in: query
           required: false
@@ -35518,14 +35549,15 @@ components:
           title: Description
           description: Optional description of the service account's purpose
         project_id:
-          type: string
-          format: uuid
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
           title: Project Id
-          description: Project to create the service account in
+          description: Owning project, or null for a global service account
       type: object
       required:
         - name
-        - project_id
       title: ServiceAccountCreate
       description: Schema for creating a new service account.
     ServiceAccountListResponse:
@@ -35588,8 +35620,10 @@ components:
         status:
           $ref: '#/components/schemas/ServiceAccountStatus'
         project_id:
-          type: string
-          format: uuid
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
           title: Project Id
         project_name:
           anyOf:

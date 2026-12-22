@@ -16,13 +16,16 @@ import {
 } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { type FormEvent, type Ref, useCallback, useMemo, useState } from 'react'
+import { useWatch } from 'react-hook-form'
 
 import { tanstackRouter } from '../../../app/tanstackRouter'
+import { FormFieldWarning } from '../../../components/FormFieldError'
 import { SynForm } from '../../../components/forms/SynForm'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../components/forms/SynTextField'
 import { SynSelect } from '../../../components/SynSelect'
+import { useCanI } from '../../../hooks/useCanI'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { formatExpirationDate } from '../../../utils/dateUtils'
@@ -35,6 +38,7 @@ import { CredentialExpirationField } from './CredentialExpirationField'
 import { serviceAccountHelp } from './serviceAccountFieldHelp'
 import {
   createServiceAccountSchema,
+  globalServiceAccountSchema,
   SERVICE_ACCOUNT_NAME_HINT,
   type CreateServiceAccountFormData,
 } from './serviceAccountFormSchema'
@@ -207,7 +211,7 @@ function useCreateServiceAccountSubmit({
           body: {
             name: formData.name,
             description: formData.description ?? undefined,
-            project_id: formData.project_id,
+            project_id: formData.project_id || null,
           },
         },
         {
@@ -269,6 +273,7 @@ function CreateServiceAccountFormPhase({
   onListRefresh: () => void
   maxLifetimeDays?: number
 }>) {
+  const { allowed: canCreateGlobal } = useCanI('create', 'service_account')
   const { projects } = useSelectableProjects()
   const {
     value: expiresAt,
@@ -281,19 +286,27 @@ function CreateServiceAccountFormPhase({
   const { submit, isPending } = useCreateServiceAccountSubmit({ expiresAt, onCreated, onCancel, onListRefresh })
 
   const projectOptions = useMemo(
-    () =>
-      projects
+    () => [
+      ...(canCreateGlobal ? [{ id: '', name: 'Global' }] : []),
+      ...projects
         .filter((p): p is typeof p & { id: string } => typeof p.id === 'string')
         .map((p) => ({ id: p.id, name: p.name })),
-    [projects]
+    ],
+    [projects, canCreateGlobal]
   )
 
   const form = useSynForm({
-    schema: createServiceAccountSchema,
+    schema: canCreateGlobal ? globalServiceAccountSchema : createServiceAccountSchema,
     defaultValues: { name: '', description: '', project_id: '' },
     onClose: onCancel,
   })
   const { handleSubmit, handleError, handleClose } = form
+  const selectedProject = useWatch({ control: form.control, name: 'project_id' })
+  const projectCreate = useCanI('create', 'service_account', {
+    resourceProject: selectedProject,
+    enabled: Boolean(selectedProject),
+  })
+  const projectUnavailable = Boolean(selectedProject) && !projectCreate.allowed
 
   const onSubmit = useCallback(
     (formData: CreateServiceAccountFormData) => submit(formData, handleError),
@@ -302,12 +315,12 @@ function CreateServiceAccountFormPhase({
   const handleFormSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault()
-      if (!validateExpirationDate()) {
+      if (projectUnavailable || !validateExpirationDate()) {
         return
       }
       detachPromise(handleSubmit(onSubmit)())
     },
-    [validateExpirationDate, handleSubmit, onSubmit]
+    [projectUnavailable, validateExpirationDate, handleSubmit, onSubmit]
   )
 
   return (
@@ -319,7 +332,7 @@ function CreateServiceAccountFormPhase({
               name="project_id"
               label="Project"
               fieldId="sa-project"
-              isRequired
+              isRequired={!canCreateGlobal}
               labelHelp={serviceAccountHelp.project}
             >
               {({ field }) => (
@@ -331,6 +344,9 @@ function CreateServiceAccountFormPhase({
                 />
               )}
             </SynFormField>
+            {projectUnavailable && !projectCreate.isChecking && (
+              <FormFieldWarning message="Choose a project where you can create service accounts." />
+            )}
             <SynTextField
               name="name"
               label="Name"
@@ -366,7 +382,7 @@ function CreateServiceAccountFormPhase({
           variant="primary"
           type="submit"
           form="create-service-account-form"
-          isDisabled={isPending}
+          isDisabled={isPending || projectUnavailable}
           isLoading={isPending}
           icon={<RhUiAddIcon />}
         >

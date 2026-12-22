@@ -1,21 +1,31 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { FeatureFlagsProvider } from '../../../providers/feature-flags-provider'
+import { toFeatureFlagKey } from '../../../utils/feature-flags'
 import type { VersionSidePanelState } from '../hooks/useBuilderVersionPanel'
 
 import { VersionHistorySidePanel } from './VersionHistorySidePanel'
 
+function renderVersionHistorySidePanel(ui: ReactNode) {
+  return render(<FeatureFlagsProvider>{ui}</FeatureFlagsProvider>)
+}
+
 vi.mock('../VersionHistoryPanel', () => ({
-  VersionHistoryPanel: (props: { paginationFooterProps?: { page: number; perPage: number } }) => (
+  VersionHistoryPanel: (props: { paginationFooterProps?: { page: number; perPage: number }; qolLayout?: boolean }) => (
     <div
       data-testid="version-history-panel"
       data-page={props.paginationFooterProps?.page}
       data-per-page={props.paginationFooterProps?.perPage}
+      data-qol-layout={props.qolLayout ? 'true' : 'false'}
     />
   ),
 }))
+
+const workflowBuilderQolStorageKey = toFeatureFlagKey('workflow_builder_qol')
 
 vi.mock('../PublishWorkflowDialog', () => ({
   PublishWorkflowDialog: ({ isOpen }: { isOpen: boolean }) =>
@@ -95,8 +105,23 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
 }
 
 describe('VersionHistorySidePanel', () => {
+  beforeEach(() => {
+    globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
+  })
+
+  it('forwards qolLayout when workflow_builder_qol flag is enabled', () => {
+    globalThis.localStorage.setItem(workflowBuilderQolStorageKey, 'true')
+    renderVersionHistorySidePanel(
+      <VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />
+    )
+
+    expect(screen.getByTestId('version-history-panel')).toHaveAttribute('data-qol-layout', 'true')
+  })
+
   it('renders VersionHistoryPanel when show is true and step editor is closed', () => {
-    render(<VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(
+      <VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />
+    )
 
     expect(screen.getByTestId('version-history-panel')).toBeInTheDocument()
   })
@@ -113,7 +138,7 @@ describe('VersionHistorySidePanel', () => {
         onPerPageChange: vi.fn(),
       },
     })
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
     const panel = screen.getByTestId('version-history-panel')
     expect(panel).toHaveAttribute('data-page', '2')
@@ -121,13 +146,17 @@ describe('VersionHistorySidePanel', () => {
   })
 
   it('does not render VersionHistoryPanel when show is false', () => {
-    render(<VersionHistorySidePanel sidePanel={createSidePanelState({ show: false })} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(
+      <VersionHistorySidePanel sidePanel={createSidePanelState({ show: false })} isStepEditorOpen={false} />
+    )
 
     expect(screen.queryByTestId('version-history-panel')).not.toBeInTheDocument()
   })
 
   it('does not render VersionHistoryPanel when step editor is open', () => {
-    render(<VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={true} />)
+    renderVersionHistorySidePanel(
+      <VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={true} />
+    )
 
     expect(screen.queryByTestId('version-history-panel')).not.toBeInTheDocument()
   })
@@ -150,7 +179,7 @@ describe('VersionHistorySidePanel', () => {
         onPublish: vi.fn(),
       },
     })
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
     expect(screen.getByTestId('publish-dialog')).toBeInTheDocument()
   })
@@ -164,7 +193,7 @@ describe('VersionHistorySidePanel', () => {
         onCancel: vi.fn(),
       },
     })
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
     expect(screen.getByTestId('save-before-view-dialog')).toBeInTheDocument()
   })
@@ -179,7 +208,7 @@ describe('VersionHistorySidePanel', () => {
         onConfirm: vi.fn(),
       },
     })
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
     expect(screen.getByText('Restore version from May 19, 2026?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Restore version' })).toBeInTheDocument()
@@ -197,7 +226,7 @@ describe('VersionHistorySidePanel', () => {
         onConfirm,
       },
     })
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
     await user.click(screen.getByRole('button', { name: 'Restore version' }))
 
@@ -215,13 +244,15 @@ describe('VersionHistorySidePanel', () => {
         initialDescription: 'First release',
       },
     })
-    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
     expect(screen.getByText('Edit version name and description')).toBeInTheDocument()
   })
 
   it('does not render EditVersionDialog when editDialog is closed', () => {
-    render(<VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />)
+    renderVersionHistorySidePanel(
+      <VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />
+    )
 
     expect(screen.queryByText('Edit version name and description')).not.toBeInTheDocument()
   })
@@ -237,7 +268,9 @@ describe('VersionHistorySidePanel', () => {
           onConfirm: vi.fn(),
         },
       })
-      const { container } = render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
+      const { container } = renderVersionHistorySidePanel(
+        <VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />
+      )
       expect(await axe(container)).toHaveNoViolations()
     })
   })

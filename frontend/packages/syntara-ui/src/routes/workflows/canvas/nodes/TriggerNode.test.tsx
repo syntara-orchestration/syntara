@@ -173,6 +173,21 @@ describe('TriggerStepComponent', () => {
     expect(screen.getByText('Webhook trigger')).toBeInTheDocument()
   })
 
+  it('renders "Workflow trigger" label on the card for a sub-workflow trigger (DEF-001 regression)', () => {
+    render(
+      <TriggerStepComponent
+        {...createNodeProps({
+          name: 'Child entry',
+          details: null,
+          triggerType: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
+        })}
+      />
+    )
+
+    expect(screen.getByText('Workflow trigger')).toBeInTheDocument()
+    expect(screen.queryByText('Manual trigger')).not.toBeInTheDocument()
+  })
+
   it('renders webhook path detail instead of label when details are present', () => {
     render(
       <TriggerStepComponent

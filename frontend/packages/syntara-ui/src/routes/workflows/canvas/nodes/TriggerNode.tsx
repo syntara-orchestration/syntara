@@ -142,6 +142,7 @@ function TriggerStepDetails(
   const isScheduledTrigger = props.triggerKind === TriggerTypeEnum.SCHEDULED
   const isWebhookTrigger = props.triggerKind === TriggerTypeEnum.WEBHOOK_TRIGGER
   const isEdaTrigger = props.triggerKind === TriggerTypeEnum.EDA_TRIGGER
+  const isSubworkflowTrigger = props.triggerKind === TriggerTypeEnum.SUBWORKFLOW_TRIGGER
   const isFormTrigger = props.triggerKind === TriggerTypeEnum.FORM_TRIGGER
   const normalizedDetails = props.triggerDetails ?? null
 
@@ -152,6 +153,8 @@ function TriggerStepDetails(
     triggerTypeLabel = 'Webhook trigger'
   } else if (isEdaTrigger) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
+  } else if (isSubworkflowTrigger) {
+    triggerTypeLabel = 'Workflow trigger'
   } else if (isFormTrigger) {
     triggerTypeLabel = 'Form trigger'
   }

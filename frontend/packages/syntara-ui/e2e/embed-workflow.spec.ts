@@ -63,12 +63,17 @@ test.describe('Embed published workflow', () => {
             type: 'script_python',
             name: 'Source prep',
             parameters: { code: 'print("prep")' },
+            // Distinct source coordinates: embedding preserves the parent's layout, so the two
+            // copied steps must land left-to-right (not stacked). source_prep sits left of the
+            // sub-workflow step below.
+            position: { x: 0, y: 0 },
           },
           {
             id: 'source_call_child',
             type: 'sub_workflow',
             name: 'Call child',
             parameters: { workflow_id: child.id, trigger_node_id: 'child_subworkflow_trigger', input_mapping: {} },
+            position: { x: 400, y: 0 },
           },
         ],
         edges: [
@@ -93,10 +98,13 @@ test.describe('Embed published workflow', () => {
 
       // Pick the published source.
       await dialog.getByRole('button', { name: 'Select a published workflow' }).click()
-      // The select menu renders inline within the dialog (SynSelect popperProps
-      // appendTo: 'inline'), so its options are in the dialog's accessibility tree and the
-      // role-based locator scopes cleanly to the dialog.
-      await dialog.getByRole('option', { name: new RegExp(sourceName) }).click()
+      // The picker menu renders inline, inside the dialog, so its options stay within the modal's
+      // accessibility scope. A body-level popper would be rendered outside the modal and made
+      // inert/aria-hidden, so screen-reader/keyboard users (and this role-based query) could not
+      // reach it — assert the option is actually reachable, then click it.
+      const sourceOption = app.getByRole('option', { name: new RegExp(sourceName) })
+      await expect(sourceOption).toBeVisible()
+      await sourceOption.click()
 
       // Preview: the copy summary plus the sub-workflow reference note (the source has a
       // sub_workflow step, so the copy keeps calling the same child workflow). The trigger
@@ -115,7 +123,9 @@ test.describe('Embed published workflow', () => {
       await verifyStepVisible(app, 'Call child')
       await verifyStepVisible(app, 'Target step')
 
-      // The two copied cards must not land on top of each other (the stacking bug).
+      // Embedding preserves the source's layout, so the two copied cards keep their left-to-right
+      // order from the source (source_prep at x=0, the sub-workflow step at x=400) and never land
+      // on top of each other (the stacking bug this test guards).
       const node = (name: string) =>
         app.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: name })
       const sourceBox = await node('Source prep').boundingBox()
@@ -130,6 +140,8 @@ test.describe('Embed published workflow', () => {
         sourceBox.y < childBox.y + childBox.height &&
         sourceBox.y + sourceBox.height > childBox.y
       expect(overlaps).toBe(false)
+      // The preserved order: source_prep stays to the left of the copied sub-workflow step.
+      expect(sourceBox && childBox && sourceBox.x < childBox.x).toBe(true)
     } finally {
       // Delete the source first so the child is no longer referenced, then the child and target.
       if (sourceId) await deleteWorkflowViaApi(app, sourceId)

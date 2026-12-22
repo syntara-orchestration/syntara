@@ -104,11 +104,11 @@ describe('workflowToGraph', () => {
       expect(getTriggerDisplayData(trigger)).toEqual({ name: 'Trigger', details: 'Manual' })
     })
 
-    it('labels a subworkflow_trigger as a Workflow trigger', () => {
+    it('returns no secondary details for a subworkflow_trigger (type label is rendered by the node)', () => {
       const trigger: Trigger = {
         type: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
       }
-      expect(getTriggerDisplayData(trigger)).toEqual({ name: 'Trigger', details: 'Workflow trigger' })
+      expect(getTriggerDisplayData(trigger)).toEqual({ name: 'Trigger', details: null })
     })
 
     it('uses trigger name when provided', () => {

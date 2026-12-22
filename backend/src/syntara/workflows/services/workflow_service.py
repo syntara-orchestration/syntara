@@ -99,6 +99,7 @@ from syntara.workflows.validators import (
     validate_self_referencing_subworkflows,
     validate_subworkflow_project_references,
     validate_workflow_references,
+    validate_workflow_service_accounts,
     workflow_validator,
 )
 
@@ -840,12 +841,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         workflow_id: UUID,
         *,
         is_import: bool = False,
+        previous_definition: dict[str, Any] | None = None,
     ) -> list[ValidationFinding]:
         ref_findings = await validate_workflow_references(
             self.session,
             workflow_definition,
             project_id,
             is_import=is_import,
+            user=self.user,
+            evaluator=self.opa_client,
+            previous_definition=previous_definition,
         )
         subworkflow_findings = await validate_subworkflow_project_references(
             self.session,
@@ -934,12 +939,22 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
 
         if workflow.project_id is not None:
+            # Reuse the Update path's baseline (the current persisted version) so
+            # only service-account bindings that are new relative to the saved
+            # definition require service_account:read; unchanged bindings are
+            # preserved, matching create/update/publish/restore semantics. The
+            # submitted candidate definition is never used as its own baseline.
+            previous_version = await self._get_version_or_none(workflow.id, workflow.current_version)
+            previous_definition = previous_version.workflow_definition if previous_version else None
             if _has_safe_external_reference_structure(workflow_definition):
                 reference_findings.extend(
                     await validate_workflow_references(
                         self.session,
                         workflow_definition,
                         workflow.project_id,
+                        user=self.user,
+                        evaluator=self.opa_client,
+                        previous_definition=previous_definition,
                     )
                 )
             if _has_safe_subworkflow_reference_structure(workflow_definition):
@@ -2059,9 +2074,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
 
         if workflow.project_id is not None:
+            previous_definition = None
             previous_cred_ids: set[str] | None = None
             if previous_version and previous_version.workflow_definition:
-                previous_cred_ids = self._extract_credential_ids(previous_version.workflow_definition)
+                previous_definition = previous_version.workflow_definition
+                previous_cred_ids = self._extract_credential_ids(previous_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
@@ -2069,6 +2086,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 workflow_definition,
                 workflow.project_id,
                 workflow.id,
+                previous_definition=previous_definition,
             )
             if reference_findings:
                 result = ValidationResult.from_findings([*result.findings, *reference_findings])
@@ -2224,6 +2242,20 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise WorkflowPublishTriggerRemovalConfirmationError(len(affected_parent_ids), workflow_id=workflow.id)
         return affected_parent_ids
 
+    async def _validate_publish_account_bindings(self, workflow: Workflow, target: WorkflowVersion) -> None:
+        """Check bindings newly activated by publishing an already saved version."""
+        if workflow.project_id is None or workflow.published_version_id == target.id:
+            return
+        live_definition = await self._get_webhook_sync_definition(workflow.id, workflow, {})
+        await validate_workflow_service_accounts(
+            self.session,
+            target.workflow_definition,
+            workflow.project_id,
+            self.user,
+            self.opa_client,
+            previous_definition=live_definition,
+        )
+
     async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
@@ -2259,6 +2291,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if not target_version:
             raise WorkflowVersionNotFoundError(workflow_id, version)
 
+        previous_definition: dict[str, Any] | None = target_version.workflow_definition
         if workflow_definition is not None:
             current_version = await self._get_version_or_none(workflow_id, workflow.current_version)
             previous_definition = current_version.workflow_definition if current_version else None
@@ -2309,8 +2342,15 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             stale_tool_findings = await validate_workflow_references(
-                self.session, workflow_definition, workflow.project_id
+                self.session,
+                workflow_definition,
+                workflow.project_id,
+                user=self.user,
+                evaluator=self.opa_client,
+                previous_definition=previous_definition,
             )
+
+        await self._validate_publish_account_bindings(workflow, target_version)
 
         if workflow.published_version_id is not None and workflow.published_version_id != target_version.id:
             unpublish_event = WorkflowPublishEvent(
