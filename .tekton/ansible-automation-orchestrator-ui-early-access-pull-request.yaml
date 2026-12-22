@@ -54,7 +54,7 @@ spec:
       - name: name
         value: container
       - name: bundle
-        value: quay.io/aap-ci/tekton-catalog/pipeline/build/container:0.2@sha256:85e23e713364af6bed2c0e1c69cb2a49845e64d30cd7dd7ca32341d992cc1449
+        value: quay.io/aap-ci/tekton-catalog/pipeline/build/container:0.2@sha256:a6f0e16ae2e7ebab913cefaba5ee8aab913f697b94a732c8adcb283dd4c5f9fa
       - name: kind
         value: pipeline
       - name: secret
