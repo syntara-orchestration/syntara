@@ -180,6 +180,10 @@ def _valid_workflow_validator() -> MagicMock:
         warning_count=0,
         findings=[],
     )
+    # Reconciliation: create/create-version now also await collect_execution_target_findings
+    # (devel) alongside the feature's _validate_project_workflow_references. Expose it as an
+    # async no-op so the awaited call returns an awaitable, not a bare MagicMock.
+    validator.collect_execution_target_findings = AsyncMock(return_value=[])
     return validator
 
 
