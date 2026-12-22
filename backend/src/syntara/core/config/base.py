@@ -1831,7 +1831,7 @@ class WorkflowClientSettings(BaseSettings):
 
     ep_request_timeout_seconds: float = Field(
         default=10.0,
-        description="Per-request timeout for AO to EP HTTP operations.",
+        description="Per-request timeout for Syntara to EP HTTP operations.",
         gt=0,
     )
 
@@ -2130,7 +2130,7 @@ def validate_execution_plane_settings(settings: Settings | None = None) -> Setti
     """
     settings = settings or get_settings()
     if settings.ep_api_url == _MISSING_EP_API_URL:
-        msg = "APP_EP_API_URL is required: the Execution Plane is a mandatory Automation Orchestrator dependency."
+        msg = "APP_EP_API_URL is required: the Execution Plane is a mandatory dependency."
         raise RuntimeError(msg)
     if not settings.s2s_tls_enabled:
         msg = (

@@ -226,7 +226,7 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     # EXECUTION PLANE API FACADE
     # ------------------------------------------------------------------------
     # Syntara owns public authorization. Execution Plane reads and mutations
-    # cross its versioned HTTP contract through the AO-owned adapter. The
+    # cross its versioned HTTP contract through the Syntara-owned adapter. The
     # inbound EP completion callback is a separate concern and lives in its
     # own router alongside the facade.
     # ------------------------------------------------------------------------

@@ -12,9 +12,9 @@
 #      ExecutionPlanePlugin registry (quay.io/aap/.../ao-{python,bash}-rhel9:devel)
 #      and nothing publishes those images, so without this every script node pod
 #      dies on ErrImagePull.
-#   2. Register the kind cluster as an execution target through AO (see
+#   2. Register the kind cluster as an execution target through Syntara(see
 #      tools/deploy_kind_execution_target.py: EP resolves cluster credentials
-#      through AO, so the Cluster has to be an AO integration).
+#      through Syntara, so the Cluster has to be a Syntara integration).
 #   3. Report the EP_* variables the pytest run needs, on stdout as `export`
 #      lines or in $GITHUB_ENV when that is set.
 #
@@ -28,11 +28,11 @@
 #   EP_API_PORT              published EP API port (default: 8001)
 #   EP_API_CA_FILE           CA that signs the EP API cert (default: .secrets/certs/ca.pem)
 #   EP_AO_JWT_PRIVATE_KEY_FILE
-#                            AO's ES256 signing key (default: .secrets/jwt-primary.pem)
+#                            Syntara's ES256 signing key (default: .secrets/jwt-primary.pem)
 #   EP_AO_JWT_ISSUER         must match the EP's issuer, which follows
 #                            APP_SERVER_PUBLIC_URL (default: https://0.0.0.0:8000)
-#   AO_API_URL               AO API as seen from here (default: https://localhost:8000)
-#   AO_ADMIN_PASSWORD_FILE   admin password for the AO integration (default: .secrets/admin-password)
+#   AO_API_URL               Syntara API as seen from here (default: https://localhost:8000)
+#   AO_ADMIN_PASSWORD_FILE   admin password for the Syntara integration (default: .secrets/admin-password)
 
 set -euo pipefail
 

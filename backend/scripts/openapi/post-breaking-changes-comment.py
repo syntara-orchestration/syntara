@@ -215,7 +215,7 @@ def format_breaking_changes_comment(results: dict, repo_owner: str, repo_name: s
             lines.append("---\n")
             lines.append("### What This Means\n")
             lines.append(
-                "Per the **AO REST API Versioning and Deprecation Policy**, breaking changes "
+                "Per the **Syntara REST API Versioning and Deprecation Policy**, breaking changes"
                 "never apply in place — v1 and v2 are separate specs served from different URL paths."
             )
             lines.append("- Removed endpoints or fields")

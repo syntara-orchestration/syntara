@@ -638,7 +638,7 @@ class TestTyperCommands:
         import syntara.orchestrator_admin.__main__ as admin_main
         from syntara.core.config.base import get_settings
 
-        monkeypatch.setenv("APP_PRODUCT_NAME", "Automation Orchestrator")
+        monkeypatch.setenv("APP_PRODUCT_NAME", "Downstream Product")
         # _product_name is captured at module import; reload to pick up the new env value.
         importlib.reload(admin_main)
         try:
@@ -647,7 +647,7 @@ class TestTyperCommands:
             runner = CliRunner()
             result = runner.invoke(admin_main.app, ["--help"])
             plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
-            assert "Automation Orchestrator" in plain
+            assert "Downstream Product" in plain
         finally:
             # Restore the module to its default state so other tests are unaffected.
             monkeypatch.delenv("APP_PRODUCT_NAME", raising=False)

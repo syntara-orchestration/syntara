@@ -27,7 +27,7 @@ EP_IMAGE="${EP_IMAGE:-localhost/execution-plane:latest}"
 EP_REPOSITORY="${EP_REPOSITORY:-../../syntara-execution-plane}"
 EP_API_PORT="${EP_API_PORT:-8001}"
 EP_KIND_CLUSTER="${EP_KIND_CLUSTER:-ep-kind}"
-# Must match the EP API's EP_AO_JWT_ISSUER, which follows AO's jwt_issuer:
+# Must match the EP API's EP_AO_JWT_ISSUER, which follows Syntara's jwt_issuer:
 # APP_SERVER_PUBLIC_URL when set (backend/.env wins over the compose default)
 # or the https://0.0.0.0:8000 fallback.
 # Guarded: with no backend/.env (CI, fresh checkout) a failing grep in the
@@ -53,7 +53,7 @@ fi
 # Workload pods are deleted as soon as their Job completes, so dumping the
 # logs after the fact (in cleanup) would see nothing: the logs must be
 # captured live, pod by pod.
-# Build the AO step images from a syntara-step-types checkout and import
+# Build the Syntara step images from a syntara-step-types checkout and import
 # them into the kind cluster. Script-node dispatch resolves its workload
 # image from the ExecutionPlanePlugin registry (seeded with
 # quay.io/aap/ansible-automation-platform/ao-{python,bash}-rhel9:devel), and
@@ -113,7 +113,7 @@ ensure_kind_binaries() {
 
 kind_api_ip() {
     # The kind control-plane InternalIP: it is on the API serving certificate,
-    # so it is the endpoint both the EP worker and AO can use.
+    # so it is the endpoint both the EP worker and Syntara can use.
     ensure_kind_binaries || return 1
     kubectl --context "kind-${EP_KIND_CLUSTER}" get nodes \
         -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null
@@ -169,7 +169,7 @@ ${COMPOSE_CMD} --profile telemetry-e2e up -d --force-recreate database \
     > /tmp/syntara-e2e-infra.log 2>&1
 
 if [[ "${E2E_EP}" == "1" ]]; then
-    # EP state must not survive between runs. Its clusters are derived from AO
+    # EP state must not survive between runs. Its clusters are derived from Syntara
     # integrations now, so a row left by an older run (or by an older tool that
     # registered the cluster directly in EP) shadows the current cluster: it
     # never resolves its credential, stays degraded, and can hold the default
@@ -195,8 +195,8 @@ if [[ "${E2E_EP}" == "1" ]]; then
 fi
 
 echo "🚀 Starting remaining services..."
-# AO validates an integration base_url against its SSRF allowlist, and the EP
-# resolves the cluster credential through AO only for AO's own integrations.
+# Syntara validates an integration base_url against its SSRF allowlist, and the EP
+# resolves the cluster credential through Syntara only for Syntara's own integrations.
 # The kind API is a private IP on the podman network, so the address has to be
 # allowlisted — inside a JSON array, hence the quoting.
 INTEGRATION_ALLOWED_HOSTS='["mcp-server"]'
@@ -205,7 +205,7 @@ if [[ "${E2E_EP}" == "1" ]]; then
     if [[ -n "${KIND_API_IP}" ]]; then
         INTEGRATION_ALLOWED_HOSTS="[\"mcp-server\",\"${KIND_API_IP}\"]"
     else
-        echo "⚠️  Could not read the kind API IP; AO will reject the cluster integration" \
+        echo "⚠️  Could not read the kind API IP; Syntara will reject the cluster integration" \
             "(no kind-${EP_KIND_CLUSTER} context?)" >&2
     fi
 fi

@@ -1,4 +1,4 @@
-"""AO's credential-resolution callback contract."""
+"""Syntara's credential-resolution callback contract."""
 
 from __future__ import annotations
 

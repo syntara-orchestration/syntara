@@ -19,7 +19,7 @@ pre-commit-install: ## Install pre-commit hooks
 	uv run pre-commit install
 	uv run pre-commit install --hook-type commit-msg
 
-dev: ## Start AO and the standalone EP API/worker from their separate checkouts
+dev: ## Start Syntara and the standalone EP API/worker from their separate checkouts
 	@pids=""; \
 	run_backend_target() { \
 		target="$$1"; \
@@ -51,7 +51,7 @@ dev: ## Start AO and the standalone EP API/worker from their separate checkouts
 
 setup: _ensure-env install secrets certs build-images services-up db-migrate db-seed admin-password ## One-shot bootstrap: install, secrets, certs, services, migrations, and seed data
 	@echo ""
-	@echo "Setup complete. Run 'make dev' to start AO and the standalone EP API/worker."
+	@echo "Setup complete. Run 'make dev' to start Syntara and the standalone EP API/worker."
 
 _ensure-env:
 	@if [ ! -f backend/.env ]; then \

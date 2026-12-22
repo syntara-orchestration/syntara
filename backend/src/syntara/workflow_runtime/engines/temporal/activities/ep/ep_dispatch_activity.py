@@ -73,7 +73,7 @@ def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
 def _build_invocation(
     input_config: dict[str, Any], step_identity: str, credential_recipe_ids: tuple[str, ...]
 ) -> dict[str, Any]:
-    """Build the versioned SDK request before AO freezes it for activity retries."""
+    """Build the versioned SDK request before Syntara freezes it for activity retries."""
     explicit_bindings = input_config.get(_CREDENTIAL_BINDINGS_FIELD)
     legacy_credential_id = input_config.get(_CREDENTIAL_ID_FIELD)
     if legacy_credential_id is not None and explicit_bindings:

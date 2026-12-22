@@ -109,7 +109,7 @@ dev = [
     "syntara-api-client",  # local API client for E2E tests
     "azure-identity>=1.19.0",  # ClientSecretCredential for Azure AD fixture
     "msgraph-sdk>=1.0.0",  # GraphServiceClient and graph models for Azure AD fixture
-    "orchestrator-cli",  # local CLI for the Orchestrator API
+    "orchestrator-cli",  # local CLI for the Syntara API
     "orchestrator-test-sdk",  # shared pytest plugin for E2E tests
     "beautifulsoup4>=4.12.0",  # for parsing HTML in external auth client fixture
     # Static analysis tools

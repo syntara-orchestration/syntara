@@ -1,6 +1,6 @@
 # orchestrator-test-sdk
 
-Reusable pytest fixtures and test infrastructure for Orchestrator E2E and integration tests.
+Reusable pytest fixtures and test infrastructure for Syntara E2E and integration tests.
 
 ## MCP Development Server
 

@@ -1,4 +1,4 @@
-"""Exercise the AO HTTP contract through the real EP transport and shared command catalog."""
+"""Exercise the Syntara HTTP contract through the real EP transport and shared command catalog."""
 
 import json
 from typing import Any

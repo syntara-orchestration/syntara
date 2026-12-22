@@ -27,11 +27,11 @@ class CommandDependencyUnavailableError(RuntimeError):
 
 
 class CommandResourceNotFoundError(LookupError):
-    """The command does not address an existing AO resource."""
+    """The command does not address an existing Syntara resource."""
 
 
 class CommandResourceStateError(RuntimeError):
-    """The addressed AO resource is not in a state that permits the command."""
+    """The addressed Syntara resource is not in a state that permits the command."""
 
     def __init__(self, reason: CommandResourceStateReason = CommandResourceStateReason.COMMAND_INELIGIBLE) -> None:
         """Store the command-neutral fallback or a resource-specific diagnostic."""

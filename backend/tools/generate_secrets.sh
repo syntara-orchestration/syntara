@@ -183,7 +183,7 @@ main() {
         info "  Password file: $SECRETS_DIR/admin-password"
     fi
 
-    # EP has a separate ownership boundary and must not use AO's data key.
+    # EP has a separate ownership boundary and must not use Syntara's data key.
     if [[ -f "$SECRETS_DIR/ep-credential-encryption-key" ]] && [[ "$force" != true ]]; then
         info "Execution Plane credential encryption key already exists, skipping"
     else

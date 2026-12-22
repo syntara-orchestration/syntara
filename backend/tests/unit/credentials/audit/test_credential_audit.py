@@ -446,7 +446,7 @@ class TestCredentialWorkloadResolutionFailedHandler:
             message_id=message_id,
             service_identity="execution-plane",
             error_type="CommandResourceNotFoundError",
-            reason="The addressed AO resource does not exist",
+            reason="The addressed Syntara resource does not exist",
         )
 
         result = CredentialWorkloadResolutionFailedHandler().handle(event)

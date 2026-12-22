@@ -41,7 +41,7 @@ logger = structlog.stdlib.get_logger(__name__)
 PERF_TEST_MARKER = "perf_test_audit_seed"
 
 # Max simultaneous DB connections from tests (avoids exhausting the target
-# PostgreSQL's max_connections, which is shared with the running AO).
+# PostgreSQL's max_connections, which is shared with the running Syntara).
 MAX_TEST_DB_CONNECTIONS = 20
 
 _health_checks_done = False
@@ -77,7 +77,7 @@ def audit_perf_db_url(test_db_engine: AsyncEngine) -> str:
 
 @pytest.fixture(scope="session")
 def audit_perf_engine(audit_perf_db_url: str) -> AsyncEngine:
-    """Create an async engine connected to the live AO database.
+    """Create an async engine connected to the live Syntara database.
 
     Uses ``NullPool`` so that each connection is created fresh per checkout
     and closed immediately after use.  This avoids asyncpg event-loop
@@ -100,7 +100,7 @@ def audit_perf_engine(audit_perf_db_url: str) -> AsyncEngine:
 def audit_perf_session_factory(
     audit_perf_engine: AsyncEngine,
 ) -> async_sessionmaker[AsyncSession]:
-    """Session factory bound to the live AO database (simulates main app pool)."""
+    """Session factory bound to the live Syntara database (simulates main app pool)."""
     return async_sessionmaker(
         audit_perf_engine,
         class_=AsyncSession,
@@ -260,7 +260,7 @@ async def cleanup_seeded_records(
 # ---------------------------------------------------------------------------
 
 # Max simultaneous DB connections from tests (avoids exhausting the target
-# PostgreSQL's max_connections, which is shared with the running AO).
+# PostgreSQL's max_connections, which is shared with the running Syntara).
 MAX_TEST_DB_CONNECTIONS = 20
 
 

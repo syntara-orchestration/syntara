@@ -1,1 +1,1 @@
-"""AO-owned handlers for Execution Plane commands."""
+"""Syntara-owned handlers for Execution Plane commands."""

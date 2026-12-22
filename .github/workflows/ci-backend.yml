@@ -655,8 +655,8 @@ jobs:
           kind_ip="$(kubectl --context kind-ep-kind get nodes \
             -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
           echo "kind API IP: ${kind_ip}"
-          # AO validates an integration base_url against its SSRF allowlist, and the
-          # dispatch target's Cluster is an AO integration pointed at this address.
+          # Syntara validates an integration base_url against its SSRF allowlist, and the
+          # dispatch target's Cluster is a Syntara integration pointed at this address.
           echo "APP_INTEGRATION_URL_ALLOWED_HOSTS=[\"mcp-server\",\"${kind_ip}\"]" >> "$GITHUB_ENV"
 
       - name: Start services with podman-compose

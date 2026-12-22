@@ -57,7 +57,7 @@ _RETRYABLE_HTTP_STATUS_CODES = frozenset(
 
 
 def create_ep_service_token() -> str:
-    """Create a short-lived, audience-bound AO service assertion."""
+    """Create a short-lived, audience-bound Syntara service assertion."""
     settings = get_settings()
     key_manager = get_key_manager()
     now = datetime.now(UTC)
@@ -83,7 +83,7 @@ class ExecutionPlaneHttpClient:
     """HTTP transport for the Execution Plane service."""
 
     def __init__(self, *, timeout: float | None = None) -> None:
-        """Initialize the client from AO's EP URL and mTLS settings."""
+        """Initialize the client from Syntara's EP URL and mTLS settings."""
         settings = get_settings()
         # Settings validation already rejects these combinations, but direct
         # construction with a hand-built settings object (tests, model_construct)
@@ -157,7 +157,7 @@ class ExecutionPlaneHttpClient:
         include_total: bool = False,
         filters: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
-        """List a bounded page of work items for this AO client."""
+        """List a bounded page of work items for this Syntara client."""
         return await self._list_resources(
             "/v1/work-items", limit=limit, cursor=cursor, sort=sort, include_total=include_total, filters=filters
         )

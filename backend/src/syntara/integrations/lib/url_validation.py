@@ -16,7 +16,7 @@ def validate_integration_url_no_ssrf(url: str, *, allow_http: bool = False) -> N
     an always-on bypass. Cloud metadata endpoints are always blocked.
 
     The in-cluster Kubernetes API hostnames are additionally allowed when running inside
-    a cluster: the cluster Automation Orchestrator itself runs on is a supported
+    a cluster: the cluster Syntara itself runs on is a supported
     integration target, and its only address is the in-cluster API Service, a private
     ClusterIP on every platform (managed offerings also resolve the external API hostname
     to private load-balancer addresses from inside the cluster). The check still resolves

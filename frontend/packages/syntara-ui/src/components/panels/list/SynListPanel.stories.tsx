@@ -348,7 +348,7 @@ export const WithActions: Story = {
   ),
 }
 
-/** Multiple buttons in the actions slot — primary before secondary per AO design system §8. */
+/** Multiple buttons in the actions slot — primary before secondary per the Syntara design system §8. */
 export const WithMultipleButtons: Story = {
   render: () => (
     <SynListPanel>

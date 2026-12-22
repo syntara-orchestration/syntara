@@ -4,7 +4,7 @@
 This script compares two OpenAPI specs and detects breaking changes,
 returning structured JSON output for consumption by CI or local tooling.
 
-The gate enforces these rules (per the AO REST API Versioning and Deprecation
+The gate enforces these rules (per the Syntara REST API Versioning and Deprecation
 Policy):
 
   1. Every *meaningful* OpenAPI spec change MUST bump ``info.version``.

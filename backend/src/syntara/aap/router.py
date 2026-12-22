@@ -66,7 +66,7 @@ _PRE_DECRYPT_ERROR_TYPES = frozenset({"AAPNotConfiguredError", "AAPCredentialNot
 
 
 def _credential_used_for_audit(error_type: str | None) -> bool:
-    """Whether an Orchestrator credential was resolved for this proxy request.
+    """Whether a Syntara credential was resolved for this proxy request.
 
     True on success and after decrypt (auth/upstream errors). False when the
     request failed before decrypt (no/ambiguous integration, missing

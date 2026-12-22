@@ -291,7 +291,7 @@ services:
       # runs here in the worker (LLM invoke, MCP connect, AAP resolve). Without the same
       # allowlist, a base_url the API accepted at write time is rejected at run time.
       - APP_INTEGRATION_URL_ALLOWED_HOSTS=${APP_INTEGRATION_URL_ALLOWED_HOSTS:-["mcp-server"]}
-      # The dev stack rebuilds the EP database on every e2e run, so AO re-projects
+      # The dev stack rebuilds the EP database on every e2e run, so Syntara re-projects
       # its integrations into EP often: the 300s production default would leave the
       # local cluster unregistered for the whole test run.
       - APP_EP_CLUSTER_RECONCILIATION_INTERVAL_SECONDS=${APP_EP_CLUSTER_RECONCILIATION_INTERVAL_SECONDS:-15}

@@ -1,4 +1,4 @@
-"""AO descriptive context comes from the execution record."""
+"""Syntara descriptive context comes from the execution record."""
 
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4

@@ -454,7 +454,7 @@ def poll_execution_until_complete(
 # httpbin helpers — shared across E2E test files
 # ---------------------------------------------------------------------------
 
-# aap-dev deploys go-httpbin next to AO as Service ``httpbin`` on port 8080
+# aap-dev deploys go-httpbin next to the application as Service ``httpbin`` on port 8080
 # (see ansible/aap-dev commit 99b8902). The Temporal worker can reach that
 # ClusterIP; it often cannot reach the public internet (httpbin.org).
 #
@@ -467,7 +467,7 @@ def poll_execution_until_complete(
 #
 # ClusterIP targets are still SSRF-blocked unless ``httpbin`` is on
 # ``spec.workflowHttpRequestAllowedHosts`` / ``APP_WORKFLOW_HTTP_REQUEST_ALLOWED_HOSTS``
-# on the worker. aap-dev's AO CR already lists it; CI must not overwrite that
+# on the worker. aap-dev's application CR already lists it; CI must not overwrite that
 # allowlist to only ``myao-backend``.
 _IN_CLUSTER_HTTPBIN_URL = "http://httpbin:8080"
 _PUBLIC_HTTPBIN_URL = "https://httpbin.org"

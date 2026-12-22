@@ -1,4 +1,4 @@
-"""Translate AO target CRUD into EP commands without storing target state in AO."""
+"""Translate Syntara target CRUD into EP commands without storing target state in Syntara."""
 
 from uuid import UUID, uuid4
 
@@ -124,7 +124,7 @@ async def delete_target(client: ExecutionPlaneHttpClient, target_id: UUID) -> No
 
 
 async def get_target_health(client: ExecutionPlaneHttpClient, target_id: UUID) -> ExecutionTargetHealthResult:
-    """Run an on-demand health probe and return AO's shallow typed result."""
+    """Run an on-demand health probe and return Syntara's shallow typed result."""
     receipt = await _submit_target_command(client, TargetHealth(resource_id=target_id), target_id)
     if not isinstance(receipt.result, TargetHealthCommandResult):
         message = "Execution Plane returned an invalid target health result"

@@ -1,4 +1,4 @@
-"""AO infrastructure supplied to installed command handlers."""
+"""Syntara infrastructure supplied to installed command handlers."""
 
 from dataclasses import dataclass
 

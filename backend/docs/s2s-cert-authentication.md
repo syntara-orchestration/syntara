@@ -60,7 +60,7 @@ The UI CN is deliberately excluded from the allowlist. The UI's nginx proxy pres
 
 The canonical list of unrestricted service CNs is defined in `syntara.core.models.principal.KNOWN_SERVICE_CNS`; `configured_service_cns()` adds the configured Execution Plane callback identity for principal seeding. Certificate generation validates that every canonical CN has a local certificate; it may also generate additional deployment-specific identities, such as the local Execution Plane certificate.
 
-AO rejects a configured Execution Plane callback CN that matches a canonical internal service CN. A shared CN would make the callback certificate indistinguishable from an unrestricted internal service certificate.
+Syntara rejects a configured Execution Plane callback CN that matches a canonical internal service CN. A shared CN would make the callback certificate indistinguishable from an unrestricted internal service certificate.
 
 ## Certificate Requirements
 
@@ -70,7 +70,7 @@ Each service needs a certificate signed by a shared CA with:
 - **Extended Key Usages**: both `serverAuth` and `clientAuth` — each service certificate is used for serving HTTPS and for client authentication when calling other services
 - **Subject Alternative Names**: include the DNS names the service is reachable at (e.g. compose service names, Kubernetes Service FQDNs, `localhost`)
 
-All services must trust the same CA. Set `APP_S2S_TLS_CA_CERT_PATH` to the CA certificate, and `APP_S2S_TLS_CERT_PATH` / `APP_S2S_TLS_KEY_PATH` to the service's own cert and key. Set `APP_S2S_TLS_CN_ALLOWLIST` to the JSON list of CNs whose certificates AO recognizes — typically the backend, worker, background-worker, temporal, and Execution Plane callback CNs (not the UI). Only canonical internal service CNs receive unrestricted service identity.
+All services must trust the same CA. Set `APP_S2S_TLS_CA_CERT_PATH` to the CA certificate, and `APP_S2S_TLS_CERT_PATH` / `APP_S2S_TLS_KEY_PATH` to the service's own cert and key. Set `APP_S2S_TLS_CN_ALLOWLIST` to the JSON list of CNs whose certificates Syntara recognizes — typically the backend, worker, background-worker, temporal, and Execution Plane callback CNs (not the UI). Only canonical internal service CNs receive unrestricted service identity.
 
 When `APP_S2S_TLS_ENABLED=true`, `main.py` automatically configures uvicorn with HTTPS serving, the custom TLS protocol for cert extraction, and TLS 1.3 minimum. No additional uvicorn configuration is needed beyond the environment variables.
 

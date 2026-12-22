@@ -1,11 +1,11 @@
-"""Cold-start hello-world workflow through the AO API.
+"""Cold-start hello-world workflow through the Syntara API.
 
-Creates a script-node workflow, starts an execution, and waits until AO
+Creates a script-node workflow, starts an execution, and waits until Syntara
 reports it completed via Execution Plane dispatch. Kept from the original
 standalone Konflux hello-world pipeline (syntara#999), now folded into the
 backend e2e suite.
 
-AO completion alone is not enough: a Temporal worker can run the script
+Syntara completion alone is not enough: a Temporal worker can run the script
 in-process and still report completed. The test therefore also reads the
 matching work item from the Execution Plane API and requires that EP's
 stored result contains the unique hello-world marker.
@@ -87,7 +87,7 @@ def _script_work_item_id(activities: list[dict[str, Any]]) -> str | None:
 def _work_item_from_ep(ep_client: EpClient, ao_client: AoClient, execution_id: str, marker: str) -> dict[str, Any]:
     """Return the EP work item that produced ``marker``, or fail if Temporal ran it."""
     temporal_bypass = (
-        "AO completed hello-world but Execution Plane has no matching work item; "
+        "Syntara completed hello-world but Execution Plane has no matching work item; "
         "the script completed in Temporal, not on EP"
     )
     work_item_id = _script_work_item_id(ao_client.list_activities(execution_id))
@@ -138,7 +138,7 @@ def test_hello_world_script_workflow_completes(ao_client, ep_client) -> None:
         f"script_node status={script.get('status')!r} error_details={script.get('error_details')!r}"
     )
     stdout = _activity_stdout(script)
-    assert expected in stdout, f"AO script_node stdout missing {expected!r}: {stdout!r}"
+    assert expected in stdout, f"Syntara script_node stdout missing {expected!r}: {stdout!r}"
 
     work_item = _work_item_from_ep(ep_client, ao_client, execution_id, marker)
     assert work_item.get("status") == "completed", (

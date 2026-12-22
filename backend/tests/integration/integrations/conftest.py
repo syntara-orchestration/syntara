@@ -42,9 +42,9 @@ BASE_URL = "/api/v1/integrations"
 
 @pytest.fixture(autouse=True)
 def ep_cluster_commands(monkeypatch: pytest.MonkeyPatch) -> list[MessageEnvelope]:
-    """Acknowledge direct EP commands while exercising real AO database writes.
+    """Acknowledge direct EP commands while exercising real Syntara database writes.
 
-    The EP Cluster shares the AO Integration's UUID, so every command is addressed
+    The EP Cluster shares the Syntara Integration's UUID, so every command is addressed
     by that shared ``resource_id`` and the receipt echoes it back; there is no
     separate correlation key or configuration revision.
     """

@@ -1,4 +1,4 @@
-"""Reconcile EP clusters from committed AO integration configuration."""
+"""Reconcile EP clusters from committed Syntara integration configuration."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ async def reconcile_integration_clusters(
             if integration_id is not None and not any(summary.values()):
                 summary["failed"] = 1
                 logger.warning("ep_cluster_reconciliation_missing_integration", integration_id=str(integration_id))
-    except Exception as exc:  # noqa: BLE001 — post-commit delivery must not invalidate AO persistence
+    except Exception as exc:  # noqa: BLE001 — post-commit delivery must not invalidate Syntara persistence
         summary["failed"] += 1
         logger.warning("ep_cluster_reconciliation_cycle_failed", error_type=type(exc).__name__)
     logger.info("ep_cluster_reconciliation_completed", **summary)

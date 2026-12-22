@@ -1,4 +1,4 @@
-"""Contract tests for the AO Execution Plane facade."""
+"""Contract tests for the Syntara Execution Plane facade."""
 
 from __future__ import annotations
 

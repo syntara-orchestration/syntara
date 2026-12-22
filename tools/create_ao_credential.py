@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create or refresh an AO bearer-token credential for an Execution Plane target."""
+"""Create or refresh a Syntara bearer-token credential for an Execution Plane target."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def _request_json(
 def _resource_list(response: object, endpoint: str) -> list[dict[str, object]]:
     resources = response.get("resources") if isinstance(response, dict) else None
     if not isinstance(resources, list):
-        message = f"AO {endpoint} response has no resources list"
+        message = f"Syntara {endpoint} response has no resources list"
         raise TypeError(message)
     return [resource for resource in resources if isinstance(resource, dict)]
 
@@ -74,7 +74,7 @@ def _login(api_url: str, username: str, password: str, *, insecure: bool) -> str
     )
     access_token = response.get("access_token") if isinstance(response, dict) else None
     if not isinstance(access_token, str) or not access_token:
-        message = "AO login did not return an access token"
+        message = "Syntara login did not return an access token"
         raise RuntimeError(message)
     return access_token
 
@@ -92,7 +92,7 @@ def _default_project_id(api_url: str, headers: dict[str, str], *, insecure: bool
         project = projects[0]
     project_id = project.get("id") if project is not None else None
     if not isinstance(project_id, str) or not project_id:
-        message = "AO has no project available for the Execution Plane credential"
+        message = "Syntara has no project available for the Execution Plane credential"
         raise RuntimeError(message)
     return project_id
 
@@ -117,7 +117,7 @@ def _bearer_credential_type_id(
     )
     credential_type_id = credential_type.get("id") if credential_type is not None else None
     if not isinstance(credential_type_id, str) or not credential_type_id:
-        message = f"AO credential type {credential_type_name!r} was not found"
+        message = f"Syntara credential type {credential_type_name!r} was not found"
         raise RuntimeError(message)
     return credential_type_id
 
@@ -133,7 +133,7 @@ def create_or_refresh_credential(
     credential_type_name: str = DEFAULT_CREDENTIAL_TYPE_NAME,
     insecure: bool = False,
 ) -> UUID:
-    """Create the named AO credential or refresh its bearer-token input."""
+    """Create the named Syntara credential or refresh its bearer-token input."""
     api_root = api_url.rstrip("/")
     access_token = _login(api_root, username, password, insecure=insecure)
     headers = {"Authorization": f"Bearer {access_token}"}
@@ -173,7 +173,7 @@ def create_or_refresh_credential(
     else:
         existing_id = existing.get("id")
         if not isinstance(existing_id, str):
-            message = f"AO credential {name!r} has no id"
+            message = f"Syntara credential {name!r} has no id"
             raise RuntimeError(message)
         created = _request_json(
             "PATCH",
@@ -185,12 +185,12 @@ def create_or_refresh_credential(
 
     credential_id = created.get("id") if isinstance(created, dict) else None
     if not isinstance(credential_id, str):
-        message = "AO credential response has no id"
+        message = "Syntara credential response has no id"
         raise TypeError(message)
     try:
         return UUID(credential_id)
     except ValueError as exc:
-        message = f"AO credential id {credential_id!r} is not a UUID"
+        message = f"Syntara credential id {credential_id!r} is not a UUID"
         raise RuntimeError(message) from exc
 
 
@@ -211,7 +211,7 @@ def _read_secret(
 
 
 def main() -> int:
-    """Parse command-line arguments and print the AO credential UUID."""
+    """Parse command-line arguments and print the Syntara credential UUID."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-url", default=os.environ.get("AO_API_BASE", DEFAULT_API_URL))
     parser.add_argument("--cluster-name", required=True)
