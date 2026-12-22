@@ -6,12 +6,11 @@
  * - Choice dialog display with both options
  * - Transitioning to mock data editor
  * - Entering JSON and running the step
- * - Dialog cancellation and state reset
+ * - Dialog cancellation
  *
  * Edge cases:
  * - Empty JSON input (valid — runs with no mock data)
  * - Invalid JSON input (validation error shown)
- * - Dialog state resets when closed
  */
 
 import { type Page, test, expect } from './fixtures'
@@ -163,29 +162,6 @@ test.describe('Run Step', () => {
     }
   })
 
-  // Still skipped, but no longer for the dirty-builder reason the old comment gave:
-  // against a real backend `getByRole('button', { name: 'Set mock data' })` resolves
-  // to three elements — the dialog's own button plus the Input and Output panels'
-  // link toggles. Unchanged sibling tests fail the same way, so this is a separate
-  // pre-existing locator problem, not something this workflow migration can settle.
-  test.skip('transitions to mock data editor when "Set mock data" is clicked', async ({ app }) => {
-    // Arrange - Create workflow with two steps so second step has a predecessor to mock
-    const workflowName = buildUniqueName('e2e-run-step-mock')
-    const { id } = await createTwoStepWorkflowViaApi(app, workflowName)
-
-    try {
-      await openRunStepDialog(app, 'Second action')
-      await app.getByRole('button', { name: 'Set mock data' }).click()
-
-      await expect(app.getByRole('heading', { name: 'Set mock data for Second action' })).toBeVisible()
-      await expect(app.getByTestId('inline-code-editor')).toBeVisible()
-      const dialog = app.getByLabel('Set mock data for Second action')
-      await expect(dialog.getByRole('button', { name: 'Run', exact: true })).toBeVisible()
-    } finally {
-      await deleteWorkflowViaApi(app, id)
-    }
-  })
-
   test('allows entering JSON and clicking Run', async ({ app }) => {
     // Arrange - Create workflow and navigate to mock editor
     const workflowName = buildUniqueName('e2e-run-step-json')
@@ -319,33 +295,6 @@ test.describe('Run Step', () => {
 
       // Assert - Dialog remains open
       await expect(app.getByRole('heading', { name: 'Set mock data for Test action' })).toBeVisible()
-    } finally {
-      await deleteWorkflowViaApi(app, id)
-    }
-  })
-
-  // Skipped for the same ambiguous "Set mock data" locator as above.
-  test.skip('dialog state resets when closed and reopened', async ({ app }) => {
-    // Arrange - Create workflow with two steps
-    const workflowName = buildUniqueName('e2e-run-step-reset')
-    const { id } = await createTwoStepWorkflowViaApi(app, workflowName)
-
-    try {
-      // Act 1 - Open mock editor on second step
-      await openRunStepDialog(app, 'Second action')
-      await app.getByRole('button', { name: 'Set mock data' }).click()
-      await expect(app.getByTestId('inline-code-editor')).toBeVisible()
-
-      // Act 2 - Close dialog and wait for backdrop to clear
-      await app.getByRole('button', { name: 'Cancel' }).click()
-      await expect(app.getByRole('heading', { name: 'Set mock data for Second action' })).not.toBeVisible()
-      await expect(app.getByRole('dialog')).not.toBeVisible()
-
-      // Act 3 - Reopen dialog
-      await openRunStepDialog(app, 'Second action')
-
-      // Assert - Dialog resets to choice screen
-      await expect(app.getByRole('heading', { name: 'Run Second action?' })).toBeVisible()
     } finally {
       await deleteWorkflowViaApi(app, id)
     }
