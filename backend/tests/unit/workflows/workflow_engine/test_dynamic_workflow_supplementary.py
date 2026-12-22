@@ -847,6 +847,76 @@ class TestClearLoopBodyEdgeCases:
         assert wf.loop_iteration_results["loop_1"]["body_a.x"] == [1]
         assert wf.loop_iteration_results["loop_1"]["body_b.y"] == [2]
 
+    def test_clear_loop_body_discards_branch_skipped_body_nodes(self) -> None:
+        """Nodes skipped on a non-taken branch must be eligible on the next iteration."""
+        wf = _make_workflow()
+        wf.loop_body_map["wait_step"] = "loop_1"
+        wf.skipped_nodes.add("wait_step")
+
+        wf._clear_loop_body("loop_1")
+
+        assert "wait_step" not in wf.skipped_nodes
+
+
+def _build_loop_approval_shared_done_graph() -> WorkflowGraph:
+    """Loop body with approval; Done node wired from approved port and loop complete."""
+    backend = InMemoryGraphBackend()
+    backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+    backend.add_node(
+        "loop_node",
+        {"id": "loop_node", "type": "loop", "parameters": {"type": "do_while", "condition": "false"}},
+    )
+    backend.add_node("approval", {"id": "approval", "type": "approval", "parameters": {}})
+    backend.add_node("rejected_prompt", {"id": "rejected_prompt", "type": "form_prompt", "parameters": {}})
+    backend.add_node("done_job", {"id": "done_job", "type": "script_bash", "parameters": {}})
+    backend.add_edge("trigger", "loop_node", None)
+    backend.add_edge("loop_node", "approval", {"from_port": "iterate"})
+    backend.add_edge("loop_node", "done_job", {"from_port": "complete"})
+    backend.add_edge("approval", "done_job", {"from_port": "approved"})
+    backend.add_edge("approval", "rejected_prompt", {"from_port": "rejected"})
+    backend.add_edge("rejected_prompt", "loop_node", {"to_port": "iterate"})
+    backend.add_edge("approval", "loop_node", {"to_port": "iterate"})
+    return WorkflowGraph(backend)
+
+
+def _run_schedule_successors(
+    wf: OrchestratorWorkflow,
+    completed_node_id: str,
+    graph: WorkflowGraph,
+    pending: dict[str, asyncio.Task[Any]],
+) -> None:
+    loop = asyncio.new_event_loop()
+    try:
+        with patch.object(wf, "_execute_node", new_callable=AsyncMock):
+            loop.run_until_complete(wf._schedule_successors(completed_node_id, graph, pending))
+    finally:
+        for task in pending.values():
+            task.cancel()
+        loop.close()
+
+
+class TestLoopApprovalRejectThenComplete:
+    """Approval rejection inside a loop must not permanently skip loop Done successors."""
+
+    def test_rejected_approval_skips_done_until_loop_completes(self) -> None:
+        """Simulate reject (skip Done on approved port) then loop exit (release Done)."""
+        wf = _make_workflow()
+        graph = _build_loop_approval_shared_done_graph()
+        wf.loop_body_map["approval"] = "loop_node"
+        wf.resolver.set_namespace("loop_node", {"status": "completed", "iteration_count": 2})
+
+        wf.node_control_data["approval"] = {"next_port": "rejected"}
+        wf._skip_non_taken_branches("approval", "rejected", graph)
+
+        assert "done_job" in wf.skipped_nodes
+
+        wf.node_control_data["loop_node"] = {"next_port": "complete"}
+        pending: dict[str, asyncio.Task[Any]] = {}
+        _run_schedule_successors(wf, "loop_node", graph, pending)
+
+        assert "done_job" not in wf.skipped_nodes
+        assert "done_job" in pending
+
 
 class TestLoopStillIteratingConverge:
     """A loop routing to 'iterate' must not count as terminal or successful."""
