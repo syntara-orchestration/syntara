@@ -20,6 +20,7 @@ import {
   parseValidationMessage,
   type ParsedValidationMessage,
 } from './utils/validation/parseValidationMessage'
+import styles from './ValidationBanner.module.css'
 
 type ErrorGroup = {
   displayKey: string
@@ -106,16 +107,21 @@ export function ValidationBanner({
         <DescriptionList isCompact isFluid isHorizontal>
           {groups.map((group) => (
             <DescriptionListGroup key={`${group.nodeId ?? 'global'}-${group.displayKey}`}>
-              <DescriptionListTerm>
+              <DescriptionListTerm className={styles.term}>
                 {group.nodeId && group.displayKey !== 'Workflow' && onNavigateToStep ? (
-                  <Button variant="link" isInline onClick={() => onNavigateToStep(group.nodeId ?? '')}>
+                  <Button
+                    variant="link"
+                    isInline
+                    className={styles.termLink}
+                    onClick={() => onNavigateToStep(group.nodeId ?? '')}
+                  >
                     {group.displayKey}
                   </Button>
                 ) : (
                   group.displayKey
                 )}
               </DescriptionListTerm>
-              <DescriptionListDescription>
+              <DescriptionListDescription className={styles.description}>
                 {group.messages.length === 1 ? (
                   group.messages[0]
                 ) : (

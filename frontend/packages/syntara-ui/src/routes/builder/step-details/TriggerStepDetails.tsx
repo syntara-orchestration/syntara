@@ -19,6 +19,7 @@ import type { TriggerFormData } from '../stepFormTypes'
 import { isStoredFormDefinitionValid } from '../utils/clearNodeValidationErrors'
 import { buildFormTriggerActivityParameters } from '../utils/formTriggerActivityParameters'
 import { readDraftFormDefinitionFromParameters, readStoredFormDefinition } from '../utils/readStoredFormDefinition'
+import { outputFieldsFromSchema } from '../utils/subWorkflowOutputContract'
 
 /**
  * Deep equality check for triggers to prevent marking workflow dirty when no changes are made.
@@ -112,6 +113,13 @@ function serializeInputSchema(rawSchema: unknown): string | undefined {
   return undefined
 }
 
+function outputMappingFromUnknown(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  )
+}
+
 function buildScheduledTrigger(data: TriggerFormData, triggerId: string, name: string): Trigger {
   const scheduleType = (data.scheduleType ?? ScheduleTypeEnum.INTERVAL) as ScheduleType
   const scheduleValueMap: Record<string, string | undefined> = { interval: data.interval, cron: data.cron }
@@ -164,51 +172,67 @@ function buildWebhookStyleTrigger(
   }
 }
 
+function buildUpdatedSubWorkflowTrigger(data: TriggerFormData, trigger: Trigger, name: string | undefined): Trigger {
+  const inputSchema = parseJsonSchema(data.inputSchema)
+  const outputSchema = parseJsonSchema(data.outputSchema)
+  const outputMapping = data.outputMapping ?? {}
+
+  return {
+    id: trigger.id ?? 'subworkflow_trigger',
+    type: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
+    name: name ?? 'Workflow Trigger',
+    parameters: {
+      ...(inputSchema && { input_schema: inputSchema }),
+      ...(outputSchema && { output_schema: outputSchema }),
+      ...(Object.keys(outputMapping).length > 0 && { output_mapping: outputMapping }),
+    },
+  }
+}
+
 function buildUpdatedTrigger(data: TriggerFormData, trigger: Trigger, name: string | undefined): Trigger {
-  if (data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER) {
-    const inputSchema = parseJsonSchema(data.inputSchema)
-    return {
-      id: trigger.id ?? 'manual_trigger',
-      type: TriggerTypeEnum.MANUAL_TRIGGER,
-      name: name ?? 'Manual Trigger',
-      parameters: {
-        ...(inputSchema && { input_schema: inputSchema }),
-      },
+  switch (data.triggerType) {
+    case TriggerTypeEnum.MANUAL_TRIGGER: {
+      const inputSchema = parseJsonSchema(data.inputSchema)
+      return {
+        id: trigger.id ?? 'manual_trigger',
+        type: TriggerTypeEnum.MANUAL_TRIGGER,
+        name: name ?? 'Manual Trigger',
+        parameters: { ...(inputSchema && { input_schema: inputSchema }) },
+      }
     }
+    case TriggerTypeEnum.SCHEDULED:
+      return buildScheduledTrigger(data, trigger.id ?? 'scheduled_trigger', name ?? 'Scheduled Trigger')
+    case TriggerTypeEnum.WEBHOOK_TRIGGER:
+      return buildWebhookStyleTrigger(
+        data,
+        trigger.id ?? 'webhook_trigger',
+        name ?? 'Webhook Trigger',
+        TriggerTypeEnum.WEBHOOK_TRIGGER
+      )
+    case TriggerTypeEnum.EDA_TRIGGER:
+      return buildWebhookStyleTrigger(
+        data,
+        trigger.id ?? 'eda_trigger',
+        name ?? 'EDA Trigger',
+        TriggerTypeEnum.EDA_TRIGGER
+      )
+    case TriggerTypeEnum.SUBWORKFLOW_TRIGGER:
+      return buildUpdatedSubWorkflowTrigger(data, trigger, name)
+    case TriggerTypeEnum.FORM_TRIGGER:
+      return {
+        id: trigger.id ?? 'form',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+        name: name ?? 'Form trigger',
+        parameters: buildFormTriggerActivityParameters({
+          form_definition: data.form_definition ?? createEmptyFormDefinition(),
+          message: data.message,
+          submit_label: data.submit_label,
+          success_message: data.success_message,
+        }),
+      }
+    default:
+      throw new Error('Invalid trigger type')
   }
-  if (data.triggerType === TriggerTypeEnum.SCHEDULED) {
-    return buildScheduledTrigger(data, trigger.id ?? 'scheduled_trigger', name ?? 'Scheduled Trigger')
-  }
-  if (data.triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
-    return buildWebhookStyleTrigger(
-      data,
-      trigger.id ?? 'webhook_trigger',
-      name ?? 'Webhook Trigger',
-      TriggerTypeEnum.WEBHOOK_TRIGGER
-    )
-  }
-  if (data.triggerType === TriggerTypeEnum.EDA_TRIGGER) {
-    return buildWebhookStyleTrigger(
-      data,
-      trigger.id ?? 'eda_trigger',
-      name ?? 'EDA Trigger',
-      TriggerTypeEnum.EDA_TRIGGER
-    )
-  }
-  if (data.triggerType === TriggerTypeEnum.FORM_TRIGGER) {
-    return {
-      id: trigger.id ?? 'form',
-      type: TriggerTypeEnum.FORM_TRIGGER,
-      name: name ?? 'Form trigger',
-      parameters: buildFormTriggerActivityParameters({
-        form_definition: data.form_definition ?? createEmptyFormDefinition(),
-        message: data.message,
-        submit_label: data.submit_label,
-        success_message: data.success_message,
-      }),
-    }
-  }
-  throw new Error('Invalid trigger type')
 }
 
 function mapScheduledTriggerInitialData(trigger: Trigger): TriggerFormData {
@@ -250,13 +274,17 @@ function mapFormTriggerInitialData(trigger: Trigger): TriggerFormData {
   }
 }
 
-function mapTriggerToInitialFormData(trigger: Trigger): TriggerFormData {
+function mapTriggerToInitialFormData(trigger: Trigger, triggerIndex: number): TriggerFormData {
   if (trigger.type === TriggerTypeEnum.MANUAL_TRIGGER) {
     return {
       name: trigger.name,
       triggerType: TriggerTypeEnum.MANUAL_TRIGGER,
       inputSchema: serializeInputSchema(trigger.parameters?.input_schema),
     }
+  }
+
+  if (trigger.type === TriggerTypeEnum.SUBWORKFLOW_TRIGGER) {
+    return buildSubWorkflowInitialData(trigger, triggerIndex)
   }
 
   if (trigger.type === TriggerTypeEnum.SCHEDULED) {
@@ -293,6 +321,21 @@ type TriggerStepDetailsProps = Readonly<{
   onFormDefinitionCommitted?: (stepId: string, formDefinition: FormDefinition) => void
 }>
 
+function buildSubWorkflowInitialData(trigger: Trigger, triggerIndex: number): TriggerFormData {
+  const outputSchema = trigger.parameters?.output_schema
+  const outputMapping = outputMappingFromUnknown(trigger.parameters?.output_mapping)
+  return {
+    name: trigger.name,
+    triggerType: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
+    inputSchema: serializeInputSchema(trigger.parameters?.input_schema),
+    outputSchema: serializeInputSchema(outputSchema),
+    outputFields: outputFieldsFromSchema(outputSchema, outputMapping ?? {}),
+    outputMapping,
+    triggerId: trigger.id,
+    triggerIndex,
+  }
+}
+
 export function TriggerStepDetails({
   trigger,
   triggerIndex,
@@ -306,7 +349,7 @@ export function TriggerStepDetails({
   // Use action accessor - component won't re-render when store state changes
   const { updateTrigger } = useWorkflowStoreActions()
 
-  const initialData = useMemo(() => mapTriggerToInitialFormData(trigger), [trigger])
+  const initialData = useMemo(() => mapTriggerToInitialFormData(trigger, triggerIndex), [trigger, triggerIndex])
 
   useEffect(() => {
     if (trigger.type !== TriggerTypeEnum.FORM_TRIGGER) {

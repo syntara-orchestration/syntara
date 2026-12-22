@@ -1,4 +1,4 @@
-import { AlertActionLink, Flex, FlexItem, StackItem } from '@patternfly/react-core'
+import { AlertActionLink, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import type { FormDefinition, WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 
 import { useUnsavedChanges } from '../../app/useUnsavedChanges'
 import { executionsClient, workflowClient } from '../../client'
+import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
 import { SynPage } from '../../components/layout/SynPage'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynPanelStack, SynPanelStackItem } from '../../components/layout/SynPanelStack'
@@ -30,6 +31,7 @@ import { BuilderWorkflowPageHeader } from './BuilderWorkflowPageHeader'
 import { BuilderDialogs } from './components/BuilderDialogs'
 import { BuilderSidePanels } from './components/BuilderSidePanels'
 import { ExecutionDetailsPanelWrapper } from './components/ExecutionDetailsPanelWrapper'
+import { OutputContractChangeSummary } from './components/OutputContractChangeSummary'
 import { StepEditorOverlay } from './components/StepEditorOverlay'
 import { UnsavedStepEditorDialog } from './components/UnsavedStepEditorDialog'
 import { VersionHistorySidePanel } from './components/VersionHistorySidePanel'
@@ -40,7 +42,11 @@ import { useBuilderDerivedUiFlags } from './hooks/useBuilderDerivedUiFlags'
 import { useBuilderDialogProps } from './hooks/useBuilderDialogProps'
 import { useBuilderFlowInteractionHandlers } from './hooks/useBuilderFlowInteractionHandlers'
 import { useBuilderLiveRunPanel } from './hooks/useBuilderLiveRunPanel'
-import { useBuilderSaveWorkflow } from './hooks/useBuilderSaveWorkflow'
+import {
+  saveAfterOutputContractReview,
+  useBuilderSaveWorkflow,
+  type SaveWorkflowOptions,
+} from './hooks/useBuilderSaveWorkflow'
 import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderToolbarHandlers } from './hooks/useBuilderToolbarHandlers'
 import { useBuilderValidation } from './hooks/useBuilderValidation'
@@ -64,10 +70,12 @@ import { clearNodeValidationErrorsIfFormDefinitionValid } from './utils/clearNod
 import { createAddStepHandler } from './utils/panelActions'
 import { buildWorkflowDefinition, transformStepParameters } from './utils/workflowDefinitionBuilder'
 import { ValidationBanner } from './ValidationBanner'
+import { countBlockingValidationErrors } from './validationPolicy'
 import { VersionInfoCard } from './VersionInfoCard'
 import { VersionViewProvider } from './VersionViewProvider'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
+type OutputContractReview = WorkflowAPI.components['schemas']['BreakingChangesResponse']
 /* eslint-disable max-lines */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
@@ -92,6 +100,10 @@ export function BuilderContent(props: BuilderContentProps) {
   const { showAlert, showSuccess, showWarning, showError } = useAlerts()
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
+  const [pendingOutputContractSave, setPendingOutputContractSave] = useState<{
+    review: OutputContractReview
+    options?: SaveWorkflowOptions
+  } | null>(null)
   const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
     initialProjectId: isNew ? undefined : (workflow?.project_id ?? undefined),
@@ -293,20 +305,25 @@ export function BuilderContent(props: BuilderContentProps) {
         return
       }
       dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors, source: 'save' })
-      useWorkflowStore.getState().setValidationErrorCount(errors.length)
+      useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(errors))
     },
     createWorkflow: createWorkflow,
     updateWorkflow,
   })
-  const guardedSaveWorkflow = useGuardedSaveWorkflow({
-    handleSaveWorkflow,
-    isStepEditorOpen,
-    stepEditorMode,
-    autoSubmitRef,
-    dispatch,
-  })
-
-  const { publish: onPublish, isPublishing } = usePublishWorkflow({
+  const {
+    publish: onPublish,
+    isPublishing,
+    isCheckingBreakingChanges,
+    breakingChanges,
+    contractChanges,
+    parentWorkflows,
+    isPublishReviewFailed,
+    confirmPublish,
+    cancelBreakingChangeWarning,
+    reviewOutputContract,
+    reviewOutputContractForPublish,
+    triggerRemovalConfirmDialog: publishTriggerRemovalDialog,
+  } = usePublishWorkflow({
     workflowId,
     currentVersion,
     workflowName,
@@ -314,7 +331,60 @@ export function BuilderContent(props: BuilderContentProps) {
     expectedVersion: loadedVersion,
     onConflict: handleConflict('publish'),
     onVersionUpdated,
+    onValidationFindings: (errors) => {
+      if (errors.length === 0) {
+        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
+        useWorkflowStore.getState().setValidationErrorCount(0)
+        return
+      }
+      dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors })
+      useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(errors))
+    },
   })
+
+  const handleSaveWithOutputContractReview = useCallback(
+    async (options?: SaveWorkflowOptions): Promise<boolean> => {
+      if (isNew || !workflow?.published_version_id) return handleSaveWorkflow(options)
+      const review = await reviewOutputContract()
+      if (!review) return handleSaveWorkflow(options)
+      if (review.has_contract_changes || review.has_breaking_changes) {
+        options?.onOutputContractReviewRequired?.()
+        setPendingOutputContractSave({ review, ...(options ? { options } : {}) })
+        return false
+      }
+      return handleSaveWorkflow(options)
+    },
+    [handleSaveWorkflow, isNew, reviewOutputContract, workflow?.published_version_id]
+  )
+  const handleReviewOutputContractOnPublishOpen = useCallback(() => {
+    detachPromise(reviewOutputContractForPublish())
+  }, [reviewOutputContractForPublish])
+  const guardedSaveWorkflow = useGuardedSaveWorkflow({
+    handleSaveWorkflow: handleSaveWithOutputContractReview,
+    isStepEditorOpen,
+    stepEditorMode,
+    autoSubmitRef,
+    dispatch,
+  })
+
+  const outputContractSaveInFlightRef = useRef(false)
+  const handleConfirmOutputContractSave = useCallback(() => {
+    const pending = pendingOutputContractSave
+    if (!pending || outputContractSaveInFlightRef.current) return
+    outputContractSaveInFlightRef.current = true
+    // Keep the dialog open (and confirmLoading active) until the save settles so a
+    // second click cannot start another save/run, then clear pending in finally.
+    detachPromise(
+      saveAfterOutputContractReview(handleSaveWorkflow, pending.options).finally(() => {
+        outputContractSaveInFlightRef.current = false
+        setPendingOutputContractSave(null)
+      })
+    )
+  }, [handleSaveWorkflow, pendingOutputContractSave])
+  const handleDismissOutputContractSave = useCallback(() => {
+    if (outputContractSaveInFlightRef.current) return
+    setPendingOutputContractSave(null)
+  }, [])
 
   const mostRecentExecution = mostRecentExecutionQuery.data
   const {
@@ -369,6 +439,7 @@ export function BuilderContent(props: BuilderContentProps) {
     handleToggleDetails,
     handleToggleHistory,
     handleToggleVersionHistory: baseHandleToggleVersionHistory,
+    referencedDeleteConfirmDialog,
   } = useBuilderToolbarHandlers({
     workflow: workflow,
     workflowName,
@@ -677,13 +748,22 @@ export function BuilderContent(props: BuilderContentProps) {
                   workflowDescription={workflowDescription}
                   isNew={isNew}
                   workflow={workflow?.id ? { id: workflow.id } : undefined}
-                  isPending={isCreating || isUpdating}
+                  isPending={isCreating || isUpdating || isCheckingBreakingChanges}
                   isDirty={isDirty}
                   lastSavedAt={workflow?.updated_at}
                   isKebabOpen={isKebabOpen}
                   publishedVersionId={workflow?.published_version_id ?? null}
                   currentVersionId={workflow?.version?.id}
                   isPublishing={isPublishing}
+                  isCheckingContractChanges={isCheckingBreakingChanges}
+                  isPublishDisabled={isPublishReviewFailed}
+                  hasContractReviewError={isPublishReviewFailed}
+                  breakingChanges={breakingChanges}
+                  contractChanges={contractChanges}
+                  parentWorkflows={parentWorkflows}
+                  onConfirmPublish={confirmPublish}
+                  onCancelBreakingChanges={cancelBreakingChangeWarning}
+                  onReviewOutputContract={handleReviewOutputContractOnPublishOpen}
                   ProjectSelector={ProjectSelector}
                   dispatch={dispatch}
                   markDirty={markDirty}
@@ -833,6 +913,7 @@ export function BuilderContent(props: BuilderContentProps) {
                       tooltip: builderPermissions.tooltips.edit,
                     }}
                   />
+                  {versionPanel.triggerRemovalConfirmDialog}
 
                   <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
                     <StepEditorOverlay
@@ -867,6 +948,30 @@ export function BuilderContent(props: BuilderContentProps) {
               runTooltip={builderPermissions.tooltips.run}
               conflictDialogProps={conflictDialogProps}
             />
+            <SynConfirmationDialog
+              isOpen={pendingOutputContractSave !== null}
+              onClose={handleDismissOutputContractSave}
+              onConfirm={handleConfirmOutputContractSave}
+              title="Save changes to sub-workflow?"
+              confirmLabel={
+                pendingOutputContractSave?.options?.onOutputContractReviewResolved ? 'Save and run' : 'Save changes'
+              }
+              confirmLoading={isCreating || isUpdating}
+            >
+              <Stack hasGutter>
+                {pendingOutputContractSave && (
+                  <StackItem>
+                    <OutputContractChangeSummary
+                      context="save"
+                      contractChanges={
+                        pendingOutputContractSave.review.contract_changes ?? pendingOutputContractSave.review.triggers
+                      }
+                      parentWorkflows={pendingOutputContractSave.review.parent_workflows ?? []}
+                    />
+                  </StackItem>
+                )}
+              </Stack>
+            </SynConfirmationDialog>
             <UnsavedStepEditorDialog
               isOpen={unsavedStepEditorDialogOpen}
               onClose={() => dispatch({ type: 'SET_UNSAVED_STEP_EDITOR_DIALOG', payload: false })}
@@ -880,6 +985,8 @@ export function BuilderContent(props: BuilderContentProps) {
               bodyText="Opening the duplicated workflow will exit the editor view and will permanently delete all recent unsaved progress on your current workflow. Please save your work before leaving."
               buttonLabel="Open without saving"
             />
+            {publishTriggerRemovalDialog}
+            {referencedDeleteConfirmDialog}
           </SynPage>
         </VersionViewProvider>
       </SynStepExpandedAllContext.Provider>

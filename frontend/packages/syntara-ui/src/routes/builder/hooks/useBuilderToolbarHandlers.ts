@@ -3,6 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { useCallback, type Dispatch } from 'react'
 
 import { workflowFetchClient } from '../../../client'
+import { useReferencedDeleteConfirm } from '../../../hooks/useReferencedDeleteConfirm'
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
@@ -20,6 +21,7 @@ import type { ValidationError as UtilsValidationError } from '../utils/validatio
 import { validateWorkflow } from '../utils/validation/validateWorkflow'
 import type { ConflictInfo } from '../VersionConflictDialog'
 
+import type { SaveWorkflowOptions } from './useBuilderSaveWorkflow'
 import { useWorkflowEngineDefaults } from './useWorkflowEngineDefaults'
 
 type ShowAlert = (options: AlertMessage) => void
@@ -74,12 +76,108 @@ type ExecuteWorkflowMutate = (
 ) => void
 
 type DeleteWorkflowMutate = (
-  variables: { params: { path: { workflow_id: string } } },
+  variables: { params: { path: { workflow_id: string }; query?: { confirm?: boolean } } },
   options?: {
     onSuccess?: () => void
     onError?: (error: unknown) => void
   }
 ) => void
+
+type RunWorkflowAfterSaveOptions = {
+  workflowId: string
+  workflowName: string
+  inputData?: Record<string, unknown>
+  triggerNodeId?: string
+  executeWorkflow: ExecuteWorkflowMutate
+  dispatch: Dispatch<BuilderAction>
+  showError: ShowAlert
+  setLocation: (to: string) => void
+  systemContinueOnFailure: boolean
+}
+
+async function runWorkflowAfterSave({
+  workflowId,
+  workflowName,
+  inputData,
+  triggerNodeId,
+  executeWorkflow,
+  dispatch,
+  showError,
+  setLocation,
+  systemContinueOnFailure,
+}: RunWorkflowAfterSaveOptions): Promise<void> {
+  // Read the graph from the store at run time so a deferred Save-and-run (after
+  // output-contract confirmation) validates the definition that was just saved,
+  // not the activities/triggers closed over when Run was first clicked.
+  const { currentWorkflow, edges } = useWorkflowStore.getState()
+  if (!currentWorkflow) {
+    showError({ title: 'Run not started', description: 'No workflow data is available to run.' })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  const activities = currentWorkflow.workflow.activities
+  const triggers = currentWorkflow.triggers
+
+  const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
+  if (minimumValidation.length > 0) {
+    applyRunValidationFailures(dispatch, minimumValidation)
+    const errorMessages = minimumValidation.map((error) => error.message).join('\n• ')
+    showError({
+      title: 'Run not started',
+      description: `No execution was started because the workflow is incomplete:\n• ${errorMessages}`,
+    })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  const validationResult = validateWorkflow(activities, edges, { triggers, systemContinueOnFailure })
+  if (!validationResult.valid) {
+    applyRunValidationFailures(dispatch, validationResult.errors)
+    const errorMessages = validationResult.errors.map((error) => error.message).join('\n• ')
+    showError({
+      title: 'Run not started',
+      description: `No execution was started because workflow validation failed:\n• ${errorMessages}`,
+    })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  const waitErrors = await validateWaitNodeDurations(activities)
+  if (waitErrors.length > 0) {
+    showError({
+      title: 'Run not started',
+      description: `No execution was started because a Wait step is invalid:\n• ${waitErrors.join('\n• ')}`,
+    })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  executeWorkflow(
+    {
+      body: {
+        workflow_id: workflowId,
+        input_data: inputData ?? {},
+        trigger_node_id: triggerNodeId ?? '',
+      },
+    },
+    {
+      onSuccess: (data) => {
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+        if (data.id) {
+          setLocation(`/executions/${data.id}?history=closed`)
+        }
+      },
+      onError: (error) => {
+        showError({
+          title: 'Failed to run workflow',
+          description: `Failed to start workflow "${workflowName}": ${getErrorMessage(error)}`,
+        })
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+      },
+    }
+  )
+}
 
 export type UseBuilderToolbarHandlersOptions = {
   workflow: { id?: string } | undefined
@@ -94,7 +192,7 @@ export type UseBuilderToolbarHandlersOptions = {
   showSuccess: ShowAlert
   showError: ShowAlert
   setLocation: (to: string) => void
-  handleSaveWorkflow: (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean>
+  handleSaveWorkflow: (options?: SaveWorkflowOptions) => Promise<boolean>
   currentWorkflow: WorkflowDefinition | null
   loadedVersion: number | null
   loadedVersionName?: string | null
@@ -119,7 +217,6 @@ export function useBuilderToolbarHandlers({
   showError,
   setLocation,
   handleSaveWorkflow,
-  currentWorkflow,
   loadedVersion,
   loadedVersionName,
   loadedVersionCreatedAt,
@@ -134,10 +231,11 @@ export function useBuilderToolbarHandlers({
       runOptions?: { skipPreflightCheck?: boolean }
     ) => {
       if (!workflow?.id) return
+      const workflowId = workflow.id
 
       if (loadedVersion != null && !runOptions?.skipPreflightCheck && onRunConflict) {
         const hasConflict = await checkVersionConflictBeforeRun({
-          workflowId: workflow.id,
+          workflowId,
           loadedVersion,
           onRunConflict,
           loadedVersionName,
@@ -149,85 +247,82 @@ export function useBuilderToolbarHandlers({
         }
       }
 
+      const runAfterSave = () =>
+        runWorkflowAfterSave({
+          workflowId,
+          workflowName,
+          inputData,
+          triggerNodeId,
+          executeWorkflow,
+          dispatch,
+          showError,
+          setLocation,
+          systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+        })
+
+      let outputContractReviewConflict = false
+      let outputContractReviewBlockedByValidation = false
+      const explainRunNotStartedAfterFailedSave = () => {
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+        if (outputContractReviewConflict) return
+        showError({
+          title: 'Run not started',
+          description: outputContractReviewBlockedByValidation
+            ? 'Workflow saved with issues. No run started. Fix the issues shown in the validation banner before running.'
+            : 'The workflow changes could not be saved, so no execution was started. Review the save error or version conflict and try again.',
+        })
+      }
+      const onOutputContractReviewResolved = (saved: boolean) => {
+        if (saved) {
+          detachPromise(runAfterSave())
+          return
+        }
+        explainRunNotStartedAfterFailedSave()
+      }
+
       // Always save before running to ensure node positions are persisted.
       // Auto-layout positions don't mark isDirty, so we save unconditionally.
-      // blockOnWarnings prevents execution when stale tools were auto-cleared.
+      // blockOnWarnings prevents execution when the save reports validation issues or stale tools were auto-cleared.
+      let outputContractReviewPending = false
       try {
-        const saved = await handleSaveWorkflow({ blockOnWarnings: true })
+        const saved = await handleSaveWorkflow({
+          blockOnWarnings: true,
+          onSaveConflict: () => {
+            outputContractReviewConflict = true
+          },
+          onSaveBlockedByValidation: () => {
+            outputContractReviewBlockedByValidation = true
+          },
+          onOutputContractReviewRequired: () => {
+            outputContractReviewPending = true
+          },
+          onOutputContractReviewResolved,
+        })
         if (!saved) {
           dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+          if (outputContractReviewPending) return
+          // Only explain when we know this run path was blocked by validation or a
+          // version conflict. Other false returns (open step editor, "no workflow",
+          // project required) already surfaced their own UI — do not stack a
+          // misleading "could not be saved / version conflict" toast on top.
+          if (outputContractReviewConflict || outputContractReviewBlockedByValidation) {
+            explainRunNotStartedAfterFailedSave()
+          }
           return
         }
       } catch {
         dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      // Validate workflow has minimum requirements to run (after save)
-      if (!currentWorkflow) {
-        showError({ title: 'Cannot run workflow', description: 'No workflow data available' })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      const edges = useWorkflowStore.getState().edges
-      const activities = currentWorkflow.workflow.activities
-      const triggers = currentWorkflow.triggers
-
-      // Check minimum workflow requirements (trigger + node + connection)
-      const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
-      if (minimumValidation.length > 0) {
-        applyRunValidationFailures(dispatch, minimumValidation)
-        const errorMessages = minimumValidation.map((error) => error.message).join('\n• ')
-        showError({ title: 'Cannot run workflow', description: `${errorMessages}` })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      // Check all other validation rules (dangling nodes, invalid connections, etc.)
-      const validationResult = validateWorkflow(activities, edges, {
-        triggers,
-        systemContinueOnFailure: defaults?.continueOnFailure ?? false,
-      })
-      if (!validationResult.valid) {
-        applyRunValidationFailures(dispatch, validationResult.errors)
-        const errorMessages = validationResult.errors.map((error) => error.message).join('\n• ')
-        showError({ title: 'Cannot run workflow', description: `Workflow validation failed:\n• ${errorMessages}` })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      const waitErrors = await validateWaitNodeDurations(activities)
-      if (waitErrors.length > 0) {
-        showError({ title: 'Cannot run workflow', description: waitErrors.join('\n• ') })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      executeWorkflow(
-        {
-          body: {
-            workflow_id: workflow.id,
-            input_data: inputData ?? {},
-            trigger_node_id: triggerNodeId ?? '',
-          },
-        },
-        {
-          onSuccess: (data) => {
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-            if (data.id) {
-              setLocation(`/executions/${data.id}?history=closed`)
-            }
-          },
-          onError: (error) => {
-            showError({
-              title: 'Failed to run workflow',
-              description: `Failed to start workflow "${workflowName}": ${getErrorMessage(error)}`,
-            })
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-          },
+        if (!outputContractReviewPending) {
+          showError({
+            title: 'Run not started',
+            description:
+              'The workflow changes could not be saved, so no execution was started. Review the save error or version conflict and try again.',
+          })
         }
-      )
+        return
+      }
+
+      await runAfterSave()
     },
     [
       workflow,
@@ -236,7 +331,6 @@ export function useBuilderToolbarHandlers({
       handleSaveWorkflow,
       showError,
       dispatch,
-      currentWorkflow,
       setLocation,
       loadedVersion,
       loadedVersionName,
@@ -246,27 +340,40 @@ export function useBuilderToolbarHandlers({
     ]
   )
 
+  const { guardDeleteError, referencedDeleteConfirmDialog } = useReferencedDeleteConfirm()
+
   const handleDeleteWorkflow = useCallback(() => {
     if (!workflow?.id) return
+    const workflowId = workflow.id
 
-    deleteWorkflow(
-      { params: { path: { workflow_id: workflow.id } } },
-      {
-        onSuccess: () => {
-          showSuccess({ title: 'Workflow deleted', description: `Workflow "${workflowName}" has been deleted.` })
-          dispatch({ type: 'SET_DELETE_DIALOG', payload: false })
-          setLocation('/workflows')
-        },
-        onError: (error) => {
-          showError({
-            title: 'Failed to delete workflow',
-            description: `Failed to delete workflow "${workflowName}": ${getErrorMessage(error)}`,
-          })
-          dispatch({ type: 'SET_DELETE_DIALOG', payload: false })
-        },
-      }
-    )
-  }, [workflow, workflowName, deleteWorkflow, showSuccess, showError, setLocation, dispatch])
+    // Start unconfirmed so the referenced-by-published-parents gate is honored; retry with
+    // confirm=true only after the user explicitly confirms via guardDeleteError.
+    const doDelete = (confirm: boolean) => {
+      deleteWorkflow(
+        { params: { path: { workflow_id: workflowId }, query: { confirm } } },
+        {
+          onSuccess: () => {
+            showSuccess({ title: 'Workflow deleted', description: `Workflow "${workflowName}" has been deleted.` })
+            dispatch({ type: 'SET_DELETE_DIALOG', payload: false })
+            setLocation('/workflows')
+          },
+          onError: (error) => {
+            if (guardDeleteError(error, () => doDelete(true))) {
+              dispatch({ type: 'SET_DELETE_DIALOG', payload: false })
+              return
+            }
+            showError({
+              title: 'Failed to delete workflow',
+              description: `Failed to delete workflow "${workflowName}": ${getErrorMessage(error)}`,
+            })
+            dispatch({ type: 'SET_DELETE_DIALOG', payload: false })
+          },
+        }
+      )
+    }
+
+    doDelete(false)
+  }, [workflow, workflowName, deleteWorkflow, guardDeleteError, showSuccess, showError, setLocation, dispatch])
 
   const handleToggleDetails = useCallback(() => {
     dispatch({ type: 'TOGGLE_DETAILS' })
@@ -292,6 +399,7 @@ export function useBuilderToolbarHandlers({
     handleToggleDetails,
     handleToggleHistory,
     handleToggleVersionHistory,
+    referencedDeleteConfirmDialog,
   }
 }
 

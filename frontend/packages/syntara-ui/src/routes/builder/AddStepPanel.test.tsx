@@ -23,7 +23,7 @@ const mockStepTypes = [
     label: 'Action',
     icon: () => <div>ActionIcon</div>,
     category: 'action',
-    description: 'Execute scripts or make API calls',
+    description: 'Run scripts, make API calls, or invoke another published workflow.',
     keywords: ['script', 'api', 'http', 'python', 'bash', 'rest'],
     order: 30,
     formComponent: () => null,

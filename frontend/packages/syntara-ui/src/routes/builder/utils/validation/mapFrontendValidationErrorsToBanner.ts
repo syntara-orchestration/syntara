@@ -81,6 +81,28 @@ export function lookupValidationNodeName(
   return undefined
 }
 
+/** Step-type labels, matching the step palette, for steps with no author-given name. */
+const STEP_TYPE_LABELS: Readonly<Record<string, string>> = {
+  script_python: 'Python Script',
+  script_bash: 'Bash Script',
+  sub_workflow: 'Sub-workflow',
+  condition: 'Conditional',
+  converge: 'Converge',
+  loop: 'Loop',
+}
+
+/**
+ * A readable label for a finding's step when it has no author-given name, derived from the step
+ * type (so the banner reads "Sub-workflow" instead of a raw activity id). Returns undefined when
+ * the node is not a known-typed activity, so callers can fall back to the id.
+ */
+export function lookupValidationNodeTypeLabel(nodeId: string | null | undefined): string | undefined {
+  if (!nodeId) return undefined
+  const currentWorkflow = useWorkflowStore.getState().currentWorkflow
+  const activity = currentWorkflow?.workflow?.activities?.find((item) => item.id === nodeId)
+  return activity ? STEP_TYPE_LABELS[activity.type] : undefined
+}
+
 function utilsSeverityToBannerSeverity(severity: UtilsValidationError['severity'] | undefined): ValidationSeverity {
   return severity === 'warning' ? 'warning' : 'error'
 }

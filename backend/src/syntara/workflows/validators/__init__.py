@@ -11,7 +11,14 @@ from .workflow_definition import (
     collect_scheduled_trigger_config_findings,
     has_empty_tool_selection,
 )
-from .workflow_integrations import validate_workflow_references, validate_workflow_service_accounts
+from .workflow_integrations import (
+    validate_workflow_references,
+    validate_workflow_service_accounts,
+)
+from .workflow_subworkflows import (
+    validate_self_referencing_subworkflows,
+    validate_subworkflow_project_references,
+)
 
 # Convenience singleton instance for easy usage
 workflow_validator = WorkflowValidator()
@@ -29,6 +36,8 @@ __all__ = [
     "collect_scheduled_trigger_config_findings",
     "get_system_continue_on_failure",
     "has_empty_tool_selection",
+    "validate_self_referencing_subworkflows",
+    "validate_subworkflow_project_references",
     "validate_workflow_references",
     "validate_workflow_service_accounts",
     "workflow_validator",

@@ -32,6 +32,7 @@ import { formatElapsedTime } from '../../utils/dateUtils'
 import { detachPromise } from '../../utils/detachPromise'
 import type { PanelView } from '../builder/panels/ViewToggle'
 import { getRetryActivityMarkers } from '../builder/utils/replayedNodes'
+import { extractSubWorkflowChild } from '../workflows/execution/subWorkflowChild'
 import type { ActivityState } from '../workflows/execution/types'
 import { extractApprovalAudit, type ApprovalAudit } from '../workflows/execution/utils/activityState'
 
@@ -332,6 +333,9 @@ export function StepExecutionDetailsPanel({
   const stepElapsedLabel = elapsedMs === undefined ? undefined : formatElapsedTime(elapsedMs)
   const retryMarkers = getRetryActivityMarkers(stepState, replayBaselineAt, stepType)
 
+  const isSubWorkflowStep = stepType === ActivityTypeEnum.SUB_WORKFLOW
+  const subWorkflowChild = isSubWorkflowStep ? extractSubWorkflowChild(stepState?.runtimeMetadata, outputData) : null
+
   return (
     <Stack className={styles.contentContainer}>
       <StepDetailsHeader
@@ -344,6 +348,7 @@ export function StepExecutionDetailsPanel({
         replayed={retryMarkers.replayed}
         retainedFailure={retryMarkers.retainedFailure}
         triggerInputReused={retryMarkers.triggerInputReused}
+        subWorkflowChild={subWorkflowChild}
       />
 
       {/* Approval audit strip (shown only for decided approval steps) */}

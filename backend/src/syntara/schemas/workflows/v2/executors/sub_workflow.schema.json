@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://automation.example.com/schemas/workflows/v2/executors/sub_workflow",
+  "title": "Sub-workflow Node",
+  "description": "Execute another workflow as a sub-workflow in reference mode. The parent workflow invokes the child workflow and waits for its completion.",
+  "parameterSchema": {
+    "type": "object",
+    "required": ["workflow_id", "trigger_node_id"],
+    "properties": {
+      "workflow_id": {
+        "type": "string",
+        "maxLength": 36,
+        "format": "uuid",
+        "description": "UUID of the selected child workflow in the same Project (latest published version per run)."
+      },
+      "trigger_node_id": {
+        "type": "string",
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+        "description": "Graph node ID of the Subworkflow Trigger to invoke in the child workflow"
+      },
+      "input_mapping": {
+        "type": "object",
+        "description": "Mapping of child workflow input field names to static values or template expressions. Keys are child workflow input field names; values can be static types (string, int, bool, dict, list) or template expression strings (${step_id.field.path}).",
+        "maxProperties": 100,
+        "additionalProperties": true
+      }
+    },
+    "additionalProperties": false
+  },
+  "settingSchema": {
+    "$ref": "../common-definitions.schema.json#/$defs/nodeSettingsNoRetry"
+  },
+  "resultSchema": {
+    "$ref": "#/$defs/SubWorkflowOutput"
+  },
+  "$defs": {
+    "JSONFloat": {
+      "type": "number"
+    },
+    "JSONList": {
+      "items": {
+        "$ref": "#/$defs/JSONValue"
+      },
+      "type": "array"
+    },
+    "JSONObject": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JSONValue"
+      },
+      "type": "object"
+    },
+    "JSONValue": {
+      "anyOf": [
+        { "type": "boolean" },
+        { "type": "integer" },
+        { "$ref": "#/$defs/JSONFloat" },
+        { "type": "string" },
+        { "$ref": "#/$defs/JSONList" },
+        { "$ref": "#/$defs/JSONObject" },
+        { "type": "null" }
+      ]
+    },
+    "SubWorkflowOutput": {
+      "type": "object",
+      "description": "Public Sub-workflow step result with child execution metadata and declared outputs, independent of the SDK/Execution Plane wrapper.",
+      "properties": {
+        "child_execution_id": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "UUID of the child workflow execution instance (null if invocation failed)"
+        },
+        "child_workflow_id": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "UUID of the invoked child workflow definition"
+        },
+        "child_workflow_name": {
+          "type": ["string", "null"],
+          "maxLength": 255,
+          "description": "Human-readable name of the child workflow"
+        },
+        "child_workflow_version": {
+          "type": ["integer", "null"],
+          "description": "Version number of the child workflow that was invoked"
+        },
+        "child_status": {
+          "type": ["string", "null"],
+          "enum": ["completed", "completed_with_errors", "failed", "cancelled", null],
+          "description": "Terminal execution status of the child workflow (reference mode: parent blocks until child completes, so only terminal statuses are returned)"
+        },
+        "outputs": {
+          "type": ["object", "null"],
+          "description": "Values mapped to the selected SubWorkflow Trigger's declared public output contract. Internal child step names are not exposed.",
+          "maxProperties": 1000,
+          "additionalProperties": { "$ref": "#/$defs/JSONValue" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

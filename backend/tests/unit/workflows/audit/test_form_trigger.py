@@ -59,6 +59,7 @@ def test_submitted_handler_maps_actor_and_metadata(
     assert result.resource_name == event.workflow_name
     assert result.structured_data.model_dump() == {
         "data_type": "form-trigger-submitted",
+        "cluster_id": None,
         "error_type": None,
         "error_message": None,
         "submitted_at": event.submitted_at,

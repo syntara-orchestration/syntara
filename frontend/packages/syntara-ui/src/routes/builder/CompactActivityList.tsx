@@ -7,9 +7,12 @@ import {
   DataListItemCells,
   DataListItemRow,
 } from '@patternfly/react-core'
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { useCallback, useMemo, type KeyboardEvent, type MouseEvent } from 'react'
 
 import { ExecutionTimeRange } from '../../components/table/ExecutionTimestamp'
+import { extractSubWorkflowChild } from '../workflows/execution/subWorkflowChild'
+import { SubWorkflowRunLink } from '../workflows/execution/SubWorkflowRunLink'
 import type { ActivityState, ActivityStatus } from '../workflows/execution/types'
 
 import styles from './CompactActivityList.module.css'
@@ -73,6 +76,10 @@ export function CompactActivityList({
         const titleId = `activity-list-item-${id}-title`
         const status = state?.status ?? ACTIVITY_STATUS.PENDING
         const rowAriaLabel = activityListItemAriaLabel(displayName, status, type)
+        const subWorkflowChild =
+          type === ActivityTypeEnum.SUB_WORKFLOW
+            ? extractSubWorkflowChild(state?.runtimeMetadata, state?.outputData)
+            : null
 
         return (
           <DataListItem key={id} id={id} aria-labelledby={titleId} aria-label={rowAriaLabel}>
@@ -84,6 +91,12 @@ export function CompactActivityList({
                       <Content id={titleId} component={ContentVariants.p} className={styles.primaryLine}>
                         {displayName}
                       </Content>
+                      {subWorkflowChild && (
+                        <SubWorkflowRunLink
+                          childExecutionId={subWorkflowChild.childExecutionId}
+                          childName={subWorkflowChild.childName}
+                        />
+                      )}
                       <div className={styles.statusCell}>
                         <ActivityStatusLabel
                           status={status}

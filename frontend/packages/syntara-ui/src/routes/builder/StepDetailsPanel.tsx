@@ -44,6 +44,7 @@ import { TaskStepDetails } from './step-details/TaskStepDetails'
 import { TriggerStepDetails } from './step-details/TriggerStepDetails'
 import { WaitStepDetails } from './step-details/WaitStepDetails'
 import { StepEditorLayout } from './StepEditorLayout'
+import { getAddModeFormId } from './stepFormIds'
 import { StepRawDataView } from './StepRawDataView'
 import type { WorkflowMetadata } from './types/workflowMetadata'
 import { buildPanelMenuActions } from './utils/panelMenuActions'
@@ -57,56 +58,13 @@ import { getStepDisplayNameForNode } from './utils/stepNaming'
  * closes automatically after modifications.
  */
 
-/** Get formId for add mode based on step type and subtype */
-function getAddModeFormId(
-  stepTypeId: string | null | undefined,
-  stepSubtypeId: string | null | undefined
-): string | undefined {
-  // Simple step types without subtypes
-  const simpleFormMap: Record<string, string> = {
-    [RegistryStepId.TRIGGER]: 'trigger-step-form',
-    [RegistryStepId.ACTION]: 'action-step-form',
-    [RegistryStepId.AGENT]: 'ai-agent-step-form',
-    [RegistryStepId.APPROVAL]: 'approval-step-form',
-  }
-  if (stepTypeId && stepTypeId in simpleFormMap) return simpleFormMap[stepTypeId]
-
-  // Human task subtypes
-  if (stepTypeId === RegistryStepId.HUMAN_TASKS && stepSubtypeId) {
-    const humanTaskFormMap: Record<string, string> = {
-      [RegistryStepId.APPROVAL]: 'approval-step-form',
-      [RegistryStepId.FORM_PROMPT]: 'form-prompt-step-form',
-    }
-    return humanTaskFormMap[stepSubtypeId]
-  }
-
-  // Logic step subtypes
-  if (stepTypeId === RegistryStepId.LOGIC && stepSubtypeId) {
-    const logicFormMap: Record<string, string> = {
-      [RegistryStepId.LOGIC_CONDITION]: 'condition-step-form',
-      [RegistryStepId.LOGIC_LOOP]: 'loop-step-form',
-      [RegistryStepId.LOGIC_CONVERGE]: 'converge-step-form',
-      [RegistryStepId.LOGIC_SWITCH]: 'switch-step-form',
-      [RegistryStepId.LOGIC_WAIT]: 'wait-step-form',
-    }
-    return logicFormMap[stepSubtypeId]
-  }
-
-  // AAP Execution step subtypes
-  if (stepTypeId === RegistryStepId.AAP_EXECUTION && stepSubtypeId) {
-    const aapFormMap: Record<string, string> = {
-      [RegistryStepId.AAP_JOB_TEMPLATE]: 'aap-job-template-form',
-      [RegistryStepId.AAP_WORKFLOW_TEMPLATE]: 'aap-workflow-template-form',
-    }
-    return aapFormMap[stepSubtypeId]
-  }
-
-  return undefined
-}
-
 /** Get formId for TASK nodes by checking executor type */
-function getTaskFormId(taskData: TaskActivity): string {
+function getTaskFormId(taskData: Activity): string {
   const executor = taskData.type
+
+  if (executor === ExecutorTypeEnum.SUB_WORKFLOW) {
+    return 'sub-workflow-node-form'
+  }
 
   // Check if it's an AAP job template task
   if (executor === ExecutorTypeEnum.AAP_JOB_TEMPLATE) {
@@ -147,7 +105,7 @@ function getEditModeFormId(node: Node<NodeType['data']> | undefined): string | u
   if (node.type === FlowNodeType.FORM_PROMPT) return 'form-prompt-step-form'
   if (node.type === FlowNodeType.SWITCH) return 'switch-step-form'
   if (node.type === FlowNodeType.TASK) {
-    return getTaskFormId(node.data as TaskActivity)
+    return getTaskFormId(node.data as Activity)
   }
   return undefined
 }

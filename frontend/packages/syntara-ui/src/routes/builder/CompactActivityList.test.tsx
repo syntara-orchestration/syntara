@@ -1,9 +1,11 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../test/createTestRouter'
 import type { ActivityState } from '../workflows/execution/types'
 
 import { CompactActivityList } from './CompactActivityList'
@@ -18,6 +20,20 @@ vi.mock('./ExecutionStatus', () => ({
   ),
 }))
 
+const mockNavigate = vi.fn()
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    Link: ({ to, children, ...rest }: { to: string; children?: ReactNode } & Record<string, unknown>) => (
+      <a href={to} {...rest}>
+        {children}
+      </a>
+    ),
+    useNavigate: () => mockNavigate,
+  }
+})
+
 function state(id: string, overrides: Partial<ActivityState> = {}): [string, ActivityState] {
   return [id, { activityId: id, status: 'pending', ...overrides }]
 }
@@ -31,6 +47,14 @@ const states = new Map([
   state('task-1', { status: 'completed', startedAt: '2024-01-01T00:00:00Z', completedAt: '2024-01-01T00:01:00Z' }),
   state('task-2', { status: 'failed' }),
 ])
+
+// Sub-workflow run links render SynLink (a TanStack Router createLink component),
+// which calls useLinkProps and therefore needs a router context. Render those
+// cases inside a test router so the link resolves and its href can be asserted.
+function renderWithRouter(ui: ReactNode, path = '/') {
+  const Wrapper = createTestRouter(path)
+  return render(<Wrapper>{ui}</Wrapper>)
+}
 
 describe('CompactActivityList', () => {
   it('renders activity names, falling back to ID', () => {
@@ -169,6 +193,40 @@ describe('CompactActivityList', () => {
     render(<CompactActivityList activityStates={emptyStates} activityOrder={[{ id: 'x', name: 'X' }]} />)
 
     expect(screen.getByText('pending')).toBeInTheDocument()
+  })
+
+  it('renders a View sub-workflow run link for a sub_workflow row', async () => {
+    const swOrder: ActivityOrderItem[] = [{ id: 'run_child', name: 'Dispatch', type: 'sub_workflow' }]
+    const swStates = new Map([
+      state('run_child', {
+        status: 'completed',
+        outputData: { child_execution_id: 'child-9', workflow_name: 'Child WF' },
+      }),
+    ])
+    renderWithRouter(<CompactActivityList activityStates={swStates} activityOrder={swOrder} />)
+
+    const link = await screen.findByRole('link', { name: /View sub-workflow run: Child WF/i })
+    expect(link).toHaveAttribute('href', '/executions/child-9')
+  })
+
+  it('renders the run link from runtimeMetadata while the child is running', async () => {
+    const swOrder: ActivityOrderItem[] = [{ id: 'run_child', name: 'Dispatch', type: 'sub_workflow' }]
+    const swStates = new Map([
+      state('run_child', {
+        status: 'running',
+        outputData: null,
+        runtimeMetadata: { child_execution_id: 'child-live', child_workflow_name: 'Live Child' },
+      }),
+    ])
+    renderWithRouter(<CompactActivityList activityStates={swStates} activityOrder={swOrder} />)
+
+    const link = await screen.findByRole('link', { name: /View sub-workflow run: Live Child/i })
+    expect(link).toHaveAttribute('href', '/executions/child-live')
+  })
+
+  it('does not render a sub-workflow link for non sub_workflow rows', () => {
+    render(<CompactActivityList activityStates={states} activityOrder={order} />)
+    expect(screen.queryByRole('link', { name: /View sub-workflow run/i })).not.toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {

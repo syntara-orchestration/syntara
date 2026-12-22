@@ -118,15 +118,16 @@ class TestTokenRefill:
         for _ in range(5):
             result = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
             assert result.allowed is True
+        assert result.remaining == 0
 
         denied = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
         assert denied.allowed is False
 
         clock.now += 1.1
 
-        result = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
-        assert result.allowed is True
-        assert result.remaining == 4
+        refilled = await tb.consume(user_id=user, max_tokens=5, window_seconds=1)
+        assert refilled.allowed is True
+        assert refilled.remaining == 4
 
 
 class TestUserIsolation:

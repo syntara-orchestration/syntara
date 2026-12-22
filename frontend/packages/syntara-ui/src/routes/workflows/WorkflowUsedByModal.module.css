@@ -1,0 +1,13 @@
+/*
+ * A definite, viewport-aware height for the table wrapper. SynScrollableTableContainer (isFilled)
+ * fills this height, so its own scroll region handles the rows and the PaginationFooter stays pinned
+ * directly below them. A definite height is what makes the scroll region activate -- a flex/max-height
+ * wrapper lets the container grow to its content and the pinned pager gets clipped.
+ *
+ * `min(24rem, ...)` caps the table on tall screens; `calc(100dvh - 14rem)` shrinks it on short ones
+ * (leaving room for the modal header, footer, summary, and margins) so the rows scroll and the pager
+ * stays visible even at ~383px viewport heights.
+ */
+.tableWrap {
+  block-size: min(24rem, calc(100dvh - 14rem));
+}
