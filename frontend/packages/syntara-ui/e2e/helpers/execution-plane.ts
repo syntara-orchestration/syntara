@@ -54,24 +54,48 @@ export async function hasSingleOpenShiftIntegration(app: Page): Promise<boolean>
   return (await getSoleOpenShiftIntegrationName(app)) !== null
 }
 
-/** Current default execution target (is_default), or null when none exists in this environment. */
+type ExecutionTargetListEnvelope = {
+  resources: Array<{ id: unknown; name: unknown }>
+}
+
+function isExecutionTargetListEnvelope(body: unknown): body is ExecutionTargetListEnvelope {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false
+  const resources = (body as Record<string, unknown>).resources
+  if (!Array.isArray(resources)) return false
+  return resources.every((entry) => typeof entry === 'object' && entry !== null && !Array.isArray(entry))
+}
+
+/**
+ * Current default execution target (is_default), or null when none is registered.
+ *
+ * Uses the server-side ?is_default=true filter so the result never depends on
+ * page size. Throws when the list endpoint is unusable or the response does not
+ * match the list contract — callers must not read those as "no default registered".
+ */
 export async function getDefaultExecutionTargetViaApi(app: Page): Promise<{ id: string; name: string } | null> {
   const token = await getAuthToken(app)
-  if (!token) return null
-
-  try {
-    const url = new URL('/api/execution_plane/v1/execution_targets?limit=100', appBaseUrl).toString()
-    const response = await app.request.get(url, { headers: { Authorization: `Bearer ${token}` } })
-    if (!response.ok()) return null
-    const body = (await response.json()) as {
-      resources?: Array<{ id?: string; name?: string; is_default?: boolean }>
-    }
-    const def = body.resources?.find((resource) => resource.is_default)
-    if (!def?.id || !def?.name) return null
-    return { id: def.id, name: def.name }
-  } catch {
-    return null
+  if (!token) {
+    throw new Error('Missing auth token; cannot look up the default execution target')
   }
+
+  const url = new URL('/api/execution_plane/v1/execution_targets?is_default=true&limit=1', appBaseUrl).toString()
+  const response = await app.request.get(url, { headers: { Authorization: `Bearer ${token}` } })
+  if (!response.ok()) {
+    throw new Error(`Failed to list execution targets: ${String(response.status())} ${await response.text()}`)
+  }
+
+  const body: unknown = await response.json()
+  if (!isExecutionTargetListEnvelope(body)) {
+    throw new Error('Execution Plane list response did not match the expected list contract')
+  }
+
+  const def = body.resources[0]
+  if (!def) return null
+  const { id, name } = def
+  if (typeof id !== 'string' || id.length === 0 || typeof name !== 'string' || name.length === 0) {
+    throw new Error('Execution Plane list response default target is missing id or name')
+  }
+  return { id, name }
 }
 
 /** Creates an execution target via the facade API. Caller must delete the returned id. */

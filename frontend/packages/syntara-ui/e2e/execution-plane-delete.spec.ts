@@ -121,10 +121,16 @@ test.describe('Execution Plane — delete execution target', { tag: '@pr-check' 
   test('shows cannot-delete modal when deleting the default target', async ({ app }) => {
     // The environment provisions a default target (CI registers the kind
     // cluster as default); do not create throwaway defaults that would demote
-    // it and leak a broken default for the rest of the suite run.
+    // it and leak a broken default for the rest of the suite run. A reachable
+    // Execution Plane without a registered default is a broken environment,
+    // not an environment constraint — fail loudly instead of skipping.
     const defaultTarget = await getDefaultExecutionTargetViaApi(app)
-    test.skip(!defaultTarget, 'No default execution target in this environment')
-    if (!defaultTarget) return
+    if (!defaultTarget) {
+      throw new Error(
+        'Execution Plane is reachable but no default execution target is registered; ' +
+          'the e2e environment must provision a default before this suite runs'
+      )
+    }
 
     await app.goto(toAppUrl(`/execution-plane/${defaultTarget.id}`))
     await expect(app.getByRole('heading', { level: 1, name: defaultTarget.name })).toBeVisible()
