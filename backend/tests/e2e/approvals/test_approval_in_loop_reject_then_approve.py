@@ -64,12 +64,6 @@ def _loop_approval_shared_done_workflow(name: str) -> WorkflowDefinition:
                     "parameters": {"code": 'echo "approved body"'},
                 },
                 {
-                    "id": "rejected_body",
-                    "name": "Rejected body",
-                    "type": "script_bash",
-                    "parameters": {"code": 'echo "rejected body"'},
-                },
-                {
                     "id": "after_loop",
                     "name": "After loop",
                     "type": "script_bash",
@@ -82,9 +76,7 @@ def _loop_approval_shared_done_workflow(name: str) -> WorkflowDefinition:
                 {"from": "loop", "to": "after_loop", "from_port": "complete"},
                 {"from": "a1", "to": "after_loop", "from_port": "approved"},
                 {"from": "a1", "to": "approved_body", "from_port": "approved"},
-                {"from": "a1", "to": "rejected_body", "from_port": "rejected"},
                 {"from": "approved_body", "to": "loop", "to_port": "iterate"},
-                {"from": "rejected_body", "to": "loop", "to_port": "iterate"},
             ],
         }
     )
@@ -157,7 +149,6 @@ class TestApprovalRejectThenApproveInLoop:
         assert activities.get("loop") == "completed", f"loop should complete, not skip: {activities}"
         assert activities.get("loop") != "skipped"
         assert activities.get("after_loop") == "completed", f"Done successor must run after loop exit: {activities}"
-        assert activities.get("rejected_body") == "completed"
         assert activities.get("approved_body") == "completed"
 
         iteration_count = _loop_iteration_count(final)

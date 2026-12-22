@@ -725,6 +725,70 @@ class TestLoopBodyCompleteEdgeCases:
 
         assert wf._loop_body_complete("outer_loop") is True
 
+    def test_skipped_body_node_without_namespace_counts_complete(self) -> None:
+        """Skipped branch targets must not block loop body completion."""
+        wf = _make_workflow()
+        wf.loop_body_map["a1"] = "loop_node"
+        wf.loop_body_map["approved_body"] = "loop_node"
+        wf.resolver.set_namespace("a1", {"status": "completed", "decision": "rejected"})
+        wf.skipped_nodes.add("approved_body")
+
+        assert wf._loop_body_complete("loop_node") is True
+
+
+class TestRejectLoopReiteration:
+    """Reject inside a loop must still re-execute the controller for the next iteration."""
+
+    def test_skipped_approved_sibling_triggers_loop_re_execution(self) -> None:
+        """Matches E2E wiring: approved + rejected bodies; feedback edges stripped in prod."""
+        graph = WorkflowGraph.from_dict(
+            {
+                "name": "reject-loop",
+                "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+                "nodes": [
+                    {"id": "loop", "type": "loop", "parameters": {"type": "do_while", "condition": "false"}},
+                    {"id": "a1", "type": "approval", "parameters": {}},
+                    {"id": "approved_body", "type": "script_bash", "parameters": {}},
+                    {"id": "rejected_body", "type": "script_bash", "parameters": {}},
+                ],
+                "edges": [
+                    {"from": "trigger", "to": "loop"},
+                    {"from": "loop", "to": "a1", "from_port": "iterate"},
+                    {"from": "a1", "to": "approved_body", "from_port": "approved"},
+                    {"from": "a1", "to": "rejected_body", "from_port": "rejected"},
+                    {"from": "approved_body", "to": "loop", "to_port": "iterate"},
+                    {"from": "rejected_body", "to": "loop", "to_port": "iterate"},
+                ],
+            }
+        )
+
+        wf = _make_workflow()
+        wf.loop_body_map["a1"] = "loop"
+        wf.loop_body_map["approved_body"] = "loop"
+        wf.loop_body_map["rejected_body"] = "loop"
+        wf.resolver.set_namespace("a1", {"status": "completed", "decision": "rejected"})
+        wf.resolver.set_namespace("rejected_body", {"status": "completed"})
+        wf.node_control_data["a1"] = {"next_port": "rejected"}
+        wf.skipped_nodes.update({"approved_body"})
+
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        async def _run_check() -> None:
+            with patch.object(wf, "_execute_node", new_callable=AsyncMock):
+                wf._check_loop_body_completion("rejected_body", graph, pending)
+
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(_run_check())
+        finally:
+            for task in pending.values():
+                task.cancel()
+            loop.close()
+
+        assert "loop" in pending
+        assert "approved_body" not in wf.skipped_nodes
+
 
 class TestCheckLoopBodyCompletionGuard:
     """Failed parent loops must not be re-iterated.

@@ -1074,6 +1074,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if is_loop_iterate:
             self._setup_loop_namespace(completed_node_id)
 
+        self._maybe_clear_loop_body_before_feedback(completed_node_id, successors, pending_tasks)
+
         for successor in successors:
             # Track loop body membership (side effect, separate from skip check)
             self._track_loop_body(successor.id, completed_node_id, is_loop_iterate)
@@ -1099,6 +1101,31 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Check if a loop body just completed and needs re-iteration
         self._check_loop_body_completion(completed_node_id, graph, pending_tasks)
+
+    def _maybe_clear_loop_body_before_feedback(
+        self,
+        completed_node_id: str,
+        successors: list[ActivityNode],
+        pending_tasks: dict[str, asyncio.Task[Any]],
+    ) -> None:
+        """Clear loop body state before scheduling the controller via a feedback edge.
+
+        Imported graphs strip iterate feedback edges (see workflow_core.graph); loop
+        re-entry is normally driven by _check_loop_body_completion. Unit-test backends
+        may keep feedback edges.
+        """
+        if completed_node_id not in self.loop_body_map:
+            return
+        parent_loop_id = self.loop_body_map[completed_node_id]
+        if parent_loop_id in self.failed_nodes:
+            return
+        if not self._loop_body_complete(parent_loop_id):
+            return
+        if self._loop_has_pending_nodes(parent_loop_id, pending_tasks):
+            return
+        if not any(successor.id == parent_loop_id for successor in successors):
+            return
+        self._clear_loop_body(parent_loop_id)
 
     def _skip_non_taken_branches(
         self,
@@ -1530,6 +1557,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # Check if all have completed
         for node_id in loop_body_nodes:
             if not self.resolver.has_namespace(node_id):
+                # Branch-skipped body nodes (e.g. approval rejected → approved path) never
+                # execute and have no namespace; they still count as settled for this pass.
+                if node_id in self.skipped_nodes:
+                    continue
                 return False
 
             # If this body node is itself a loop, check that it finished all iterations
