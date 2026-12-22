@@ -252,7 +252,6 @@ When registering the OpenShift Integration in Syntara, use:
 | Field | Value |
 |---|---|
 | Endpoint | `https://ep-control-plane:6443` |
-| Namespace | `execution-plane` |
 | Credential | The `syntara-dispatcher` ServiceAccount token |
 | CA certificate | The decoded `certificate-authority-data` from kind |
 
@@ -260,6 +259,10 @@ The Integration endpoint hostname must match the kind cluster container name.
 For a differently named cluster, replace `ep-control-plane` with the
 corresponding `<cluster-name>-control-plane` container name and update
 `APP_INTEGRATION_URL_ALLOWED_HOSTS` accordingly.
+
+The workload namespace is not part of the OpenShift Integration. Set it on the
+execution target's `placement.namespace` through
+`/api/execution_plane/v1/execution_targets`.
 
 ### Execution Plane ownership and acceptance
 
