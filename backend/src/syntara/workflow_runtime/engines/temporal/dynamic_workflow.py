@@ -1421,6 +1421,23 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             for pred_id in graph.get_predecessors(node_id)
         )
 
+    def _has_live_predecessor(self, node_id: str, graph: WorkflowGraph) -> bool:
+        """Return whether *node_id* has at least one non-skipped, non-failed predecessor."""
+        return any(
+            pred_id not in self.skipped_nodes and pred_id not in self.failed_nodes
+            for pred_id in graph.get_predecessors(node_id)
+        )
+
+    def _may_enqueue_skipped_release(self, succ_id: str, graph: WorkflowGraph) -> bool:
+        """Return whether a skipped successor may be released and explored further."""
+        if succ_id not in self.skipped_nodes or succ_id in self.failed_nodes:
+            return False
+        if graph.get_node(succ_id).type == NodeType.CONVERGE:
+            return False
+        if not self._skipped_node_may_run_after_loop_exit(succ_id, graph):
+            return False
+        return self._has_live_predecessor(succ_id, graph)
+
     def _release_skipped_from(self, start_node_id: str, graph: WorkflowGraph) -> None:
         """Clear skipped markers for nodes on the loop ``complete`` exit path.
 
@@ -1443,15 +1460,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             self.skipped_nodes.discard(node_id)
 
             for succ_id in graph.get_successors(node_id):
-                if succ_id not in self.skipped_nodes or succ_id in self.failed_nodes:
-                    continue
-                succ_node = graph.get_node(succ_id)
-                if succ_node.type == NodeType.CONVERGE:
-                    continue
-                if not self._skipped_node_may_run_after_loop_exit(succ_id, graph):
-                    continue
-                pred_ids = graph.get_predecessors(succ_id)
-                if any(pred_id not in self.skipped_nodes and pred_id not in self.failed_nodes for pred_id in pred_ids):
+                if self._may_enqueue_skipped_release(succ_id, graph):
                     queue.append(succ_id)
 
     def _mark_downstream_as_skipped(
