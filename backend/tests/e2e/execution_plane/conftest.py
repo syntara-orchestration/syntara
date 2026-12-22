@@ -101,8 +101,9 @@ class AoClient:
         )
         body = self._json(response)
         assert isinstance(body, dict)
-        assert isinstance(body.get("total"), int)
-        return body["total"]
+        total = body.get("total")
+        assert isinstance(total, int)
+        return total
 
     def create_workflow(self, body: dict[str, Any]) -> dict[str, Any]:
         created = self._json(

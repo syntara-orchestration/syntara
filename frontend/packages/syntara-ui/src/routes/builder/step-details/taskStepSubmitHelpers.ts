@@ -123,14 +123,10 @@ function buildHttpRequestParameters(
     parameters.credential_id = data.credential_id
     delete parameters.credentialId
   } else {
-    if (
-      Array.isArray(parameters.credential_bindings) &&
-      parameters.credential_bindings.length &&
-      (parameters.credential_id || parameters.credentialId || !genericHttpCredentialId(parameters.credential_bindings))
-    ) {
-      return parameters
-    }
-    delete parameters.credential_bindings
+    const genericBinding = genericHttpCredentialId(parameters.credential_bindings)
+    // A mixed generic binding must stay invalid until the user explicitly selects a credential.
+    if (genericBinding && (parameters.credential_id || parameters.credentialId)) return parameters
+    if (genericBinding) delete parameters.credential_bindings
     delete parameters.credential_id
     delete parameters.credentialId
   }

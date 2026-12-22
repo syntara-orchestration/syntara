@@ -1,5 +1,6 @@
 """Explicit HTTP EP placement and compatibility boundaries."""
 
+import asyncio
 from http import HTTPStatus
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -101,7 +102,7 @@ async def test_post_recovers_existing_work_after_lost_submission_response() -> N
         patch.object(ep_dispatch_activity, "execution_plane_plugin_credential_recipe_ids", AsyncMock(return_value=())),
         patch.object(ep_dispatch_activity, "_work_runtime_context", AsyncMock(return_value={})),
         patch.object(ep_dispatch_activity, "ExecutionPlaneHttpClient") as transport,
-        patch.object(ep_dispatch_activity.asyncio, "sleep", AsyncMock()),
+        patch.object(asyncio, "sleep", AsyncMock()),
     ):
         transport.return_value.__aenter__.return_value = client
         recovered = await execute_http_request_activity(inputs, None, str(execution_id), "http-node")

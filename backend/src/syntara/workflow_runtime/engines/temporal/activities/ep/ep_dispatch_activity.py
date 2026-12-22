@@ -450,9 +450,9 @@ async def _dispatch_to_ep(
         read_work_state=read_work_state,
     )
     if result is not None and plugin_name == "http-request":
-        error = output_validation_error(plugin, result)
-        if error:
-            raise error
+        validation_error = output_validation_error(plugin, result)
+        if validation_error:
+            raise validation_error
     return result
 
 
