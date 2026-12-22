@@ -1145,15 +1145,20 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 skipped_successor = edge["to"]
                 if skipped_successor in taken_successors:
                     continue
+                parent_loop_id = self.loop_body_map.get(condition_node_id)
+                if parent_loop_id and self._is_loop_complete_successor(parent_loop_id, skipped_successor, graph):
+                    # Shared Done (loop complete + branch port): do not mark skipped during
+                    # an in-loop rejection — it is scheduled on approve or on loop exit.
+                    workflow.logger.info(
+                        f"Node {skipped_successor} not branch-skipped (shared loop Done on complete port)"
+                    )
+                    continue
                 if skipped_successor not in self.skipped_nodes:
                     self.skipped_nodes.add(skipped_successor)
                     workflow.logger.info(
                         f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')"
                     )
-                    parent_loop_id = self.loop_body_map.get(condition_node_id)
-                    if parent_loop_id and not self._is_loop_complete_successor(
-                        parent_loop_id, skipped_successor, graph
-                    ):
+                    if parent_loop_id:
                         # Branch-skipped in-body nodes may never execute, but they must be
                         # tracked so _clear_loop_body can discard stale skip flags next iteration.
                         self.loop_body_map[skipped_successor] = parent_loop_id

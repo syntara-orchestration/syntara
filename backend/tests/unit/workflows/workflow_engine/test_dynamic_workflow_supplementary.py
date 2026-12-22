@@ -825,7 +825,7 @@ class TestRejectLoopReiteration:
         wf.resolver.set_namespace("a1", {"status": "completed", "decision": "rejected"})
         wf.node_control_data["a1"] = {"next_port": "rejected"}
         wf._skip_non_taken_branches("a1", "rejected", graph)
-        assert "after_loop" in wf.skipped_nodes
+        assert "after_loop" not in wf.skipped_nodes
         assert "approved_body" in wf.skipped_nodes
 
         pending: dict[str, asyncio.Task[Any]] = {}
@@ -1071,7 +1071,7 @@ class TestLoopBranchRejectThenComplete:
         wf.node_control_data["branch"] = {"next_port": taken_port}
         wf._skip_non_taken_branches("branch", taken_port, graph)
 
-        assert "done_job" in wf.skipped_nodes
+        assert "done_job" not in wf.skipped_nodes
 
         wf.node_control_data["loop_node"] = {"next_port": "complete"}
         pending: dict[str, asyncio.Task[Any]] = {}
@@ -1102,7 +1102,7 @@ class TestLoopBranchRejectThenComplete:
 
         wf.node_control_data["branch"] = {"next_port": "rejected"}
         wf._skip_non_taken_branches("branch", "rejected", graph)
-        assert "done_job" in wf.skipped_nodes
+        assert "done_job" not in wf.skipped_nodes
 
         wf._clear_loop_body("loop_node")
         assert "branch" not in wf.skipped_nodes
@@ -1218,15 +1218,15 @@ class TestLoopBranchRejectThenComplete:
         graph = WorkflowGraph(backend)
 
         wf = _make_workflow()
+        wf.loop_body_map["branch"] = "loop_node"
         wf.node_control_data["branch"] = {"next_port": "default"}
         wf._skip_non_taken_branches("branch", "default", graph)
-        assert "done_job" in wf.skipped_nodes
+        assert "done_job" not in wf.skipped_nodes
 
         wf.node_control_data["loop_node"] = {"next_port": "complete"}
         pending: dict[str, asyncio.Task[Any]] = {}
         run_schedule_successors(wf, "loop_node", graph, pending, mock_execute_node=True)
 
-        assert "done_job" not in wf.skipped_nodes
         assert "done_job" in pending
 
     def test_release_does_not_unskip_past_converge(self) -> None:
