@@ -21,6 +21,7 @@ from syntara_api_client.models import (
     WorkflowDefinition,
     WorkflowRead,
 )
+from syntara_api_client.models.activity_data_output_data_type_0 import ActivityDataOutputDataType0
 from syntara_api_client.models.approval_decision_request import ApprovalDecisionRequest
 from syntara_api_client.models.approval_decision_status import ApprovalDecisionStatus
 from syntara_api_client.models.execution_read import ExecutionRead
@@ -97,8 +98,10 @@ def _loop_iteration_count(execution: ExecutionRead) -> int | None:
     for activity in execution.activities or []:
         if activity.activity_id != "loop":
             continue
-        output = activity.output_data.to_dict() if activity.output_data is not None else {}
-        count = output.get("iteration_count")
+        output_data = activity.output_data
+        if not isinstance(output_data, ActivityDataOutputDataType0):
+            continue
+        count = output_data.to_dict().get("iteration_count")
         if isinstance(count, int) and not isinstance(count, bool):
             return count
     return None
