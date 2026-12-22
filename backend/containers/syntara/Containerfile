@@ -99,7 +99,6 @@ RUN microdnf install --setopt=install_weak_deps=0 --nodocs -y \
         python3.12-pip \
     && microdnf clean all
 
-RUN microdnf upgrade -y glibc libxml2 sqlite-libs shadow-utils && microdnf clean all
 
 RUN alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1
 

@@ -123,6 +123,15 @@
       "commitMessageTopic": "DOWNSTREAM_OVERRIDE digest",
       "commitMessageExtra": "in Tekton pipelines",
       "prBodyTemplate": "{{{header}}}## Summary\n\nUpdates the pinned `DOWNSTREAM_OVERRIDE` container digest in Tekton pipeline manifests.\n\nImage coordinates and digest values are intentionally omitted from this description. Review the file diff.\n\n## Test plan\n\n- [ ] UI and backend Konflux PipelineRuns succeed after merge\n- [ ] Downstream branding still applies in built images\n{{{controls}}}"
+    },
+    {
+      "description": "Keep UBI base images current (registry.access.redhat.com)",
+      "matchManagers": ["docker"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["registry.access.redhat.com/ubi9/**", "registry.access.redhat.com/ubi8/**"],
+      "groupName": "ubi base images",
+      "labels": ["container-base-images"],
+      "schedule": ["before 6am on Monday"]
     }
   ]
 }
