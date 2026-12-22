@@ -33,13 +33,11 @@ make services-up    # Start infrastructure (DB, Redis, Temporal, Temporal UI/wor
 
 ## Release Upgrades
 
-Downgrades of an existing Automation Orchestrator deployment are unsupported. When
+Downgrades of an existing Syntara deployment are unsupported. When
 designing, implementing, testing, or reviewing release changes, verify forward
 upgrades from supported earlier versions. A missing in-place downgrade path is
 outside the scope of review findings and acceptance criteria. For database
 migrations, follow the validation rules in [backend/AGENTS.md](backend/AGENTS.md#technology-choices).
-
-See the [Automation Orchestrator upgrade constraints](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/install-release_channel_and_version_reference).
 
 ## Commit Messages and PR Titles
 
