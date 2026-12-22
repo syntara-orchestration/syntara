@@ -465,3 +465,7 @@ npm run podman:run                # Run all containers
 npm run podman:run:ui             # Run UI on port 4000
 npm run podman:run:mock-api       # Run API on port 3000
 ```
+
+## Additional context
+
+Read and load @AGENTS.local.md file if exists for more instructions for AI agents.

@@ -1,6 +1,6 @@
 # AI-Assisted Development Workflow
 
-Use AI agents such as Codex, Claude Code, or Cursor to implement, review, and test UI features. Canonical skill files live under `.agents/skills/`; `.claude/skills/` contains tracked symlinks for Claude Code. The agent handles React, PatternFly, and project conventions.
+Use AI agents such as Codex, Claude Code, or Cursor to implement, review, and test UI features. Canonical skill files live under `.agents/skills/`; `.claude/skills` is a tracked symlink to it for Claude Code. The agent handles React, PatternFly, and project conventions.
 
 Invocation syntax depends on the agent: in Codex, use `$skill-name` or choose a skill from the `/skills` picker; in Claude Code, use `/skill-name`. With other clients, ask the agent to use the skill by name.
 
@@ -349,7 +349,7 @@ Shortest path from "I need to build this page" to an open PR:
 
 ### Skills (`.agents/skills/`)
 
-Skills are detailed reference guides the agent consults while working. You can also ask the agent to use a specific skill by name. Codex reads them from `.agents/skills/`; Claude Code discovers them through the `.claude/skills/` symlinks.
+Skills are detailed reference guides the agent consults while working. You can also ask the agent to use a specific skill by name. Codex reads them from `.agents/skills/`; Claude Code discovers them through the `.claude/skills` symlink.
 
 | Skill                           | File                                   | What it does                                                                                                                                                        | When to use it                                                                                                                               |
 | ------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |

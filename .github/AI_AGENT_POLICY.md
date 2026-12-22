@@ -26,7 +26,7 @@ There is **no hook-based enforcement** in upstream. The replacement is
 | --- | --- |
 | `CLAUDE.md`, `AGENTS.md`, and component `CLAUDE.md` / `AGENTS.md` | On-demand agent instructions |
 | `.agents/skills/**` | Canonical skill documents maintainers choose to ship |
-| `.claude/skills/**` | Tracked repository symlinks to `.agents/skills/**` for Claude Code |
+| `.claude/skills` | Tracked symlink to `.agents/skills/` for Claude Code discovery |
 | `.claude/commands/**` (when present) | Slash-command prompts as markdown |
 
 Skills and commands are documentation loaded by the agent. They are **not**
@@ -55,7 +55,8 @@ Do not force-add ignored agent settings or hooks in a pull request.
 | --- | --- |
 | This policy (`.github/AI_AGENT_POLICY.md`) | `@syntara-orchestration/syntara-leads` (see [CODEOWNERS](CODEOWNERS)) |
 | Root / component `CLAUDE.md`, `AGENTS.md` | Same reviewers as the area of the change; treat policy-affecting edits as governance |
-| `.agents/skills/**` and `.claude/skills/**` | Owning product team per [CODEOWNERS]; `.claude/skills/**` links to `.agents/skills/**`. Exception: `security-review-pr` and the `_suppressions` list in its `security_context.md` are security controls and require `@syntara-orchestration/syntara-leads` review |
+| `.agents/skills/**` | Owning product team per [CODEOWNERS]. Exception: `security-review-pr` and the `_suppressions` list in its `security_context.md` are security controls and require `@syntara-orchestration/syntara-leads` review |
+| `.claude/skills` | `@syntara-orchestration/syntara-leads` — a single symlink to `.agents/skills/`, changed only as agent infrastructure |
 | Re-introducing hooks or shipping `settings.json` | **Not permitted** under this policy. Requires an explicit policy revision reviewed by `@syntara-orchestration/syntara-leads` |
 
 ### Review bar for skill and instruction changes
@@ -75,11 +76,13 @@ Pull requests that change shared agent skills or instruction files should:
 Do not remove them from this tree in favor of a private copy.
 
 Codex discovers repository skills under `.agents/skills/`. Claude Code discovers
-project skills under `.claude/skills/`. Keep tracked relative symlinks in
-`.claude/skills/` pointing to the canonical `.agents/skills/` directories.
-Codex reads the canonical directories directly; Claude Code uses the symlinks
-at its project discovery path. This keeps one maintained copy while giving each
-tool its expected discovery path.
+project skills under `.claude/skills/`. `.claude/skills` is a single tracked
+symlink to `../.agents/skills`, so every skill added under `.agents/skills/` is
+automatically visible to Claude Code. Add new skills to `.agents/skills/` only —
+never create skills or symlinks inside `.claude/`. Codex reads the canonical
+directories directly; Claude Code resolves the symlink at its project discovery
+path. This keeps one maintained copy while giving each tool its expected
+discovery path.
 
 ### The test (apply before adding or expanding a skill)
 

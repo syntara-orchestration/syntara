@@ -8,7 +8,7 @@ All pull requests must pass the `(Frontend) Required Checks` CI gate before merg
 
 ## AI-Assisted Development
 
-This project ships with AI agent skills (canonical files in `.agents/skills/`; Claude Code symlinks in `.claude/skills/`) that guide agents through the development workflow — implementing features, reviewing code, and writing tests — using the project's standards. These skills work with Codex, Claude Code, Cursor, or any tool that reads the skill files.
+This project ships with AI agent skills (canonical files in `.agents/skills/`; `.claude/skills` is a symlink to it for Claude Code) that guide agents through the development workflow — implementing features, reviewing code, and writing tests — using the project's standards. These skills work with Codex, Claude Code, Cursor, or any tool that reads the skill files.
 
 **New contributors should read [AI-Assisted Development](frontend/ai-assisted-development.md) before writing any code.** It explains:
 

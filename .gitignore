@@ -107,8 +107,7 @@ data/uploads/
 # (see .github/AI_AGENT_POLICY.md). The blanket ignore covers settings.json,
 # settings.local.json, hooks/, and other runtime agent config.
 .claude/*
-!.claude/skills/
-!.claude/skills/**
+!.claude/skills
 # Keep generated skill-evaluation run artifacts out of source control while
 # leaving reusable prompts and grading schemas under evals/ trackable.
 .agents/skills/**/evals/artifacts/
