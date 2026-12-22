@@ -217,15 +217,11 @@
         "docker"
       ],
       "matchPackageNames": [
-        "registry.access.redhat.com/ubi9/**",
-        "registry.access.redhat.com/ubi8/**"
+        "registry.access.redhat.com/ubi9/**"
       ],
       "groupName": "ubi base images",
       "labels": [
         "container-base-images"
-      ],
-      "schedule": [
-        "before 6am on Monday"
       ],
       "automerge": true
     }
