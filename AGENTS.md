@@ -33,9 +33,9 @@ make services-up    # Start infrastructure (DB, Redis, Temporal, Temporal UI/wor
 
 ## Release Upgrades
 
-Downgrades of an existing Syntara deployment are unsupported. When
+Downgrades of an existing deployment are unsupported. When
 designing, implementing, testing, or reviewing release changes, verify forward
-upgrades from supported earlier versions. A missing in-place downgrade path is
+upgrades from earlier versions. A missing in-place downgrade path is
 outside the scope of review findings and acceptance criteria. For database
 migrations, follow the validation rules in [backend/AGENTS.md](backend/AGENTS.md#technology-choices).
 
