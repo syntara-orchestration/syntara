@@ -60,14 +60,14 @@ def _loop_approval_shared_done_workflow(name: str) -> WorkflowDefinition:
                 {
                     "id": "approved_body",
                     "name": "Approved body",
-                    "type": "script_bash",
-                    "parameters": {"code": 'echo "approved body"'},
+                    "type": "wait",
+                    "parameters": {"duration": 1},
                 },
                 {
                     "id": "after_loop",
                     "name": "After loop",
-                    "type": "script_bash",
-                    "parameters": {"code": 'echo "loop done"'},
+                    "type": "wait",
+                    "parameters": {"duration": 1},
                 },
             ],
             "edges": [

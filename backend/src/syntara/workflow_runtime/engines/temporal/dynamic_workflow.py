@@ -1074,7 +1074,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if is_loop_iterate:
             self._setup_loop_namespace(completed_node_id)
 
-        self._maybe_clear_loop_body_before_feedback(completed_node_id, successors, pending_tasks)
+        self._maybe_clear_loop_body_before_feedback(completed_node_id, successors, pending_tasks, graph)
 
         for successor in successors:
             # Track loop body membership (side effect, separate from skip check)
@@ -1107,6 +1107,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         completed_node_id: str,
         successors: list[ActivityNode],
         pending_tasks: dict[str, asyncio.Task[Any]],
+        graph: WorkflowGraph,
     ) -> None:
         """Clear loop body state before scheduling the controller via a feedback edge.
 
@@ -1125,7 +1126,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
         if not any(successor.id == parent_loop_id for successor in successors):
             return
-        self._clear_loop_body(parent_loop_id)
+        self._clear_loop_body(parent_loop_id, graph)
 
     def _skip_non_taken_branches(
         self,
@@ -1149,7 +1150,22 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     workflow.logger.info(
                         f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')"
                     )
+                    parent_loop_id = self.loop_body_map.get(condition_node_id)
+                    if parent_loop_id and not self._is_loop_complete_successor(
+                        parent_loop_id, skipped_successor, graph
+                    ):
+                        # Branch-skipped in-body nodes may never execute, but they must be
+                        # tracked so _clear_loop_body can discard stale skip flags next iteration.
+                        self.loop_body_map[skipped_successor] = parent_loop_id
                     self._mark_downstream_as_skipped(skipped_successor, graph)
+
+    @staticmethod
+    def _is_loop_complete_successor(loop_id: str, node_id: str, graph: WorkflowGraph) -> bool:
+        """Return whether *node_id* is wired directly from the loop's ``complete`` port."""
+        return any(
+            edge.get("from_port") == "complete" and edge.get("to") == node_id
+            for edge in graph.get_outgoing_edges(loop_id)
+        )
 
     def _setup_loop_namespace(self, loop_node_id: str) -> None:
         """Set up the loop namespace with current iteration data."""
@@ -1232,7 +1248,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if parent_loop_id in self.failed_nodes:
             return
         if self._loop_body_complete(parent_loop_id) and not self._loop_has_pending_nodes(parent_loop_id, pending_tasks):
-            self._clear_loop_body(parent_loop_id)
+            self._clear_loop_body(parent_loop_id, graph)
             loop_node = graph.get_node(parent_loop_id)
             workflow.logger.info(f"Re-executing loop node: {parent_loop_id}")
             task = asyncio.create_task(self._execute_node(node=loop_node, graph=graph))
@@ -1591,7 +1607,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # among its own body nodes while that task is pending.
         return loop_id in pending_tasks or any(node_id in pending_tasks for node_id in loop_body_nodes)
 
-    def _clear_loop_body(self, loop_id: str) -> None:
+    def _clear_loop_body(self, loop_id: str, graph: WorkflowGraph | None = None) -> None:
         """Clear loop body nodes from tracking to allow re-execution.
 
         Collects iteration results for aggregation. Results remain in resolver
@@ -1599,6 +1615,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         Args:
             loop_id: Loop node ID
+            graph: When provided, clears branch-skip markers on ``complete``-port
+                successors so Done nodes shared with in-body branches can run on a
+                later iteration or on loop exit.
 
         """
         # Initialize iteration_results for this loop if not exists
@@ -1634,7 +1653,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             self.loop_state.pop(node_id, None)
             self.loop_iteration_results.pop(node_id, None)
 
+        if graph is not None:
+            self._discard_skipped_loop_complete_successors(loop_id, graph)
+
         workflow.logger.info(f"Cleared {len(loop_body_nodes)} loop body nodes from tracking for loop {loop_id}")
+
+    def _discard_skipped_loop_complete_successors(self, loop_id: str, graph: WorkflowGraph) -> None:
+        """Remove skip markers from direct ``complete``-port successors of a loop."""
+        for edge in graph.get_outgoing_edges(loop_id):
+            if edge.get("from_port") == "complete":
+                self.skipped_nodes.discard(edge["to"])
 
     # Seconds added to start_to_close_timeout above the operational deadline so the
     # activity's internal timeout always fires before Temporal cancels the attempt.
