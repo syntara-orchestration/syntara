@@ -78,6 +78,28 @@ describe('taskStepSubmitHelpers', () => {
       expect(data.credential_id).toBe('cred-1')
     })
 
+    it('keeps the project credential when a bound HTTP step is reopened and pinned', () => {
+      const parameters = {
+        method: 'GET' as const,
+        url: 'https://example.com',
+        credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-1' }],
+      }
+      const task = { ...baseTask, type: ExecutorTypeEnum.HTTP_REQUEST, parameters }
+      const initial = buildRegistryActionInitialData(ExecutorTypeEnum.HTTP_REQUEST, parameters, task)
+      const updated = buildRegistryActivityUpdate(task, {
+        ...initial,
+        name: 'Fetch',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        affinity: ScriptAffinityEnum.REQUIRED_TARGET,
+        execution_target_id: 'target-1',
+      })
+      expect(updated.parameters).toMatchObject({
+        credential_id: 'cred-1',
+        execution_profile: { type: 'execution_target', execution_target_id: 'target-1' },
+      })
+      expect(updated.parameters).not.toHaveProperty('credential_bindings')
+    })
+
     it('maps legacy camelCase credentialId on http_request config', () => {
       const data = buildRegistryActionInitialData(
         ExecutorTypeEnum.HTTP_REQUEST,

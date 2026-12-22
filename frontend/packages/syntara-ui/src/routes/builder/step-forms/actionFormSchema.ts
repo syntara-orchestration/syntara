@@ -10,7 +10,7 @@ import { stepSettingsSchema } from './shared/stepSettingsSchema'
  * Zod schema for the Action step form.
  * Uses discriminatedUnion on executor: script requires code, api requires url.
  */
-const httpMethodSchema = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+const httpMethodSchema = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
 
 const optionalJsonObjectSchema = z
   .string()
@@ -54,21 +54,40 @@ const apiActionSchema = z.object({
   code: z.string().optional(),
   method: httpMethodSchema.optional(),
   url: z.string().optional(),
-  headers: z.array(keyValueEntrySchema).optional(),
+  headers: z
+    .array(
+      keyValueEntrySchema.extend({
+        key: z
+          .string()
+          .refine(
+            (key) =>
+              !['authorization', 'proxy-authorization', 'cookie', 'x-api-key'].includes(key.trim().toLowerCase()),
+            'Select a stored credential for authentication'
+          ),
+      })
+    )
+    .optional(),
   body: z.string().optional(),
   parameters: z.string().optional(),
   credential_id: z.string().optional(),
-  settings: stepSettingsSchema.optional(),
+  credentialSuppliesUrl: z.boolean().optional(),
+  affinity: z.enum([ScriptAffinityEnum.NONE, ScriptAffinityEnum.REQUIRED_TARGET]).default(ScriptAffinityEnum.NONE),
+  execution_target_id: z.uuid('Select a valid execution target').optional(),
+  settings: stepSettingsSchema.extend({ timeout: z.number().int().min(1).max(3600).optional() }).optional(),
 })
 
 export const actionFormSchema = z
   .discriminatedUnion('executor', [pythonScriptActionSchema, bashScriptActionSchema, apiActionSchema])
   .superRefine((data, context) => {
-    if (
-      (data.executor === ExecutorTypeEnum.SCRIPT_PYTHON || data.executor === ExecutorTypeEnum.SCRIPT_BASH) &&
-      data.affinity === ScriptAffinityEnum.REQUIRED_TARGET &&
-      !data.execution_target_id?.trim()
-    ) {
+    if (data.executor === ExecutorTypeEnum.HTTP_REQUEST) {
+      if (!data.url?.trim() && (!data.credential_id || data.credentialSuppliesUrl === false)) {
+        context.addIssue({ code: 'custom', path: ['url'], message: 'Enter a URL or select a Secret URL credential' })
+      }
+      if (data.url && data.credential_id && data.credentialSuppliesUrl) {
+        context.addIssue({ code: 'custom', path: ['url'], message: 'Clear the URL or select a different credential' })
+      }
+    }
+    if (data.affinity === ScriptAffinityEnum.REQUIRED_TARGET && !data.execution_target_id?.trim()) {
       context.addIssue({
         code: 'custom',
         path: ['execution_target_id'],

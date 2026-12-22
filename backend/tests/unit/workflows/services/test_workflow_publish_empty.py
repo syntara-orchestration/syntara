@@ -165,7 +165,9 @@ class TestPublishEmptyWorkflow:
                         **node_parameters,
                         "credential_bindings": [
                             {
-                                "credential_recipe_id": "acme.echo.api-token",
+                                "credential_recipe_id": "syntara.http.credential"
+                                if node_type == "http_request"
+                                else "acme.echo.api-token",
                                 "credential_ref": "00000000-0000-0000-0000-000000000001",
                             }
                         ],

@@ -28,6 +28,7 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError, CommandResourceStateReason
 from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.commands.partial_result import PartialResult
+from syntara.execution_plane.output_validation import output_validation_error
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import aap_job_result as aap_job_result_module
@@ -1280,7 +1281,9 @@ async def test_aap_job_callback_rejects_output_schema_errors(monkeypatch: pytest
     resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
     output_error = ApplicationError("invalid output", type="ExecutionPlaneProtocolError", non_retryable=True)
     monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
-    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=output_error))
+    monkeypatch.setattr(
+        "syntara.execution_plane.commands.completion.output_validation_error", MagicMock(return_value=output_error)
+    )
 
     await handler._deliver_aap_job_outcome(
         context=AOCommandContext(AsyncMock(), temporal_service),
@@ -1305,7 +1308,9 @@ async def test_aap_job_callback_rejects_missing_output_object(monkeypatch: pytes
     handler = CompletionCommandHandler()
     resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
     monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
-    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "syntara.execution_plane.commands.completion.output_validation_error", MagicMock(return_value=None)
+    )
 
     await handler._deliver_aap_job_outcome(
         context=AOCommandContext(AsyncMock(), temporal_service),
@@ -1330,7 +1335,9 @@ async def test_aap_job_callback_fails_when_projected_result_has_no_job_id(monkey
     handler = CompletionCommandHandler()
     resolution = SimpleNamespace(execution=SimpleNamespace(id=uuid4(), created_by=None))
     monkeypatch.setattr(handler, "_aap_activity_started_at", AsyncMock(return_value=None))
-    monkeypatch.setattr(handler, "_output_validation_error", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "syntara.execution_plane.commands.completion.output_validation_error", MagicMock(return_value=None)
+    )
 
     await handler._deliver_aap_job_outcome(
         context=AOCommandContext(AsyncMock(), temporal_service),
@@ -1401,8 +1408,8 @@ async def test_completion_schema_validation_error_omits_payload_values(invalid_v
     plugin = cast("ExecutionPlanePlugin", SimpleNamespace(name="script-bash", manifest=_plugin_manifest()))
     result = {"output": {"return_code": invalid_value, "stdout": "", "stderr": ""}}
 
-    with patch.object(command_completion, "logger") as logger:
-        error = await CompletionCommandHandler._output_validation_error(plugin, result)
+    with patch("syntara.execution_plane.output_validation.logger") as logger:
+        error = output_validation_error(plugin, result)
 
     assert error is not None
     assert error.type == "ExecutionPlaneProtocolError"
@@ -1411,5 +1418,46 @@ async def test_completion_schema_validation_error_omits_payload_values(invalid_v
     assert "$.return_code" in error.message
     assert "type" in error.message
     logger.debug.assert_called_once()
-    logged_error = logger.debug.call_args.kwargs["validation_error"]
-    assert "secret-value" in str(logged_error)
+    assert "secret-value" not in str(logger.debug.call_args)
+
+
+@pytest.mark.parametrize("outcome", [CompletionStatus.COMPLETED, CompletionStatus.FAILED, CompletionStatus.CANCELLED])
+@pytest.mark.parametrize(
+    ("outputs", "expected"), [(None, None), ({}, {}), ({"code": "${result.status_code}"}, {"code": 200})]
+)
+async def test_http_completion_uses_packaged_contract_and_temporal_identity(
+    callback, monkeypatch, outcome, outputs, expected
+):
+    from syntara.execution_plane.commands import completion as completion_module
+    from syntara.execution_plane.registry.seeder import _load_manifest
+    from syntara.workflow_core.models import NodeType
+
+    app, temporal, _, execution = callback
+    execution.workflow_version.workflow_definition["nodes"] = [
+        {"id": "script", "type": "http_request", "parameters": {"method": "GET", "url": "https://example.com"}}
+    ]
+    execution.workflow_version.workflow_definition["nodes"][0]["outputs"] = outputs
+    plugin = SimpleNamespace(name="http-request", manifest=_load_manifest("http-request.yaml", "http-request"))
+    lookup = AsyncMock(return_value=plugin)
+    monkeypatch.setattr(completion_module, "get_execution_plane_plugin_by_node_type", lookup)
+    result = {"output": {"status_code": 200, "body": {"ok": True}, "headers": {}, "elapsed": 0.1}}
+    body = _completion_for_execution(execution).model_dump(mode="json")
+    body["command"]["payload"].update(status=outcome, result=result)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=body)
+    assert response.status_code == 200, response.text
+    if outcome is CompletionStatus.COMPLETED:
+        assert lookup.await_args.args[1] is NodeType.HTTP_REQUEST
+        temporal.complete_async_activity.assert_awaited_once_with(
+            temporal_workflow_id="workflow-id",
+            activity_id="script",
+            result=result if expected is None else {"output": expected},
+        )
+    elif outcome is CompletionStatus.CANCELLED:
+        temporal.report_cancellation_async_activity.assert_awaited_once_with(
+            temporal_workflow_id="workflow-id", activity_id="script"
+        )
+    else:
+        temporal.fail_async_activity.assert_awaited_once()
+        error = temporal.fail_async_activity.await_args.kwargs["error"]
+        assert error.details[0]["output"] == (result["output"] if expected is None else expected)

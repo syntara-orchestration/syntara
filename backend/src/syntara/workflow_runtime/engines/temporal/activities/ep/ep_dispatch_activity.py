@@ -25,6 +25,7 @@ from syntara.execution_plane.exceptions import (
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
+from syntara.execution_plane.output_validation import output_validation_error
 from syntara.execution_plane.registry.bindings import legacy_credential_bindings
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
@@ -442,12 +443,17 @@ async def _dispatch_to_ep(
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
     timeout_seconds = float(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, 300))
-    return await _submit_until_accepted(
+    result = await _submit_until_accepted(
         message,
         work_item_id,
         timeout_seconds,
         read_work_state=read_work_state,
     )
+    if result is not None and plugin_name == "http-request":
+        validation_error = output_validation_error(plugin, result)
+        if validation_error:
+            raise validation_error
+    return result
 
 
 async def _execute_script_activity(

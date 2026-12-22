@@ -45,7 +45,8 @@ async def test_registry_resolves_credential_recipe_ids_from_complete_echo_manife
     test_db_session.add(
         ExecutionPlanePlugin(
             name="echo",
-            node_type=NodeType.HTTP_REQUEST,
+            # The built-in HTTP Action already owns HTTP_REQUEST's unique registry slot.
+            node_type=NodeType.INTERNAL_ACTIVITY,
             step_identity="acme.echo.echo.v1",
             manifest=ECHO_ACTION_MANIFEST,
             image_reference="quay.io/example/echo:test",

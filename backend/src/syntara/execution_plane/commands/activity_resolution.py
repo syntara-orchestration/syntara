@@ -236,7 +236,8 @@ async def _temporal_activity_is_terminal(
     if temporal_service is None:
         return None
     node_type = NodeType(node.type)
-    if node_type not in execution_plane_supported_node_types():
+    is_ep_http = node_type == NodeType.HTTP_REQUEST
+    if node_type not in execution_plane_supported_node_types() and not is_ep_http:
         return None
     # AAP workflow nodes dispatch to the Execution Plane under their own
     # activity, which does not share the node type's name. Executions started

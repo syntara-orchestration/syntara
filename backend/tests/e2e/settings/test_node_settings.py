@@ -435,8 +435,7 @@ def test_retry_policy_retries_on_transient_error(syntara_api: SyntaraApiRegistry
 
 @pytest.mark.e2e
 def test_retry_policy_max_retries_zero_no_retry(syntara_api: SyntaraApiRegistry, first_project_id: UUID) -> None:
-    """max_retries=0 disables retry — fails faster than max_retries=2 on same 503."""
-    start = time.monotonic()
+    """A 503 response with max_retries=0 records one failed attempt."""
     result = _run_workflow(
         syntara_api,
         "e2e-retry-zero",
@@ -463,10 +462,13 @@ def test_retry_policy_max_retries_zero_no_retry(syntara_api: SyntaraApiRegistry,
         },
         project_id=first_project_id,
     )
-    elapsed = time.monotonic() - start
-
-    assert result.status == ExecutionStatus.FAILED, f"Expected FAILED, got {result.status}"
-    assert elapsed < 30, f"max_retries=0 should fail without retry delay, took {elapsed:.1f}s"
+    assert result.status == ExecutionStatus.FAILED, result.error_details
+    activities = syntara_api.executions.list_activities(execution_id=result.id).assert_and_get().resources
+    http_activities = [activity for activity in activities if activity.temporal_activity_id == "http_node"]
+    assert len(http_activities) == 1
+    activity = http_activities[0]
+    assert activity.retry_count == 0
+    assert activity.to_dict()["output_data"]["status_code"] == 503
 
 
 @pytest.mark.e2e

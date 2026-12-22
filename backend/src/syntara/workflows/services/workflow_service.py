@@ -41,7 +41,13 @@ from syntara.integrations.lib.infrastructure_credentials import (
 )
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import TEMPLATE_PATTERN
+from syntara.workflow_core.models import (
+    HTTP_MAX_TIMEOUT_SECONDS,
+    HTTP_RESERVED_HEADERS,
+    TEMPLATE_PATTERN,
+    APIExecutorParameters,
+    HTTPMethod,
+)
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -533,43 +539,67 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 msg = "Not authorized to use one or more credentials in this workflow"
                 raise AuthorizationDeniedError(msg)
 
-    async def _validate_no_secret_url_conflicts(
+    @staticmethod
+    def _http_authoring_credential_ref(params: dict[str, Any], settings: dict[str, Any]) -> str | None:
+        """Validate HTTP authoring constraints while keeping historical definitions readable."""
+        if params.get("method") in (HTTPMethod.TRACE, HTTPMethod.CONNECT):
+            msg = "The HTTP Request Action does not support TRACE or CONNECT"
+            raise SafeValueError(msg)
+        timeout = settings.get("timeout")
+        if isinstance(timeout, int) and not 1 <= timeout <= HTTP_MAX_TIMEOUT_SECONDS:
+            msg = "HTTP timeout must be between 1 and 3600 seconds"
+            raise SafeValueError(msg)
+        headers = params.get("headers")
+        if isinstance(headers, dict) and any(str(name).strip().lower() in HTTP_RESERVED_HEADERS for name in headers):
+            msg = "HTTP authentication headers must use a stored project credential"
+            raise SafeValueError(msg)
+        credential_ref = params.get("credential_id")
+        bindings = params.get("credential_bindings") or []
+        if bindings:
+            try:
+                config = APIExecutorParameters.model_validate(params)
+                credential_ref = config.http_credential_ref()
+            except ValueError:
+                msg = "Select a single HTTP project credential and check the request parameters"
+                raise SafeValueError(msg) from None
+        return credential_ref
+
+    async def _validate_http_credentials(
         self,
         workflow_definition: dict[str, Any],
     ) -> None:
-        """Reject HTTP request nodes that have both an explicit URL and a Secret URL credential.
-
-        A Secret URL credential provides the request destination; an explicit
-        ``parameters.url`` on the same node creates an ambiguous configuration
-        where the credential silently wins and the activity record advertises
-        the wrong host.
-        """
-        suspect: dict[str, str] = {}
+        """Validate HTTP authentication and the destination supplied by each credential type."""
+        destinations: dict[str, list[tuple[str, bool]]] = {}
         for node in workflow_definition.get("nodes", []):
             if node.get("type") != "http_request":
                 continue
             params = node.get("parameters", {})
-            if params.get("url") and params.get("credential_id"):
-                suspect[params["credential_id"]] = node.get("name") or node.get("id", "unknown")
+            credential_ref = self._http_authoring_credential_ref(params, node.get("settings") or {})
+            if credential_ref:
+                node_name = node.get("name") or node.get("id", "unknown")
+                destinations.setdefault(str(credential_ref), []).append((node_name, bool(params.get("url"))))
 
-        if not suspect:
+        if not destinations:
             return
 
         stmt = (
             select(Credential.id, CredentialType.injectors)
             .join(CredentialType, Credential.credential_type_id == CredentialType.id)  # type: ignore[arg-type]
-            .where(Credential.id.in_(list(suspect.keys())))  # type: ignore[attr-defined]
+            .where(Credential.id.in_(list(destinations)))  # type: ignore[attr-defined]
         )
         result = await self.session.exec(stmt)
         for cred_id, injectors in result.all():
-            extra_vars = (injectors or {}).get("extra_vars", {})
-            if extra_vars.get("auth_type") == AUTH_TYPE_URL:
-                node_name = suspect[str(cred_id)]
-                msg = (
-                    f"Node '{node_name}' has both an explicit URL and a Secret URL credential. "
-                    "Remove the URL from node parameters or use a different credential type."
-                )
-                raise SafeValueError(msg)
+            supplies_url = (injectors or {}).get("extra_vars", {}).get("auth_type") == AUTH_TYPE_URL
+            for node_name, has_url in destinations.get(str(cred_id), []):
+                if supplies_url and has_url:
+                    msg = (
+                        f"Node '{node_name}' has both an explicit URL and a Secret URL credential. "
+                        "Remove the URL from node parameters or use a different credential type."
+                    )
+                    raise SafeValueError(msg)
+                if not supplies_url and not has_url:
+                    msg = f"Node '{node_name}' needs a request URL for its selected credential."
+                    raise SafeValueError(msg)
 
     def _is_duplicate_name_error(self, e: IntegrityError) -> bool:
         """Check if IntegrityError is due to duplicate workflow name.
@@ -675,7 +705,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         await self._validate_credential_project_scope(workflow_definition, project_id)
         await self._validate_credential_binding_recipes(workflow_definition)
-        await self._validate_no_secret_url_conflicts(workflow_definition)
+        await self._validate_http_credentials(workflow_definition)
         ref_findings = await validate_workflow_references(
             self.session, workflow_definition, project_id, is_import=is_import
         )
@@ -1251,7 +1281,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     previous_cred_ids = self._extract_credential_ids(prev_version.workflow_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
-            await self._validate_no_secret_url_conflicts(workflow_definition)
+            await self._validate_http_credentials(workflow_definition)
             ref_findings = await validate_workflow_references(self.session, workflow_definition, workflow.project_id)
             if ref_findings:
                 result = ValidationResult.from_findings([*result.findings, *ref_findings])
@@ -1448,7 +1478,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 workflow_definition, workflow.project_id, previous_credential_ids=None
             )
             await self._validate_credential_binding_recipes(workflow_definition)
-            await self._validate_no_secret_url_conflicts(workflow_definition)
+            await self._validate_http_credentials(workflow_definition)
             stale_tool_findings = await validate_workflow_references(
                 self.session, workflow_definition, workflow.project_id
             )
