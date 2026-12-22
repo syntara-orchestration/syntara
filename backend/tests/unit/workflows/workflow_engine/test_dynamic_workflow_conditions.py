@@ -122,6 +122,25 @@ def _build_condition_approval_rejoin_graph() -> WorkflowGraph:
     return WorkflowGraph(backend)
 
 
+def _build_condition_parallel_rejoin_graph() -> WorkflowGraph:
+    """Build: trigger -> (cond, fast) -> shared; cond false also targets shared.
+
+    The fast branch can schedule ``shared`` before the condition resolves.
+    """
+    backend = InMemoryGraphBackend()
+    backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+    backend.add_node("cond", {"id": "cond", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("fast", {"id": "fast", "type": "script", "parameters": {}})
+    backend.add_node("taken", {"id": "taken", "type": "script", "parameters": {}})
+    backend.add_node("shared", {"id": "shared", "type": "script", "parameters": {}})
+    backend.add_edge("trigger", "cond", None)
+    backend.add_edge("trigger", "fast", None)
+    backend.add_edge("cond", "taken", {"from_port": "true"})
+    backend.add_edge("cond", "shared", {"from_port": "false"})
+    backend.add_edge("fast", "shared", None)
+    return WorkflowGraph(backend)
+
+
 def _build_mutual_defer_graph() -> WorkflowGraph:
     """Build: trigger -> (cond_a, cond_b) -> shared false-port join -> converge.
 
@@ -301,6 +320,24 @@ class TestSkipPropagation:
         _run_schedule_successors(wf, "approval", graph, pending)
 
         assert "shared" in pending, "approved branch must still reach the shared downstream node"
+
+    def test_parallel_branch_does_not_skip_successor_already_scheduled(self) -> None:
+        """A join already queued by another branch must not be cancelled as skipped."""
+        wf = _make_workflow()
+        graph = _build_condition_parallel_rejoin_graph()
+        wf.resolver.set_namespace("trigger", {})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        wf.resolver.set_namespace("fast", {})
+        _run_schedule_successors(wf, "fast", graph, pending)
+        assert "shared" in pending
+
+        wf.resolver.set_namespace("cond", {"result": True})
+        wf.node_control_data["cond"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond", graph, pending)
+
+        assert "shared" not in wf.skipped_nodes
+        assert "shared" in pending
 
     def test_unreachable_join_marked_skipped_when_both_conditions_defer(self) -> None:
         """Unreachable join must be skipped when two conditions both route away from it."""

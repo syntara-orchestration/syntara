@@ -1060,7 +1060,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Handle branch skipping for control-flow nodes
         if from_port and completed_node.type in BRANCH_SKIPPING_NODE_TYPES:
-            self._skip_non_taken_branches(completed_node_id, from_port, graph)
+            self._skip_non_taken_branches(completed_node_id, from_port, graph, pending_tasks)
 
         # Stop after nodes: return after branch-skipping but before scheduling successors
         if completed_node_id in self.stop_after_nodes:
@@ -1098,11 +1098,33 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # Check if a loop body just completed and needs re-iteration
         self._check_loop_body_completion(completed_node_id, graph, pending_tasks)
 
+    def _successor_has_live_path_from_other_predecessors(
+        self,
+        successor_id: str,
+        condition_node_id: str,
+        graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+    ) -> bool:
+        """Return True when a non-taken-port successor must stay reachable.
+
+        Besides predecessors that are still pending, a completed predecessor may
+        already have scheduled (or finished) this successor on a parallel path.
+        """
+        if successor_id in pending_tasks:
+            return True
+        if self.resolver.has_namespace(successor_id) and not self._is_loop_still_iterating(successor_id):
+            return True
+        other_preds = [pred_id for pred_id in graph.get_predecessors(successor_id) if pred_id != condition_node_id]
+        if not other_preds:
+            return False
+        return not self._all_predecessors_terminal(other_preds)
+
     def _skip_non_taken_branches(
         self,
         condition_node_id: str,
         taken_port: str,
         graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
     ) -> None:
         """Mark successors on non-taken condition branches as skipped."""
         workflow.logger.info(f"Condition node {condition_node_id} routing via port: {taken_port}")
@@ -1117,13 +1139,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     continue
                 if skipped_successor in self.skipped_nodes:
                     continue
-                # A successor with another still-live incoming edge (e.g. a
-                # pending Approval on the taken branch that also rejoins
-                # here) must not be skipped — it can still be reached.
-                other_preds = [
-                    pred_id for pred_id in graph.get_predecessors(skipped_successor) if pred_id != condition_node_id
-                ]
-                if other_preds and not self._all_predecessors_terminal(other_preds):
+                if self._successor_has_live_path_from_other_predecessors(
+                    skipped_successor, condition_node_id, graph, pending_tasks
+                ):
                     continue
                 self.skipped_nodes.add(skipped_successor)
                 workflow.logger.info(f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')")
