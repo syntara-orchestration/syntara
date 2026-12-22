@@ -63,6 +63,7 @@ class PartialResultCommandHandler:
         temporal_workflow_id = (
             await context.session.exec(
                 select(Execution.temporal_workflow_id)
+                .select_from(ActivityExecution)
                 .join(Execution, col(ActivityExecution.execution_id) == col(Execution.id))
                 .where(
                     col(ActivityExecution.execution_id) == execution_uuid,

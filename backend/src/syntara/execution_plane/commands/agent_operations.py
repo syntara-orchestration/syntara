@@ -15,6 +15,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.runtime import Runtime
 from pydantic import ValidationError
 from sqlalchemy import update
+from sqlmodel import col
 
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.audit.llm_interaction import (
@@ -42,6 +43,8 @@ from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES
 
 logger = structlog.stdlib.get_logger(__name__)
+_MAX_TOOL_ARGUMENTS_BYTES = 8 * 1024
+_MAX_ASSISTANT_CONTENT_LENGTH = 10_000
 
 if TYPE_CHECKING:
     from execution_plane_client.commands.base import CommandPayload
@@ -87,8 +90,10 @@ class AgentOperationCommandHandler:
             or activity.node_type != NodeType.AGENTIC
         ):
             raise CommandResourceStateError
-        if not re.fullmatch(rf"{re.escape(str(payload.work_item_id))}-\d+", payload.attempt_id):
+        attempt_match = re.fullmatch(rf"{re.escape(str(payload.work_item_id))}-(\d+)", payload.attempt_id)
+        if attempt_match is None:
             raise CommandResourceStateError
+        attempt_number = int(attempt_match.group(1))
 
         plugin = await get_execution_plane_plugin(context.session, "ao-task-agent")
         if (
@@ -98,7 +103,9 @@ class AgentOperationCommandHandler:
         ):
             raise CommandResourceStateError
 
-        result = await self._resolve_operation(context.session, invocation, request_context, payload)
+        result = await self._resolve_operation(
+            context.session, invocation, request_context, payload, attempt_number=attempt_number
+        )
         logger.info(
             "Resolved AO Task Agent host operation",
             invocation_id=str(invocation.id),
@@ -123,7 +130,13 @@ class AgentOperationCommandHandler:
             return False
 
     async def _resolve_operation(
-        self, session: AsyncSession, invocation: Invocation, ctx: InvocationContextData, payload: AgentOperation
+        self,
+        session: AsyncSession,
+        invocation: Invocation,
+        ctx: InvocationContextData,
+        payload: AgentOperation,
+        *,
+        attempt_number: int,
     ) -> dict[str, Any]:
         """Create AO-owned model/tool clients, then resolve the requested operation."""
         executor = InvocationExecutor()
@@ -144,11 +157,17 @@ class AgentOperationCommandHandler:
                 activity_name=ctx.activity_name,
             )
             if payload.operation in {"agent.model.turn", "agent.mcp.call"}:
+                turn_index = payload.payload.get("turn_index")
+                if type(turn_index) is not int or turn_index < 1:
+                    raise CommandResourceStateError
+                operation = "model" if payload.operation == "agent.model.turn" else "tool"
                 await self._reserve_operation_budget(
                     session,
                     invocation,
                     ctx,
-                    "model" if payload.operation == "agent.model.turn" else "tool",
+                    operation,
+                    attempt_number=attempt_number,
+                    turn_index=turn_index,
                 )
             if payload.operation == "agent.model.turn":
                 return await self._model_turn(orchestration.llm, tools, ctx, invocation, payload.payload)
@@ -165,31 +184,57 @@ class AgentOperationCommandHandler:
         invocation: Invocation,
         ctx: InvocationContextData,
         operation: str,
+        *,
+        attempt_number: int,
+        turn_index: int,
     ) -> None:
-        """Atomically count a host callback and enforce its configured budget."""
-        field_name = "model_call_count" if operation == "model" else "tool_call_count"
-        limit_name = "max_model_calls" if operation == "model" else "max_tool_calls"
-        limit = (ctx.input_data or {}).get(limit_name)
-        if limit is None:
-            return
-        if type(limit) is not int or limit < 0:
+        """Atomically persist operation progress and enforce per-invocation budgets."""
+        is_model_call = operation == "model"
+        field_name = "model_call_count" if is_model_call else "tool_call_count"
+        limit_name = "max_model_calls" if is_model_call else "max_tool_calls"
+        configured_limit = (ctx.input_data or {}).get(limit_name)
+        if configured_limit is not None and (type(configured_limit) is not int or configured_limit < 0):
             raise CommandResourceStateError
-        if limit == 0:
-            return
+        if attempt_number < 1:
+            raise CommandResourceStateError
 
         counter = getattr(Invocation, field_name)
         statement = (
             update(Invocation)
             .where(Invocation.id == invocation.id)  # type: ignore[arg-type]
-            .where(counter < limit)
-            .values(**{field_name: counter + 1})
+            .where(col(Invocation.agent_operation_attempt) == attempt_number - 1)
+        )
+        if isinstance(configured_limit, int) and configured_limit > 0:
+            statement = statement.where(counter < configured_limit)
+        if is_model_call:
+            statement = statement.where(col(Invocation.last_model_turn_index) == turn_index - 1)
+            progress = {"last_model_turn_index": turn_index}
+        else:
+            statement = statement.where(col(Invocation.last_model_turn_index) >= turn_index)
+            progress = {}
+        statement = statement.values(
+            **{
+                field_name: counter + 1,
+                "agent_operation_attempt": attempt_number,
+                **progress,
+            }
         )
         result = await session.exec(statement)
         if int(cast("Any", result).rowcount or 0) != 1:
             raise CommandResourceStateError
-        # Commit the reservation before contacting a provider or tool so
-        # concurrent callbacks cannot spend the same remaining allowance.
+        # Commit before contacting a provider or tool so retries cannot repeat a
+        # billed model call or a side-effecting MCP call with the same attempt.
         await session.commit()
+
+    @staticmethod
+    def _validate_tool_arguments(arguments: dict[str, Any]) -> None:
+        """Reject non-JSON or oversized tool arguments before host execution."""
+        try:
+            serialized = json.dumps(arguments, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError):
+            raise CommandResourceStateError from None
+        if len(serialized) > _MAX_TOOL_ARGUMENTS_BYTES:
+            raise CommandResourceStateError
 
     @staticmethod
     def _tool_definitions(tools: list[Any]) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
@@ -374,9 +419,12 @@ class AgentOperationCommandHandler:
             handle = handle_by_name.get(name) if isinstance(name, str) else None
             if not isinstance(call_id, str) or not handle or not isinstance(arguments, dict):
                 raise CommandResourceStateError
+            cls._validate_tool_arguments(arguments)
             wire_tool_calls.append({"tool_call_id": call_id, "handle": handle, "name": name, "arguments": arguments})
             tool_calls.append({"id": call_id, "name": name, "args": arguments, "type": "tool_call"})
         content = str(getattr(raw_result, "text", "") or "")
+        if len(content) > _MAX_ASSISTANT_CONTENT_LENGTH:
+            raise CommandResourceStateError
         assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
         token_entry = (
             GenericAgent._build_token_usage_entry(raw_result)  # noqa: SLF001 -- reuse AO's token usage normalization.
@@ -458,6 +506,7 @@ class AgentOperationCommandHandler:
             or turn_index < 1
         ):
             raise CommandResourceStateError
+        self._validate_tool_arguments(arguments)
         _definitions, by_id, _handle_by_name = self._tool_definitions(tools)
         tool = by_id.get(handle)
         if tool is None:

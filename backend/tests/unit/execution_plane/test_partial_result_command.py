@@ -105,6 +105,9 @@ async def test_partial_result_uses_runtime_context_for_loop_iteration_activity()
 
     await PartialResultCommandHandler().handle(message, payload, context)
 
+    fallback_query = session.exec.await_args_list[1].args[0]
+    compiled = str(fallback_query.compile()).lower()
+    assert "from activity_execution join executions" in compiled
     temporal_service.get_async_activity_heartbeat_details.assert_awaited_once_with(
         temporal_workflow_id="workflow-id",
         activity_id=temporal_activity_id,

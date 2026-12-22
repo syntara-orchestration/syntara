@@ -60,9 +60,9 @@ Completion happens out of band:
 - **Approval / Agentic**: an external system calls `POST /executions/{execution_id}/activities/{activity_id}/signal` (`executions_router.py`) → `ExecutionService.handle_activity_callback()` (`execution_service.py`) → `TemporalExecutionService.complete_async_activity()` (`temporal_execution_service.py`) → `temporal_client.get_async_activity_handle(...).complete()`. The callback URL is built by `generate_activity_signal_url()` (`utils/url.py`); see [S2S Certificate Authentication](../s2s-cert-authentication.md) for how internal service calls are authenticated.
 - **Wait**: completes on its own via a durable Temporal timer (`workflow.sleep()`) — no external signal involved.
 
-## Why Fire-and-Poll for AAP Job Template
+## AAP Job and Workflow Job Template Nodes
 
-AAP has no outbound webhook/callback mechanism to signal Temporal back. The native `aap_workflow_job_template` activity therefore launches the job, immediately sends a heartbeat carrying partial output — job ID and URL — so that data is durably recorded *before* polling starts, then calls `poll_until_complete()` (`aap_common.py`), which polls AAP's REST API and heartbeats periodically until a terminal status. This is a single long-running *synchronous* activity: Temporal heartbeats provide liveness and cancellation here, not async completion. `aap_job_template` is dispatched to the Execution Plane and runs through the AAP Job Template Action.
+Both AAP node types dispatch containerized Actions through the Execution Plane and complete their Temporal activities through AO's async callback path. Their shared integration and dispatch setup lives in `activities/ep/aap_dispatch_common.py`; each node keeps its own input adapter and result projector. See [AAP Job Template and Workflow Job Template Nodes](aap-nodes.md) for the dispatch sequence and node-specific contracts.
 
 ## Three-Tier Live Status Sync: Temporal → DB → Redis → WebSocket
 

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, cast
-from uuid import UUID
+from typing import TYPE_CHECKING, Any
 
 import structlog
 from temporalio import activity
@@ -12,57 +11,36 @@ from temporalio.exceptions import ApplicationError, CancelledError
 
 from syntara.workflow_core.models import AAPJobTemplateOutput, ActivityName
 from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
-from syntara.workflow_runtime.engines.temporal.activities.ep.aap_job_result import project_aap_job_result
-from syntara.workflow_runtime.engines.temporal.activities.ep.aap_runtime_context import (
-    AAP_CA_CERTIFICATE_CONTEXT_KEY,
-    AAP_ENDPOINT_CONTEXT_KEY,
-    AAP_JOB_TEMPLATE_ID_CONTEXT_KEY,
-    AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY,
-    AAP_OUTPUT_CONFIG_CONTEXT_KEY,
-    AAP_VERIFY_SSL_CONTEXT_KEY,
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_dispatch_common import (
+    aap_canvas_node_id,
+    aap_workload_output,
+    build_aap_runtime_context,
+    complete_aap_dispatch_async_if_accepted,
+    dispatch_aap_action,
+    parse_aap_actor_uuid,
+    parse_aap_execution_uuid,
 )
-from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_job_result import project_aap_job_result
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_runtime_context import AAP_ENDPOINT_CONTEXT_KEY
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.audit.aap_job_execution import emit_failed
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from uuid import UUID
 
 logger = structlog.stdlib.get_logger(__name__)
 
 _NODE_TYPE = "aap_job_template"
 _PLUGIN_NAME = "aap-job"
-_RESOLVED_INTEGRATION_KEY = "_resolved_integration"
 
 
 def _validated_config(input_config: dict[str, Any]) -> AAPJobTemplateExecutorParameters:
-    """Validate workflow parameters using the same schema as the in-process executor."""
+    """Validate parameters against the AAP job node's schema."""
     try:
         return AAPJobTemplateExecutorParameters.model_validate(input_config)
     except Exception:  # noqa: BLE001
         message = "Invalid configuration — check AAP job template activity settings"
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
-
-
-def _validated_execution_uuid(execution_id: str) -> UUID:
-    """Parse the execution identifier used in AAP audit events."""
-    try:
-        return UUID(execution_id)
-    except ValueError:
-        message = "Execution ID is invalid"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
-
-
-def _actor_uuid(created_by_user_id: str | None) -> UUID | None:
-    """Parse the optional actor identifier without failing job dispatch."""
-    if not created_by_user_id:
-        return None
-    try:
-        return UUID(created_by_user_id)
-    except ValueError:
-        logger.warning("Invalid created_by_user_id, audit events disabled", created_by_user_id=created_by_user_id)
-        return None
 
 
 def _plugin_inputs(
@@ -75,38 +53,6 @@ def _plugin_inputs(
         inputs.pop(host_field, None)
     inputs["timeout_seconds"] = timeout_seconds
     return inputs
-
-
-def _runtime_context(input_config: dict[str, Any]) -> dict[str, object]:
-    """Project the resolved Syntara integration into the AAP Action's context."""
-    integration = input_config.get(_RESOLVED_INTEGRATION_KEY)
-    if not isinstance(integration, dict):
-        message = "AAP integration not configured. Attach an AAP integration to this node."
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
-
-    base_url = integration.get("base_url")
-    verify_ssl = integration.get("verify_ssl")
-    if not isinstance(base_url, str) or not base_url or not isinstance(verify_ssl, bool):
-        message = "AAP integration has invalid connection settings"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
-
-    context: dict[str, object] = {
-        AAP_ENDPOINT_CONTEXT_KEY: base_url,
-        AAP_VERIFY_SSL_CONTEXT_KEY: verify_ssl,
-    }
-    ca_certificate = integration.get("ca_certificate")
-    if verify_ssl and isinstance(ca_certificate, str) and ca_certificate:
-        context[AAP_CA_CERTIFICATE_CONTEXT_KEY] = ca_certificate
-    return context
-
-
-def _result_output(result: dict[str, Any]) -> dict[str, Any]:
-    """Accept either the direct Action result or the standard output wrapper."""
-    output = result.get("output", result)
-    if not isinstance(output, dict):
-        message = "Execution Plane returned an invalid AAP job template result"
-        raise ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True)
-    return output
 
 
 def _record_job_result(
@@ -135,7 +81,7 @@ def _record_job_result(
 
 
 @activity.defn(name=ActivityName.AAP_JOB_TEMPLATE)
-async def execute_aap_job_template_ep_activity(
+async def execute_aap_job_template_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
@@ -144,18 +90,17 @@ async def execute_aap_job_template_ep_activity(
     """Submit an AAP job-template Action and await its completion callback."""
     started_at = time.monotonic()
     config = _validated_config(input_config)
-    execution_uuid = _validated_execution_uuid(execution_id)
-    actor_id = _actor_uuid(created_by_user_id)
-    integration_context = _runtime_context(input_config)
-    canvas_node_id = strip_loop_iteration_suffixes(activity.info().activity_id)
-    timeout_seconds = int(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, 3600))
-    integration_context.update(
-        {
-            AAP_JOB_TEMPLATE_ID_CONTEXT_KEY: config.job_template_id,
-            AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY: config.job_template_name,
-            AAP_OUTPUT_CONFIG_CONTEXT_KEY: output_config,
-        }
+    execution_uuid = parse_aap_execution_uuid(execution_id, error_message="Execution ID is invalid")
+    actor_id = parse_aap_actor_uuid(created_by_user_id)
+    runtime_context = build_aap_runtime_context(
+        input_config,
+        template_id=config.job_template_id,
+        template_name=config.job_template_name,
+        output_config=output_config,
     )
+    integration_context = runtime_context.values
+    canvas_node_id = aap_canvas_node_id()
+    timeout_seconds = int(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, 3600))
     dispatch_config = _plugin_inputs(config, timeout_seconds)
     for host_field in ("credential_id", "credential_bindings"):
         if host_field in input_config:
@@ -164,20 +109,19 @@ async def execute_aap_job_template_ep_activity(
     dispatch_config.pop(ENGINE_MAX_OUTPUT_BYTES_KEY, None)
 
     try:
-        result = await _dispatch_to_ep(
+        result = await dispatch_aap_action(
             dispatch_config,
             output_config,
             execution_uuid,
             canvas_node_id,
-            None,
             _PLUGIN_NAME,
-            runtime_context_additions=integration_context,
+            integration_context,
         )
         if result is None:
-            cast("Callable[[], Any]", activity.raise_complete_async)()
+            complete_aap_dispatch_async_if_accepted(result)
             return {}
 
-        output = AAPJobTemplateOutput.model_validate(_result_output(result))
+        output = AAPJobTemplateOutput.model_validate(aap_workload_output(result, action_label="AAP job template"))
         duration_ms = int((time.monotonic() - started_at) * 1000)
         return _record_job_result(
             output,
@@ -231,4 +175,4 @@ async def execute_aap_job_template_ep_activity(
         ) from None
 
 
-__all__ = ["execute_aap_job_template_ep_activity"]
+__all__ = ["execute_aap_job_template_activity"]

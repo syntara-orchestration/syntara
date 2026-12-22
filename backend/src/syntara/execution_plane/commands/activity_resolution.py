@@ -238,15 +238,7 @@ async def _temporal_activity_is_terminal(
     node_type = NodeType(node.type)
     if node_type not in execution_plane_supported_node_types():
         return None
-    # AAP workflow nodes dispatch to the Execution Plane under their own
-    # activity, which does not share the node type's name. Executions started
-    # before the dispatch switch scheduled the legacy in-process activity, so
-    # histories may carry either name.
-    expected_activity_names = (
-        {ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP, ActivityName.AAP_WORKFLOW_JOB_TEMPLATE}
-        if node_type is NodeType.AAP_WORKFLOW_JOB_TEMPLATE
-        else {ActivityName[node_type.name]}
-    )
+    expected_activity_names = {ActivityName[node_type.name]}
     workflow_handle = temporal_service.temporal_client.get_workflow_handle(execution.temporal_workflow_id)
     history = await workflow_handle.fetch_history()
 

@@ -17,7 +17,7 @@ from syntara.workflow_runtime.engines.temporal.activities.ep import (
 )
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as dispatch_module
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_dispatch_activity import (
-    execute_aap_workflow_ep_activity,
+    execute_aap_workflow_job_template_activity,
 )
 
 ACTIVITY_INFO_PATH = "syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity.activity.info"
@@ -250,7 +250,7 @@ def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMoc
     info.attempt = 1
     info.workflow_id = "unit-workflow"
     info.workflow_run_id = "unit-run"
-    info.activity_id = "unit-activity"
+    info.activity_id = "aap_node"
     info.task_token = b"opaque-temporal-token"
     with (
         patch(ACTIVITY_INFO_PATH, return_value=info) as activity_info,
@@ -283,7 +283,7 @@ class TestAAPWorkflowDispatchValidation:
         input_config.pop("_resolved_integration")
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
@@ -295,7 +295,7 @@ class TestAAPWorkflowDispatchValidation:
         input_config["_resolved_integration"] = {"base_url": "", "verify_ssl": True}
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
@@ -313,7 +313,7 @@ class TestAAPWorkflowDispatchValidation:
         input_config["_resolved_integration"] = {"base_url": "https://aap.example.com", "verify_ssl": True}
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
@@ -324,7 +324,7 @@ class TestAAPWorkflowDispatchValidation:
         input_config = _valid_input_config()
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, None)
+            await execute_aap_workflow_job_template_activity(input_config, None, None)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
@@ -360,7 +360,7 @@ class TestAAPWorkflowDispatch:
             ],
         )
 
-        result = await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID, "aap_node")
+        result = await execute_aap_workflow_job_template_activity(_valid_input_config(), None, EXECUTION_ID)
 
         assert result == {
             "output": {
@@ -409,7 +409,7 @@ class TestAAPWorkflowDispatch:
             ],
         )
 
-        await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+        await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         runtime_context = _submitted_runtime_context()
         assert runtime_context["aapVerifySsl"] is False
@@ -436,7 +436,7 @@ class TestAAPWorkflowDispatch:
             ],
         )
 
-        await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID, "aap_node")
+        await execute_aap_workflow_job_template_activity(_valid_input_config(), None, EXECUTION_ID)
 
         invocation = _submitted_invocation()
         inputs = invocation["inputs"]
@@ -473,8 +473,8 @@ class TestAAPWorkflowDispatch:
             ],
         )
 
-        await execute_aap_workflow_ep_activity(
-            _valid_input_config(), {"job_id": "workflow_job_id"}, EXECUTION_ID, "aap_node"
+        await execute_aap_workflow_job_template_activity(
+            _valid_input_config(), {"job_id": "workflow_job_id"}, EXECUTION_ID
         )
 
         runtime_context = _submitted_runtime_context()
@@ -505,7 +505,7 @@ class TestAAPWorkflowDispatch:
         input_config = _valid_input_config()
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "AAPWorkflowJobExecutionError"
         assert exc_info.value.non_retryable is True
@@ -528,7 +528,7 @@ class TestAAPWorkflowDispatch:
             patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             with pytest.raises(ApplicationError) as exc_info:
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
@@ -553,7 +553,7 @@ class TestAAPWorkflowDispatch:
             patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             with pytest.raises(ApplicationError) as exc_info:
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
@@ -587,7 +587,7 @@ class TestAAPWorkflowDispatch:
         input_config = _valid_input_config()
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
@@ -608,7 +608,7 @@ class TestAAPWorkflowDispatch:
             patch.object(aap_result_module, "emit_failed") as emit_failed,
         ):
             with pytest.raises(ApplicationError) as exc_info:
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
@@ -640,7 +640,7 @@ class TestAAPWorkflowDispatch:
         input_config = _valid_input_config()
 
         with pytest.raises(ApplicationError) as exc_info:
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
@@ -668,7 +668,7 @@ class TestAAPWorkflowDispatch:
         )
         with patch.object(aap_result_module, "emit_failed") as emit_failed:
             with pytest.raises(ApplicationError) as exc_info:
-                await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(_valid_input_config(), None, EXECUTION_ID)
 
         assert exc_info.value.type == "AAPWorkflowJobExecutionError"
         emit_failed.assert_called_once()
@@ -691,7 +691,7 @@ class TestAAPWorkflowDispatch:
 
         with patch.object(aap_result_module, "emit_failed") as emit_failed:
             with pytest.raises(ApplicationError) as exc_info:
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneWorkFailed"
         assert exc_info.value.non_retryable is True
@@ -727,7 +727,7 @@ class TestAAPWorkflowDispatch:
 
         with patch.object(aap_result_module, "emit_failed") as emit_failed:
             with pytest.raises(ApplicationError):
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert emit_failed.call_count == 1
         assert emit_failed.call_args.kwargs["job_id"] == 42
@@ -743,7 +743,7 @@ class TestAAPWorkflowDispatch:
 
         with patch.object(aap_result_module, "emit_failed") as emit_failed:
             with pytest.raises(ApplicationError) as exc_info:
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert exc_info.value.type == "ExecutionPlaneWorkCancelled"
         assert emit_failed.call_count == 1
@@ -782,8 +782,8 @@ class TestAAPWorkflowAuditEvents:
             patch.object(aap_result_module, "emit_launched") as emit_launched,
             patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
-            await execute_aap_workflow_ep_activity(
-                _valid_input_config(), None, EXECUTION_ID, "aap_node", "00000000-0000-0000-0000-000000000077"
+            await execute_aap_workflow_job_template_activity(
+                _valid_input_config(), None, EXECUTION_ID, "00000000-0000-0000-0000-000000000077"
             )
 
         assert emit_launched.call_count == 1
@@ -822,7 +822,7 @@ class TestAAPWorkflowAuditEvents:
             patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             with pytest.raises(ApplicationError):
-                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+                await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         assert emit_launched.call_count == 1
         assert emit_failed.call_count == 1
@@ -860,7 +860,7 @@ class TestAAPWorkflowAuditEvents:
             patch.object(aap_result_module, "emit_launched") as emit_launched,
             patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
-            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+            await execute_aap_workflow_job_template_activity(input_config, None, EXECUTION_ID)
 
         # emit_launched/emit_completed no-op on template_id=None; the activity
         # still calls them, but the emitters drop the events.

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from execution_plane_client.errors import UnsupportedCommand
 
+from syntara.core.config.base import DEFAULT_AGENT_RUNTIME_IMAGE
 from syntara.execution_plane.commands import registry as command_registry
 from syntara.execution_plane.registry import repository, seeder
 
@@ -85,17 +86,23 @@ def test_resolved_execution_manifest_is_optional_and_identity_checked(monkeypatc
         seeder._load_resolved_execution("invalid.json", expected)
 
 
-def test_image_resolution_uses_agent_setting_and_script_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    configured = "registry.example/ao-task-agent@sha256:" + "a" * 64
-    monkeypatch.setattr(seeder, "get_settings", lambda: SimpleNamespace(agent_runtime_image=configured))
+def test_image_resolution_uses_related_image_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    configured_agent = "registry.example/ao-task-agent@sha256:" + "a" * 64
+    monkeypatch.setenv("RELATED_IMAGE_TASK_AGENT", configured_agent)
     monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python:custom")
-    assert seeder._resolve_image_reference("ao-task-agent", None, "unused") == configured
-    assert seeder._resolve_image_reference("script-python", "RELATED_IMAGE_SCRIPT_PYTHON", "default") == (
-        "registry.example/python:custom"
+    assert seeder._resolve_image_reference("RELATED_IMAGE_TASK_AGENT", DEFAULT_AGENT_RUNTIME_IMAGE) == configured_agent
+    assert (
+        seeder._resolve_image_reference("RELATED_IMAGE_SCRIPT_PYTHON", "python-default")
+        == "registry.example/python:custom"
     )
+
+    monkeypatch.delenv("RELATED_IMAGE_TASK_AGENT")
     monkeypatch.delenv("RELATED_IMAGE_SCRIPT_PYTHON")
-    assert seeder._resolve_image_reference("script-python", "RELATED_IMAGE_SCRIPT_PYTHON", "default") == "default"
-    assert seeder._resolve_image_reference("script-bash", None, "bash-default") == "bash-default"
+    assert seeder._resolve_image_reference("RELATED_IMAGE_TASK_AGENT", DEFAULT_AGENT_RUNTIME_IMAGE) == (
+        DEFAULT_AGENT_RUNTIME_IMAGE
+    )
+    assert seeder._resolve_image_reference("RELATED_IMAGE_SCRIPT_PYTHON", "python-default") == "python-default"
+    assert seeder._resolve_image_reference("RELATED_IMAGE_SCRIPT_BASH", "bash-default") == "bash-default"
 
 
 @pytest.mark.asyncio
@@ -131,11 +138,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         return statement
 
     monkeypatch.setattr(seeder, "insert", fake_insert)
-    monkeypatch.setattr(
-        seeder,
-        "get_settings",
-        lambda: SimpleNamespace(agent_runtime_image="registry.example/agent@sha256:" + "a" * 64),
-    )
+    monkeypatch.delenv("RELATED_IMAGE_TASK_AGENT", raising=False)
     monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python@sha256:" + "b" * 64)
     session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
 
@@ -160,7 +163,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     by_name = {row["name"]: row for row in plugin_statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
     assert by_name["script-bash"]["resolved_execution"] is None
-    assert by_name["ao-task-agent"]["image_reference"] == "registry.example/agent@sha256:" + "a" * 64
+    assert by_name["ao-task-agent"]["image_reference"] == DEFAULT_AGENT_RUNTIME_IMAGE
     assert by_name["ao-task-agent"]["resolved_execution"]["bindings"][0]["step_identity"] == (
         "syntara.ao-task-agent.ao-task-agent"
     )
