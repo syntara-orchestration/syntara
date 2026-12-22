@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Annotated, Any, Literal
-from uuid import UUID  # noqa: TC003 — Pydantic resolves model annotations at runtime
+from uuid import UUID  # noqa: TC003 — FastAPI resolves route annotations at runtime
 
 import structlog
 from execution_plane_client.models.execution_target import (
@@ -57,6 +57,8 @@ from syntara.execution_plane.exceptions import (
 from syntara.execution_plane.targets import (
     create_target,
     delete_target,
+    get_default_execution_target,
+    get_installed_cluster,
     get_target_health,
     update_target,
 )
@@ -203,8 +205,11 @@ async def _target_client() -> AsyncIterator[ExecutionPlaneHttpClient]:
 async def create_execution_target(data: ExecutionTargetCreate, response: Response) -> ExecutionTargetRead:
     """Create a Kubernetes target on the installed cluster through EP commands."""
     async with _target_client() as client:
-        target_data = await create_target(client, data)
-        target = ExecutionTargetRead.model_validate(target_data)
+        previous_default = None
+        if data.is_default:
+            cluster = await get_installed_cluster(client)
+            previous_default = await get_default_execution_target(client, cluster.id)
+        target = ExecutionTargetRead.model_validate(await create_target(client, data))
     response.headers["Location"] = f"/api/execution_plane/v1/execution_targets/{target.id}"
     AuditEventDispatcher.dispatch(
         ExecutionTargetCreatedEvent(
@@ -216,6 +221,13 @@ async def create_execution_target(data: ExecutionTargetCreate, response: Respons
         )
     )
     if target.is_default:
+        if previous_default is not None and previous_default.id != target.id:
+            AuditEventDispatcher.dispatch(
+                ExecutionTargetDefaultDemotedEvent(
+                    target_id=previous_default.id,
+                    target_name=previous_default.name,
+                )
+            )
         AuditEventDispatcher.dispatch(ExecutionTargetDefaultPromotedEvent(target_id=target.id, target_name=target.name))
     return target
 
@@ -277,26 +289,6 @@ async def get_execution_target_usage(target_id: UUID) -> ExecutionTargetUsageRea
         return ExecutionTargetUsageRead(target_id=target_id, active_workload_count=page.total)
 
 
-async def _get_default_execution_target(
-    client: ExecutionPlaneHttpClient,
-    target: ExecutionTargetRead,
-) -> ExecutionTargetRead | None:
-    """Return the current default for a target's cluster, enforcing the single-default invariant."""
-    if target.is_default:
-        return target
-
-    page = ResourcesResponse[ExecutionTargetRead].model_validate(
-        await client.list_execution_targets(
-            limit=2,
-            filters={"cluster_id": str(target.cluster_id), "is_default": "true"},
-        )
-    )
-    defaults = [ExecutionTargetRead.model_validate(resource) for resource in page.resources]
-    if len(defaults) > 1:
-        raise ExecutionPlaneRejectedError
-    return defaults[0] if defaults else None
-
-
 @router.patch(
     "/execution_targets/{target_id}",
     operation_id="update_execution_target",
@@ -307,15 +299,18 @@ async def _get_default_execution_target(
 async def update_execution_target(target_id: UUID, data: ExecutionTargetUpdate) -> ExecutionTargetRead:
     """Patch target placement, routing labels, name, enabled state, or default selection through EP."""
     async with _target_client() as client:
-        before = None
-        previous_default = None
-        if data.is_default:
-            before = ExecutionTargetRead.model_validate(await client.get_execution_target(target_id=target_id))
-            if before.id != target_id:
-                raise ExecutionPlaneRejectedError
-            previous_default = await _get_default_execution_target(client, before)
+        before = ExecutionTargetRead.model_validate(await client.get_execution_target(target_id=target_id))
+        if before.id != target_id:
+            raise ExecutionPlaneRejectedError
+        previous_default = await get_default_execution_target(client, before.cluster_id) if data.is_default else None
         after = ExecutionTargetRead.model_validate(await update_target(client, target_id, data))
-    changes = {field_name: _target_change(getattr(after, field_name)) for field_name in sorted(data.model_fields_set)}
+    changes = {
+        field_name: {
+            "before": _target_change(getattr(before, field_name)),
+            "after": _target_change(getattr(after, field_name)),
+        }
+        for field_name in sorted(data.model_fields_set)
+    }
     AuditEventDispatcher.dispatch(
         ExecutionTargetUpdatedEvent(
             target_id=after.id,
@@ -324,8 +319,8 @@ async def update_execution_target(target_id: UUID, data: ExecutionTargetUpdate) 
             changes=changes,
         )
     )
-    if previous_default is not None and before is not None and not before.is_default and after.is_default:
-        if previous_default.id != after.id:
+    if not before.is_default and after.is_default:
+        if previous_default is not None and previous_default.id != after.id:
             AuditEventDispatcher.dispatch(
                 ExecutionTargetDefaultDemotedEvent(
                     target_id=previous_default.id,

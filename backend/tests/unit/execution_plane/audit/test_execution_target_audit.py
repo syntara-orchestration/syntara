@@ -46,8 +46,11 @@ def test_updated_handler_includes_changed_fields() -> None:
         target_name="batch",
         updated_fields=["placement", "is_default"],
         changes={
-            "placement": {"type": "kubernetes", "namespace": "workloads"},
-            "is_default": True,
+            "placement": {
+                "before": {"type": "kubernetes", "namespace": "default"},
+                "after": {"type": "kubernetes", "namespace": "workloads"},
+            },
+            "is_default": {"before": False, "after": True},
         },
     )
 
@@ -56,7 +59,7 @@ def test_updated_handler_includes_changed_fields() -> None:
 
     assert audit_event.event_action == "execution_target_updated"
     assert structured_data["updated_fields"] == ["placement", "is_default"]
-    assert structured_data["changes"]["is_default"] is True
+    assert structured_data["changes"]["is_default"] == {"before": False, "after": True}
 
 
 def test_deleted_and_promotion_handlers_normalize_target_events() -> None:
