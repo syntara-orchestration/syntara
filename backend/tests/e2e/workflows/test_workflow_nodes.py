@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from orchestrator_test_sdk.e2e.helpers import create_and_run_workflow
+from orchestrator_test_sdk.e2e.helpers import HTTPBIN_URL, create_and_run_workflow
 from syntara_api_client.api import SyntaraApiRegistry
 from syntara_api_client.models.execution_status import ExecutionStatus
 from syntara_api_client.models.workflow_create import WorkflowCreate
@@ -95,13 +95,7 @@ def test_script_node_python(syntara_api: SyntaraApiRegistry):
 
 @pytest.mark.e2e
 def test_http_request_node(syntara_api: SyntaraApiRegistry):
-    """An HTTP request node calls an endpoint and the workflow completes.
-
-    Note: targets an external URL because SSRF mitigation (AAP-79016) blocks
-    private IPs until the allowlist for worker_base_url is propagated by the
-    Operator. Revert to worker_base_url/healthz/live once the allowlist is confirmed
-    working in CI.
-    """
+    """An HTTP request node calls an endpoint and the workflow completes."""
     result = create_and_run_workflow(
         syntara_api,
         "e2e-http-request",
@@ -118,7 +112,7 @@ def test_http_request_node(syntara_api: SyntaraApiRegistry):
                     "type": "http_request",
                     "parameters": {
                         "method": "GET",
-                        "url": "https://example.com",
+                        "url": f"{HTTPBIN_URL}/get",
                     },
                 },
             ],
@@ -803,13 +797,7 @@ def test_loop_with_agentic_body(
 def test_http_request_then_agentic(
     syntara_api: SyntaraApiRegistry, llm_credential_id: str, llm_model_id: str, first_project_id: UUID
 ):
-    """An HTTP request node feeds into an agentic node.
-
-    Note: targets an external URL because SSRF mitigation (AAP-79016) blocks
-    private IPs until the allowlist for worker_base_url is propagated by the
-    Operator. Revert to worker_base_url/healthz/live once the allowlist is confirmed
-    working in CI.
-    """
+    """An HTTP request node feeds into an agentic node."""
     result = create_and_run_workflow(
         syntara_api,
         "e2e-http-to-agentic",
@@ -826,7 +814,7 @@ def test_http_request_then_agentic(
                     "type": "http_request",
                     "parameters": {
                         "method": "GET",
-                        "url": "https://example.com",
+                        "url": f"{HTTPBIN_URL}/get",
                     },
                 },
                 {

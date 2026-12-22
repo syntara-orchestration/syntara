@@ -148,16 +148,6 @@ def _get_activity_output(execution: ExecutionRead, activity_id: str) -> dict[str
     return result
 
 
-def _httpbin_auth_succeeded(body: dict[str, Any]) -> bool:
-    """Return True if an httpbin auth endpoint reported success.
-
-    python-httpbin / httpbin.org uses ``authenticated``; go-httpbin <= 2.20
-    uses ``authorized``; later go-httpbin returns both. CI environments
-    (Konflux in particular) may hit either implementation.
-    """
-    return body.get("authenticated") is True or body.get("authorized") is True
-
-
 class TestWorkflowWithValidCredential:
     """Verify credential resolution succeeds at runtime (ANSTRAT-1901)."""
 
@@ -182,9 +172,7 @@ class TestWorkflowWithValidCredential:
             credential_id=str(cred_id),
             method="HEAD",
         )
-        execution = create_and_run_workflow(
-            syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
-        )
+        execution = create_and_run_workflow(syntara_api, workflow_name, definition, project_id=first_project_id)
 
         assert execution.status == ExecutionStatus.COMPLETED, (
             f"Unexpected status: {execution.status}: {execution.error_details}"
@@ -213,21 +201,13 @@ class TestWorkflowWithValidCredential:
             name=workflow_name,
             url=f"{HTTPBIN_URL}/basic-auth/admin/secret123",
             credential_id=str(cred_id),
+            method="HEAD",
         )
-        execution = create_and_run_workflow(
-            syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
-        )
+        execution = create_and_run_workflow(syntara_api, workflow_name, definition, project_id=first_project_id)
 
-        if execution.status == ExecutionStatus.FAILED:
-            output = _get_activity_output(execution, "api_call")
-            if not output.get("status_code"):
-                pytest.skip("Backend could not reach httpbin — network connectivity issue in this environment")
         assert execution.status == ExecutionStatus.COMPLETED, f"Unexpected status: {execution.status}"
         output = _get_activity_output(execution, "api_call")
         assert output.get("status_code") == 200
-        body = output.get("body", {})
-        assert _httpbin_auth_succeeded(body), f"Expected httpbin auth success, got: {body}"
-        assert body.get("user") == "admin"
 
     def test_no_credential_returns_401(
         self,
@@ -252,14 +232,10 @@ class TestWorkflowWithValidCredential:
             ],
             "edges": [{"from": "trigger", "to": "api_call"}],
         }
-        execution = create_and_run_workflow(
-            syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
-        )
+        execution = create_and_run_workflow(syntara_api, workflow_name, definition, project_id=first_project_id)
 
         assert execution.status == ExecutionStatus.FAILED
         output = _get_activity_output(execution, "api_call")
-        if not output.get("status_code"):
-            pytest.skip("Backend could not reach httpbin — network connectivity issue in this environment")
         assert output.get("status_code") == 401
 
 
@@ -297,25 +273,20 @@ class TestWorkflowWithDisabledCredential:
             credential_id=str(cred_id),
             method="HEAD",
         )
-        execution = create_and_run_workflow(
-            syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
-        )
+        execution = create_and_run_workflow(syntara_api, workflow_name, definition, project_id=first_project_id)
 
         assert execution.status == ExecutionStatus.FAILED
         activities = {a.activity_id: a for a in (execution.activities or [])}
         api_activity = activities["api_call"]
         assert api_activity.status == "failed"
-        error_str = str(api_activity.to_dict()).lower()
-        assert "disabled" in error_str, f"Expected 'disabled' in error details, got: {error_str[:500]}"
+        assert api_activity.error_details == "The configured HTTP credential is unavailable."
 
         syntara_api.credentials.update(
             credential_id=cred_id,
             body=CredentialUpdate(enabled=True),
         ).assert_and_get()
 
-        execution = create_and_run_workflow(
-            syntara_api, workflow_name, definition, timeout=30, project_id=first_project_id
-        )
+        execution = create_and_run_workflow(syntara_api, workflow_name, definition, project_id=first_project_id)
 
         assert execution.status == ExecutionStatus.COMPLETED, (
             f"Unexpected status after re-enable: {execution.status}: {execution.error_details}"
@@ -339,7 +310,7 @@ class TestWorkflowWithDeletedCredential:
         create_credential: CredentialFactory,
         cleanup_workflows: list[UUID],
     ) -> None:
-        """Delete a credential, execute its workflow — expect failure mentioning 'not found'."""
+        """A deleted credential fails the HTTP step with the public credential-unavailable error."""
         cred_id, *_ = create_credential(
             api=syntara_api,
             project_id=first_project_id,
@@ -368,14 +339,13 @@ class TestWorkflowWithDeletedCredential:
         execution = syntara_api.executions.create(
             body=ExecutionCreate(workflow_id=workflow.id, trigger_node_id="trigger")
         ).assert_and_get()
-        execution = poll_execution(syntara_api, str(execution.id), timeout=30)
+        execution = poll_execution(syntara_api, str(execution.id))
 
         assert execution.status == ExecutionStatus.FAILED
         activities = {a.activity_id: a for a in (execution.activities or [])}
         api_activity = activities["api_call"]
         assert api_activity.status == "failed"
-        error_str = str(api_activity.to_dict()).lower()
-        assert "not found" in error_str, f"Expected 'not found' in error details, got: {error_str[:500]}"
+        assert api_activity.error_details == "The configured HTTP credential is unavailable."
 
 
 # ===================================================================
