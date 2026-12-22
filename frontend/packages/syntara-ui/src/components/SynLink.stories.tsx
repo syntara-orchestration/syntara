@@ -10,7 +10,15 @@ const mockRoute = createRoute({
   path: '$',
 })
 
-const meta: Meta<typeof SynLink> = {
+type SynLinkStoryArgs = {
+  to: string
+  children: string
+  className?: string
+  preload?: 'intent' | 'render' | 'viewport' | false
+  isInline?: boolean
+}
+
+const meta: Meta<SynLinkStoryArgs> = {
   component: SynLink,
   tags: ['autodocs'],
   parameters: {
@@ -22,7 +30,7 @@ const meta: Meta<typeof SynLink> = {
     docs: {
       description: {
         component:
-          'A PatternFly-styled inline link that renders as an `<a>` element via TanStack Router, preserving right-click, cmd-click, and middle-click semantics. Uses `Button variant="link" isInline` with a custom `component` so PF handles all styling.',
+          'A PatternFly-styled TanStack Router link that preserves right-click, cmd-click, and middle-click semantics. TanStack link options such as route parameters and preloading pass through. The asMenuItem option renders the router anchor directly so PatternFly can apply menu item styles and keyboard behavior to it. Defaults to `isInline` (dotted underline, text baseline) for links inside text; pass `isInline={false}` for link buttons placed alongside other buttons (for example a form footer Cancel).',
       },
     },
   },
@@ -44,5 +52,23 @@ export const WithCustomClassName: Story = {
     to: '/workflows',
     children: 'Styled link',
     className: 'pf-v6-u-font-weight-bold',
+  },
+}
+
+export const FooterLinkButton: Story = {
+  name: 'Footer link button (non-inline)',
+  args: {
+    to: '/workflows',
+    children: 'Cancel',
+    isInline: false,
+  },
+}
+
+export const WithRouterPreloading: Story = {
+  name: 'With router preloading',
+  args: {
+    to: '/workflows',
+    children: 'Preload workflows on intent',
+    preload: 'intent',
   },
 }

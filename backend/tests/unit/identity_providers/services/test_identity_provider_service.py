@@ -261,6 +261,29 @@ async def test_update_provider_name() -> None:
 
 
 @pytest.mark.asyncio
+async def test_disabling_provider_clears_its_group_memberships() -> None:
+    provider = _make_provider()
+    mock_session = _make_mock_session()
+    mock_result_find = MagicMock()
+    mock_result_find.one_or_none.return_value = provider
+    mock_result_get = MagicMock()
+    mock_result_get.one_or_none.return_value = provider
+    mock_result_entries = MagicMock()
+    mock_result_entries.all.return_value = []
+    mock_session.exec = AsyncMock(side_effect=_exec_results(mock_result_find, mock_result_get, mock_result_entries))
+
+    service = _make_service(mock_session)
+    with patch(
+        "syntara.identity_providers.services.identity_provider_service.clear_provider_idp_groups_for_provider",
+        new_callable=AsyncMock,
+    ) as clear_groups:
+        response = await service.update_provider(provider.id, IdentityProviderUpdate(enabled=False))
+
+    assert response.enabled is False
+    clear_groups.assert_awaited_once_with(mock_session, provider.id)
+
+
+@pytest.mark.asyncio
 async def test_update_provider_not_found_raises() -> None:
     """Patching a non-existent provider should raise IdentityProviderNotFoundError."""
     mock_session = _make_mock_session()

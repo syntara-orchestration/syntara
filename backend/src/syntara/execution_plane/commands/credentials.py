@@ -18,7 +18,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.lib.encryption import EncryptionError
 from syntara.core.services.secret_service import create_secret_service
-from syntara.credentials.audit.credential import CredentialClusterResolvedEvent, CredentialWorkloadResolvedEvent
+from syntara.credentials.audit.credential import (
+    CredentialClusterRequestedEvent,
+    CredentialClusterResolutionFailedEvent,
+    CredentialClusterResolvedEvent,
+    CredentialWorkloadRequestedEvent,
+    CredentialWorkloadResolutionFailedEvent,
+    CredentialWorkloadResolvedEvent,
+)
 from syntara.credentials.lib.injector_resolver import InjectorResolver
 from syntara.execution_plane.commands.activity_resolution import (
     CredentialResolutionStrategy,
@@ -74,21 +81,52 @@ class CredentialResolveClusterCommandHandler:
             raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_CREDENTIAL_EMPTY)
         return document
 
+    async def _resolve_authorized_cluster_document(
+        self, session: AsyncSession, resource_id: UUID, credential_ref: UUID
+    ) -> dict[str, str]:
+        """Resolve only the management credential bound to the requesting cluster."""
+        integration = await self._load_integration(session, resource_id)
+        if (
+            integration is None
+            or integration.integration_type != IntegrationType.OPENSHIFT
+            or integration.management_credential_id != credential_ref
+            or not integration.enabled
+        ):
+            raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_INTEGRATION_INELIGIBLE)
+        return await self._resolve_credential_document(session, credential_ref)
+
     async def handle(
         self, message: MessageEnvelope, payload: CommandPayload, context: AOCommandContext
     ) -> HandlingResult:
         """Return a correlated credential document without exposing resolution details."""
         if not isinstance(payload, CredentialResolveCluster):
             raise ProtocolConflict
-        integration = await self._load_integration(context.session, payload.resource_id)
-        if (
-            integration is None
-            or integration.integration_type != IntegrationType.OPENSHIFT
-            or integration.management_credential_id != payload.credential_ref
-            or not integration.enabled
-        ):
-            raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_INTEGRATION_INELIGIBLE)
-        credential = await self._resolve_credential_document(context.session, payload.credential_ref)
+        AuditEventDispatcher.dispatch(
+            CredentialClusterRequestedEvent(
+                credential_id=payload.credential_ref,
+                integration_id=payload.resource_id,
+                message_id=message.message_id,
+                service_identity=message.source_id,
+            )
+        )
+        try:
+            credential = await self._resolve_authorized_cluster_document(
+                context.session,
+                payload.resource_id,
+                payload.credential_ref,
+            )
+        except CommandResourceStateError as error:
+            AuditEventDispatcher.dispatch(
+                CredentialClusterResolutionFailedEvent(
+                    credential_id=payload.credential_ref,
+                    integration_id=payload.resource_id,
+                    message_id=message.message_id,
+                    service_identity=message.source_id,
+                    error_type=type(error).__name__,
+                    reason=error.detail,
+                )
+            )
+            raise
         AuditEventDispatcher.dispatch(
             CredentialClusterResolvedEvent(
                 credential_id=payload.credential_ref,
@@ -130,6 +168,32 @@ class CredentialResolveWorkloadCommandHandler:
             return False
         return recipe_id in recipe_ids
 
+    async def _resolve_authorized_workload_document(
+        self,
+        context: AOCommandContext,
+        payload: CredentialResolveWorkload,
+        work_item_id: UUID,
+    ) -> dict[str, str]:
+        """Resolve only a credential bound to the active work item and plugin recipe."""
+        resolution = await self._resolution_strategy.resolve(
+            context,
+            work_item_id,
+            payload.runtime_context,
+        )
+        if resolution is None:
+            raise CommandResourceNotFoundError
+        if resolution.temporal_activity_is_terminal:
+            raise CommandResourceStateError(CommandResourceStateReason.WORK_ITEM_INELIGIBLE)
+        if not self._binding_matches(resolution.node, payload):
+            raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_NOT_BOUND)
+        if not await self._recipe_is_plugin_reachable(context.session, resolution.node, payload.credential_recipe_id):
+            raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_RECIPE_UNAVAILABLE)
+        return await self._resolve_credential_document(
+            context.session,
+            payload.credential_ref,
+            resolution.execution.project_id,
+        )
+
     async def _resolve_credential_document(
         self,
         session: AsyncSession,
@@ -168,24 +232,33 @@ class CredentialResolveWorkloadCommandHandler:
         if not isinstance(payload, CredentialResolveWorkload):
             raise ProtocolConflict
         work_item_id = payload.work_item_id
-        resolution = await self._resolution_strategy.resolve(
-            context,
-            work_item_id,
-            payload.runtime_context,
+        AuditEventDispatcher.dispatch(
+            CredentialWorkloadRequestedEvent(
+                credential_id=payload.credential_ref,
+                work_item_id=work_item_id,
+                message_id=message.message_id,
+                service_identity=message.source_id,
+            )
         )
-        if resolution is None:
-            raise CommandResourceNotFoundError
-        if resolution.temporal_activity_is_terminal:
-            raise CommandResourceStateError(CommandResourceStateReason.WORK_ITEM_INELIGIBLE)
-        if not self._binding_matches(resolution.node, payload):
-            raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_NOT_BOUND)
-        if not await self._recipe_is_plugin_reachable(context.session, resolution.node, payload.credential_recipe_id):
-            raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_RECIPE_UNAVAILABLE)
-        credential = await self._resolve_credential_document(
-            context.session,
-            payload.credential_ref,
-            resolution.execution.project_id,
-        )
+        try:
+            credential = await self._resolve_authorized_workload_document(
+                context,
+                payload,
+                work_item_id,
+            )
+        except (CommandResourceNotFoundError, CommandResourceStateError) as error:
+            reason = error.detail if isinstance(error, CommandResourceStateError) else type(error).__name__
+            AuditEventDispatcher.dispatch(
+                CredentialWorkloadResolutionFailedEvent(
+                    credential_id=payload.credential_ref,
+                    work_item_id=work_item_id,
+                    message_id=message.message_id,
+                    service_identity=message.source_id,
+                    error_type=type(error).__name__,
+                    reason=reason,
+                )
+            )
+            raise
         AuditEventDispatcher.dispatch(
             CredentialWorkloadResolvedEvent(
                 credential_id=payload.credential_ref,

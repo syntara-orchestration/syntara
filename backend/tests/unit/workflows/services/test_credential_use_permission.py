@@ -256,11 +256,12 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
             "schema_version": "2.1.0",
             "nodes": [
                 {
-                    "id": "script",
-                    "name": "Run script",
-                    "type": "script_python",
+                    "id": "http_request",
+                    "name": "Run request",
+                    "type": "http_request",
                     "parameters": {
-                        "code": "pass",
+                        "method": "GET",
+                        "url": "https://example.com",
                         "credential_bindings": [
                             {
                                 "credential_recipe_id": recipe_id,
@@ -281,13 +282,13 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
-                AsyncMock(return_value=SimpleNamespace(name="script-python")),
+                AsyncMock(return_value=SimpleNamespace(name="http-request")),
             ),
             patch(
                 "syntara.workflows.services.workflow_service.execution_plane_plugin_credential_recipe_ids",
                 AsyncMock(return_value=("future.plugin.token",)),
             ),
-            pytest.raises(SafeValueError, match=r"Node 'Run script'.*other\.plugin\.token"),
+            pytest.raises(SafeValueError, match=r"Node 'Run request'.*other\.plugin\.token"),
         ):
             await svc._validate_credential_binding_recipes(self._definition("other.plugin.token"))
 
@@ -298,7 +299,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
-                AsyncMock(return_value=SimpleNamespace(name="script-python")),
+                AsyncMock(return_value=SimpleNamespace(name="http-request")),
             ),
             patch(
                 "syntara.workflows.services.workflow_service.execution_plane_plugin_credential_recipe_ids",
@@ -314,7 +315,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
-                AsyncMock(return_value=SimpleNamespace(name="script-python")),
+                AsyncMock(return_value=SimpleNamespace(name="http-request")),
             ),
             patch(
                 "syntara.workflows.services.workflow_service.execution_plane_plugin_credential_recipe_ids",
@@ -330,7 +331,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
-                AsyncMock(return_value=SimpleNamespace(name="script-python")),
+                AsyncMock(return_value=SimpleNamespace(name="http-request")),
             ),
             patch(
                 "syntara.workflows.services.workflow_service.execution_plane_plugin_credential_recipe_ids",
@@ -346,13 +347,13 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
-                AsyncMock(return_value=SimpleNamespace(name="script-python")),
+                AsyncMock(return_value=SimpleNamespace(name="http-request")),
             ),
             patch(
                 "syntara.workflows.services.workflow_service.execution_plane_plugin_credential_recipe_ids",
                 AsyncMock(return_value=()),
             ),
-            pytest.raises(SafeValueError, match=r"Node 'Run script'.*future\.plugin\.token"),
+            pytest.raises(SafeValueError, match=r"Node 'Run request'.*future\.plugin\.token"),
         ):
             await svc._validate_credential_binding_recipes(self._definition("future.plugin.token"))
 
@@ -376,7 +377,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
         with (
             patch(
                 "syntara.workflows.services.workflow_service.get_execution_plane_plugin_by_node_type",
-                AsyncMock(return_value=SimpleNamespace(name="script-python")),
+                AsyncMock(return_value=SimpleNamespace(name="http-request")),
             ),
             patch(
                 "syntara.workflows.services.workflow_service.execution_plane_plugin_credential_recipe_ids",

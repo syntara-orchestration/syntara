@@ -72,6 +72,8 @@ Syntara is a distributed multi-agent system that enables coordinated AI agents t
    - Quality check requirements change
    - Database schema or migrations are modified
 
+7. **No Jira references in code, docs, or tests**: Jira issue keys (`PROJ-123`), Jira URLs, and phrases like "per the Jira ticket" must not appear in code comments, docstrings, log/error/user-facing messages, Markdown docs, or test names/docstrings/`pytest.skip` reasons. See the full rule in the root [CLAUDE.md](../CLAUDE.md) under "No Jira References in Code or Docs" — explain the *why* in plain language instead, and reference the Jira key only in the PR description.
+
 ### Standards Reference
 
 Consult these standards when making changes.

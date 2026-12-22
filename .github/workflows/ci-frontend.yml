@@ -5,11 +5,11 @@ name: CI Frontend
 
 on:
   pull_request:
-    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', 'fix/week-of-*', foundations]
+    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', foundations]
   merge_group:
     branches: [devel, early-access]
   push:
-    branches: [devel, early-access, 'fix/week-of-*', foundations]
+    branches: [devel, early-access, foundations]
   schedule:
     # Daily E2E run with Currents reporting at 2 AM UTC
     - cron: '0 2 * * *'
@@ -359,7 +359,7 @@ jobs:
           path: frontend/packages/syntara-ui/coverage
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets[vars.SONAR_TOKEN_SECRET_NAME] }}
         with:
@@ -393,7 +393,7 @@ jobs:
           path: frontend/packages/syntara-ui/coverage
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets[vars.SONAR_TOKEN_SECRET_NAME] }}
         with:
@@ -440,7 +440,7 @@ jobs:
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Test build syntara-ui image (no push)
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
           context: frontend/
           file: frontend/packages/syntara-ui/Containerfile
@@ -449,7 +449,7 @@ jobs:
           tags: syntara-ui:test
 
       - name: Test build syntara-mock-api image (no push)
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
           context: frontend/
           file: frontend/packages/syntara-mock-api/Containerfile
@@ -848,10 +848,13 @@ jobs:
           CURRENTS_RECORD_KEY: ${{ (github.event_name == 'schedule' || inputs.enable_currents) && secrets.CURRENTS_RECORD_KEY || '' }}
           CURRENTS_API_KEY: ${{ (github.event_name == 'schedule' || inputs.enable_currents) && secrets.CURRENTS_API_KEY || '' }}
         run: |
+          # The Playwright config gates retries, worker count and reporter on the CI
+          # env var; export it into the container so the suite runs with CI settings.
           podman run --rm \
             --network host \
             -v "$PWD/frontend:/work:z" \
             -w /work/packages/syntara-ui \
+            -e CI=true \
             -e SYNTARA_E2E_SKIP_WEB_SERVER=1 \
             -e SYNTARA_E2E_BASE_URL=http://localhost:8080 \
             -e SYNTARA_E2E_PASSWORD="${E2E_PASSWORD}" \

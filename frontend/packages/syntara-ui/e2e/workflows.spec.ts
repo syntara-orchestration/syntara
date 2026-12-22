@@ -7,7 +7,7 @@ test('workflows page toolbar shows Import workflow before Create workflow', asyn
   await expect(app.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
   const createLink = app.getByRole('link', { name: 'Create workflow' })
-  const importButton = app.getByRole('button', { name: 'Import workflow' })
+  const importButton = app.getByTestId('page-header').getByRole('button', { name: 'Import workflow' })
 
   await expect(createLink).toBeVisible()
   await expect(importButton).toBeVisible()
@@ -45,9 +45,9 @@ test('user searches, views, and deletes a workflow', async ({ app }) => {
   try {
     await createBasicWorkflowViaApi(app, workflowName, 'Manage workflow')
     await createBasicWorkflowViaApi(app, otherWorkflowName, 'Control workflow')
-    // Act - Filter for the target workflow by its unique suffix
+    // Act - Filter for the target workflow by its unique name
     await app.goto(toAppUrl('/workflows'))
-    const searchTerm = workflowName.slice(-6)
+    const searchTerm = workflowName
     await app.getByPlaceholder('Filter by name').fill(searchTerm)
     await app.getByRole('button', { name: 'Apply filter' }).click()
     const targetRow = app.getByRole('row', { name: new RegExp(workflowName) })

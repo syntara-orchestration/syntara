@@ -1,6 +1,7 @@
 import { Content, FlexItem } from '@patternfly/react-core'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
+import { useFeatureFlag } from '../../../providers/use-feature-flag'
 import { EditVersionDialog } from '../EditVersionDialog'
 import type { VersionSidePanelState } from '../hooks/useBuilderVersionPanel'
 import { PublishWorkflowDialog } from '../PublishWorkflowDialog'
@@ -16,6 +17,8 @@ type VersionHistorySidePanelProps = Readonly<{
 }>
 
 export function VersionHistorySidePanel({ sidePanel, isStepEditorOpen, editPermission }: VersionHistorySidePanelProps) {
+  const qolLayout = useFeatureFlag('workflow_builder_qol')
+
   return (
     <>
       {!isStepEditorOpen && sidePanel.show && (
@@ -39,6 +42,7 @@ export function VersionHistorySidePanel({ sidePanel, isStepEditorOpen, editPermi
             editTooltip={editPermission?.tooltip}
             publishedVersionName={sidePanel.publishedVersionName}
             paginationFooterProps={sidePanel.paginationFooterProps}
+            qolLayout={qolLayout}
           />
         </FlexItem>
       )}

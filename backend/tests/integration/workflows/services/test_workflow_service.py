@@ -18,7 +18,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.authz.exceptions import BuiltinProtectionError
+from syntara.authz.engine import clear_authz_cache
+from syntara.authz.exceptions import AuthorizationDeniedError, BuiltinProtectionError
 from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
@@ -28,6 +29,7 @@ from syntara.forms.models.api_models import FormPromptStatus
 from syntara.forms.models.form_prompt import FormPrompt
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.integrations.models.integration_configuration import AAPConfiguration, OpenShiftConfiguration
+from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.workflows.exceptions import (
     BuiltinWorkflowDeleteError,
     BuiltinWorkflowModifyError,
@@ -50,7 +52,7 @@ from syntara.workflows.models.webhook_trigger import WebhookTrigger
 from syntara.workflows.models.webhook_trigger_service_account import WebhookTriggerServiceAccount
 from syntara.workflows.services.workflow_service import WorkflowConvertResourceMixin, WorkflowService
 
-pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+pytestmark = pytest.mark.usefixtures("ensure_runtime_settings", "ep_deletion_acknowledged")
 
 
 def _valid_result() -> ValidationResult:
@@ -90,10 +92,20 @@ def _warnings_result(message: str = "Missing recommended field") -> ValidationRe
     )
 
 
-def _mock_validator_valid() -> MagicMock:
-    """Return a MagicMock for workflow_validator with collect_findings returning valid."""
+def _execution_target_finding() -> ValidationFinding:
+    """Return an error finding representing an unresolved Execution Target."""
+    return ValidationFinding(
+        severity=ValidationSeverity.error,
+        category=ValidationCategory.invalid_reference,
+        message="Workflow references Execution Targets that do not exist",
+    )
+
+
+def _mock_validator_valid(result: ValidationResult | None = None) -> MagicMock:
+    """Return a mock workflow validator with the requested findings result."""
     mock = MagicMock()
-    mock.collect_findings.return_value = _valid_result()
+    mock.collect_findings.return_value = result or _valid_result()
+    mock.collect_execution_target_findings = AsyncMock(return_value=[])
     return mock
 
 
@@ -339,8 +351,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
         workflow_definition = self._create_workflow_definition()
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result("Invalid definition")
+        mock_val = _mock_validator_valid(_invalid_result("Invalid definition"))
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             workflow, _version, val_result = await service.create_workflow(
@@ -353,6 +364,29 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
             assert workflow.has_validation_issues is True
             assert val_result.error_count > 0
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_target_error_saves_with_issues(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+    ) -> None:
+        """Test workflow creation persists unresolved target references as findings."""
+        service = WorkflowService(test_db_session, test_user)
+        workflow_definition = self._create_workflow_definition()
+        mock_val = _mock_validator_valid()
+        mock_val.collect_execution_target_findings.return_value = [_execution_target_finding()]
+
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
+            workflow, _version, val_result = await service.create_workflow(
+                name="invalid-target-workflow",
+                description=None,
+                labels={},
+                workflow_definition=workflow_definition,
+                project_id=test_project_id,
+            )
+
+        assert workflow.has_validation_issues is True
+        assert val_result.error_count == 1
+        assert val_result.findings[0].category is ValidationCategory.invalid_reference
 
     @pytest.mark.asyncio
     async def test_create_workflow_duplicate_name(
@@ -459,8 +493,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
         workflow_definition = self._create_workflow_definition()
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _warnings_result()
+        mock_val = _mock_validator_valid(_warnings_result())
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             workflow, _version, val_result = await service.create_workflow(
@@ -483,8 +516,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
         workflow_definition = self._create_workflow_definition()
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result()
+        mock_val = _mock_validator_valid(_invalid_result())
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             workflow, _version, val_result = await service.create_workflow(
@@ -784,8 +816,7 @@ class TestWorkflowServiceCreateVersion(TestWorkflowServiceBase):
 
         invalid_definition = self._create_workflow_definition(description="invalid update")  # type: ignore[arg-type]
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result("Invalid definition")
+        mock_val = _mock_validator_valid(_invalid_result("Invalid definition"))
 
         with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
             version, val_result = await service.create_workflow_version(
@@ -797,6 +828,36 @@ class TestWorkflowServiceCreateVersion(TestWorkflowServiceBase):
             assert version is not None
             assert workflow.has_validation_issues is True
             assert val_result.error_count > 0
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_version_target_error_saves_with_issues(
+        self, test_db_session: AsyncSession, test_user: User
+    ) -> None:
+        """Test version creation persists unresolved target references as findings."""
+        service = WorkflowService(test_db_session, test_user)
+        workflow = self._create_test_workflow(name="invalid-target-version", current_version=1, created_by=test_user.id)
+        current_version = self._create_test_workflow_version(
+            workflow_id=workflow.id, version=1, workflow_definition={"original": "def"}, created_by=test_user.id
+        )
+        test_db_session.add(workflow)
+        test_db_session.add(current_version)
+        await test_db_session.commit()
+
+        new_definition = self._create_workflow_definition(description="Updated workflow")  # type: ignore[arg-type]
+        mock_val = _mock_validator_valid()
+        mock_val.collect_execution_target_findings.return_value = [_execution_target_finding()]
+
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val):
+            version, val_result = await service.create_workflow_version(
+                workflow,
+                new_definition,
+                "Updated with unresolved target",
+            )
+
+        assert version is not None
+        assert workflow.has_validation_issues is True
+        assert val_result.error_count == 1
+        assert val_result.findings[0].category is ValidationCategory.invalid_reference
 
 
 class TestWorkflowServiceUpdateWorkflow(TestWorkflowServiceBase):
@@ -1541,6 +1602,40 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
     """Test publish_workflow_version method."""
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+    async def test_publish_rechecks_new_global_binding(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, trigger_type: str
+    ) -> None:
+        account = ServiceAccount(name="global-bot", project_id=None, created_by=test_user.id)
+        test_db_session.add(account)
+        await test_db_session.flush()
+        evaluator = MagicMock()
+        evaluator.evaluate.return_value = {"allow": True}
+        service = WorkflowService(test_db_session, test_user, opa_client=evaluator)
+        definition = self._create_workflow_definition()
+        definition["triggers"][0].update(
+            type=trigger_type,
+            parameters={"webhook_path": "build-trigger", "authorized_service_account_ids": [str(account.id)]},
+        )
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", _mock_validator_valid()):
+            workflow, _, _ = await service.create_workflow(
+                name="publish-global",
+                project_id=test_project_id,
+                workflow_definition=definition,
+                description=None,
+                labels={},
+            )
+            evaluator.evaluate.return_value = {"allow": False, "deny": True}
+            clear_authz_cache()
+            with pytest.raises(AuthorizationDeniedError):
+                await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id is None
+            evaluator.evaluate.return_value = {"allow": True}
+            clear_authz_cache()
+            _, published, _ = await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id == published.id
+
+    @pytest.mark.asyncio
     async def test_publish_version_success(
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
     ) -> None:
@@ -1727,8 +1822,7 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
                 project_id=test_project_id,
             )
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result()
+        mock_val = _mock_validator_valid(_invalid_result())
 
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val),
@@ -1753,8 +1847,7 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
                 project_id=test_project_id,
             )
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _warnings_result()
+        mock_val = _mock_validator_valid(_warnings_result())
 
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val),
@@ -1792,8 +1885,7 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
             v3, _ = await service.create_workflow_version(workflow, v3_def, "update with issues")
         assert v3 is not None
 
-        mock_val = MagicMock()
-        mock_val.collect_findings.return_value = _invalid_result()
+        mock_val = _mock_validator_valid(_invalid_result())
 
         with (
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_val),
