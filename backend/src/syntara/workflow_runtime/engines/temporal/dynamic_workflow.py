@@ -1367,15 +1367,28 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Re-enable complete-port successors skipped during an earlier loop iteration."""
         if completed_node.type != NodeType.LOOP or from_port != "complete":
             return
+        self.skipped_nodes.discard(completed_node.id)
         for successor in successors:
             self._release_skipped_from(successor.id, graph)
 
-    def _release_skipped_from(self, start_node_id: str, graph: WorkflowGraph) -> None:
-        """Clear skipped markers for nodes that become reachable again.
+    def _skipped_node_may_run_after_loop_exit(self, node_id: str, graph: WorkflowGraph) -> bool:
+        """Return whether the node may run after loop exit (no blocking failed predecessor)."""
+        return not any(
+            pred_id in self.failed_nodes and pred_id not in self._cof_failed_nodes
+            for pred_id in graph.get_predecessors(node_id)
+        )
 
-        Used when a loop routes to ``complete`` after an earlier iteration skipped
-        successors that are also (or still) wired to the complete port.
+    def _release_skipped_from(self, start_node_id: str, graph: WorkflowGraph) -> None:
+        """Clear skipped markers for nodes on the loop ``complete`` exit path.
+
+        Earlier loop iterations can mark complete-port successors as skipped when
+        the same node is wired to an in-body branch (for example approval
+        ``approved``). Descendants are un-skipped only when they have at least
+        one live predecessor. Converge nodes are not traversed; their strategy
+        decides whether downstream work may run.
         """
+        if not self._skipped_node_may_run_after_loop_exit(start_node_id, graph):
+            return
         queue = collections.deque([start_node_id])
         released: set[str] = set()
 
@@ -1391,6 +1404,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     continue
                 succ_node = graph.get_node(succ_id)
                 if succ_node.type == NodeType.CONVERGE:
+                    continue
+                if not self._skipped_node_may_run_after_loop_exit(succ_id, graph):
                     continue
                 pred_ids = graph.get_predecessors(succ_id)
                 if any(pred_id not in self.skipped_nodes and pred_id not in self.failed_nodes for pred_id in pred_ids):
@@ -1581,7 +1596,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # themselves loops so nested loops re-initialize when the outer loop
         # advances to the next iteration.
         for node_id in loop_body_nodes:
-            # Branch-skipping inside a prior iteration must not block the next one.
+            # In-body branch skipping (approval rejected, condition false, etc.) must
+            # not block a later iteration from scheduling the same body nodes again.
             self.skipped_nodes.discard(node_id)
             del self.loop_body_map[node_id]
             self.loop_state.pop(node_id, None)

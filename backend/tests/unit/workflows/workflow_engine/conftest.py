@@ -1,6 +1,8 @@
 """Shared test helpers for workflow engine unit tests."""
 
+import asyncio
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 from syntara.settings.catalog import SETTINGS_CATALOG
 from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
@@ -53,6 +55,28 @@ def init_workflow_runtime(wf: OrchestratorWorkflow) -> None:
     wf._restored_node_statuses = {}
     wf._restored_node_outputs = {}
     wf._retry_source_statuses = {}
+
+
+def run_schedule_successors(
+    wf: OrchestratorWorkflow,
+    completed_node_id: str,
+    graph: WorkflowGraph,
+    pending: dict[str, asyncio.Task[Any]],
+    *,
+    mock_execute_node: bool = False,
+) -> None:
+    """Run ``_schedule_successors`` in a fresh event loop and cancel scheduled tasks."""
+    loop = asyncio.new_event_loop()
+    try:
+        if mock_execute_node:
+            with patch.object(wf, "_execute_node", new_callable=AsyncMock):
+                loop.run_until_complete(wf._schedule_successors(completed_node_id, graph, pending))
+        else:
+            loop.run_until_complete(wf._schedule_successors(completed_node_id, graph, pending))
+    finally:
+        for task in pending.values():
+            task.cancel()
+        loop.close()
 
 
 async def complete_supplied_node(
