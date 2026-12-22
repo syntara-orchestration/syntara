@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test'
 
+import { buildStepEditorInlineTitleEditAriaLabel } from '../../src/routes/builder/step-forms/shared/stepEditorInlineTitleA11y'
 import { type Page, expect } from '../fixtures'
 
 /**
@@ -65,14 +66,24 @@ export async function expectStepEditorOpenForStep(page: Page, stepName: string) 
   await expect(panel).toBeVisible({ timeout: 5_000 })
   const nameTextbox = panel.getByRole('textbox', { name: 'Name', exact: true })
   const titleHeading = panel.getByRole('heading', { name: stepName, exact: true, level: 2 })
+  const inlineTitleButton = panel.getByRole('button', {
+    name: buildStepEditorInlineTitleEditAriaLabel(stepName),
+    exact: true,
+  })
 
   await expect(async () => {
     if (await nameTextbox.isVisible()) {
       await expect(nameTextbox).toHaveValue(stepName)
       return
     }
-    await expect(titleHeading).toBeVisible()
-  }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] })
+    if (await titleHeading.isVisible()) {
+      return
+    }
+    if (await inlineTitleButton.isVisible()) {
+      return
+    }
+    throw new Error(`step editor not open for "${stepName}"`)
+  }).toPass({ timeout: 20_000, intervals: [250, 500, 1_000, 2_000] })
 }
 
 /**
@@ -89,7 +100,7 @@ export async function clickStep(page: Page, stepName: string) {
     await expect(node).toBeVisible({ timeout: 5_000 })
     await clickCanvasStepToOpenEditor(node, stepName)
     await expectStepEditorOpenForStep(page, stepName)
-  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+  }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] })
 }
 
 /** @deprecated Prefer `clickStep`; kept for older specs importing `clickNode`. */

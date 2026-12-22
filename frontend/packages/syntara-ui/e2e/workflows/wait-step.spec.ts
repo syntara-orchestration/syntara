@@ -16,6 +16,8 @@
  * is supported. Timestamp-based wait mentioned in test procedure is not implemented.
  */
 
+import type { Locator } from '@playwright/test'
+
 import { test, expect } from '../fixtures'
 import { addWaitStep } from '../helpers/v2-steps-loop'
 import {
@@ -29,7 +31,17 @@ import {
   verifyStepVisible,
 } from '../helpers/workflows'
 
+function waitDurationSpinbutton(panel: Locator, unit: string) {
+  return panel.getByRole('spinbutton', { name: new RegExp(unit, 'i') })
+}
+
 test.describe('Wait Step Configuration', () => {
+  test.beforeEach(async ({ app }) => {
+    await app.addInitScript(() => {
+      localStorage.removeItem('syn.flags.workflow_builder_qol')
+    })
+  })
+
   test('adds Wait step with duration and verifies persistence', async ({ app }) => {
     const workflowName = buildUniqueName('e2e-wait')
 
@@ -46,7 +58,8 @@ test.describe('Wait Step Configuration', () => {
 
       // Reopen to verify configuration persisted
       await openStepForEditing(app, 'Wait 30s')
-      await expect(app.getByLabel('Seconds')).toHaveValue('30')
+      const panel = app.getByTestId('step-editor-panel')
+      await expect(waitDurationSpinbutton(panel, 'Seconds')).toHaveValue('30')
       await closeStepEditorPanel(app)
     } finally {
       await deleteWorkflow(app, workflowName)
@@ -65,8 +78,9 @@ test.describe('Wait Step Configuration', () => {
 
       // Verify both time units persisted
       await openStepForEditing(app, 'Wait 1h 30m')
-      await expect(app.getByLabel('Hours')).toHaveValue('1')
-      await expect(app.getByLabel('Minutes')).toHaveValue('30')
+      const multiPanel = app.getByTestId('step-editor-panel')
+      await expect(waitDurationSpinbutton(multiPanel, 'Hours')).toHaveValue('1')
+      await expect(waitDurationSpinbutton(multiPanel, 'Minutes')).toHaveValue('30')
       await closeStepEditorPanel(app)
     } finally {
       await deleteWorkflow(app, workflowName)
@@ -90,10 +104,11 @@ test.describe('Wait Step Configuration', () => {
 
       // Verify all time units persisted correctly
       await openStepForEditing(app, 'Wait all units')
-      await expect(app.getByLabel('Days')).toHaveValue('1')
-      await expect(app.getByLabel('Hours')).toHaveValue('2')
-      await expect(app.getByLabel('Minutes')).toHaveValue('30')
-      await expect(app.getByLabel('Seconds')).toHaveValue('45')
+      const allUnitsPanel = app.getByTestId('step-editor-panel')
+      await expect(waitDurationSpinbutton(allUnitsPanel, 'Days')).toHaveValue('1')
+      await expect(waitDurationSpinbutton(allUnitsPanel, 'Hours')).toHaveValue('2')
+      await expect(waitDurationSpinbutton(allUnitsPanel, 'Minutes')).toHaveValue('30')
+      await expect(waitDurationSpinbutton(allUnitsPanel, 'Seconds')).toHaveValue('45')
       await closeStepEditorPanel(app)
     } finally {
       await deleteWorkflow(app, workflowName)
@@ -113,8 +128,8 @@ test.describe('Wait Step Configuration', () => {
 
       await openStepForEditing(app, 'Wait step')
       const panel = app.getByTestId('step-editor-panel')
-      const secondsField = panel.getByRole('spinbutton', { name: /Seconds/i })
-      const minutesField = panel.getByRole('spinbutton', { name: /Minutes/i })
+      const secondsField = waitDurationSpinbutton(panel, 'Seconds')
+      const minutesField = waitDurationSpinbutton(panel, 'Minutes')
       await expect(secondsField).toBeEditable()
       await secondsField.fill('30')
       await minutesField.fill('10')
@@ -124,8 +139,8 @@ test.describe('Wait Step Configuration', () => {
 
       await openStepForEditing(app, 'Wait step')
       const editorPanel = app.getByTestId('step-editor-panel')
-      await expect(editorPanel.getByRole('spinbutton', { name: /Minutes/i })).toHaveValue('10')
-      await expect(editorPanel.getByRole('spinbutton', { name: /Seconds/i })).toHaveValue('30')
+      await expect(waitDurationSpinbutton(editorPanel, 'Minutes')).toHaveValue('10')
+      await expect(waitDurationSpinbutton(editorPanel, 'Seconds')).toHaveValue('30')
       await closeStepEditorPanel(app)
 
       await saveWorkflow(app, workflowName)

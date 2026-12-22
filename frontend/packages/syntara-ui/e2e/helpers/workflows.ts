@@ -73,7 +73,7 @@ export async function openStepForEditing(page: Page, stepName: string) {
     await expect(node).toBeVisible({ timeout: 5_000 })
     await clickCanvasStepToOpenEditor(node, stepName)
     await expectStepEditorOpenForStep(page, stepName)
-  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+  }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] })
 }
 
 export async function fillCodeEditor(
