@@ -35,7 +35,6 @@ import {
   selectDefaultProject,
   settingsTabPages,
   statusVariantPages,
-  transferIdentityWizardPages,
   userCreateFormPages,
   waitForCanvasReady,
   workflowDialogPages,
@@ -357,7 +356,6 @@ export const pages: PageEntry[] = [
     },
   },
 
-  ...transferIdentityWizardPages,
   ...userCreateFormPages,
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1172,7 +1170,6 @@ export const excludedDynamic: string[] = [
   AppRoute.SystemAdministration.Authentication.IdentityProviderDetailTab, // covered by identity-provider-detail interactive entries
   AppRoute.AccessManagement.Root,
   AppRoute.Auth.TestSignInCallback,
-  AppRoute.AccessManagement.TransferIdentity, // covered by transferIdentityWizardPages (interactive entries)
   AppRoute.AccessManagement.ServiceAccountDetailTab, // covered by detailTabPages (interactive entries)
   AppRoute.MyProfile.Root, // covered via user detail component — My Profile is a wrapper
   AppRoute.MyProfile.Tab, // tab variant of the above
