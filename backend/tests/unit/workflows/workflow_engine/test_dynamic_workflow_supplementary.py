@@ -1031,6 +1031,72 @@ class TestLoopBranchRejectThenComplete:
         assert "done_job" in wf.skipped_nodes
         assert "done_job" not in pending
 
+    def test_cof_failed_predecessor_allows_done_release(self) -> None:
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node("failed_step", {"id": "failed_step", "type": "script_bash", "parameters": {}})
+        backend.add_node("done_job", {"id": "done_job", "type": "script_bash", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("loop_node", "done_job", {"from_port": "complete"})
+        backend.add_edge("failed_step", "done_job", None)
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.failed_nodes["failed_step"] = "boom"
+        wf._cof_failed_nodes.add("failed_step")
+        wf.skipped_nodes.add("done_job")
+        wf.node_control_data["loop_node"] = {"next_port": "complete"}
+        pending: dict[str, asyncio.Task[Any]] = {}
+        run_schedule_successors(wf, "loop_node", graph, pending, mock_execute_node=True)
+
+        assert "done_job" not in wf.skipped_nodes
+        assert "done_job" in pending
+
+    def test_loop_complete_does_not_reschedule_done_with_namespace(self) -> None:
+        wf = _make_workflow()
+        graph = _build_loop_branch_shared_done_graph("approval")
+        wf.resolver.set_namespace("done_job", {"status": "completed", "result": "already ran"})
+        wf.node_control_data["loop_node"] = {"next_port": "complete"}
+        pending: dict[str, asyncio.Task[Any]] = {}
+        run_schedule_successors(wf, "loop_node", graph, pending, mock_execute_node=True)
+
+        assert "done_job" not in pending
+
+    def test_switch_skips_shared_done_until_loop_completes(self) -> None:
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node(
+            "branch",
+            {
+                "id": "branch",
+                "type": "switch",
+                "parameters": {
+                    "cases": [{"port": "match", "label": "match", "condition": "1 == 1"}],
+                    "default_port": "default",
+                },
+            },
+        )
+        backend.add_node("done_job", {"id": "done_job", "type": "script_bash", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("loop_node", "branch", {"from_port": "iterate"})
+        backend.add_edge("loop_node", "done_job", {"from_port": "complete"})
+        backend.add_edge("branch", "done_job", {"from_port": "match"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.node_control_data["branch"] = {"next_port": "default"}
+        wf._skip_non_taken_branches("branch", "default", graph)
+        assert "done_job" in wf.skipped_nodes
+
+        wf.node_control_data["loop_node"] = {"next_port": "complete"}
+        pending: dict[str, asyncio.Task[Any]] = {}
+        run_schedule_successors(wf, "loop_node", graph, pending, mock_execute_node=True)
+
+        assert "done_job" not in wf.skipped_nodes
+        assert "done_job" in pending
+
     def test_release_does_not_unskip_past_converge(self) -> None:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
