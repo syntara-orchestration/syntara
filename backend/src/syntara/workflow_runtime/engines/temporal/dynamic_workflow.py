@@ -1140,29 +1140,41 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             edge["to"] for edge in graph.get_outgoing_edges(condition_node_id) if edge.get("from_port") == taken_port
         }
         for edge in graph.get_outgoing_edges(condition_node_id):
-            edge_port = edge.get("from_port")
-            if edge_port and edge_port != taken_port:
-                skipped_successor = edge["to"]
-                if skipped_successor in taken_successors:
-                    continue
-                parent_loop_id = self.loop_body_map.get(condition_node_id)
-                if parent_loop_id and self._is_loop_complete_successor(parent_loop_id, skipped_successor, graph):
-                    # Shared Done (loop complete + branch port): do not mark skipped during
-                    # an in-loop rejection — it is scheduled on approve or on loop exit.
-                    workflow.logger.info(
-                        f"Node {skipped_successor} not branch-skipped (shared loop Done on complete port)"
-                    )
-                    continue
-                if skipped_successor not in self.skipped_nodes:
-                    self.skipped_nodes.add(skipped_successor)
-                    workflow.logger.info(
-                        f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')"
-                    )
-                    if parent_loop_id:
-                        # Branch-skipped in-body nodes may never execute, but they must be
-                        # tracked so _clear_loop_body can discard stale skip flags next iteration.
-                        self.loop_body_map[skipped_successor] = parent_loop_id
-                    self._mark_downstream_as_skipped(skipped_successor, graph)
+            self._maybe_skip_non_taken_edge(edge, taken_port, taken_successors, condition_node_id, graph)
+
+    def _maybe_skip_non_taken_edge(
+        self,
+        edge: dict[str, Any],
+        taken_port: str,
+        taken_successors: set[str],
+        condition_node_id: str,
+        graph: WorkflowGraph,
+    ) -> None:
+        edge_port = edge.get("from_port")
+        if not edge_port or edge_port == taken_port:
+            return
+
+        skipped_successor = edge["to"]
+        if skipped_successor in taken_successors:
+            return
+
+        parent_loop_id = self.loop_body_map.get(condition_node_id)
+        if parent_loop_id and self._is_loop_complete_successor(parent_loop_id, skipped_successor, graph):
+            # Shared Done (loop complete + branch port): do not mark skipped during
+            # an in-loop rejection — it is scheduled on approve or on loop exit.
+            workflow.logger.info(f"Node {skipped_successor} not branch-skipped (shared loop Done on complete port)")
+            return
+
+        if skipped_successor in self.skipped_nodes:
+            return
+
+        self.skipped_nodes.add(skipped_successor)
+        workflow.logger.info(f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')")
+        if parent_loop_id:
+            # Branch-skipped in-body nodes may never execute, but they must be
+            # tracked so _clear_loop_body can discard stale skip flags next iteration.
+            self.loop_body_map[skipped_successor] = parent_loop_id
+        self._mark_downstream_as_skipped(skipped_successor, graph)
 
     @staticmethod
     def _is_loop_complete_successor(loop_id: str, node_id: str, graph: WorkflowGraph) -> bool:
