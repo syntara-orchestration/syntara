@@ -20,20 +20,25 @@ from syntara.core.config.base import get_settings
 from syntara.core.database.session import get_db
 from syntara.core.lib.encryption import EncryptionError
 from syntara.core.models.principal import service_principal_id
-from syntara.credentials.audit.credential import CredentialWorkloadResolvedEvent
+from syntara.credentials.audit.credential import (
+    CredentialWorkloadRequestedEvent,
+    CredentialWorkloadResolutionFailedEvent,
+    CredentialWorkloadResolvedEvent,
+)
 from syntara.execution_plane import bridge
+from syntara.execution_plane.commands import activity_resolution
 from syntara.execution_plane.commands import credentials as command_credentials
 from syntara.execution_plane.commands.activity_resolution import (
     CredentialResolution,
     CredentialRuntimeContextResolutionStrategy,
 )
 from syntara.execution_plane.commands.context import AOCommandContext
-from syntara.execution_plane.commands.errors import CommandResourceStateError
+from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
-from syntara.workflow_core.models import ConditionNodeParameters
+from syntara.workflow_core.models import ConditionNodeParameters, NodeType
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.models.workflow_definition import BashScriptNode, ConditionNode, WorkflowDefinition
+from syntara.workflows.models.workflow_definition import ConditionNode, HTTPRequestNode, WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
 
 if TYPE_CHECKING:
@@ -110,9 +115,10 @@ def resolution(
             "nodes": [
                 {
                     "id": "script",
-                    "type": "script_bash",
+                    "type": "http_request",
                     "parameters": {
-                        "code": "true",
+                        "method": "GET",
+                        "url": "https://example.com",
                         "credential_bindings": [
                             {
                                 "credential_recipe_id": "acme.echo.api-token",
@@ -190,7 +196,7 @@ async def test_workload_credential_command_resolves_bound_generic_node(
 ) -> None:
     app, _ = callback
     expected = resolution()
-    assert isinstance(expected.node, BashScriptNode)
+    assert isinstance(expected.node, HTTPRequestNode)
     credential_ref = expected.node.parameters.credential_bindings[0].credential_ref
     message, payload = workload_command(
         credential_ref=credential_ref,
@@ -227,13 +233,46 @@ async def test_workload_credential_command_resolves_bound_generic_node(
     assert response.json()["result"]["credential"] == {"token": "resolved-token"}
     assert resolved["credential_ref"] == payload.credential_ref
     assert resolved["project_id"] == expected.execution.project_id
-    dispatch.assert_called_once()
-    event = dispatch.call_args.args[0]
-    assert isinstance(event, CredentialWorkloadResolvedEvent)
-    assert event.credential_id == payload.credential_ref
-    assert event.work_item_id == payload.work_item_id
-    assert event.message_id == message.message_id
-    assert event.service_identity == message.source_id
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialWorkloadRequestedEvent,
+        CredentialWorkloadResolvedEvent,
+    ]
+    for event in (call.args[0] for call in dispatch.call_args_list):
+        assert event.credential_id == payload.credential_ref
+        assert event.work_item_id == payload.work_item_id
+        assert event.message_id == message.message_id
+        assert event.service_identity == message.source_id
+
+
+@pytest.mark.asyncio
+async def test_workload_credential_command_audits_refused_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+    command_context: AOCommandContext,
+) -> None:
+    message, payload = workload_command()
+    dispatch = MagicMock()
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", dispatch)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(None)
+
+    with pytest.raises(CommandResourceNotFoundError):
+        await handler.handle(message, payload, command_context)
+
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialWorkloadRequestedEvent,
+        CredentialWorkloadResolutionFailedEvent,
+    ]
+    requested, failed = (call.args[0] for call in dispatch.call_args_list)
+    assert requested.credential_id == payload.credential_ref
+    assert requested.work_item_id == payload.work_item_id
+    assert requested.message_id == message.message_id
+    assert requested.service_identity == message.source_id
+    assert failed.credential_id == payload.credential_ref
+    assert failed.work_item_id == payload.work_item_id
+    assert failed.message_id == message.message_id
+    assert failed.service_identity == message.source_id
+    assert failed.error_type == "CommandResourceNotFoundError"
+    assert failed.reason == "CommandResourceNotFoundError"
 
 
 @pytest.mark.asyncio
@@ -246,7 +285,7 @@ async def test_workload_credential_command_uses_workload_specific_permission(
     monkeypatch.setattr(bridge, "authorize", authorize)
     _allow_plugin_recipe(monkeypatch)
     expected = resolution()
-    assert isinstance(expected.node, BashScriptNode)
+    assert isinstance(expected.node, HTTPRequestNode)
     credential_ref = expected.node.parameters.credential_bindings[0].credential_ref
     message, _payload = workload_command(credential_ref=credential_ref)
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()
@@ -340,7 +379,14 @@ async def test_workload_credential_command_rejects_unbound_node(
 
 
 @pytest.mark.asyncio
-async def test_credential_runtime_context_strategy_resolves_before_row_persistence() -> None:
+async def test_credential_runtime_context_strategy_resolves_before_row_persistence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        activity_resolution,
+        "execution_plane_supported_node_types",
+        lambda: frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH, NodeType.HTTP_REQUEST}),
+    )
     expected = resolution()
     temporal_activity_id = "script_iter_1"
     session = AsyncMock()
@@ -355,7 +401,7 @@ async def test_credential_runtime_context_strategy_resolves_before_row_persisten
                                 event_id=1,
                                 activity_task_scheduled_event_attributes=SimpleNamespace(
                                     activity_id=temporal_activity_id,
-                                    activity_type=SimpleNamespace(name="execute_bash_script_activity"),
+                                    activity_type=SimpleNamespace(name="execute_http_request_activity"),
                                 ),
                                 activity_task_started_event_attributes=None,
                                 activity_task_completed_event_attributes=None,
@@ -379,8 +425,8 @@ async def test_credential_runtime_context_strategy_resolves_before_row_persisten
     assert result is not None
     assert result.execution is expected.execution
     assert result.node.id == expected.node.id
-    assert isinstance(result.node, BashScriptNode)
-    assert isinstance(expected.node, BashScriptNode)
+    assert isinstance(result.node, HTTPRequestNode)
+    assert isinstance(expected.node, HTTPRequestNode)
     assert result.node.parameters.credential_bindings == expected.node.parameters.credential_bindings
     assert result.temporal_activity_is_terminal is False
 
@@ -389,7 +435,7 @@ async def test_credential_runtime_context_strategy_resolves_before_row_persisten
 async def test_workload_credential_command_uses_injected_resolution_strategy() -> None:
     expected = resolution()
     strategy = RecordingStrategy(expected)
-    assert isinstance(expected.node, BashScriptNode)
+    assert isinstance(expected.node, HTTPRequestNode)
     credential_ref = expected.node.parameters.credential_bindings[0].credential_ref
     message, payload = workload_command(credential_ref=credential_ref)
     context = AOCommandContext(AsyncMock(), None)

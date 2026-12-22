@@ -19,6 +19,7 @@ import syntara.auth.audit
 import syntara.authz.audit
 import syntara.core.websocket.audit
 import syntara.credentials.audit
+import syntara.execution_plane.audit
 import syntara.files.audit
 import syntara.forms.audit
 import syntara.identity_providers.audit
@@ -48,6 +49,7 @@ def _handler_packages() -> list[ModuleType]:
         syntara.authz.audit,
         syntara.core.websocket.audit,
         syntara.credentials.audit,
+        syntara.execution_plane.audit,
         syntara.files.audit,
         syntara.forms.audit,
         syntara.identity_providers.audit,
