@@ -40,8 +40,12 @@ let mockFavoriteProjectIds: string[] = []
 
 /** Keeps `mockSelectedProjectId` in sync so UI reflects selection (toggle label / filter reset). */
 const mockSetSelectedProjectId = vi.fn((id: string | null, name?: string | null) => {
+  const previousId = mockSelectedProjectId
+  const previousName = mockSelectedProjectName
   mockSelectedProjectId = id
-  mockSelectedProjectName = name ?? null
+  if (name !== undefined) mockSelectedProjectName = name
+  else if (id !== null && id === previousId) mockSelectedProjectName = previousName
+  else mockSelectedProjectName = null
 })
 
 const mockSetSelectedProjectName = vi.fn((name: string | null) => {
@@ -82,6 +86,7 @@ type PaginatedResponse = {
 
 const mockRefetch = vi.fn()
 let mockQueryResponse: { data: PaginatedResponse | undefined; isPending: boolean; isFetching: boolean }
+let mockProjectDetailResponse: { data: ProjectRead | undefined; isPending: boolean; isFetching: boolean }
 
 function makePaginatedData(projects: ProjectRead[], next: string | null = null): PaginatedResponse {
   return { resources: projects, next, prev: null, total: projects.length }
@@ -150,7 +155,9 @@ describe('useProjectSelector', () => {
     queryClient.clear()
     resetExplicitSelectionFlag()
     mockRefetch.mockResolvedValue({ data: { resources: [], next: null, prev: null, total: 0 } })
-    vi.mocked(accessClient.useQuery).mockImplementation(() => mockQueryResponse)
+    vi.mocked(accessClient.useQuery).mockImplementation((_method, path) =>
+      path === '/projects/{project_id}' ? mockProjectDetailResponse : mockQueryResponse
+    )
     vi.mocked(accessClient.useMutation).mockImplementation(() => ({
       mutate: mockMutate,
       isPending: false,
@@ -163,6 +170,7 @@ describe('useProjectSelector', () => {
       isPending: false,
       isFetching: false,
     }
+    mockProjectDetailResponse = { data: undefined, isPending: false, isFetching: false }
     // Re-attach refetch to the response object
     Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
   })
@@ -204,6 +212,7 @@ describe('useProjectSelector', () => {
       const { result } = renderHook(() => useProjectSelector(), { wrapper })
 
       expect(result.current.selectedProject).toEqual(sampleProjects[1])
+      expect(result.current.selectedProjectDisplayName).toBe('Beta')
     })
 
     it('returns null selectedProject when ID does not match any project', () => {
@@ -211,6 +220,7 @@ describe('useProjectSelector', () => {
       const { result } = renderHook(() => useProjectSelector(), { wrapper })
 
       expect(result.current.selectedProject).toBeNull()
+      expect(result.current.selectedProjectDisplayName).toBeNull()
     })
   })
 
@@ -221,6 +231,36 @@ describe('useProjectSelector', () => {
       renderHook(() => useProjectSelector({ initialProjectId: 'proj-2' }), { wrapper })
 
       expect(mockSetSelectedProjectId).toHaveBeenCalledWith('proj-2')
+    })
+
+    it('preserves the saved project name when its matching ID is absent from the first page', () => {
+      mockSelectedProjectId = 'project-outside-first-page'
+      mockSelectedProjectName = 'Saved project'
+      mockQueryResponse = { data: makePaginatedData([]), isPending: false, isFetching: false }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+
+      const { result } = renderHook(() => useProjectSelector({ initialProjectId: 'project-outside-first-page' }), {
+        wrapper,
+      })
+
+      expect(mockSetSelectedProjectId).toHaveBeenCalledWith('project-outside-first-page')
+      expect(result.current.selectedProjectDisplayName).toBe('Saved project')
+    })
+
+    it('loads a deep-linked project name by ID when it is absent from the first page and store', () => {
+      mockQueryResponse = { data: makePaginatedData([]), isPending: false, isFetching: false }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+      mockProjectDetailResponse = {
+        data: { ...sampleProjects[0], id: 'project-outside-first-page', name: 'Workflow project' },
+        isPending: false,
+        isFetching: false,
+      }
+
+      const { result } = renderHook(() => useProjectSelector({ initialProjectId: 'project-outside-first-page' }), {
+        wrapper,
+      })
+
+      expect(result.current.selectedProjectDisplayName).toBe('Workflow project')
     })
 
     it('does not sync when initialProjectId is null', () => {

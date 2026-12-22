@@ -25,6 +25,7 @@ type StepEditorOverlayProps = {
   onConnect: (sourceId: string, targetId: string) => void
   onClose: () => void
   projectId?: string
+  projectName?: string | null
   onNavigateToStep?: (nodeId: string) => void
   onAddStep?: (sourceNodeId: string, sourceHandle?: string) => void
   workflowMetadata?: WorkflowMetadata
@@ -50,6 +51,7 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     onConnect,
     onClose,
     projectId,
+    projectName,
     onNavigateToStep,
     onAddStep,
     workflowMetadata,
@@ -97,6 +99,7 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
             onConnect={onConnect}
             onClose={onClose}
             projectId={projectId}
+            projectName={projectName}
             onNavigateToStep={onNavigateToStep}
             onAddStep={onAddStep}
             docLink={stepDocLink}

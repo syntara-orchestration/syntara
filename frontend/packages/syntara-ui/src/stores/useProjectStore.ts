@@ -19,6 +19,16 @@ type ProjectState = {
   toggleFavoriteProjectId: (projectId: string) => void
 }
 
+function resolveSelectedProjectName(
+  state: ProjectState,
+  projectId: string | null,
+  name: string | null | undefined
+): string | null {
+  if (name !== undefined) return name
+  if (projectId !== null && projectId === state.selectedProjectId) return state.selectedProjectName
+  return null
+}
+
 export const useProjectStore = create<ProjectState>()(
   persist(
     (set) => ({
@@ -26,7 +36,10 @@ export const useProjectStore = create<ProjectState>()(
       selectedProjectName: null,
       favoriteProjectIds: [],
       setSelectedProjectId: (projectId, name) =>
-        set({ selectedProjectId: projectId, selectedProjectName: name ?? null }),
+        set((state) => ({
+          selectedProjectId: projectId,
+          selectedProjectName: resolveSelectedProjectName(state, projectId, name),
+        })),
       setSelectedProjectName: (name) => set({ selectedProjectName: name }),
       toggleFavoriteProjectId: (projectId) =>
         set((s) => {
