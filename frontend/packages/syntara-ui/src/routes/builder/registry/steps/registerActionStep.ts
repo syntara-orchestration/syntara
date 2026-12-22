@@ -27,7 +27,7 @@ export default function registerActionStep() {
         icon: RhUiElectricityFillIcon,
         category: 'action',
         description: 'Execute scripts or make API calls',
-        keywords: ['script', 'api', 'http', 'python', 'javascript', 'bash', 'rest'],
+        keywords: ['script', 'api', 'http', 'python', 'bash', 'rest'],
         order: 30,
         selectionTitle: 'Select an action step type',
         subtypes: [
@@ -37,6 +37,7 @@ export default function registerActionStep() {
             icon: RhUiFileCodeIcon,
             description: 'Execute Python code in an isolated container.',
             formTitle: 'Configure Python Script',
+            keywords: ['python', 'py', 'script'],
             initialData: { executor: ExecutorTypeEnum.SCRIPT_PYTHON },
           },
           {
@@ -45,6 +46,7 @@ export default function registerActionStep() {
             icon: RhUiFileCodeIcon,
             description: 'Execute Bash code in an isolated container.',
             formTitle: 'Configure Bash Script',
+            keywords: ['bash', 'shell', 'script'],
             initialData: { executor: ExecutorTypeEnum.SCRIPT_BASH },
           },
           {
@@ -53,6 +55,7 @@ export default function registerActionStep() {
             icon: RhUiPlugFillIcon,
             description: 'Trigger an action or retrieve data from an external source.',
             formTitle: 'Configure REST API Actions',
+            keywords: ['rest', 'api', 'http'],
             initialData: { executor: ExecutorTypeEnum.HTTP_REQUEST },
           },
         ],

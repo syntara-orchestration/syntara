@@ -43,6 +43,7 @@ export default function registerTriggerStep() {
             icon: RhUiPlayIcon,
             description: 'Workflow will start when run is clicked.',
             formTitle: 'Configure Manual Triggers',
+            keywords: ['manual', 'start', 'run'],
             initialData: { triggerType: TriggerTypeEnum.MANUAL_TRIGGER },
           },
           {
@@ -51,6 +52,7 @@ export default function registerTriggerStep() {
             icon: RhUiCalendarIcon,
             description: 'Workflow will start based on a schedule.',
             formTitle: 'Configure Schedule Triggers',
+            keywords: ['schedule', 'cron', 'timer'],
             initialData: { triggerType: TriggerTypeEnum.SCHEDULED },
           },
           {
@@ -59,6 +61,7 @@ export default function registerTriggerStep() {
             icon: RhUiLanguageIcon,
             description: 'Workflow will start when called by an external webhook.',
             formTitle: 'Configure Webhook Trigger',
+            keywords: ['webhook', 'api', 'http'],
             initialData: { triggerType: TriggerTypeEnum.WEBHOOK_TRIGGER },
           },
           {
@@ -67,6 +70,7 @@ export default function registerTriggerStep() {
             icon: EdaIcon,
             description: 'Workflow will start when an EDA rulebook activation fires.',
             formTitle: 'Configure EDA Trigger',
+            keywords: ['eda', 'ansible', 'event', 'rulebook'],
             initialData: { triggerType: TriggerTypeEnum.EDA_TRIGGER },
           },
           {

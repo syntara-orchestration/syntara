@@ -162,6 +162,37 @@ class TestStartWorkflow:
         mock_client.start_workflow.assert_not_called()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("collection", "reserved_id", "message"),
+        [
+            ("nodes", "task_iter_2", "reserved loop iteration suffix"),
+            ("triggers", "trigger_iter_2", "reserved loop iteration suffix"),
+            ("nodes", "__internal__prepare", "reserved internal activity prefix"),
+            ("triggers", "__internal__trigger", "reserved internal activity prefix"),
+        ],
+    )
+    async def test_start_workflow_rejects_reserved_activity_ids(
+        self,
+        valid_workflow_dict: dict[str, Any],
+        collection: str,
+        reserved_id: str,
+        message: str,
+    ) -> None:
+        """Draft and test executions must not start with reserved activity IDs."""
+        valid_workflow_dict[collection][0]["id"] = reserved_id
+        mock_client = Mock()
+        service = TemporalExecutionService(temporal_client=mock_client, task_queue="test-queue")
+
+        with pytest.raises(SafeValueError, match=message):
+            await service.start_workflow(
+                workflow_def=valid_workflow_dict,
+                workflow_name="test-workflow",
+                trigger_node_id="trigger_manual",
+            )
+
+        mock_client.start_workflow.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_start_workflow_with_custom_id(
         self,
         valid_workflow_dict: dict[str, Any],

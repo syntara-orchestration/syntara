@@ -33,6 +33,20 @@ def _valid_definition() -> dict[str, Any]:
     }
 
 
+def _definition_with_node_id(node_id: str) -> dict[str, Any]:
+    definition = _valid_definition()
+    definition["nodes"][0]["id"] = node_id
+    definition["edges"][0]["to"] = node_id
+    return definition
+
+
+def _definition_with_trigger_id(trigger_id: str) -> dict[str, Any]:
+    definition = _valid_definition()
+    definition["triggers"][0]["id"] = trigger_id
+    definition["edges"][0]["from"] = trigger_id
+    return definition
+
+
 def _definition(schema_version: str, node_type: str) -> dict[str, Any]:
     return {
         "schema_version": schema_version,
@@ -48,6 +62,9 @@ class TestValidWorkflowDefinition:
 
     def test_valid_definition_passes(self, validator: WorkflowValidator) -> None:
         validator.validate_workflow_definition(_valid_definition())
+
+    def test_node_id_with_iteration_suffix_in_middle_passes(self, validator: WorkflowValidator) -> None:
+        validator.validate_workflow_definition(_definition_with_node_id("step_iter_2_action"))
 
     def test_v2_0_workflow_without_script_nodes_passes(self, validator: WorkflowValidator) -> None:
         validator.validate_workflow_definition(
@@ -111,6 +128,75 @@ class TestValidWorkflowDefinition:
             "edges": [],
         }
         validator.validate_workflow_definition(definition)
+
+
+class TestReservedActivityIds:
+    """Workflow IDs must not conflict with reserved Temporal activity IDs."""
+
+    @pytest.mark.parametrize("node_id", ["step_iter_2", "step_iter_1_iter_3"])
+    def test_collect_findings_reports_reserved_suffix(self, validator: WorkflowValidator, node_id: str) -> None:
+        result = validator.collect_findings(_definition_with_node_id(node_id))
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == node_id
+        assert finding.field_path == "id"
+        assert "reserved loop iteration suffix" in finding.message
+
+    def test_strict_validation_rejects_reserved_suffix(self, validator: WorkflowValidator) -> None:
+        definition = _definition_with_node_id("step_iter_2")
+
+        with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_trigger_id_with_reserved_suffix_is_reported_and_rejected(self, validator: WorkflowValidator) -> None:
+        trigger_id = "trigger_iter_2"
+        definition = _definition_with_trigger_id(trigger_id)
+
+        result = validator.collect_findings(definition)
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == trigger_id
+        assert finding.field_path == "id"
+
+        with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_node_id_with_reserved_internal_prefix_is_reported_and_rejected(self, validator: WorkflowValidator) -> None:
+        node_id = "__internal__prepare"
+        definition = _definition_with_node_id(node_id)
+
+        result = validator.collect_findings(definition)
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == node_id
+        assert finding.field_path == "id"
+        assert "reserved internal activity prefix" in finding.message
+
+        with pytest.raises(SafeValueError, match="reserved internal activity prefix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_trigger_id_with_reserved_internal_prefix_is_reported(self, validator: WorkflowValidator) -> None:
+        trigger_id = "__internal__trigger"
+        result = validator.collect_findings(_definition_with_trigger_id(trigger_id))
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.node_id == trigger_id
+        assert finding.field_path == "id"
+        assert "reserved internal activity prefix" in finding.message
 
 
 class TestMissingSchemaVersion:

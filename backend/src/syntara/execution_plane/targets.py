@@ -8,8 +8,10 @@ from execution_plane_client.commands.targets import TargetDelete, TargetHealth, 
 from execution_plane_client.models.execution_target import (
     ExecutionTargetCreate,
     ExecutionTargetHealthResult,
+    ExecutionTargetRead,
     ExecutionTargetUpdate,
 )
+from execution_plane_client.models.shared import ResourcesResponse
 from execution_plane_client.types import BackendType
 from fastapi import HTTPException, status
 from sqlmodel import SQLModel
@@ -22,14 +24,14 @@ from syntara.execution_plane.client import (
 from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError
 
 
-class _InstalledCluster(SQLModel):
+class InstalledCluster(SQLModel):
     """Installed cluster fields used to create targets."""
 
     id: UUID
     endpoint: str
 
 
-async def _installed_cluster(client: ExecutionPlaneHttpClient) -> _InstalledCluster:
+async def get_installed_cluster(client: ExecutionPlaneHttpClient) -> InstalledCluster:
     """Resolve the single installed cluster from EP inventory."""
     page = await client.list_clusters(limit=2)
     if len(page["resources"]) != 1 or page.get("next") or page.get("prev"):
@@ -37,7 +39,26 @@ async def _installed_cluster(client: ExecutionPlaneHttpClient) -> _InstalledClus
     resource = page["resources"][0]
     if resource.get("id") is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Installed Execution Plane cluster has no ID")
-    return _InstalledCluster.model_validate(resource)
+    return InstalledCluster.model_validate(resource)
+
+
+async def get_default_execution_target(
+    client: ExecutionPlaneHttpClient,
+    cluster_id: UUID,
+) -> ExecutionTargetRead | None:
+    """Return the sole default target for a cluster, rejecting cross-cluster readbacks."""
+    page = ResourcesResponse[ExecutionTargetRead].model_validate(
+        await client.list_execution_targets(
+            limit=2,
+            filters={"cluster_id": str(cluster_id), "is_default": "true"},
+        )
+    )
+    defaults = [ExecutionTargetRead.model_validate(resource) for resource in page.resources]
+    if len(defaults) > 1:
+        raise ExecutionPlaneRejectedError
+    if defaults and defaults[0].cluster_id != cluster_id:
+        raise ExecutionPlaneRejectedError
+    return defaults[0] if defaults else None
 
 
 async def _submit_target_command(
@@ -68,7 +89,7 @@ async def _read_target(client: ExecutionPlaneHttpClient, target_id: UUID) -> dic
 
 async def create_target(client: ExecutionPlaneHttpClient, data: ExecutionTargetCreate) -> dict[str, object]:
     """Create on the installed physical cluster; authentication remains on it."""
-    cluster = await _installed_cluster(client)
+    cluster = await get_installed_cluster(client)
     target_id = uuid4()
     command = TargetRegister(
         resource_id=target_id,
