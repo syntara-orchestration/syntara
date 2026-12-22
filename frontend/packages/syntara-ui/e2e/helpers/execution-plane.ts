@@ -54,6 +54,26 @@ export async function hasSingleOpenShiftIntegration(app: Page): Promise<boolean>
   return (await getSoleOpenShiftIntegrationName(app)) !== null
 }
 
+/** Current default execution target (is_default), or null when none exists in this environment. */
+export async function getDefaultExecutionTargetViaApi(app: Page): Promise<{ id: string; name: string } | null> {
+  const token = await getAuthToken(app)
+  if (!token) return null
+
+  try {
+    const url = new URL('/api/execution_plane/v1/execution_targets?limit=100', appBaseUrl).toString()
+    const response = await app.request.get(url, { headers: { Authorization: `Bearer ${token}` } })
+    if (!response.ok()) return null
+    const body = (await response.json()) as {
+      resources?: Array<{ id?: string; name?: string; is_default?: boolean }>
+    }
+    const def = body.resources?.find((resource) => resource.is_default)
+    if (!def?.id || !def?.name) return null
+    return { id: def.id, name: def.name }
+  } catch {
+    return null
+  }
+}
+
 /** Creates an execution target via the facade API. Caller must delete the returned id. */
 export async function createExecutionTargetViaApi(
   app: Page,
