@@ -59,9 +59,8 @@ async def _statuses_by_filename(client: AsyncClient, file_ids: list[str]) -> dic
 
 def _llm_human_prompt(mock_openrouter_llm: MagicMock) -> str:
     """Return the first HumanMessage content sent to the mocked LLM."""
-    bound_llm = mock_openrouter_llm.bind_tools.return_value
-    bound_llm.ainvoke.assert_awaited()
-    messages = bound_llm.ainvoke.call_args[0][0]
+    mock_openrouter_llm.ainvoke.assert_awaited()
+    messages = mock_openrouter_llm.ainvoke.call_args[0][0]
     human_messages = [m for m in messages if isinstance(m, HumanMessage)]
     assert human_messages, "Expected at least one HumanMessage in LLM call"
     content = human_messages[0].content
@@ -120,7 +119,6 @@ async def test_upload_convert_execute_happy_path(
     assert statuses == {"sample.txt": FileStatus.CONVERTED.value}
 
     # Agent received converted file content in the LLM prompt
-    mock_openrouter_llm.bind_tools.assert_called()
     prompt_text = _llm_human_prompt(mock_openrouter_llm)
     assert "Summarize the uploaded file." in prompt_text
     assert "--- CONTEXT ---" in prompt_text

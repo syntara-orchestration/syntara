@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.8.0",
+    "version": "1.10.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -16356,7 +16356,7 @@
     "/integrations/{integration_id}/refresh": {
       "post": {
         "summary": "Refresh resources",
-        "description": "Sync resources (tools) for a saved integration from the external service.\n\nConnects to the MCP server, fetches the current tool list, and upserts\nTool records in the database. Updates refresh_status and last_refreshed_at\non the integration. Only supported for mcp_server integration types.",
+        "description": "Sync resources (tools) for a saved integration from the external service.\n\nConnects to the external service and upserts the discovered resources:\ntools for mcp_server integrations, models for llm_provider integrations.\nUpdates refresh_status and last_refreshed_at on the integration.",
         "operationId": "refresh_resources",
         "tags": [
           "Integrations"
@@ -51156,6 +51156,12 @@
       },
       "ServiceAccountCredentialRotateRequest": {
         "properties": {
+          "expires_at": {
+            "description": "Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.",
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
           "grace_period_seconds": {
             "anyOf": [
               {
@@ -58020,15 +58026,6 @@
             "type": "object",
             "title": "Environment",
             "description": "Environment variables"
-          },
-          "credential_bindings": {
-            "type": "array",
-            "maxItems": 16,
-            "items": {
-              "$ref": "#/components/schemas/CredentialBinding"
-            },
-            "title": "Credential Bindings",
-            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
           }
         },
         "additionalProperties": false,
@@ -58076,15 +58073,6 @@
             "type": "object",
             "title": "Environment",
             "description": "Environment variables"
-          },
-          "credential_bindings": {
-            "type": "array",
-            "maxItems": 16,
-            "items": {
-              "$ref": "#/components/schemas/CredentialBinding"
-            },
-            "title": "Credential Bindings",
-            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
           }
         },
         "additionalProperties": false,

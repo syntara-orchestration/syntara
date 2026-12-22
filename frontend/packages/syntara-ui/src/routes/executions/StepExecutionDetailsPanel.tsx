@@ -321,6 +321,7 @@ export function StepExecutionDetailsPanel({
     iteration: stepState?.iteration,
     stepType,
     formFieldOrder,
+    fallbackOutputData: stepState?.outputData,
   })
 
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])

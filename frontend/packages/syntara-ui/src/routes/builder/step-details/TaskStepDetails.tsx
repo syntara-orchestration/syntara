@@ -235,7 +235,12 @@ function renderAAPTaskDetails({
         if (isWorkflowTemplateInputVariablesMode(data)) {
           updateActivity(nodeId, buildWorkflowExpressionModeActivity(nodeId, data.name, data))
         } else {
-          const workflow_job_template_id = validateWorkflowTemplateId(data.workflow_job_template_id)
+          if (!data.workflow_job_template_id && !data.workflow_job_template_name) {
+            validateWorkflowTemplateId(data.workflow_job_template_id)
+          }
+          const workflow_job_template_id = data.workflow_job_template_id
+            ? validateWorkflowTemplateId(data.workflow_job_template_id)
+            : undefined
           const workflowConfig = buildAAPWorkflowTemplateConfig(data)
           updateActivity(
             nodeId,
@@ -277,7 +282,7 @@ function renderAAPTaskDetails({
       if (isJobTemplateInputVariablesMode(data)) {
         updateActivity(nodeId, buildExpressionModeActivity(nodeId, data.name, data))
       } else {
-        const job_template_id = validateJobTemplateId(data.job_template_id)
+        const job_template_id = validateJobTemplateId(data.job_template_id, data.job_template_name)
         const aapStepConfig = buildAAPConfig(data)
         updateActivity(
           nodeId,

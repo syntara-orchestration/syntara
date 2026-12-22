@@ -121,6 +121,33 @@ class TestTokenEndpoint:
         settings.jwt_issuer = "https://orchestrator.test"
         return settings
 
+    @pytest.fixture
+    def signing_token_service(self) -> TokenService:
+        """Create a TokenService with an ephemeral signing key for endpoint tests."""
+        from unittest.mock import PropertyMock
+
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        from syntara.auth.services.token_service import KeyManager
+
+        key_manager = MagicMock(spec=KeyManager)
+        private_key = ec.generate_private_key(ec.SECP256R1())
+        key_manager.get_private_key.return_value = private_key
+        public_pem = private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        key_manager.get_public_key_for_kid.return_value = public_pem
+        type(key_manager).key_id = PropertyMock(return_value="test-key")
+
+        settings = MagicMock()
+        settings.jwt_access_token_lifetime_minutes = 15
+        settings.jwt_sa_access_token_lifetime_minutes = 30
+        settings.jwt_issuer = "https://orchestrator.test"
+        with patch("syntara.auth.services.token_service.get_settings", return_value=settings):
+            return TokenService(key_manager=key_manager)
+
     def _setup_db_result(
         self,
         db: AsyncMock,
@@ -185,10 +212,12 @@ class TestTokenEndpoint:
         """AC4, AC12: TokenService.create_access_token called with principal_type='service_account'."""
         cred, sa, secret = _make_sa_and_credential()
         self._setup_db_result(mock_db, (cred, sa))
+        issued_at = datetime.now(UTC)
 
         req = _mock_request()
         with (
             patch("syntara.auth.router.get_settings", return_value=mock_settings),
+            patch("syntara.auth.router.get_database_time", new_callable=AsyncMock, return_value=issued_at),
             patch("syntara.auth.router._get_token_service") as mock_ts,
             patch("syntara.auth.router.AuditEventDispatcher"),
         ):
@@ -207,7 +236,38 @@ class TestTokenEndpoint:
             token_version=sa.token_version,
             credential_id=cred.id,
             principal_type=PrincipalType.SERVICE_ACCOUNT,
+            issued_at=issued_at,
         )
+
+    @pytest.mark.asyncio
+    async def test_service_account_token_uses_database_time_for_iat(
+        self,
+        mock_db: AsyncMock,
+        mock_settings: MagicMock,
+        signing_token_service: TokenService,
+    ) -> None:
+        """The endpoint must pass its database timestamp into the issued token."""
+        cred, sa, secret = _make_sa_and_credential()
+        self._setup_db_result(mock_db, (cred, sa))
+        database_time = datetime.now(UTC) - timedelta(minutes=10)
+
+        req = _mock_request()
+        with (
+            patch("syntara.auth.router.get_settings", return_value=mock_settings),
+            patch("syntara.auth.router.get_database_time", new_callable=AsyncMock, return_value=database_time),
+            patch("syntara.auth.router._get_token_service", return_value=signing_token_service),
+            patch("syntara.auth.router.AuditEventDispatcher"),
+        ):
+            response = await token(
+                request=req,
+                db=mock_db,
+                grant_type="client_credentials",
+                client_id=cred.identifier,
+                client_secret=secret,
+            )
+
+        payload = signing_token_service.decode_token(response.access_token)
+        assert abs((payload.iat - database_time).total_seconds()) < 1
 
     @pytest.mark.asyncio
     async def test_invalid_client_id_returns_401(self, mock_db: AsyncMock) -> None:

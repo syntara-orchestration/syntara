@@ -85,7 +85,6 @@ describe('useWorkflowVerification', () => {
     },
     edges: [{ id: 'e1', source: 't1', target: 'n1', sourceHandle: 'source', targetHandle: 'target' }],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('explicit Verify passes the current workflow id into the validation context and propagates the self-reference finding with its node id', async () => {
@@ -572,7 +571,6 @@ describe('useWorkflowVerification', () => {
       },
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
     })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockPost.mockResolvedValue({
@@ -597,12 +595,11 @@ describe('useWorkflowVerification', () => {
     })
   })
 
-  it('passes nodePositions when _positionsUserModified is true', async () => {
+  it('passes nodePositions to the workflow definition', async () => {
     const positions = { 'node-1': { x: 100, y: 200 } }
     mockGetState.mockReturnValue({
       ...workflowState,
       nodePositions: positions,
-      _positionsUserModified: true,
     })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockPost.mockResolvedValue({
@@ -1117,7 +1114,6 @@ describe('silent mode', () => {
     },
     edges: [],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('does not show error toast in silent mode when backend returns error without validation_result', async () => {
@@ -1189,7 +1185,6 @@ describe('frontend and backend error merging', () => {
     },
     edges: [{ id: 'e1', source: 't1', target: 'n1' }],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('merges frontend errors with backend errors', async () => {
@@ -1521,7 +1516,6 @@ describe('verification of incomplete nodes', () => {
       { id: 'e2', source: 'script-1', target: 'script-2' },
     ],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('dispatches per-node errors for multiple incomplete nodes', async () => {

@@ -32,7 +32,11 @@ describe('validateJobTemplateId', () => {
     expect(validateJobTemplateId(123)).toBe(123)
   })
 
-  it('throws on undefined', () => {
+  it('returns undefined when id is missing but a template name is provided', () => {
+    expect(validateJobTemplateId(undefined, 'Deploy')).toBeUndefined()
+  })
+
+  it('throws on undefined when no template name is provided', () => {
     expect(() => validateJobTemplateId(undefined)).toThrow('Job Template ID must be a valid positive integer')
   })
 
