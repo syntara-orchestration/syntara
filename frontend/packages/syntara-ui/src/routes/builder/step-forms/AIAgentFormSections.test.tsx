@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import type { AIAgentFormData } from './aiAgentFormSchema'
+import { aiAgentFormSchema } from './aiAgentFormSchema'
 import { LLMSection, NO_PROJECT_MESSAGE, ToolsLoadError } from './AIAgentFormSections'
+import { zodResolver } from './shared/formSchemaUtils'
 
 vi.mock('../components/LLMModelSelector', () => ({
   LLMModelSelector: ({
@@ -65,6 +67,35 @@ function FormValuesProbe() {
       <output data-testid="model-value">{modelId}</output>
       <output data-testid="credential-value">{credentialId ?? ''}</output>
     </>
+  )
+}
+
+function ValidatingFormWrapper({
+  children,
+  defaultValues,
+}: Readonly<{ children: ReactNode; defaultValues?: Partial<AIAgentFormData> }>) {
+  const methods = useForm<AIAgentFormData>({
+    resolver: zodResolver(aiAgentFormSchema, undefined, { mode: 'sync' }),
+    defaultValues: {
+      name: '',
+      llm_model_id: '',
+      prompt: '',
+      tool_selection_strategy: 'NONE',
+      tool_selections: [],
+      integration_connections: [],
+      credential_id: undefined,
+      settings: {},
+      ...defaultValues,
+    },
+  })
+
+  return (
+    <FormProvider {...methods}>
+      <form onSubmit={methods.handleSubmit(() => undefined)} noValidate>
+        {children}
+        <button type="submit">Save agent</button>
+      </form>
+    </FormProvider>
   )
 }
 
@@ -184,6 +215,27 @@ describe('AIAgentFormSections', () => {
     expect(screen.getByTestId('model-value')).toHaveTextContent('')
     expect(screen.getByTestId('credential-value')).toHaveTextContent('')
     expect(screen.getByText(/previously selected model is no longer available/)).toBeInTheDocument()
+  })
+
+  it('shows credential validation error when saving without a credential', async () => {
+    const user = userEvent.setup()
+    render(
+      <ValidatingFormWrapper
+        defaultValues={{
+          llm_model_id: 'model-1',
+          prompt: 'Do the task',
+          credential_id: '',
+        }}
+      >
+        <LLMSection isVersionView={false} projectId="proj-1" />
+      </ValidatingFormWrapper>
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Save agent' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Select a credential')).toBeInTheDocument()
+    })
   })
 
   it('clears stale model warning when user selects a new model', async () => {
