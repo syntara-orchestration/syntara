@@ -150,6 +150,8 @@ class TestApprovalRejectThenApproveInLoop:
         assert activities.get("loop") != "skipped"
         assert activities.get("after_loop") == "completed", f"Done successor must run after loop exit: {activities}"
         assert activities.get("approved_body") == "completed"
+        for node_id in ("loop", "after_loop", "approved_body"):
+            assert activities.get(node_id) != "skipped", f"{node_id} must not be skipped: {activities}"
 
         iteration_count = _loop_iteration_count(final)
         assert iteration_count is not None, f"loop output missing iteration_count: {final.activities}"
@@ -191,3 +193,5 @@ class TestApprovalRejectThenApproveInLoop:
         activities = _activity_status_map(final)
         assert activities.get("loop") == "completed"
         assert activities.get("after_loop") == "completed"
+        for node_id in ("loop", "after_loop", "approved_body"):
+            assert activities.get(node_id) != "skipped", f"{node_id} must not be skipped: {activities}"
