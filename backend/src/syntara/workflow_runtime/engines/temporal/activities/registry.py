@@ -26,7 +26,7 @@ from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_
 )
 from syntara.workflow_runtime.engines.temporal.activities.eda_trigger import eda_trigger
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_job_template_dispatch_activity import (
-    execute_aap_job_template_ep_activity,
+    execute_aap_job_template_activity,
 )
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_dispatch_activity import (
     execute_aap_workflow_job_template_activity,
@@ -75,7 +75,7 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     fetch_retry_source_state_activity,
     fetch_retry_converge_metadata_activity,
     probe_retry_loop_iteration,
-    execute_aap_job_template_ep_activity,
+    execute_aap_job_template_activity,
     execute_aap_workflow_job_template_activity,
     execute_agentic_activity,
     cancel_agentic_invocation_activity,

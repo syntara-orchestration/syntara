@@ -81,7 +81,7 @@ def _record_job_result(
 
 
 @activity.defn(name=ActivityName.AAP_JOB_TEMPLATE)
-async def execute_aap_job_template_ep_activity(
+async def execute_aap_job_template_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
@@ -175,4 +175,4 @@ async def execute_aap_job_template_ep_activity(
         ) from None
 
 
-__all__ = ["execute_aap_job_template_ep_activity"]
+__all__ = ["execute_aap_job_template_activity"]

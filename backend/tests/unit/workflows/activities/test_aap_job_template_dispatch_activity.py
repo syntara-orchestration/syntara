@@ -44,7 +44,7 @@ def mock_activity_info(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_activity_keeps_the_historical_temporal_type() -> None:
-    definition = getattr(activity_module.execute_aap_job_template_ep_activity, "__temporal_activity_definition")
+    definition = getattr(activity_module.execute_aap_job_template_activity, "__temporal_activity_definition")
     assert definition.name == ActivityName.AAP_JOB_TEMPLATE
     assert definition.name == "execute_aap_job_template_activity"
 
@@ -156,7 +156,7 @@ async def test_successful_dispatch_projects_inputs_and_records_audit_events(monk
     monkeypatch.setattr(aap_dispatch_common_module, "_dispatch_to_ep", dispatch)
 
     with launched as emit_launched, completed as emit_completed:
-        result = await activity_module.execute_aap_job_template_ep_activity(
+        result = await activity_module.execute_aap_job_template_activity(
             {
                 **BASE_CONFIG,
                 ENGINE_TIMEOUT_SECONDS_KEY: 120,
@@ -200,7 +200,7 @@ async def test_canvas_node_id_is_recovered_from_a_loop_activity_id(monkeypatch: 
     monkeypatch.setattr(aap_dispatch_common_module, "_dispatch_to_ep", dispatch)
     monkeypatch.setattr(temporal_activity, "info", lambda: MagicMock(activity_id="aap_job_iter_2"))
 
-    await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
+    await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, EXECUTION_ID)
 
     assert dispatch.await_args is not None
     assert dispatch.await_args.args[3] == NODE_ID
@@ -209,13 +209,13 @@ async def test_canvas_node_id_is_recovered_from_a_loop_activity_id(monkeypatch: 
 @pytest.mark.asyncio
 async def test_invalid_execution_and_actor_ids(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ApplicationError) as error:
-        await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, "bad-id")
+        await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, "bad-id")
     assert error.value.type == "ConfigError"
 
     dispatch = AsyncMock(return_value={"job_id": 10, "job_status": "successful"})
     monkeypatch.setattr(aap_dispatch_common_module, "_dispatch_to_ep", dispatch)
     with patch.object(aap_dispatch_common_module.logger, "warning") as warning:
-        result = await activity_module.execute_aap_job_template_ep_activity(
+        result = await activity_module.execute_aap_job_template_activity(
             BASE_CONFIG, None, EXECUTION_ID, "bad-actor-id"
         )
     assert result["output"]["job_id"] == 10
@@ -226,7 +226,7 @@ async def test_invalid_execution_and_actor_ids(monkeypatch: pytest.MonkeyPatch) 
 async def test_pending_dispatch_requests_async_completion(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(aap_dispatch_common_module, "_dispatch_to_ep", AsyncMock(return_value=None))
     with patch.object(temporal_activity, "raise_complete_async") as complete_async:
-        result = await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
+        result = await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, EXECUTION_ID)
     assert result == {}
     complete_async.assert_called_once()
 
@@ -240,7 +240,7 @@ async def test_failed_job_preserves_output_and_emits_failure(monkeypatch: pytest
     )
     with patch.object(aap_job_result_module, "emit_failed") as emit_failed:
         with pytest.raises(ApplicationError) as error:
-            await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
+            await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, EXECUTION_ID)
     assert error.value.type == "AAPJobExecutionError"
     assert error.value.details[0]["output"]["job_status"] == "failed"
     emit_failed.assert_called_once()
@@ -252,14 +252,14 @@ async def test_application_and_unexpected_dispatch_errors_emit_failure(monkeypat
     monkeypatch.setattr(aap_dispatch_common_module, "_dispatch_to_ep", dispatch)
     with patch.object(activity_module, "emit_failed") as emit_failed:
         with pytest.raises(ApplicationError, match="rejected"):
-            await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
+            await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, EXECUTION_ID)
     emit_failed.assert_called_once()
     assert emit_failed.call_args.kwargs["error_type"] == "ConfigError"
 
     dispatch.side_effect = RuntimeError("transport failed")
     with patch.object(activity_module, "emit_failed") as emit_failed:
         with pytest.raises(ApplicationError) as error:
-            await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
+            await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, EXECUTION_ID)
     assert error.value.type == "RuntimeError"
     emit_failed.assert_called_once()
 
@@ -269,7 +269,7 @@ async def test_cancellation_emits_canceled_audit_event_and_propagates(monkeypatc
     monkeypatch.setattr(aap_dispatch_common_module, "_dispatch_to_ep", AsyncMock(side_effect=CancelledError()))
     with patch.object(activity_module, "emit_failed") as emit_failed:
         with pytest.raises(CancelledError):
-            await activity_module.execute_aap_job_template_ep_activity(BASE_CONFIG, None, EXECUTION_ID)
+            await activity_module.execute_aap_job_template_activity(BASE_CONFIG, None, EXECUTION_ID)
     assert emit_failed.call_args.kwargs["job_status"] == "canceled"
 
 
