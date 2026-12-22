@@ -88,7 +88,13 @@ class WorkflowConvergeMixin:
 
     @staticmethod
     def _collect_ancestors(node_id: str, graph: WorkflowGraph) -> set[str]:
-        """BFS backward from a node to collect all of its ancestors (inclusive)."""
+        """BFS backward from a node to collect all of its ancestors (inclusive).
+
+        Loop feedback edges (to_port == "iterate") create a cycle that would make
+        every node in the loop appear as an ancestor of every other node in the
+        same loop, collapsing the parallel-section calculation to empty. Ignore
+        those edges so the fork (e.g. the loop node) is correctly identified.
+        """
         ancestors: set[str] = set()
         queue = collections.deque([node_id])
         while queue:
@@ -96,7 +102,15 @@ class WorkflowConvergeMixin:
             if current in ancestors:
                 continue
             ancestors.add(current)
-            queue.extend(graph.get_predecessors(current))
+            for pred_id in graph.get_predecessors(current):
+                # Skip loop feedback edges that would create a cycle
+                outgoing = graph.get_outgoing_edges(pred_id)
+                is_feedback = any(
+                    edge.get("to") == current and edge.get("to_port") == "iterate" for edge in outgoing
+                )
+                if is_feedback:
+                    continue
+                queue.append(pred_id)
         return ancestors
 
     def _build_converge_branch_nodes_index(self, graph: WorkflowGraph) -> None:

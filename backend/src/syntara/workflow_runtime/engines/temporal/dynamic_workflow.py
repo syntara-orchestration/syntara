@@ -1212,6 +1212,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         parent_loop_id = self.loop_body_map[completed_node_id]
         if parent_loop_id in self.failed_nodes:
             return
+        # Don't re-iterate a loop that has already decided to complete — its
+        # last execution returned next_port=complete and scheduled the
+        # after-loop successors. Re-executing it would clear its state and
+        # restart from index 0, infinitely looping.
+        if self.node_control_data.get(parent_loop_id, {}).get("next_port") == "complete":
+            return
         if self._loop_body_complete(parent_loop_id) and not self._loop_has_pending_nodes(parent_loop_id, pending_tasks):
             self._clear_loop_body(parent_loop_id)
             loop_node = graph.get_node(parent_loop_id)
@@ -1559,8 +1565,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # advances to the next iteration.
         for node_id in loop_body_nodes:
             del self.loop_body_map[node_id]
-            self.loop_state.pop(node_id, None)
-            self.loop_iteration_results.pop(node_id, None)
+            if node_id != loop_id:
+                self.loop_state.pop(node_id, None)
+                self.loop_iteration_results.pop(node_id, None)
             # A node detached by an ANY converge, or skipped (e.g. via
             # continue-on-failure), in this iteration must not be treated as
             # already resolved in the next one — node IDs are reused across
