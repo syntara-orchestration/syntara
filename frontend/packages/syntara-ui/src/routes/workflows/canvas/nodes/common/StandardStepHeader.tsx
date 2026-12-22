@@ -45,8 +45,11 @@ export function StandardStepHeader(props: Readonly<StandardStepHeaderProps>) {
   const isVersionView = useIsVersionView()
 
   const stepTitle = props.title ?? props.subtitle ?? ''
-  const showMenuActions =
-    Boolean(props.menuActions?.length) && !isExecutionView && !isActiveExecution && !isVersionView && nodesConnectable
+  const canShowBuilderStepActions = !isExecutionView && !isActiveExecution
+  const hasViewDetailsAction = props.menuActions?.some((action) => action.id === 'view-details') ?? false
+  const showViewButton = hasViewDetailsAction && canShowBuilderStepActions && (isVersionView || nodesConnectable)
+  const showKebabMenu =
+    Boolean(props.menuActions?.length) && canShowBuilderStepActions && !isVersionView && nodesConnectable
 
   return (
     <Stack>
@@ -67,7 +70,9 @@ export function StandardStepHeader(props: Readonly<StandardStepHeaderProps>) {
                 stepTitle={stepTitle}
                 menuActions={props.menuActions}
                 expandable={props.expandable}
-                showMenuActions={showMenuActions}
+                showViewButton={showViewButton}
+                showKebabMenu={showKebabMenu}
+                viewButtonMode={isVersionView ? 'view' : 'edit'}
                 menuPopperProps={props.menuPopperProps}
               />
             </FlexItem>

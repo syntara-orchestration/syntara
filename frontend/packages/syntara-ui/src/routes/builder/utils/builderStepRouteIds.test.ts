@@ -32,4 +32,20 @@ describe('builderStepRouteIds', () => {
     expect(focusSpy).toHaveBeenCalled()
     node.remove()
   })
+
+  it('returns focus to the canvas step View control when closing the panel in version view', () => {
+    const node = document.createElement('div')
+    node.className = 'react-flow__node'
+    node.dataset.id = 'python_step'
+    const view = document.createElement('button')
+    view.type = 'button'
+    view.setAttribute('aria-label', 'View Python Script')
+    node.append(view)
+    document.body.append(node)
+
+    const focusSpy = vi.spyOn(view, 'focus')
+    focusWorkflowCanvasStep('python_step')
+    expect(focusSpy).toHaveBeenCalled()
+    node.remove()
+  })
 })

@@ -17,9 +17,11 @@ export function focusWorkflowCanvasStep(flowNodeId: string): void {
     return
   }
 
-  const editButton = nodeEl.querySelector<HTMLButtonElement>('button[aria-label^="Edit "]')
-  if (editButton) {
-    editButton.focus()
+  const openStepButton =
+    nodeEl.querySelector<HTMLButtonElement>('button[aria-label^="Edit "]') ??
+    nodeEl.querySelector<HTMLButtonElement>('button[aria-label^="View "]')
+  if (openStepButton) {
+    openStepButton.focus()
     return
   }
 

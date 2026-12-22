@@ -13,6 +13,8 @@ vi.mock('@xyflow/react', async () => {
   }
 })
 
+import { VersionViewContext } from '../../../../builder/VersionViewContext'
+
 import { StandardStepHeader } from './StandardStepHeader'
 
 describe('StandardStepHeader', () => {
@@ -199,6 +201,25 @@ describe('StandardStepHeader', () => {
 
     render(<StandardStepHeader title="Test Step" subtitle="Task" menuActions={menuActions} />)
 
+    expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
+    mockNodesConnectable.value = true
+  })
+
+  it('shows View button without kebab in version view when canvas is read-only', () => {
+    mockNodesConnectable.value = false
+    const onView = vi.fn()
+    const menuActions = [
+      { id: 'view-details', label: 'View step details', onClick: onView },
+      { id: 'delete', label: 'Delete', onClick: vi.fn(), variant: 'danger' as const },
+    ]
+
+    render(
+      <VersionViewContext.Provider value={true}>
+        <StandardStepHeader title="Python Script" subtitle="Task" menuActions={menuActions} />
+      </VersionViewContext.Provider>
+    )
+
+    expect(screen.getByRole('button', { name: 'View Python Script' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
     mockNodesConnectable.value = true
   })

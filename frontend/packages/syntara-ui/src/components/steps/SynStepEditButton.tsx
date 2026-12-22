@@ -7,12 +7,17 @@ export function SynStepEditButton(
     stepTitle: string
     onClick: () => void
     className?: string
+    /** `view` for read-only version history; default opens the step editor to edit. */
+    mode?: 'edit' | 'view'
   }>
 ) {
-  const accessibleName = `Edit ${props.stepTitle}`
+  const isView = props.mode === 'view'
+  const buttonLabel = isView ? 'View' : 'Edit'
+  const accessibleName = `${buttonLabel} ${props.stepTitle}`
+  const tooltip = isView ? 'View step' : 'Edit step'
 
   return (
-    <Tooltip content="Edit step">
+    <Tooltip content={tooltip}>
       <Button
         variant="secondary"
         size="sm"
@@ -24,7 +29,7 @@ export function SynStepEditButton(
         }}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        Edit
+        {buttonLabel}
       </Button>
     </Tooltip>
   )
