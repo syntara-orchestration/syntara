@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from syntara.api.constants import EXCLUDED_PATHS
+from syntara.api.constants import EXCLUDED_PATHS, OIDC_AUTHORIZE_PATH
 from syntara.audit.emitter import AuditActorContext, actor_context_var
 from syntara.rate_limiting.middleware import RateLimitMiddleware
 from syntara.rate_limiting.token_bucket import TokenBucketResult
@@ -283,3 +283,36 @@ class TestRateLimitMiddleware:
             actor_context_var.reset(token)
 
         assert send.await_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_oidc_authorize_has_per_ip_limit_when_global_limit_is_disabled(
+        self,
+        middleware: RateLimitMiddleware,
+        mock_token_bucket: AsyncMock,
+    ) -> None:
+        """The public OIDC authorize route remains bounded by its fixed IP limit."""
+        mock_token_bucket.consume.return_value = TokenBucketResult(
+            allowed=False, remaining=0, limit=30, reset_at=1060.0, retry_after=2.0
+        )
+        disabled_cache = AsyncMock()
+        disabled_cache.get_int.return_value = 0
+        middleware._fastapi_app.state.settings_cache = disabled_cache
+        scope = _make_scope(path=OIDC_AUTHORIZE_PATH, client=("203.0.113.7", 12345))
+        messages: list[MutableMapping[str, Any]] = []
+
+        async def capture_send(message: MutableMapping[str, Any]) -> None:
+            messages.append(message)
+
+        token = actor_context_var.set(None)
+        try:
+            await middleware(scope, AsyncMock(), capture_send)
+        finally:
+            actor_context_var.reset(token)
+
+        mock_token_bucket.consume.assert_awaited_once_with(
+            user_id="oidc-authorize:ip:203.0.113.7",
+            max_tokens=30,
+            window_seconds=60,
+        )
+        start_msg = next(message for message in messages if message["type"] == "http.response.start")
+        assert start_msg["status"] == 429

@@ -41,6 +41,7 @@ from syntara.audit.registration import discover_and_register_all_handlers
 from syntara.auth.cert_middleware import ClientCertAuthMiddleware
 from syntara.auth.dependencies import get_current_user
 from syntara.auth.middleware import StaleTokenMiddleware
+from syntara.auth.oidc_state_cleanup import get_oidc_flow_state_cleanup_worker
 from syntara.auth.session.cleanup import get_session_cleanup_worker
 from syntara.authz.evaluator import RegoEvaluator
 from syntara.authz.exceptions import (  # noqa: F401
@@ -291,6 +292,9 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     session_cleanup_worker = get_session_cleanup_worker()
     session_cleanup_worker.start()
 
+    oidc_flow_state_cleanup_worker = get_oidc_flow_state_cleanup_worker()
+    oidc_flow_state_cleanup_worker.start()
+
     multipart_cleanup_worker = get_multipart_cleanup_worker()
     multipart_cleanup_worker.start()
 
@@ -314,6 +318,7 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
         "metrics_cleanup_worker": metrics_cleanup_worker,
         "queue_depth_poller": queue_depth_poller,
         "session_cleanup_worker": session_cleanup_worker,
+        "oidc_flow_state_cleanup_worker": oidc_flow_state_cleanup_worker,
         "multipart_cleanup_worker": multipart_cleanup_worker,
         "schedule_reconciliation_worker": schedule_reconciliation_worker,
         "runtime_settings": runtime_settings,
@@ -325,6 +330,7 @@ async def _lifespan_shutdown(resources: dict[str, Any]) -> None:
     """Clean up application resources during shutdown."""
     await resources["schedule_reconciliation_worker"].stop()
     await resources["multipart_cleanup_worker"].stop()
+    await resources["oidc_flow_state_cleanup_worker"].stop()
     await resources["queue_depth_poller"].stop()
     await resources["session_cleanup_worker"].stop()
     await resources["metrics_cleanup_worker"].stop()

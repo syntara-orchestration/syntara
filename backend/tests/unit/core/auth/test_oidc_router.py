@@ -521,6 +521,104 @@ class TestOidcCallback:
         exchange.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_link_flow_binding_rejection_preserves_safe_error_redirect(self) -> None:
+        """A link flow binding failure returns to the link page with its inline error."""
+        frontend_origin = "https://app.example.com"
+        redirect_to = f"{frontend_origin}/settings/identities"
+        mock_svc = _make_oidc_service_mock(
+            state_data={
+                "provider_id": str(uuid4()),
+                "nonce": "nonce-xyz",
+                "code_verifier": "verifier-123",
+                "flow_type": "link",
+                "redirect_to": redirect_to,
+                "origin": frontend_origin,
+            }
+        )
+        settings = MagicMock(jwt_issuer="https://api.example.com", cors_allow_origins=[frontend_origin])
+
+        with (
+            patch("syntara.auth.router.OIDCService", return_value=mock_svc),
+            patch("syntara.auth.router.get_settings", return_value=settings),
+            patch("syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock) as consume_state,
+        ):
+            response = await oidc_callback(
+                state="link-callback-state",
+                request=_make_request(oidc_flow_cookie_value="wrong-binding"),
+                db=AsyncMock(),
+                code="authorization-code",
+            )
+
+        assert response.status_code == 302
+        assert response.headers["location"] == f"{redirect_to}?link_error=auth_failed"
+        consume_state.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_expired_link_flow_preserves_safe_error_redirect(self) -> None:
+        """An expired link marker returns to the originating page with its inline error."""
+        frontend_origin = "https://app.example.com"
+        redirect_to = f"{frontend_origin}/settings/identities"
+        mock_svc = _make_oidc_service_mock(
+            state_data={
+                "provider_id": str(uuid4()),
+                "nonce": "nonce-xyz",
+                "code_verifier": "verifier-123",
+                "flow_type": "link",
+                "redirect_to": redirect_to,
+                "origin": frontend_origin,
+            }
+        )
+        settings = MagicMock(jwt_issuer="https://api.example.com", cors_allow_origins=[frontend_origin])
+
+        with (
+            patch("syntara.auth.router.OIDCService", return_value=mock_svc),
+            patch("syntara.auth.router.get_settings", return_value=settings),
+            patch(
+                "syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock, return_value=False
+            ) as consume_state,
+        ):
+            response = await oidc_callback(
+                state="expired-link-callback-state",
+                request=_make_request(),
+                db=AsyncMock(),
+                code="authorization-code",
+            )
+
+        assert response.status_code == 302
+        assert response.headers["location"] == f"{redirect_to}?link_error=auth_failed"
+        consume_state.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_non_ascii_flow_cookie_is_rejected_as_binding_mismatch(self) -> None:
+        """A malformed non-ASCII cookie follows the normal mismatch path."""
+        frontend_origin = "https://app.example.com"
+        mock_svc = _make_oidc_service_mock(
+            state_data={
+                "provider_id": str(uuid4()),
+                "nonce": "nonce-xyz",
+                "code_verifier": "verifier-123",
+                "origin": frontend_origin,
+            }
+        )
+        settings = MagicMock(jwt_issuer="https://api.example.com", cors_allow_origins=[frontend_origin])
+
+        with (
+            patch("syntara.auth.router.OIDCService", return_value=mock_svc),
+            patch("syntara.auth.router.get_settings", return_value=settings),
+            patch("syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock) as consume_state,
+        ):
+            response = await oidc_callback(
+                state="malformed-cookie-state",
+                request=_make_request(oidc_flow_cookie_value="\u00e9"),
+                db=AsyncMock(),
+                code="authorization-code",
+            )
+
+        assert response.status_code == 302
+        assert response.headers["location"].startswith(f"{frontend_origin}?auth_error=auth_failed")
+        consume_state.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_rejects_replayed_state_before_exchanging_code(self) -> None:
         """A callback state already consumed by another request cannot establish a session."""
         mock_svc = _make_oidc_service_mock(

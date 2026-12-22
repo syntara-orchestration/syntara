@@ -2036,9 +2036,8 @@ async def _process_oidc_callback(
         logger.warning("OIDC callback with invalid or expired state")
         raise OIDCCallbackError(_OIDC_ERR_STATE_EXPIRED, error_code=OIDCErrorCode.STATE_EXPIRED)
 
-    await _validate_oidc_flow_callback(request, state_data, db)
-
     origin = _revalidate_origin(state_data.get("origin"))
+    await _validate_oidc_flow_callback(request, state_data, db, origin)
 
     if error:
         logger.warning("OIDC provider returned error", error=error, description=error_description)
@@ -2101,23 +2100,46 @@ async def _process_oidc_callback(
     return user, provider, state_data, identity, raw_merged_claims, id_token_raw, is_first_login
 
 
-async def _validate_oidc_flow_callback(request: Request, state_data: dict[str, str], db: AsyncSession) -> None:
+async def _validate_oidc_flow_callback(
+    request: Request,
+    state_data: dict[str, str],
+    db: AsyncSession,
+    origin: str | None,
+) -> None:
     """Verify the callback comes from the browser that started this one-time flow."""
+    redirect_to = state_data.get("redirect_to") if state_data.get("flow_type") == "link" else None
     try:
         flow_id = UUID(state_data["flow_id"])
         browser_binding = state_data["browser_binding"]
     except (KeyError, ValueError) as e:
         logger.warning("OIDC callback state is missing browser binding data")
-        raise OIDCCallbackError(_OIDC_ERR_AUTH_FAILED, error_code=OIDCErrorCode.AUTH_FAILED) from e
+        raise OIDCCallbackError(
+            _OIDC_ERR_AUTH_FAILED,
+            error_code=OIDCErrorCode.AUTH_FAILED,
+            origin=origin,
+            redirect_to=redirect_to,
+        ) from e
 
     flow_cookie = request.cookies.get(get_oidc_flow_cookie_name(flow_id))
-    if flow_cookie is None or not secrets.compare_digest(flow_cookie, browser_binding):
+    if flow_cookie is None or not secrets.compare_digest(
+        flow_cookie.encode("utf-8", "surrogatepass"), browser_binding.encode("utf-8", "surrogatepass")
+    ):
         logger.warning("OIDC callback browser binding mismatch")
-        raise OIDCCallbackError(_OIDC_ERR_AUTH_FAILED, error_code=OIDCErrorCode.AUTH_FAILED)
+        raise OIDCCallbackError(
+            _OIDC_ERR_AUTH_FAILED,
+            error_code=OIDCErrorCode.AUTH_FAILED,
+            origin=origin,
+            redirect_to=redirect_to,
+        )
 
     if not await consume_oidc_flow_state(db, flow_id):
         logger.warning("OIDC callback state was already consumed or expired")
-        raise OIDCCallbackError(_OIDC_ERR_AUTH_FAILED, error_code=OIDCErrorCode.AUTH_FAILED)
+        raise OIDCCallbackError(
+            _OIDC_ERR_AUTH_FAILED,
+            error_code=OIDCErrorCode.AUTH_FAILED,
+            origin=origin,
+            redirect_to=redirect_to,
+        )
 
 
 async def _resolve_and_login_user(

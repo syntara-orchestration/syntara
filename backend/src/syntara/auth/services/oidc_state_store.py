@@ -12,7 +12,6 @@ from syntara.auth.services.oidc_service import OIDC_STATE_TTL_SECONDS
 
 async def register_oidc_flow_state(db: AsyncSession, flow_id: UUID) -> None:
     """Persist a short-lived marker before redirecting to the identity provider."""
-    await db.exec(delete(OIDCFlowState).where(OIDCFlowState.expires_at <= func.now()))
     await db.exec(
         insert(OIDCFlowState).values(
             id=flow_id,
