@@ -1194,6 +1194,89 @@ class TestWorkflowIsPublished:
             assert await WorkflowService._workflow_is_published(uuid4()) is True
 
 
+class TestPublishLegacyAgenticCredentialGrace:
+    """Republishing stored versions saved before credential_id was required."""
+
+    @pytest.mark.asyncio
+    async def test_stored_agentic_without_credential_can_republish(self, mock_service: WorkflowService) -> None:
+        workflow_id = uuid4()
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.is_builtin = False
+        mock_workflow.published_version_id = None
+        mock_workflow.current_version = 1
+        mock_workflow.name = "agentic-legacy"
+        mock_workflow.project_id = uuid4()
+
+        mock_version = MagicMock()
+        mock_version.id = uuid4()
+        mock_version.version = 1
+        mock_version.workflow_definition = {
+            "schema_version": "2.1.0",
+            "name": "legacy-agentic",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": "agentic", "parameters": {"prompt": "Do work"}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+        mock_version.created_at = None
+
+        with (
+            patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
+            patch.object(mock_service, "_flush_with_duplicate_check", new_callable=AsyncMock),
+            patch.object(mock_service, "_sync_all_trigger_types", new_callable=AsyncMock),
+            patch.object(mock_service, "_sync_scheduled_triggers", new_callable=AsyncMock),
+            patch.object(mock_service.session, "commit", new_callable=AsyncMock),
+            patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
+            patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
+        ):
+            workflow, _version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+
+        assert workflow == mock_workflow
+
+    @pytest.mark.asyncio
+    async def test_save_and_publish_without_agentic_credential_still_blocked(
+        self, mock_service: WorkflowService
+    ) -> None:
+        workflow_id = uuid4()
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.is_builtin = False
+        mock_workflow.current_version = 1
+
+        mock_version = MagicMock()
+        mock_version.version = 1
+        mock_version.workflow_definition = {
+            "schema_version": "2.1.0",
+            "name": "draft",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        inline_definition = {
+            "schema_version": "2.1.0",
+            "name": "draft",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": "agentic", "parameters": {"prompt": "Do work"}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        async def _create_version_with_inline(*_args: object, **_kwargs: object) -> MagicMock:
+            mock_version.workflow_definition = inline_definition
+            return mock_version
+
+        with (
+            patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
+            patch.object(mock_service, "_create_and_flush_version", side_effect=_create_version_with_inline),
+            pytest.raises(WorkflowPublishValidationError) as exc_info,
+        ):
+            await mock_service.publish_workflow_version(workflow_id, version=1, workflow_definition=inline_definition)
+
+        assert exc_info.value.validation_result.error_count > 0
+
+
 class TestPublishRejectsInvalidScheduledTriggerConfig:
     """Publish must reject invalid scheduled trigger configs before mutation.
 

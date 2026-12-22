@@ -80,6 +80,7 @@ from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_T
 from syntara.workflows.services.workflow_diff import generate_change_summary
 from syntara.workflows.validators import (
     canonicalize_empty_tool_selections,
+    downgrade_legacy_agentic_credential_errors_for_stored_publish,
     get_system_continue_on_failure,
     has_empty_tool_selection,
     validate_workflow_references,
@@ -1516,7 +1517,13 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             system_continue_on_failure=system_cof,
         )
         result = _findings_with_empty_workflow_error(result, definition)
-        if (result.error_count + result.warning_count) > 0:
+        republishing_stored_version = workflow_definition is None
+        if republishing_stored_version and isinstance(definition, dict):
+            result = downgrade_legacy_agentic_credential_errors_for_stored_publish(result, definition)
+        if republishing_stored_version:
+            if result.error_count > 0:
+                raise WorkflowPublishValidationError(result)
+        elif (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
 
         stale_tool_findings: list[ValidationFinding] = []

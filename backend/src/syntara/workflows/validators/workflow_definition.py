@@ -79,6 +79,58 @@ def has_empty_tool_selection(workflow_definition: dict[str, Any]) -> bool:
     return False
 
 
+_LEGACY_AGENTIC_CREDENTIAL_WARNING_SUFFIX = (
+    " Task Agent nodes now require an LLM credential when saved; attach a credential on the next edit."
+)
+
+
+def _is_agentic_missing_credential_finding(finding: ValidationFinding) -> bool:
+    """Return whether a finding is the publish-time required credential_id violation."""
+    if finding.node_id is None:
+        return False
+    if finding.field_path == "parameters.credential_id":
+        return True
+    message = finding.message.lower()
+    return "credential_id" in message and "required" in message
+
+
+def downgrade_legacy_agentic_credential_errors_for_stored_publish(
+    result: ValidationResult,
+    workflow_definition: dict[str, Any],
+) -> ValidationResult:
+    """Downgrade missing Task Agent credential errors when republishing a stored version.
+
+    Versions saved before ``credential_id`` became required can be republished without
+    blocking; new save-and-publish paths still treat the finding as an error.
+    """
+    agentic_node_ids = {
+        node["id"]
+        for node in workflow_definition.get("nodes", [])
+        if isinstance(node, dict) and node.get("type") == NodeType.AGENTIC and isinstance(node.get("id"), str)
+    }
+    if not agentic_node_ids:
+        return result
+
+    adjusted: list[ValidationFinding] = []
+    for finding in result.findings:
+        if (
+            finding.severity == ValidationSeverity.error
+            and finding.node_id in agentic_node_ids
+            and _is_agentic_missing_credential_finding(finding)
+        ):
+            adjusted.append(
+                finding.model_copy(
+                    update={
+                        "severity": ValidationSeverity.warning,
+                        "message": finding.message + _LEGACY_AGENTIC_CREDENTIAL_WARNING_SUFFIX,
+                    }
+                )
+            )
+        else:
+            adjusted.append(finding)
+    return ValidationResult.from_findings(adjusted)
+
+
 def canonicalize_empty_tool_selections(workflow_definition: dict[str, Any]) -> None:
     """Rewrite agentic nodes stuck at SELECTED with no tools to the canonical NONE form.
 

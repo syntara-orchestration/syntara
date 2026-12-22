@@ -664,6 +664,25 @@ class TestCollectFindings:
         result = validator.collect_findings(_agentic_node_definition(parameters))
         _assert_agentic_credential_finding(result)
 
+    def test_stored_publish_downgrades_missing_agentic_credential_to_warning(
+        self, validator: WorkflowValidator
+    ) -> None:
+        definition = _agentic_node_definition({"prompt": "Summarize the workflow input."})
+        strict = validator.collect_findings(definition)
+        _assert_agentic_credential_finding(strict)
+
+        from syntara.workflows.validators.workflow_definition import (
+            downgrade_legacy_agentic_credential_errors_for_stored_publish,
+        )
+
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(strict, definition)
+        assert relaxed.error_count == 0
+        assert relaxed.warning_count >= 1
+        assert any(
+            f.severity == ValidationSeverity.warning and f.node_id == "n1" and "credential" in f.message.lower()
+            for f in relaxed.findings
+        )
+
     def test_agentic_node_with_llm_credential_passes_schema_validation(self, validator: WorkflowValidator) -> None:
         parameters = {
             "prompt": "Summarize the workflow input.",
