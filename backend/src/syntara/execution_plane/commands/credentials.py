@@ -76,7 +76,7 @@ class CredentialResolveClusterCommandHandler:
                 CommandResourceStateReason.CLUSTER_CREDENTIAL_STORAGE_UNAVAILABLE
             ) from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
-        document = {str(key): str(value) for key, value in resolved.items() if value is not None}
+        document = {str(key): string_value for key, value in resolved.items() if (string_value := str(value)) != ""}
         if not document:
             raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_CREDENTIAL_EMPTY)
         return document
@@ -217,7 +217,7 @@ class CredentialResolveWorkloadCommandHandler:
                 CommandResourceStateReason.PROJECT_CREDENTIAL_STORAGE_UNAVAILABLE
             ) from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
-        document = {str(key): str(value) for key, value in resolved.items() if value is not None}
+        document = {str(key): string_value for key, value in resolved.items() if (string_value := str(value)) != ""}
         if not document:
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_EMPTY)
         return document

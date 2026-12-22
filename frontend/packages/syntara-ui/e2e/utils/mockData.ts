@@ -83,7 +83,7 @@ export async function mockAuthProviders(app: Page, response: unknown): Promise<v
 }
 
 /**
- * Mocks GET /api/v1/users (the paginated user list used by AttachIdentityModal).
+ * Mocks the paginated user list used by access-management tests.
  * Uses a URL predicate because the query includes limit, cursor, and include_total params.
  */
 export async function mockUsersList(app: Page, response: unknown): Promise<void> {
