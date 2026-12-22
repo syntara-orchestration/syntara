@@ -24,6 +24,7 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.exceptions import ApplicationError
 
     from syntara.core.config.base import get_settings
+    from syntara.core.exceptions import SafeValueError
     from syntara.core.models.principal import service_principal_id
     from syntara.metrics.dependencies import get_metrics_recorder
     from syntara.metrics.types import MetricType
@@ -34,6 +35,7 @@ with workflow.unsafe.imports_passed_through():
     from syntara.workflows.models.execution import Execution, ExecutionStatus
     from syntara.workflows.models.workflow import Workflow
     from syntara.workflows.models.workflow_version import WorkflowVersion
+    from syntara.workflows.validators.workflow_definition import validate_reserved_activity_ids
 
     logger = structlog.stdlib.get_logger(__name__)
 
@@ -236,6 +238,14 @@ class ScheduledExecutionLauncher:
             wf_project_id = wf_workflow.project_id
             wf_version_id = wf_version.id
             workflow_def = wf_version.workflow_definition
+            try:
+                validate_reserved_activity_ids(workflow_def)
+            except SafeValueError as exc:
+                raise ApplicationError(
+                    str(exc),
+                    type="WorkflowDefinitionInvalid",
+                    non_retryable=True,
+                ) from exc
 
             author_name = await resolve_user_display_name(session, wf_workflow.created_by)
 
