@@ -205,7 +205,8 @@ describe('StandardStepHeader', () => {
     mockNodesConnectable.value = true
   })
 
-  it('shows View button without kebab in version view when canvas is read-only', () => {
+  it('shows View button without kebab in version view when canvas is read-only', async () => {
+    const user = userEvent.setup()
     mockNodesConnectable.value = false
     const onView = vi.fn()
     const menuActions = [
@@ -219,8 +220,11 @@ describe('StandardStepHeader', () => {
       </VersionViewContext.Provider>
     )
 
-    expect(screen.getByRole('button', { name: 'View Python Script' })).toBeInTheDocument()
+    const viewButton = screen.getByRole('button', { name: 'View Python Script' })
+    expect(viewButton).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
+    await user.click(viewButton)
+    expect(onView).toHaveBeenCalledTimes(1)
     mockNodesConnectable.value = true
   })
 
