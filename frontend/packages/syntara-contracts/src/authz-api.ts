@@ -198,7 +198,7 @@ export interface components {
       denied_scope?: string
       /**
        * Denied Project
-       * @description Project of the denying statement or missing grant
+       * @description Project of the denying statement, when the caller can read that project; empty when no deny fired or the caller cannot read the project
        * @default
        */
       denied_project?: string
