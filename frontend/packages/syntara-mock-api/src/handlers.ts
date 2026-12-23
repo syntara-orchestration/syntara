@@ -406,6 +406,19 @@ function canReadExecutionTarget(username: string): boolean {
   return username === 'admin' || username === 'demo' || username === 'auditor'
 }
 
+/** Matches can_i for the authoring permissions used by target options. */
+function canAuthorWorkflow(username: string): boolean {
+  if (!MOCK_CAN_I_LEGACY_USERNAMES.has(username)) {
+    const userRecord = users.find((user) => user.username === username)
+    if (userRecord) {
+      const granted = collectPolicyActionsForUserId(userRecord.id)
+      return granted.has('workflow:create') || granted.has('workflow:update')
+    }
+  }
+
+  return new Set(['admin', 'demo', 'padmin', 'puser', 'project-admin', 'project-user']).has(username)
+}
+
 const randomCharacters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const randomCharactersLowercase = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
@@ -791,6 +804,47 @@ export const handlers = [
     }
 
     return HttpResponse.json(paginate(filtered, cursor, limit, includeTotal))
+  }),
+
+  http.get('/api/execution_plane/v1/execution_target_options', ({ request }) => {
+    const username = getUsernameFromRequest(request)
+    if (!canAuthorWorkflow(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for workflow:create or workflow:update',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const url = new URL(request.url)
+    const allowedQueryParameters = new Set(['limit', 'cursor'])
+    if (Array.from(url.searchParams.keys()).some((key) => !allowedQueryParameters.has(key))) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/validation',
+          title: 'Unprocessable Entity',
+          detail: 'Target options only accept limit and cursor query parameters',
+          code: 'VALIDATION_ERROR',
+          retryable: false,
+        },
+        { status: 422 }
+      )
+    }
+
+    const cursor = url.searchParams.get('cursor')
+    const parsedLimit = Number.parseInt(url.searchParams.get('limit') ?? '100', 10)
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 100
+    const options = executionTargets
+      .filter((target) => target.enabled)
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map((target) => ({ id: target.id, name: target.name, is_default: target.is_default }))
+
+    return HttpResponse.json(paginate(options, cursor, limit, false))
   }),
 
   http.get('/api/execution_plane/v1/execution_targets/:target_id', ({ request, params }) => {

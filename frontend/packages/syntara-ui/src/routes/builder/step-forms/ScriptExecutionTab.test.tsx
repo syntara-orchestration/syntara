@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { AppRoute } from '../../../app/AppRoute'
+import { useCanI } from '../../../hooks/useCanI'
 import { useExecutionTargetPermissions } from '../../execution-plane/useExecutionTargetPermissions'
 import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
 
@@ -38,6 +39,10 @@ function expectRequiredTargetMissing(values: ActionFormValues) {
 
 vi.mock('./useAllEnabledExecutionTargets', () => ({
   useAllEnabledExecutionTargets: vi.fn(),
+}))
+
+vi.mock('../../../hooks/useCanI', () => ({
+  useCanI: vi.fn(),
 }))
 
 const allowedExecutionTargetPermissions = {
@@ -103,6 +108,7 @@ describe('ScriptExecutionTab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     queryClient.clear()
+    vi.mocked(useCanI).mockReturnValue({ allowed: true, isChecking: false, isError: false })
     vi.mocked(useExecutionTargetPermissions).mockReturnValue(allowedExecutionTargetPermissions)
     vi.mocked(useAllEnabledExecutionTargets).mockReturnValue({
       targets: [
@@ -201,49 +207,51 @@ describe('ScriptExecutionTab', () => {
     expect(refetch).toHaveBeenCalledOnce()
   })
 
-  it('disables Required target in the affinity menu without execution_target:read', async () => {
-    vi.mocked(useExecutionTargetPermissions).mockReturnValue({
-      ...allowedExecutionTargetPermissions,
-      canRead: false,
-      canCreate: false,
-      canUpdate: false,
-      canDelete: false,
-    })
+  it('disables Required target in the affinity menu without workflow authoring permissions', async () => {
+    vi.mocked(useCanI).mockImplementation(() => ({
+      allowed: false,
+      isChecking: false,
+      isError: false,
+    }))
     const user = userEvent.setup()
     renderTab()
 
     await user.click(screen.getByRole('button', { name: 'Affinity' }))
     const requiredOption = screen.getByRole('option', { name: /Required target/i })
     expect(requiredOption).toBeDisabled()
-    expect(requiredOption).toHaveTextContent(/execution_target:read/)
+    expect(requiredOption).toHaveTextContent(/workflow:create or workflow:update/)
     expect(useAllEnabledExecutionTargets).not.toHaveBeenCalled()
   })
 
-  it('disables the Affinity select while permissions are still loading', () => {
-    vi.mocked(useExecutionTargetPermissions).mockReturnValue({
-      ...allowedExecutionTargetPermissions,
-      canRead: false,
-      isLoading: true,
-    })
+  it('allows Required target when only workflow:update is available', async () => {
+    vi.mocked(useCanI).mockImplementation((action) => ({
+      allowed: action === 'update',
+      isChecking: false,
+      isError: false,
+    }))
+    const user = userEvent.setup()
+    renderTab()
+
+    await user.click(screen.getByRole('button', { name: 'Affinity' }))
+    await user.click(screen.getByRole('option', { name: /Required target/i }))
+
+    expect(screen.getByRole('button', { name: 'Execution target' })).toBeInTheDocument()
+  })
+
+  it('disables the Affinity select while workflow permissions are still loading', () => {
+    vi.mocked(useCanI).mockReturnValue({ allowed: false, isChecking: true, isError: false })
     renderTab()
 
     expect(screen.getByRole('button', { name: 'Affinity' })).toBeDisabled()
     expect(useAllEnabledExecutionTargets).not.toHaveBeenCalled()
   })
 
-  it('shows an access explanation and skips the list request when Required target is set without read', () => {
-    const readDeniedMessage = allowedExecutionTargetPermissions.tooltips.read
-    vi.mocked(useExecutionTargetPermissions).mockReturnValue({
-      ...allowedExecutionTargetPermissions,
-      canRead: false,
-      canCreate: false,
-      canUpdate: false,
-      canDelete: false,
-    })
+  it('shows an access explanation and skips the list request without workflow authoring permissions', () => {
+    vi.mocked(useCanI).mockReturnValue({ allowed: false, isChecking: false, isError: false })
     renderTab({ affinity: ScriptAffinityEnum.REQUIRED_TARGET })
 
     expect(screen.getByText('Cannot list execution targets')).toBeInTheDocument()
-    expect(screen.getByText(readDeniedMessage)).toBeInTheDocument()
+    expect(screen.getByText(/workflow:create or workflow:update/)).toBeInTheDocument()
     expect(useAllEnabledExecutionTargets).not.toHaveBeenCalled()
   })
 
@@ -322,13 +330,7 @@ describe('ScriptExecutionTab', () => {
     })
 
     it('has no violations for the access-denied alert', async () => {
-      vi.mocked(useExecutionTargetPermissions).mockReturnValue({
-        ...allowedExecutionTargetPermissions,
-        canRead: false,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-      })
+      vi.mocked(useCanI).mockReturnValue({ allowed: false, isChecking: false, isError: false })
       const { container } = renderTab({ affinity: ScriptAffinityEnum.REQUIRED_TARGET })
 
       expect(screen.getByText('Cannot list execution targets')).toBeInTheDocument()
@@ -354,14 +356,10 @@ describe('ScriptExecutionTab', () => {
     })
 
     it('has no violations while permissions are loading', async () => {
-      vi.mocked(useExecutionTargetPermissions).mockReturnValue({
-        ...allowedExecutionTargetPermissions,
-        canRead: false,
-        isLoading: true,
-      })
+      vi.mocked(useCanI).mockReturnValue({ allowed: false, isChecking: true, isError: false })
       const { container } = renderTab({ affinity: ScriptAffinityEnum.REQUIRED_TARGET })
 
-      expect(screen.getByLabelText('Checking execution target permissions')).toBeInTheDocument()
+      expect(screen.getByLabelText('Checking workflow permissions')).toBeInTheDocument()
       expect(await axe(container)).toHaveNoViolations()
     })
   })

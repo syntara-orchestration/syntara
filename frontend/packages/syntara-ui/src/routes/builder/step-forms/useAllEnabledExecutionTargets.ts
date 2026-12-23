@@ -4,15 +4,13 @@ import { useQuery } from '@tanstack/react-query'
 import { executionPlaneFetchClient } from '../../../client'
 import { fetchAllPages, MAX_PAGE_SIZE } from '../../../utils/fetchAllPages'
 
-export type ExecutionTargetRead = ExecutionPlaneAPI.components['schemas']['ExecutionTargetRead']
+export type ExecutionTargetOption = ExecutionPlaneAPI.components['schemas']['ExecutionTargetOption']
 
-async function fetchAllEnabledExecutionTargets(): Promise<ExecutionTargetRead[]> {
-  return fetchAllPages<ExecutionTargetRead>((cursor) =>
-    executionPlaneFetchClient.GET('/api/execution_plane/v1/execution_targets', {
+async function fetchAllEnabledExecutionTargets(): Promise<ExecutionTargetOption[]> {
+  return fetchAllPages<ExecutionTargetOption>((cursor) =>
+    executionPlaneFetchClient.GET('/api/execution_plane/v1/execution_target_options', {
       params: {
         query: {
-          sort: 'name',
-          enabled: 'true',
           limit: MAX_PAGE_SIZE,
           cursor,
         },

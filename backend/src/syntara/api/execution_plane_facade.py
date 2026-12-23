@@ -36,7 +36,7 @@ from fastapi import Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
 
 from syntara.audit.dispatcher import AuditEventDispatcher
-from syntara.authz.dependencies import PermissionChecker
+from syntara.authz.dependencies import AnyProjectPermissionChecker, PermissionChecker
 from syntara.core.models.base import BaseListParams
 from syntara.core.syntara_router import SyntaraRouter
 from syntara.execution_plane.audit.execution_target import (
@@ -81,6 +81,7 @@ _TARGET_RESPONSES: dict[int | str, dict[str, Any]] = {
     502: {"description": "Invalid Execution Plane response"},
     503: {"description": "Execution Plane unavailable"},
 }
+_EXECUTION_TARGET_OPTION_QUERY_KEYS = {"limit", "cursor"}
 
 
 _BRACKET_PATTERN = re.compile(r"^([a-z][a-z0-9_]*)\[([a-z]+)\]$")
@@ -100,6 +101,21 @@ class ExecutionTargetUsageRead(BaseModel):
     )
 
 
+class ExecutionTargetOption(BaseModel):
+    """Minimal target data needed to pin a workflow step to a target."""
+
+    id: UUID
+    name: str
+    is_default: bool
+
+
+class ExecutionTargetOptionsParams(BaseModel):
+    """Pagination controls for the workflow-author target option list."""
+
+    limit: int = Field(default=100, gt=0, le=100)
+    cursor: str | None = None
+
+
 def _target_change(after: object) -> object:
     def value(item: object) -> object:
         if isinstance(item, BaseModel):
@@ -107,6 +123,17 @@ def _target_change(after: object) -> object:
         return item
 
     return value(after)
+
+
+def _validate_execution_target_options_query(request: Request) -> None:
+    """Reject filters because this endpoint always returns enabled targets."""
+    invalid_keys = set(request.query_params.keys()) - _EXECUTION_TARGET_OPTION_QUERY_KEYS
+    if invalid_keys:
+        keys = ", ".join(sorted(invalid_keys))
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unsupported execution target option query parameter: {keys}",
+        )
 
 
 def _validate_query_params(
@@ -348,6 +375,53 @@ async def delete_execution_target(target_id: UUID) -> ExecutionTargetDeleteAccep
         await delete_target(client, target_id)
     AuditEventDispatcher.dispatch(ExecutionTargetDeletedEvent(target_id=target.id, target_name=target.name))
     return ExecutionTargetDeleteAccepted(id=target_id)
+
+
+@router.get(
+    "/execution_target_options",
+    operation_id="list_execution_target_options",
+    summary="List execution target options",
+    description=(
+        "Return only the fields needed to select an enabled execution target while authoring a workflow. "
+        "The endpoint is available to users with workflow:create or workflow:update in any project "
+        "because targets are global. "
+        "It does not accept filters and always sorts by name."
+    ),
+    dependencies=[Depends(AnyProjectPermissionChecker("workflow", "create", "update"))],
+    responses={
+        502: {"description": "Invalid Execution Plane response"},
+        503: {"description": "Execution Plane unavailable"},
+    },
+)
+async def list_execution_target_options(
+    request: Request,
+    params: Annotated[ExecutionTargetOptionsParams, Query()],
+) -> ResourcesResponse[ExecutionTargetOption]:
+    """Provide a minimal enabled-target list for workflow authors."""
+    _validate_execution_target_options_query(request)
+
+    async with _target_client() as client:
+        page = await client.list_execution_targets(
+            limit=params.limit,
+            cursor=params.cursor,
+            sort="name",
+            include_total=False,
+            filters={"enabled": "true"},
+        )
+        resources: list[ExecutionTargetOption] = []
+        for item in page["resources"]:
+            target = ExecutionTargetRead.model_validate(item)
+            if not target.enabled:
+                raise ExecutionPlaneInvalidResponseError
+            resources.append(
+                ExecutionTargetOption(
+                    id=target.id,
+                    name=target.name,
+                    is_default=target.is_default,
+                )
+            )
+    logger.info("Listed execution target options", count=len(resources))
+    return ResourcesResponse(resources=resources, next=page.get("next"))
 
 
 @router.get(

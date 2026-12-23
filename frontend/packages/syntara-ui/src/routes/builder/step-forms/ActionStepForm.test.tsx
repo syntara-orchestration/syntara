@@ -6,6 +6,7 @@ import { axe } from 'vitest-axe'
 
 import { credentialsClient } from '../../../client'
 import { SynForm } from '../../../components/forms/SynForm'
+import { useCanI } from '../../../hooks/useCanI'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { useAllProjects, useSelectableProjects } from '../../access/useAllProjects'
 import { useExecutionTargetPermissions } from '../../execution-plane/useExecutionTargetPermissions'
@@ -41,6 +42,10 @@ vi.mock('../../access/useAllProjects', () => ({
 
 vi.mock('../../execution-plane/useExecutionTargetPermissions', () => ({
   useExecutionTargetPermissions: vi.fn(),
+}))
+
+vi.mock('../../../hooks/useCanI', () => ({
+  useCanI: vi.fn(),
 }))
 
 vi.mock('./useAllEnabledExecutionTargets', () => ({
@@ -104,6 +109,7 @@ describe('ActionStepForm', () => {
     vi.mocked(useAllProjects).mockReturnValue({ projects: [], isLoading: false, error: null, refetch: vi.fn() })
     vi.mocked(useSelectableProjects).mockReturnValue({ projects: [], isLoading: false, error: null, refetch: vi.fn() })
     vi.mocked(useExecutionTargetPermissions).mockReturnValue(allowedExecutionTargetPermissions)
+    vi.mocked(useCanI).mockReturnValue({ allowed: true, isChecking: false, isError: false })
     vi.mocked(useAllEnabledExecutionTargets).mockReturnValue({
       targets: [],
       isLoading: false,

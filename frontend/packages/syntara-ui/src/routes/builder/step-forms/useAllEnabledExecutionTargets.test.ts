@@ -14,8 +14,8 @@ vi.mock('../../../client', () => ({
 }))
 
 const mockTargets = [
-  { id: 'target-2', name: 'worker-west-01', enabled: true },
-  { id: 'target-1', name: 'worker-central-01', enabled: true },
+  { id: 'target-2', name: 'worker-west-01', is_default: false },
+  { id: 'target-1', name: 'worker-central-01', is_default: true },
 ]
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -26,7 +26,7 @@ function setupMock(resources = mockTargets) {
     data: { resources, next: null },
     response: new Response(),
     error: undefined,
-  } as never)
+  })
 }
 
 describe('useAllEnabledExecutionTargets', () => {
@@ -35,7 +35,7 @@ describe('useAllEnabledExecutionTargets', () => {
     queryClient.clear()
   })
 
-  it('returns enabled execution targets and requests sort=name', async () => {
+  it('requests execution target options without client-side filters', async () => {
     setupMock()
     const { result } = renderHook(() => useAllEnabledExecutionTargets(), { wrapper })
 
@@ -44,12 +44,12 @@ describe('useAllEnabledExecutionTargets', () => {
     })
 
     expect(result.current.targets).toHaveLength(2)
-    expect(executionPlaneFetchClient.GET).toHaveBeenCalledWith('/api/execution_plane/v1/execution_targets', {
+    expect(executionPlaneFetchClient.GET).toHaveBeenCalledWith('/api/execution_plane/v1/execution_target_options', {
       params: {
-        query: expect.objectContaining({
-          sort: 'name',
-          enabled: 'true',
-        }) as Record<string, unknown>,
+        query: {
+          limit: 100,
+          cursor: undefined,
+        },
       },
     })
   })
