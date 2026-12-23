@@ -315,6 +315,45 @@ async def test_rename_project_role_updates_only_same_scope_assignments(
 
 
 @pytest.mark.asyncio
+async def test_rename_global_role_updates_only_global_assignments(
+    test_db_session: AsyncSession,
+    test_user: User,
+) -> None:
+    """Renaming a global role propagates only to global assignments."""
+    from syntara.authz.models.project import Project
+
+    project = Project(name="rename-global-scope-proj", labels={})
+    test_db_session.add(project)
+    await test_db_session.commit()
+    project_id = project.id
+
+    svc = RoleService(test_db_session, test_user)
+    global_role = await svc.create_role(name="shared-rename-global", policies=[_P_READ])
+    await svc.create_role(name="shared-rename-global", policies=["workflow:read:project"], project_id=project_id)
+
+    global_assign = RoleAssignment(principal_id=test_user.id, role_name="shared-rename-global", project_id=None)
+    project_assign = RoleAssignment(principal_id=test_user.id, role_name="shared-rename-global", project_id=project_id)
+    test_db_session.add_all([global_assign, project_assign])
+    await test_db_session.commit()
+    global_id, project_assignment_id = global_assign.id, project_assign.id
+
+    await svc.update_role(global_role.id, name="renamed-global-role")
+
+    test_db_session.expire_all()
+    renamed = (await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == global_id))).first()
+    assert renamed is not None
+    assert renamed.role_name == "renamed-global-role"
+    assert renamed.project_id is None
+
+    untouched = (
+        await test_db_session.exec(select(RoleAssignment).where(RoleAssignment.id == project_assignment_id))
+    ).first()
+    assert untouched is not None
+    assert untouched.role_name == "shared-rename-global"
+    assert untouched.project_id == project_id
+
+
+@pytest.mark.asyncio
 async def test_delete_builtin_role_rejected(test_db_session: AsyncSession, test_user: User) -> None:
     """Cannot delete a builtin role."""
     builtin = Role(name="builtin-del-role", is_builtin=True, labels={})

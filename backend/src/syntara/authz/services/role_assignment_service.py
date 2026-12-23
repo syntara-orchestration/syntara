@@ -627,10 +627,15 @@ class RoleAssignmentService:
         if project_id is not None:
             stmt = stmt.where(or_(Role.project_id == project_id, Role.project_id.is_(None)))  # type: ignore[union-attr, arg-type]
         result = await self.session.exec(stmt)
-        role = result.first()
-        if not role:
+        roles = result.all()
+        if not roles:
             msg = f"Role '{role_name}' not found"
             raise SafeValueError(msg)
+        # A role name is only unique within its scope: prefer the role that
+        # matches the assignment's own scope so validation is deterministic
+        # when a same-named role exists in another scope. A fallback from the
+        # wrong scope still reaches the checks below and is rejected there.
+        role = next((r for r in roles if r.project_id == project_id), roles[0])
         if project_id and role.scope != "project":
             msg = f"Role '{role_name}' is a system role and cannot be assigned to a project"
             raise SafeValueError(msg)
