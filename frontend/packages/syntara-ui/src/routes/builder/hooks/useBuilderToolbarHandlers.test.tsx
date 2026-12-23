@@ -1,4 +1,4 @@
-import { ActivityTypeEnum, type Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
 import { render, renderHook, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, type MockedFunction } from 'vitest'
 
@@ -6,6 +6,7 @@ import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { createTestRouter } from '../../../test/createTestRouter'
 import { expectStringContaining } from '../../../test/test-helpers'
+import type { BuilderAction } from '../builderReducer'
 import { parseImportedDefinition } from '../utils/parseImportedDefinition'
 
 import type { UseBuilderToolbarHandlersOptions } from './useBuilderToolbarHandlers'
@@ -22,6 +23,10 @@ vi.mock('../../../client', () => ({
 vi.mock('../step-forms/useMaxWaitDuration', () => ({
   DEFAULT_MAX_WAIT_SECONDS: 2_592_000,
   fetchMaxWaitDuration: () => Promise.resolve(2_592_000),
+}))
+
+vi.mock('./useWorkflowEngineDefaults', () => ({
+  useWorkflowEngineDefaults: () => ({ defaults: { continueOnFailure: false }, isLoading: false }),
 }))
 
 vi.mock('../../../stores/useWorkflowStore', () => ({
@@ -94,7 +99,8 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+      setValidationErrorCount: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
   })
 
   it('handleRunWorkflow does not call executeWorkflow when workflow is missing', async () => {
@@ -127,7 +133,8 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+      setValidationErrorCount: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(
@@ -168,7 +175,8 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+      setValidationErrorCount: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(
@@ -195,11 +203,13 @@ describe('useBuilderToolbarHandlers', () => {
     const showError = vi.fn()
     const dispatch = vi.fn()
     const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+    const setValidationErrorCount = vi.fn()
 
     // Mock dirty state with no edges
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: true,
       edges: [],
+      setValidationErrorCount,
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
@@ -215,6 +225,17 @@ describe('useBuilderToolbarHandlers', () => {
       title: 'Cannot run workflow',
       description: expectStringContaining('at least one connection'),
     })
+    const validationDispatch = dispatch.mock.calls
+      .map((call) => call[0] as BuilderAction)
+      .find((action) => action.type === 'SET_VALIDATION_ERRORS')
+    expect(validationDispatch?.type).toBe('SET_VALIDATION_ERRORS')
+    if (validationDispatch?.type !== 'SET_VALIDATION_ERRORS') {
+      throw new Error('expected SET_VALIDATION_ERRORS dispatch')
+    }
+    expect(validationDispatch.source).toBe('verify')
+    expect(validationDispatch.payload[0]?.message).toContain('at least one connection')
+    expect(validationDispatch.payload[0]?.severity).toBe('error')
+    expect(setValidationErrorCount).toHaveBeenCalledWith(1)
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
     // But execution should not happen
     expect(executeWorkflow).not.toHaveBeenCalled()
@@ -293,7 +314,7 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow, dispatch }))
@@ -320,7 +341,7 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow }))
@@ -502,7 +523,7 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow, dispatch }))
@@ -531,7 +552,7 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow }))
@@ -567,7 +588,7 @@ describe('useBuilderToolbarHandlers', () => {
           targetHandle: 'target',
         },
       ],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() => useBuilderToolbarHandlers(buildOptions({ executeWorkflow, dispatch })))
 
@@ -634,7 +655,7 @@ describe('useBuilderToolbarHandlers', () => {
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ executeWorkflow, showError, dispatch, currentWorkflow }))
@@ -670,7 +691,7 @@ describe('useBuilderToolbarHandlers', () => {
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
       useBuilderToolbarHandlers(buildOptions({ executeWorkflow, showError, dispatch, currentWorkflow }))
@@ -701,7 +722,7 @@ describe('useBuilderToolbarHandlers', () => {
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() => useBuilderToolbarHandlers(buildOptions({ executeWorkflow, currentWorkflow })))
 
@@ -724,13 +745,137 @@ describe('useBuilderToolbarHandlers', () => {
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: false,
       edges: [{ id: 'e1', source: 'trigger-1', target: 'wait-1', sourceHandle: 'source', targetHandle: 'target' }],
-    } as ReturnType<typeof useWorkflowStore.getState>)
+    } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() => useBuilderToolbarHandlers(buildOptions({ executeWorkflow, currentWorkflow })))
 
     await result.current.handleRunWorkflow()
 
     expect(executeWorkflow).toHaveBeenCalled()
+  })
+
+  describe('form definition validation on run', () => {
+    const triggerToTaskEdge = {
+      id: 'trigger-1-task-1',
+      source: 'trigger-1',
+      target: 'task-1',
+      sourceHandle: 'source',
+      targetHandle: 'target',
+    }
+
+    it('blocks run when form trigger form_definition is incomplete', async () => {
+      const executeWorkflow = vi.fn()
+      const showError = vi.fn()
+      const dispatch = vi.fn()
+      const setValidationErrorCount = vi.fn()
+      const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        edges: [triggerToTaskEdge],
+        setValidationErrorCount,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      const currentWorkflow = minimalWorkflow({
+        triggers: [
+          {
+            type: TriggerTypeEnum.FORM_TRIGGER,
+            id: 'trigger-1',
+            name: 'Intake',
+            parameters: { form_definition: { fields: [] } },
+          },
+        ],
+      })
+
+      const { result } = renderHook(() =>
+        useBuilderToolbarHandlers(
+          buildOptions({ executeWorkflow, showError, dispatch, handleSaveWorkflow, currentWorkflow })
+        )
+      )
+
+      await result.current.handleRunWorkflow(undefined, 'trigger-1')
+
+      expect(handleSaveWorkflow).toHaveBeenCalledWith({ blockOnWarnings: true })
+      expect(executeWorkflow).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith({
+        title: 'Cannot run workflow',
+        description: expectStringContaining('Intake'),
+      })
+      const validationDispatch = dispatch.mock.calls
+        .map((call) => call[0] as BuilderAction)
+        .find((action) => action.type === 'SET_VALIDATION_ERRORS')
+      expect(validationDispatch?.payload.some((finding) => finding.nodeId === 'trigger-1')).toBe(true)
+      expect(setValidationErrorCount).toHaveBeenCalledWith(1)
+      expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    })
+
+    it('blocks run when form step form_definition is incomplete', async () => {
+      const executeWorkflow = vi.fn()
+      const showError = vi.fn()
+      const dispatch = vi.fn()
+      const setValidationErrorCount = vi.fn()
+      const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        edges: [{ ...triggerToTaskEdge, target: 'form-1', id: 'trigger-1-form-1' }],
+        setValidationErrorCount,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      const currentWorkflow = minimalWorkflow({
+        workflow: {
+          activities: [
+            {
+              type: ActivityTypeEnum.FORM_PROMPT,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: { form_definition: { fields: [] } },
+            },
+          ] as Activity[],
+        },
+        triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
+      })
+
+      const { result } = renderHook(() =>
+        useBuilderToolbarHandlers(
+          buildOptions({ executeWorkflow, showError, dispatch, handleSaveWorkflow, currentWorkflow })
+        )
+      )
+
+      await result.current.handleRunWorkflow(undefined, 'trigger-1')
+
+      expect(executeWorkflow).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith({
+        title: 'Cannot run workflow',
+        description: expectStringContaining('Survey'),
+      })
+      const validationDispatch = dispatch.mock.calls
+        .map((call) => call[0] as BuilderAction)
+        .find((action) => action.type === 'SET_VALIDATION_ERRORS')
+      expect(validationDispatch?.payload.some((finding) => finding.nodeId === 'form-1')).toBe(true)
+      expect(setValidationErrorCount.mock.calls[0]?.[0]).toBeGreaterThan(0)
+    })
+
+    it('does not execute when pre-run save is blocked by validation warnings', async () => {
+      const executeWorkflow = vi.fn()
+      const dispatch = vi.fn()
+      const handleSaveWorkflow = vi.fn().mockResolvedValue(false)
+
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        edges: [triggerToTaskEdge],
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      const { result } = renderHook(() =>
+        useBuilderToolbarHandlers(buildOptions({ executeWorkflow, dispatch, handleSaveWorkflow }))
+      )
+
+      await result.current.handleRunWorkflow()
+
+      expect(handleSaveWorkflow).toHaveBeenCalledWith({ blockOnWarnings: true })
+      expect(executeWorkflow).not.toHaveBeenCalled()
+      expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    })
   })
 
   describe('pre-flight version conflict check', () => {

@@ -89,7 +89,7 @@ function StepEditorToolbar({
           <DocumentationButton href={docLink} />
         </FlexItem>
       ) : null}
-      {headerActions && !readOnly && <FlexItem>{headerActions}</FlexItem>}
+      {headerActions && !readOnly && <FlexItem data-testid="step-editor-header-actions">{headerActions}</FlexItem>}
       {showClose && (
         <>
           <FlexItem>
@@ -141,6 +141,7 @@ type StepEditorLayoutProps = {
   readOnly?: boolean
   mode?: 'add' | 'edit'
   panelHeadingText?: string
+  onRegisterResetView?: (resetView: (() => void) | null) => void
 }
 
 export function StepEditorLayout({
@@ -166,6 +167,7 @@ export function StepEditorLayout({
   readOnly,
   mode = 'edit',
   panelHeadingText,
+  onRegisterResetView,
 }: StepEditorLayoutProps) {
   const readOnlyReason = useStepFormReadOnlyReason(readOnly)
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
@@ -273,6 +275,7 @@ export function StepEditorLayout({
             onNavigateToStep={onNavigateToStep}
             onAddStep={onAddStep}
             workflowMetadata={workflowMetadata}
+            onRegisterResetView={onRegisterResetView}
           />
         </StackItem>
       </Stack>

@@ -197,48 +197,6 @@ const MOCK_CREDENTIAL_ID = 'cred-001'
 const MOCK_CREDENTIAL_DISABLED_ID = 'cred-003'
 const MOCK_SERVICE_ACCOUNT_ID = 'sa-001'
 // ---------------------------------------------------------------------------
-// Transfer Identity Wizard states
-// ---------------------------------------------------------------------------
-export const transferIdentityWizardPages: PageEntry[] = [
-  {
-    section: 'access-management/users',
-    name: 'transfer-identity-wizard-step1',
-    path: AppRoute.AccessManagement.TransferIdentity.replace(':userId', MOCK_USER_ID),
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: /Transfer identity to/i })).toBeVisible()
-      await expect(page.getByRole('heading', { level: 2, name: 'Select a user' })).toBeVisible()
-    },
-  },
-  {
-    section: 'access-management/users',
-    name: 'transfer-identity-wizard-step1-selected',
-    path: AppRoute.AccessManagement.TransferIdentity.replace(':userId', MOCK_USER_ID),
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 2, name: 'Select a user' })).toBeVisible()
-      await expect(page.locator('table tbody tr').first()).toBeVisible()
-    },
-    setup: async (page) => {
-      await page.locator('table tbody tr').first().click()
-      await expect(page.getByRole('radio', { checked: true })).toBeVisible()
-    },
-  },
-  {
-    section: 'access-management/users',
-    name: 'transfer-identity-wizard-step2-empty',
-    path: AppRoute.AccessManagement.TransferIdentity.replace(':userId', MOCK_USER_ID),
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 2, name: 'Select a user' })).toBeVisible()
-      await expect(page.locator('table tbody tr').first()).toBeVisible()
-    },
-    setup: async (page) => {
-      await page.locator('table tbody tr').first().click()
-      await page.getByRole('button', { name: 'Next', exact: true }).click()
-      await expect(page.getByRole('heading', { level: 2, name: 'Select an identity' })).toBeVisible()
-    },
-  },
-]
-
-// ---------------------------------------------------------------------------
 // OIDC Provider Wizard — additional section / step states
 // ---------------------------------------------------------------------------
 export const oidcProviderWizardPages: PageEntry[] = [
@@ -753,7 +711,10 @@ export const workflowDialogPages: CanvasPageEntry[] = [
       await expect(page.locator('table tbody tr').first()).toBeVisible()
     },
     setup: async (page) => {
-      await page.getByRole('button', { name: /Import workflow/i }).click()
+      await page
+        .getByTestId('page-header')
+        .getByRole('button', { name: /Import workflow/i })
+        .click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       await expect(dialog.getByRole('button', { name: /Import workflow/i })).toBeVisible()
@@ -968,8 +929,57 @@ export const integrationDialogPages: PageEntry[] = [
  */
 async function waitForApprovalPanel(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('heading', { name: 'Review Approval' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: 'Review approval' })).toBeVisible({ timeout: 15_000 })
 }
+
+const MOCK_FORM_PROMPT_EXECUTION_ID = 'exec-form-prompt-textarea-layout'
+const MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID = 'fp-exec-form-prompt-textarea-layout'
+
+async function waitForFormPromptRespondPanel(page: Page) {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Respond to prompt' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Summary and details fields for respond-panel layout.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Summary' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Details' })).toBeVisible()
+}
+
+export const formPromptInteractivePages: PageEntry[] = [
+  {
+    section: 'executions',
+    name: 'form-prompt-side-panel-textarea',
+    path: `${AppRoute.Executions.Execution.replace(':executionId', MOCK_FORM_PROMPT_EXECUTION_ID)}?form_prompt=${MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID}&history=closed`,
+    perceptual: true,
+    waitFor: waitForFormPromptRespondPanel,
+  },
+  {
+    section: 'executions',
+    name: 'form-prompt-side-panel-textarea-widened',
+    path: `${AppRoute.Executions.Execution.replace(':executionId', MOCK_FORM_PROMPT_EXECUTION_ID)}?form_prompt=${MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID}&history=closed`,
+    perceptual: true,
+    waitFor: waitForFormPromptRespondPanel,
+    setup: async (page) => {
+      await page.getByRole('textbox', { name: 'Details' }).evaluate((textarea) => {
+        const control = textarea.parentElement
+        if (!control) {
+          throw new Error('Expected textarea form-control wrapper')
+        }
+        control.style.width = '500px'
+      })
+    },
+  },
+  {
+    section: 'executions',
+    name: 'form-prompt-side-panel-textarea-validation',
+    path: `${AppRoute.Executions.Execution.replace(':executionId', MOCK_FORM_PROMPT_EXECUTION_ID)}?form_prompt=${MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID}&history=closed`,
+    perceptual: true,
+    waitFor: waitForFormPromptRespondPanel,
+    setup: async (page) => {
+      await expect(page.getByRole('button', { name: 'Submit response' })).toBeEnabled({ timeout: 10_000 })
+      await page.getByRole('button', { name: 'Submit response' }).click()
+      await expect(page.getByText('This field is required')).toBeVisible()
+    },
+  },
+]
 
 export const approvalInteractivePages: PageEntry[] = [
   {
@@ -1131,7 +1141,8 @@ export const statusVariantPages: PageEntry[] = [
     name: 'approvals-expanded-row',
     path: AppRoute.Approvals.Root,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
+      await expect(page.getByRole('tabpanel', { name: 'Approvals' })).toBeVisible()
       await expect(page.locator('table tbody tr').first()).toBeVisible()
     },
     setup: async (page) => {

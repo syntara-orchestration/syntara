@@ -11,7 +11,8 @@ metadata:
     pipelinesascode.tekton.dev/max-keep-runs: "3"
     pipelinesascode.tekton.dev/on-cel-expression: >-
       event == "pull_request" &&
-      (target_branch == "devel" || target_branch.startsWith("feature/") || target_branch.startsWith("feat/")) &&
+      (target_branch == "devel" || target_branch.startsWith("feature/") || target_branch.startsWith("feat/") ||
+      target_branch == "foundations") &&
       (files.all.exists(x, x.startsWith("backend/")) ||
       files.all.exists(x, x.startsWith("tools/")) ||
       ".tekton/automation-orchestrator-api-tests-devel-pull-request.yaml".pathChanged())

@@ -3,10 +3,12 @@ import {
   EdgeHandleEnum,
   type Activity,
   type BashScriptActivity,
+  type FormDefinition,
   type NodeSettings,
   type PythonScriptActivity,
 } from '@syntara/contracts'
 
+import { buildFormPromptActivityParameters } from '../routes/builder/utils/formPromptActivityParameters'
 import { buildScriptExecutionProfile, type ScriptAffinity } from '../routes/builder/utils/scriptExecutionProfile'
 import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../utils/parseJsonEnvironment'
@@ -16,6 +18,7 @@ import type { ActivityWithMetadata } from './workflowStoreTypes'
 export {
   createEdaTrigger,
   createEventTrigger,
+  createFormTrigger,
   createManualTrigger,
   createScheduledTrigger,
   createWebhookTrigger,
@@ -155,7 +158,27 @@ export type CreateAgenticActivityOptions = {
 }
 
 /**
+ * Canonical form of an agentic node's tool selection strategy.
+ *
+ * Mirrors the backend's save-time canonicalization: a `SELECTED` strategy with a
+ * missing or empty `tool_selections` list means "no tools" and is rewritten to
+ * `NONE`. The workflow JSON Schema rejects `SELECTED` without `tool_selections`,
+ * and `/workflows/validate` checks definitions exactly as sent — so the builder
+ * must never emit that shape, or verification and publish stay blocked. Only the
+ * exact string 'SELECTED' is rewritten; template expressions and other values
+ * pass through untouched, matching the backend rule.
+ */
+export function canonicalToolSelectionStrategy(strategy: unknown, selections: unknown): unknown {
+  if (strategy !== 'SELECTED') return strategy
+  const hasSelections = Array.isArray(selections) ? selections.length > 0 : Boolean(selections)
+  return hasSelections ? strategy : 'NONE'
+}
+
+/**
  * Create an agentic node (v2).
+ *
+ * The tool selection strategy is canonicalized: `SELECTED` without tool
+ * selections is stored as `NONE` (see `canonicalToolSelectionStrategy`).
  */
 export function createAgenticActivity(options: CreateAgenticActivityOptions): Activity {
   const {
@@ -177,8 +200,9 @@ export function createAgenticActivity(options: CreateAgenticActivityOptions): Ac
   if (llmModelId) config.llm_model_id = llmModelId
 
   if (toolSelectionStrategy !== undefined) {
-    config.tool_selection_strategy = toolSelectionStrategy
-    if (toolSelectionStrategy === 'SELECTED' && toolSelections?.length) {
+    const strategy = canonicalToolSelectionStrategy(toolSelectionStrategy, toolSelections)
+    config.tool_selection_strategy = strategy
+    if (strategy === 'SELECTED') {
       config.tool_selections = toolSelections
     }
   }
@@ -376,6 +400,34 @@ export function createApprovalActivity(options: CreateApprovalActivityOptions): 
       ...(approver_users !== undefined && approver_users.length > 0 && { approver_users }),
       ...(approver_groups !== undefined && approver_groups.length > 0 && { approver_groups }),
     },
+    ...(settings ? { settings } : {}),
+  }
+}
+
+export type CreateFormPromptActivityOptions = {
+  id: string
+  name: string
+  form_definition: FormDefinition
+  message?: string | null
+  responder_users?: string[]
+  responder_groups?: string[]
+  response_window?: number | null
+  fallback_decision?: 'submit' | 'fallback' | null
+  submit_label?: string | null
+  success_message?: string | null
+  settings?: Activity['settings']
+}
+
+/**
+ * Create a form_prompt (form step) node (v2).
+ */
+export function createFormPromptActivity(options: CreateFormPromptActivityOptions): Activity {
+  const { id, name, settings, ...parameterInput } = options
+  return {
+    id,
+    type: ActivityTypeEnum.FORM_PROMPT,
+    name,
+    parameters: buildFormPromptActivityParameters(parameterInput),
     ...(settings ? { settings } : {}),
   }
 }

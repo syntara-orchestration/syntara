@@ -135,7 +135,7 @@ const queryClient = new QueryClient({
   },
 })
 
-const workflowBuilderQolStorageKey = toFeatureFlagKey('workflow_builder_qol')
+const workflowBuilderImprovementsFlagStorageKey = toFeatureFlagKey('workflow_builder_qol')
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={queryClient}>
@@ -157,16 +157,6 @@ async function renderBuilder(props: BuilderContentProps) {
     expect(screen.getByPlaceholderText('Workflow name')).toBeInTheDocument()
   })
   return view
-}
-
-async function renderBuilderWithStoredFeatureFlag(storedValue: string | null, props: BuilderContentProps) {
-  if (storedValue === null) {
-    globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
-  } else {
-    globalThis.localStorage.setItem(workflowBuilderQolStorageKey, storedValue)
-  }
-
-  await renderBuilder(props)
 }
 
 async function clickKebabItem(name: RegExp | string) {
@@ -299,7 +289,7 @@ describe('BuilderContent', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
+    globalThis.localStorage.removeItem(workflowBuilderImprovementsFlagStorageKey)
     queryClient.clear()
     mockStepTypePermissions.canAuthor = true
     mockStepTypePermissions.blockedStepTypes = []
@@ -372,7 +362,7 @@ describe('BuilderContent', () => {
   })
 
   afterEach(() => {
-    globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
+    globalThis.localStorage.removeItem(workflowBuilderImprovementsFlagStorageKey)
     vi.restoreAllMocks()
   })
 
@@ -388,38 +378,6 @@ describe('BuilderContent', () => {
           extraParams: { workflow_id: 'workflow-1' },
         })
       )
-    })
-  })
-
-  describe('workflow builder feature flag proof of concept', () => {
-    it('does not render the proof of concept when the flag is missing', async () => {
-      await renderBuilderWithStoredFeatureFlag(null, {
-        workflow: mockWorkflow,
-        isNew: false,
-        workflowId: 'workflow-1',
-      })
-
-      expect(screen.queryByText('workflow_builder_qol is enabled (test proof of concept)')).not.toBeInTheDocument()
-    })
-
-    it('does not render the proof of concept when the flag has an invalid value', async () => {
-      await renderBuilderWithStoredFeatureFlag('yes', {
-        workflow: mockWorkflow,
-        isNew: false,
-        workflowId: 'workflow-1',
-      })
-
-      expect(screen.queryByText('workflow_builder_qol is enabled (test proof of concept)')).not.toBeInTheDocument()
-    })
-
-    it('renders the proof of concept when the flag is enabled', async () => {
-      await renderBuilderWithStoredFeatureFlag('true', {
-        workflow: mockWorkflow,
-        isNew: false,
-        workflowId: 'workflow-1',
-      })
-
-      expect(screen.getByText('workflow_builder_qol is enabled (test proof of concept)')).toBeInTheDocument()
     })
   })
 

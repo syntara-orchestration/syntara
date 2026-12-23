@@ -7,9 +7,13 @@ import pytest
 from syntara.core.exceptions import SafeValueError
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
+    ValidationResult,
     ValidationSeverity,
 )
-from syntara.workflows.validators.workflow_definition import WorkflowValidator, _best_branch_messages
+from syntara.workflows.validators.workflow_definition import (
+    WorkflowValidator,
+    _best_branch_messages,
+)
 
 
 @pytest.fixture
@@ -28,6 +32,20 @@ def _valid_definition() -> dict[str, Any]:
     }
 
 
+def _definition_with_node_id(node_id: str) -> dict[str, Any]:
+    definition = _valid_definition()
+    definition["nodes"][0]["id"] = node_id
+    definition["edges"][0]["to"] = node_id
+    return definition
+
+
+def _definition_with_trigger_id(trigger_id: str) -> dict[str, Any]:
+    definition = _valid_definition()
+    definition["triggers"][0]["id"] = trigger_id
+    definition["edges"][0]["from"] = trigger_id
+    return definition
+
+
 def _definition(schema_version: str, node_type: str) -> dict[str, Any]:
     return {
         "schema_version": schema_version,
@@ -43,6 +61,9 @@ class TestValidWorkflowDefinition:
 
     def test_valid_definition_passes(self, validator: WorkflowValidator) -> None:
         validator.validate_workflow_definition(_valid_definition())
+
+    def test_node_id_with_iteration_suffix_in_middle_passes(self, validator: WorkflowValidator) -> None:
+        validator.validate_workflow_definition(_definition_with_node_id("step_iter_2_action"))
 
     def test_v2_0_workflow_without_script_nodes_passes(self, validator: WorkflowValidator) -> None:
         validator.validate_workflow_definition(
@@ -106,6 +127,75 @@ class TestValidWorkflowDefinition:
             "edges": [],
         }
         validator.validate_workflow_definition(definition)
+
+
+class TestReservedActivityIds:
+    """Workflow IDs must not conflict with reserved Temporal activity IDs."""
+
+    @pytest.mark.parametrize("node_id", ["step_iter_2", "step_iter_1_iter_3"])
+    def test_collect_findings_reports_reserved_suffix(self, validator: WorkflowValidator, node_id: str) -> None:
+        result = validator.collect_findings(_definition_with_node_id(node_id))
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == node_id
+        assert finding.field_path == "id"
+        assert "reserved loop iteration suffix" in finding.message
+
+    def test_strict_validation_rejects_reserved_suffix(self, validator: WorkflowValidator) -> None:
+        definition = _definition_with_node_id("step_iter_2")
+
+        with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_trigger_id_with_reserved_suffix_is_reported_and_rejected(self, validator: WorkflowValidator) -> None:
+        trigger_id = "trigger_iter_2"
+        definition = _definition_with_trigger_id(trigger_id)
+
+        result = validator.collect_findings(definition)
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == trigger_id
+        assert finding.field_path == "id"
+
+        with pytest.raises(SafeValueError, match="reserved loop iteration suffix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_node_id_with_reserved_internal_prefix_is_reported_and_rejected(self, validator: WorkflowValidator) -> None:
+        node_id = "__internal__prepare"
+        definition = _definition_with_node_id(node_id)
+
+        result = validator.collect_findings(definition)
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.category == ValidationCategory.schema_violation
+        assert finding.severity == ValidationSeverity.error
+        assert finding.node_id == node_id
+        assert finding.field_path == "id"
+        assert "reserved internal activity prefix" in finding.message
+
+        with pytest.raises(SafeValueError, match="reserved internal activity prefix"):
+            validator.validate_workflow_definition(definition)
+
+    def test_trigger_id_with_reserved_internal_prefix_is_reported(self, validator: WorkflowValidator) -> None:
+        trigger_id = "__internal__trigger"
+        result = validator.collect_findings(_definition_with_trigger_id(trigger_id))
+
+        assert result.is_valid is False
+        assert result.error_count == 1
+        finding = result.findings[0]
+        assert finding.node_id == trigger_id
+        assert finding.field_path == "id"
+        assert "reserved internal activity prefix" in finding.message
 
 
 class TestMissingSchemaVersion:
@@ -627,6 +717,122 @@ class TestCollectFindings:
         messages = [f.message for f in result.findings if f.node_id == "n1"]
         assert "'parameters' is a required property" in messages
         assert "'code' is a required property" in messages
+
+    @staticmethod
+    def _schema_violations(result: ValidationResult, node_id: str) -> list[tuple[str, str | None]]:
+        """Return ``(message, field_path)`` for a node's schema findings, in report order."""
+        return [
+            (finding.message, finding.field_path)
+            for finding in result.findings
+            if finding.node_id == node_id and finding.category == ValidationCategory.schema_violation
+        ]
+
+    @pytest.mark.parametrize(
+        ("node_type", "expected"),
+        [
+            ("agentic", [("'prompt' is a required property", "parameters")]),
+            ("script_python", [("'code' is a required property", "parameters")]),
+            (
+                "http_request",
+                [
+                    ("'method' is a required property", "parameters"),
+                    ("'url' is a required property", "parameters"),
+                ],
+            ),
+            ("internal_activity", [("'activity' is a required property", "parameters")]),
+            ("form_prompt", [("Field required", "parameters.form_definition")]),
+        ],
+    )
+    def test_empty_parameters_reports_only_that_node_types_required_fields(
+        self,
+        validator: WorkflowValidator,
+        node_type: str,
+        expected: list[tuple[str, str | None]],
+    ) -> None:
+        """Each executor reports its own required parameters and nothing from sibling oneOf branches.
+
+        Exact equality is the point: it proves both that the real errors survive and
+        that no other executor's requirements leak onto the node.
+        """
+        definition: dict[str, Any] = {
+            "schema_version": "2.1.0",
+            "name": "test",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": node_type, "parameters": {}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert self._schema_violations(result, "n1") == expected
+
+    @pytest.mark.parametrize(
+        ("node_type", "valid_parameters", "expected"),
+        [
+            (
+                "script_python",
+                {"code": "pass"},
+                [("Additional properties are not allowed ('bogus', 'prompt' were unexpected)", "parameters")],
+            ),
+            (
+                "http_request",
+                {"method": "GET", "url": "https://example.com"},
+                [("Additional properties are not allowed ('bogus', 'prompt' were unexpected)", "parameters")],
+            ),
+            (
+                "form_prompt",
+                {"form_definition": {"fields": [{"value_name": "a", "type": "text", "label": "A"}]}},
+                [
+                    # The form prompt model pass reports each rejected key against its own path.
+                    ("Extra inputs are not permitted", "parameters.prompt"),
+                    ("Extra inputs are not permitted", "parameters.bogus"),
+                ],
+            ),
+        ],
+    )
+    def test_cross_type_parameter_keys_are_rejected_against_the_nodes_own_schema(
+        self,
+        validator: WorkflowValidator,
+        node_type: str,
+        valid_parameters: dict[str, Any],
+        expected: list[tuple[str, str | None]],
+    ) -> None:
+        """A leaked key from another step type is rejected, not treated as that type's schema.
+
+        ``prompt`` stands in for the original report: a form_prompt node carrying an
+        agentic/approval leftover must not be validated as an agentic node.
+        """
+        definition: dict[str, Any] = {
+            "schema_version": "2.1.0",
+            "name": "test",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": node_type,
+                    "name": "Step",
+                    "parameters": {**valid_parameters, "prompt": "leaked", "bogus": 1},
+                }
+            ],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert self._schema_violations(result, "n1") == expected
+
+    def test_unknown_node_type_surfaces_type_discriminator_messages(self, validator: WorkflowValidator) -> None:
+        """Invalid node types must not lose all type-const hints to the misleading-message filter."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "test",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": "not_a_real_executor", "name": "Bad"}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+        result = validator.collect_findings(definition)
+        messages = [f.message for f in result.findings if f.node_id == "n1"]
+        assert any(" was expected" in m for m in messages)
 
     def test_schema_version_finding(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {"schema_version": "1.0.0", "triggers": [], "nodes": [], "edges": []}

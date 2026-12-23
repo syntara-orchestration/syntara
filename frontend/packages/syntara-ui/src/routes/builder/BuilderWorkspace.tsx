@@ -1,4 +1,5 @@
 import { Flex, FlexItem, StackItem } from '@patternfly/react-core'
+import type { FormDefinition } from '@syntara/contracts'
 
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynPanelStack, SynPanelStackItem } from '../../components/layout/SynPanelStack'
@@ -30,11 +31,13 @@ export function BuilderWorkspace({
   workspace,
   versionPanel,
   autoSubmitRef,
+  onFormDefinitionCommitted,
 }: Pick<BuilderContentProps, 'workflow' | 'workflowId' | 'isNew'> & {
   session: Session
   workspace: ReturnType<typeof useBuilderWorkspace>
   versionPanel: VersionPanel
   autoSubmitRef: ReturnType<typeof useStepEditorAutoSubmitRef>
+  onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
 }) {
   const {
     builderPermissions,
@@ -203,6 +206,9 @@ export function BuilderWorkspace({
             workflowMetadata={workflowMetadata}
             onRunStep={selectedNode ? () => detachPromise(workspace.handleRunStep(selectedNode.id)) : undefined}
             readOnly={!builderPermissions.canEdit}
+            canEdit={builderPermissions.canEdit}
+            validationErrors={validationErrors}
+            onFormDefinitionCommitted={onFormDefinitionCommitted}
           />
         </StepEditorAutoSubmitContext.Provider>
       </Flex>

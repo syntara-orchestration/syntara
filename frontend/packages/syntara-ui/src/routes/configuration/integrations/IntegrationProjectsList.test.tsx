@@ -65,6 +65,7 @@ vi.mock('./useIntegrationModelsState', () => ({
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
@@ -72,6 +73,7 @@ vi.mock('@tanstack/react-router', async () => {
         {children}
       </a>
     ),
+    createLink: mockCreateLink,
     useNavigate: () => vi.fn(),
     useParams: vi.fn(() => ({ integrationId: 'int-1' })),
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {

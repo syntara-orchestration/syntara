@@ -2,6 +2,7 @@ import { Button, Content, Switch, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
@@ -78,6 +79,17 @@ function getRowActions(
   ]
 }
 
+/** Renders the owning-project cell: project link when the name is known, the raw ID when it is not, or Global. */
+function renderOwningProject(sa: ServiceAccountRead): ReactNode {
+  if (sa.project_id && sa.project_name) {
+    return <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
+  }
+  if (sa.project_id) {
+    return <Truncate content={sa.project_id} />
+  }
+  return 'Global'
+}
+
 function ServiceAccountRow({
   sa,
   onToggleStatus,
@@ -90,7 +102,7 @@ function ServiceAccountRow({
   onDelete: (sa: ServiceAccountRead) => void
 }>) {
   const permissions = useServiceAccountPermissions({
-    resourceProject: sa.project_id || sa.project_name || undefined,
+    resourceProject: sa.project_id,
   })
 
   return (
@@ -100,13 +112,7 @@ function ServiceAccountRow({
           <Truncate content={sa.name} />
         </SynLink>
       </Td>
-      <Td dataLabel="Owning project">
-        {sa.project_name ? (
-          <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
-        ) : (
-          sa.project_id
-        )}
-      </Td>
+      <Td dataLabel="Owning project">{renderOwningProject(sa)}</Td>
       <Td dataLabel="Created">
         <DateCell dateString={sa.created_at} />
       </Td>
@@ -120,7 +126,7 @@ function ServiceAccountRow({
           isChecked={sa.status === 'active'}
           // Gate with isDisabled (not a missing onChange) so useCanI's safe-false
           // window can't swallow clicks before permission resolves.
-          isDisabled={!permissions.canUpdate}
+          isDisabled={sa.status === 'active' ? !permissions.canDisable : !permissions.canEnable}
           onChange={() => onToggleStatus(sa)}
           aria-label={`Toggle ${sa.name} status`}
         />
@@ -153,6 +159,21 @@ function ServiceAccountTableBody({
       ))}
     </Tbody>
   )
+}
+
+function useDeleteServiceAccount(onSuccess: () => void, onSettled: () => void) {
+  const { mutate: deleteServiceAccount } = accessClient.useMutation('delete', '/service_accounts/{service_account_id}')
+
+  return useDeleteAction({
+    deleteFn: deleteServiceAccount,
+    buildParams: (sa: ServiceAccountRead) => ({
+      params: { path: { service_account_id: sa.id } },
+    }),
+    entityLabel: 'service account',
+    getItemName: (sa: ServiceAccountRead) => sa.name,
+    onSuccess,
+    onSettled,
+  })
 }
 
 export function ServiceAccountsTab() {
@@ -198,16 +219,7 @@ export function ServiceAccountsTab() {
   const editDialog = useDialogState<ServiceAccountRead>()
   const disableDialog = useDialogState<ServiceAccountRead>()
 
-  const { mutate: deleteServiceAccount } = accessClient.useMutation('delete', '/service_accounts/{service_account_id}')
-
-  const handleDelete = useDeleteAction({
-    deleteFn: deleteServiceAccount,
-    buildParams: (sa: ServiceAccountRead) => ({ params: { path: { service_account_id: sa.id } } }),
-    entityLabel: 'service account',
-    getItemName: (sa: ServiceAccountRead) => sa.name,
-    onSuccess: refetch,
-    onSettled: deleteDialog.close,
-  })
+  const handleDelete = useDeleteServiceAccount(refetch, deleteDialog.close)
 
   const handleMutationError = useMutationErrorHandler()
 

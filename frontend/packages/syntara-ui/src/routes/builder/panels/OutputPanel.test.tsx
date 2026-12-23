@@ -1,3 +1,4 @@
+import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -14,6 +15,10 @@ const testNodeId = 'test-node-1'
 
 function renderWithProviders(ui: ReactNode) {
   return render(<ColorSchemeProvider>{ui}</ColorSchemeProvider>)
+}
+
+async function expectCodeBlockToContain(content: string): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('code')).toHaveTextContent(content))
 }
 
 /**
@@ -122,11 +127,88 @@ describe('OutputPanel', () => {
     expect(screen.getByRole('button', { name: 'JSON' })).toBeInTheDocument()
   })
 
-  it('defaults to JSON view when output data exists', () => {
+  it('defaults to JSON view when output data exists', async () => {
     renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)
 
     expect(screen.getByRole('button', { name: 'JSON' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText(/"result": "success"/)).toBeInTheDocument()
+    await expectCodeBlockToContain('"result": "success"')
+  })
+
+  it('orders form prompt response_data from execution output', () => {
+    const nodeId = 'prompt-order'
+    vi.mocked(useWorkflowStore).mockReturnValue([
+      {
+        id: nodeId,
+        type: ActivityTypeEnum.FORM_PROMPT,
+        parameters: {
+          form_definition: {
+            fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+          },
+        },
+      },
+    ] as never)
+
+    renderWithProviders(
+      <OutputPanel
+        nodeId={nodeId}
+        outputData={{
+          status: 'submitted',
+          response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
+        }}
+      />
+    )
+
+    expect(screen.getByRole('code')).toHaveTextContent(/"deployment_name"[\s\S]*"environment"[\s\S]*"id"/)
+  })
+
+  it('orders a form trigger output when its panel uses the canvas ID', () => {
+    vi.mocked(useWorkflowStore).mockReturnValue([
+      {
+        id: 'form-trigger-id',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+        parameters: {
+          form_definition: {
+            fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+          },
+        },
+      },
+    ] as never)
+
+    renderWithProviders(
+      <OutputPanel
+        nodeId="trigger-0"
+        outputData={{ response_data: { id: '42', environment: 'stage', deployment_name: 'blue' } }}
+      />
+    )
+
+    expect(screen.getByRole('code')).toHaveTextContent(/"deployment_name"[\s\S]*"environment"[\s\S]*"id"/)
+  })
+
+  it('keeps pinned form output in the user-authored order', () => {
+    const nodeId = 'prompt-pinned-order'
+    vi.mocked(useWorkflowStore).mockReturnValue([
+      {
+        id: nodeId,
+        type: ActivityTypeEnum.FORM_PROMPT,
+        parameters: {
+          form_definition: {
+            fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+          },
+        },
+      },
+    ] as never)
+    mockGetOutputMock.mockReturnValue({
+      response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
+    })
+
+    renderWithProviders(
+      <OutputPanel
+        nodeId={nodeId}
+        outputData={{ response_data: { id: '42', environment: 'stage', deployment_name: 'blue' } }}
+      />
+    )
+
+    expect(screen.getByRole('code')).toHaveTextContent(/"id"[\s\S]*"environment"[\s\S]*"deployment_name"/)
   })
 
   it('does not show empty state when output data exists', () => {
@@ -164,7 +246,60 @@ describe('OutputPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Schema' }))
     await user.click(screen.getByRole('button', { name: 'JSON' }))
 
-    expect(screen.getByText(/"result": "success"/)).toBeInTheDocument()
+    await expectCodeBlockToContain('"result": "success"')
+  })
+
+  it('finds in output JSON without hiding other lines', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)
+
+    const findInput = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    await user.type(findInput, 'success')
+
+    expect(findInput).toHaveFocus()
+    expect(screen.getByText('success', { selector: 'mark' })).toBeInTheDocument()
+    expect(screen.getByText(/count/)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('1 match')
+
+    await user.clear(findInput)
+    await user.type(findInput, 'zzzz-missing')
+
+    expect(findInput).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('No matches')
+    expect(screen.getByText(/success/)).toBeInTheDocument()
+    expect(screen.getByText(/count/)).toBeInTheDocument()
+  })
+
+  it('uses view-specific match counts when switching views', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OutputPanel outputData={{ status: 'completed' }} nodeId={testNodeId} />)
+
+    const findInput = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    await user.type(findInput, '"')
+    expect(screen.getByRole('status')).toHaveTextContent('4 matches')
+
+    await user.click(screen.getByRole('button', { name: 'Schema' }))
+    expect(screen.getByRole('status')).toHaveTextContent('No matches')
+    expect(screen.getByRole('textbox', { name: 'Search output fields' })).toHaveValue('"')
+  })
+
+  it('keeps the output find query when switching schema and JSON views', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)
+
+    const findInput = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    await user.type(findInput, 'success')
+    await user.click(screen.getByRole('button', { name: 'Schema' }))
+
+    const schemaFind = screen.getByRole('textbox', { name: 'Search output fields' })
+    expect(schemaFind).toHaveValue('success')
+    expect(screen.getByText('success', { selector: 'mark' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'JSON' }))
+
+    const jsonFind = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    expect(jsonFind).toHaveValue('success')
+    expect(screen.getByText('success', { selector: 'mark' })).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {
@@ -254,14 +389,14 @@ describe('OutputPanel', () => {
       expect(screen.getByRole('button', { name: /unpin data/i })).toBeInTheDocument()
     })
 
-    it('shows mock output data in JSON view when pinned', () => {
+    it('shows mock output data in JSON view when pinned', async () => {
       const mockOutput = { mock: 'data', value: 42 }
       mockGetOutputMock.mockReturnValue(mockOutput)
 
       renderWithProviders(<OutputPanel nodeId={testNodeId} />)
 
-      expect(screen.getByText(/"mock": "data"/)).toBeInTheDocument()
-      expect(screen.getByText(/"value": 42/)).toBeInTheDocument()
+      await expectCodeBlockToContain('"mock": "data"')
+      await expectCodeBlockToContain('"value": 42')
     })
 
     it('calls unpinOutputMock when "Unpin data" is clicked', async () => {
@@ -276,15 +411,15 @@ describe('OutputPanel', () => {
       expect(mockUnpinOutputMock).toHaveBeenCalledWith(testNodeId)
     })
 
-    it('shows pinned mock data instead of last-run output data when mock is pinned', () => {
+    it('shows pinned mock data instead of last-run output data when mock is pinned', async () => {
       const mockOutput = { mock: 'data' }
       mockGetOutputMock.mockReturnValue(mockOutput)
 
       renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)
 
       // Pinned mock data should be authoritative, not the last real execution output
-      expect(screen.getByText(/"mock": "data"/)).toBeInTheDocument()
-      expect(screen.queryByText(/"result": "success"/)).not.toBeInTheDocument()
+      await expectCodeBlockToContain('"mock": "data"')
+      expect(screen.getByRole('code')).not.toHaveTextContent('"result": "success"')
     })
 
     it('pre-populates editor with existing mock data when setting mock again', async () => {
@@ -333,6 +468,49 @@ describe('OutputPanel', () => {
 
       // Editor should open with schema skeleton
       expect(screen.getByRole('button', { name: /pin data/i })).toBeInTheDocument()
+    })
+
+    it('seeds configured form fields into response_data of the mock editor skeleton', async () => {
+      const user = userEvent.setup()
+      const nodeId = 'prompt-1'
+      vi.mocked(useWorkflowStore).mockReturnValue([
+        {
+          id: nodeId,
+          type: 'form_prompt',
+          name: 'Ask',
+          parameters: {
+            form_definition: {
+              fields: [
+                { type: 'text', value_name: 'email', label: 'Email' },
+                { type: 'text', value_name: 'password', label: 'Password', display: 'masked', default: 'hunter2' },
+              ],
+            },
+          },
+        },
+      ] as never)
+
+      renderWithProviders(<OutputPanel nodeId={nodeId} />)
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+      const skeleton = JSON.parse((editor as HTMLTextAreaElement).value) as Record<string, unknown>
+      expect(skeleton.response_data).toStrictEqual({ email: '', password: '' })
+      expect(mockPinOutputMock).not.toHaveBeenCalled()
+    })
+
+    it('keeps the generic response_data placeholder when the form definition is invalid', async () => {
+      const user = userEvent.setup()
+      const nodeId = 'prompt-1'
+      vi.mocked(useWorkflowStore).mockReturnValue([
+        { id: nodeId, type: 'form_prompt', name: 'Ask', parameters: { form_definition: { fields: [] } } },
+      ] as never)
+
+      renderWithProviders(<OutputPanel nodeId={nodeId} />)
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+      const skeleton = JSON.parse((editor as HTMLTextAreaElement).value) as Record<string, unknown>
+      expect(skeleton.response_data).toBe('')
     })
 
     it('uses empty object skeleton when no outputData and no schema', async () => {
@@ -509,7 +687,7 @@ describe('OutputPanel', () => {
 
       // Back to JSON
       await user.click(screen.getByRole('button', { name: 'JSON' }))
-      expect(screen.getByText(/"result": "success"/)).toBeInTheDocument()
+      await expectCodeBlockToContain('"result": "success"')
     })
 
     // Note: Line 115 (the exhaustive default case) cannot be covered without breaking TypeScript's
@@ -562,7 +740,7 @@ describe('OutputPanel', () => {
       renderWithProviders(<OutputPanel nodeId={testNodeId} />)
 
       // Should show first mock
-      expect(screen.getByText(/"version": 1/)).toBeInTheDocument()
+      await expectCodeBlockToContain('"version": 1')
 
       // Open editor
       await user.click(screen.getByRole('button', { name: /set mock data/i }))
@@ -605,7 +783,7 @@ describe('OutputPanel', () => {
       expect(editorAfterReopen).toHaveDisplayValue(/^\{/)
     })
 
-    it('Mock data displays instead of empty state when no real output', () => {
+    it('Mock data displays instead of empty state when no real output', async () => {
       const mockOutput = { mock: 'data', count: 42 }
       mockGetOutputMock.mockReturnValue(mockOutput)
 
@@ -615,8 +793,8 @@ describe('OutputPanel', () => {
       expect(screen.queryByText('No output data')).not.toBeInTheDocument()
 
       // Should show mock data in JSON view
-      expect(screen.getByText(/"mock": "data"/)).toBeInTheDocument()
-      expect(screen.getByText(/"count": 42/)).toBeInTheDocument()
+      await expectCodeBlockToContain('"mock": "data"')
+      await expectCodeBlockToContain('"count": 42')
     })
   })
 })

@@ -15,9 +15,16 @@ import { DEFAULT_MAX_WAIT_SECONDS, fetchMaxWaitDuration } from '../step-forms/us
 import type { EdgeConnection } from '../types/edge'
 import { hasTriggerId } from '../utils/hasTriggerId'
 import type { parseImportedDefinition } from '../utils/parseImportedDefinition'
+import {
+  countBlockingValidationErrors,
+  mapUtilsValidationErrorsToBanner,
+} from '../utils/validation/mapFrontendValidationErrorsToBanner'
 import { validateMinimumWorkflow } from '../utils/validation/rules/validateMinimumWorkflow'
+import type { ValidationError as UtilsValidationError } from '../utils/validation/types'
 import { validateWorkflow } from '../utils/validation/validateWorkflow'
 import type { ConflictInfo } from '../VersionConflictDialog'
+
+import { useWorkflowEngineDefaults } from './useWorkflowEngineDefaults'
 
 type ShowAlert = (options: AlertMessage) => void
 
@@ -135,19 +142,35 @@ async function getSavedRunError({
   return SAVED_VERSION_CHECK_FAILED
 }
 
-async function getWorkflowRunValidationError({ workflow, edges }: WorkflowRunState): Promise<string | null> {
+async function getWorkflowRunValidationError(
+  { workflow, edges }: WorkflowRunState,
+  dispatch: Dispatch<BuilderAction>,
+  continueOnFailure = false
+): Promise<string | null> {
   const activities = workflow.workflow.activities
   const triggers = workflow.triggers
   const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
   if (minimumValidation.length > 0) {
+    applyRunValidationFailures(dispatch, minimumValidation)
     return minimumValidation.map((error) => error.message).join('\n• ')
   }
-  const validationResult = validateWorkflow(activities, edges, { triggers })
+  const validationResult = validateWorkflow(activities, edges, {
+    triggers,
+    systemContinueOnFailure: continueOnFailure,
+  })
   if (!validationResult.valid) {
+    applyRunValidationFailures(dispatch, validationResult.errors)
     return `Workflow validation failed:\n• ${validationResult.errors.map((error) => error.message).join('\n• ')}`
   }
   const waitErrors = await validateWaitNodeDurations(activities)
   return waitErrors.length > 0 ? waitErrors.join('\n• ') : null
+}
+
+function applyRunValidationFailures(dispatch: Dispatch<BuilderAction>, errors: UtilsValidationError[]): void {
+  const bannerErrors = mapUtilsValidationErrorsToBanner(errors, { activityIdFallback: true })
+  if (bannerErrors.length === 0) return
+  dispatch({ type: 'SET_VALIDATION_ERRORS', payload: bannerErrors, source: 'verify' })
+  useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(bannerErrors))
 }
 
 type ExecuteWorkflowMutate = (
@@ -222,6 +245,8 @@ export function useBuilderToolbarHandlers({
   canRun = true,
   canDelete = true,
 }: UseBuilderToolbarHandlersOptions) {
+  const { defaults } = useWorkflowEngineDefaults()
+
   const handleRunWorkflow = useCallback(
     async (
       inputData?: Record<string, unknown>,
@@ -259,7 +284,11 @@ export function useBuilderToolbarHandlers({
         return
       }
 
-      const validationError = await getWorkflowRunValidationError(runState)
+      const validationError = await getWorkflowRunValidationError(
+        runState,
+        dispatch,
+        defaults?.continueOnFailure ?? false
+      )
       if (validationError) {
         showError({ title: 'Cannot run workflow', description: validationError })
         dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
@@ -324,6 +353,7 @@ export function useBuilderToolbarHandlers({
       savedVersion,
       refreshSavedWorkflow,
       canRun,
+      defaults?.continueOnFailure,
     ]
   )
 

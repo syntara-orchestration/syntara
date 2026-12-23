@@ -155,7 +155,7 @@ test.describe('Switch Step — UI-15', () => {
         )
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         const saveRequest = await saveRequestPromise
 
         await expect(app.getByText('Route by status')).toBeVisible()
@@ -188,7 +188,7 @@ test.describe('Switch Step — UI-15', () => {
         )
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         const saveRequest = await saveRequestPromise
 
         const payload = getWorkflowPayload(saveRequest)
@@ -219,7 +219,7 @@ test.describe('Switch Step — UI-15', () => {
         )
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         const saveRequest = await saveRequestPromise
 
         const payload = getWorkflowPayload(saveRequest)
@@ -251,7 +251,7 @@ test.describe('Switch Step — UI-15', () => {
         )
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         const saveRequest = await saveRequestPromise
 
         const payload = getWorkflowPayload(saveRequest)
@@ -370,7 +370,7 @@ test.describe('Switch Step — UI-15', () => {
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/)
 
         // Reload the workflow in the builder
@@ -404,7 +404,7 @@ test.describe('Switch Step — UI-15', () => {
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/)
 
         await openWorkflowInBuilder(app, wfName)
@@ -415,7 +415,7 @@ test.describe('Switch Step — UI-15', () => {
         const saveRequestPromise = app.waitForRequest(
           (req) => req.url().includes('/workflows') && req.method() === 'PATCH'
         )
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         const saveRequest = await saveRequestPromise
 
         const payload = getWorkflowPayload(saveRequest)
@@ -448,7 +448,7 @@ test.describe('Switch Step — UI-15', () => {
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/)
 
         // Node appears on the React Flow canvas
@@ -472,7 +472,7 @@ test.describe('Switch Step — UI-15', () => {
 
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
-        await app.getByRole('button', { name: 'Save workflow' }).click()
+        await app.getByRole('button', { name: 'Save', exact: true }).click()
         await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/)
 
         // Open the step editor via the canvas Edit control

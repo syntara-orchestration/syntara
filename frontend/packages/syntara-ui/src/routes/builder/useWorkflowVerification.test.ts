@@ -35,7 +35,8 @@ vi.mock('../../utils/apiErrors', () => ({
   getErrorMessage: (err: unknown) => (err instanceof Error ? err.message : 'Unknown error'),
 }))
 
-const mockValidateWorkflow = vi.fn<() => { errors: Array<{ message: string; nodeId?: string; severity?: string }> }>()
+const mockValidateWorkflow =
+  vi.fn<() => { errors: Array<{ message: string; nodeId?: string; severity?: string; rule?: string }> }>()
 const mockValidateMinimum = vi.fn<() => Array<{ message: string; nodeId?: string; severity?: string }>>()
 
 vi.mock('./utils/validation/validateWorkflow', () => ({
@@ -44,6 +45,10 @@ vi.mock('./utils/validation/validateWorkflow', () => ({
 
 vi.mock('./utils/validation/rules/validateMinimumWorkflow', () => ({
   validateMinimumWorkflow: () => mockValidateMinimum(),
+}))
+
+vi.mock('./hooks/useWorkflowEngineDefaults', () => ({
+  useWorkflowEngineDefaults: () => ({ defaults: { continueOnFailure: false }, isLoading: false }),
 }))
 
 vi.mock('./utils/workflowDefinitionBuilder', () => ({
@@ -61,8 +66,8 @@ beforeEach(() => {
 })
 
 describe('useWorkflowVerification', () => {
-  function renderVerificationHook() {
-    return renderHook(() => useWorkflowVerification({ dispatch: mockDispatch }))
+  function renderVerificationHook(options?: { beforeVerify?: () => Promise<boolean> }) {
+    return renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, beforeVerify: options?.beforeVerify }))
   }
 
   const workflowState = {
@@ -76,7 +81,6 @@ describe('useWorkflowVerification', () => {
     },
     edges: [{ id: 'e1', source: 't1', target: 'n1', sourceHandle: 'source', targetHandle: 'target' }],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('closes kebab when no current workflow', () => {
@@ -86,6 +90,39 @@ describe('useWorkflowVerification', () => {
 
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_KEBAB_OPEN', payload: false })
     expect(mockPost).not.toHaveBeenCalled()
+  })
+
+  it('skips verification when beforeVerify returns false', async () => {
+    const beforeVerify = vi.fn().mockResolvedValue(false)
+    mockGetState.mockReturnValue(workflowState)
+    const { result } = renderVerificationHook({ beforeVerify })
+
+    act(() => result.current.handleVerify())
+
+    await waitFor(() => {
+      expect(beforeVerify).toHaveBeenCalledOnce()
+    })
+    expect(mockPost).not.toHaveBeenCalled()
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_KEBAB_OPEN', payload: false })
+  })
+
+  it('runs verification after beforeVerify returns true', async () => {
+    const beforeVerify = vi.fn().mockResolvedValue(true)
+    mockGetState.mockReturnValue(workflowState)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockPost.mockResolvedValue({
+      data: { is_valid: true, findings: [] },
+      error: undefined,
+      response: { ok: true },
+    })
+    const { result } = renderVerificationHook({ beforeVerify })
+
+    act(() => result.current.handleVerify())
+
+    await waitFor(() => {
+      expect(beforeVerify).toHaveBeenCalledOnce()
+      expect(mockPost).toHaveBeenCalled()
+    })
   })
 
   it('clears stale validation errors before starting verification', async () => {
@@ -262,7 +299,6 @@ describe('useWorkflowVerification', () => {
       },
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
     })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockPost.mockResolvedValue({
@@ -287,12 +323,11 @@ describe('useWorkflowVerification', () => {
     })
   })
 
-  it('passes nodePositions when _positionsUserModified is true', async () => {
+  it('passes nodePositions to the workflow definition', async () => {
     const positions = { 'node-1': { x: 100, y: 200 } }
     mockGetState.mockReturnValue({
       ...workflowState,
       nodePositions: positions,
-      _positionsUserModified: true,
     })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockPost.mockResolvedValue({
@@ -463,7 +498,7 @@ describe('useWorkflowVerification', () => {
     })
   })
 
-  it('includes trigger nodeName on frontend validation errors', async () => {
+  it('maps frontend canvas errors with nodeName and fieldPath for banner display', async () => {
     mockGetState.mockReturnValue({
       ...workflowState,
       currentWorkflow: {
@@ -473,7 +508,14 @@ describe('useWorkflowVerification', () => {
     })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockValidateWorkflow.mockReturnValue({
-      errors: [{ message: 'Webhook path required', nodeId: 'snow_trigger', severity: 'error' }],
+      errors: [
+        {
+          rule: 'webhook-path',
+          message: 'Webhook path required',
+          nodeId: 'snow_trigger',
+          severity: 'error',
+        },
+      ],
     })
     mockPost.mockResolvedValue({
       data: { is_valid: true, findings: [] },
@@ -494,6 +536,8 @@ describe('useWorkflowVerification', () => {
             nodeId: 'snow_trigger',
             nodeName: 'Webhook Trigger',
             severity: 'error',
+            fieldPath: null,
+            rule: 'webhook-path',
           },
         ],
       })
@@ -690,7 +734,6 @@ describe('silent mode', () => {
     },
     edges: [],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('does not show error toast in silent mode when backend returns error without validation_result', async () => {
@@ -762,7 +805,6 @@ describe('frontend and backend error merging', () => {
     },
     edges: [{ id: 'e1', source: 't1', target: 'n1' }],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('merges frontend errors with backend errors', async () => {
@@ -846,6 +888,75 @@ describe('frontend and backend error merging', () => {
       )
       expect(setCall).toBeDefined()
       expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+    })
+  })
+
+  it('handleVerifySilent records form step findings for the Run gate', async () => {
+    mockGetState.mockReturnValue(workflowState)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockValidateWorkflow.mockReturnValue({
+      errors: [
+        {
+          message: 'Form "Survey": Value name is required',
+          nodeId: 'form-1',
+          severity: 'error',
+          rule: 'form-prompt-form-definition',
+        },
+      ],
+    })
+    mockPost.mockResolvedValue({
+      data: { is_valid: true, findings: [] },
+      error: undefined,
+      response: { ok: true },
+    })
+
+    const { result } = renderVerificationHook()
+
+    act(() => result.current.handleVerifySilent())
+
+    await waitFor(() => {
+      expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+      const setCall = mockDispatch.mock.calls.find(
+        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+      )
+      expect(setCall).toBeDefined()
+      const payload = (setCall![0] as { payload: Array<{ message: string; nodeId: string | null }> }).payload
+      expect(payload[0]?.nodeId).toBe('form-1')
+      expect(payload[0]?.message).toContain('Survey')
+      expect(mockShowSuccess).not.toHaveBeenCalled()
+    })
+  })
+
+  it('handleVerifySilent records form trigger findings for the Run gate', async () => {
+    mockGetState.mockReturnValue(workflowState)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockValidateWorkflow.mockReturnValue({
+      errors: [
+        {
+          message: 'Form trigger "Intake": At least one form field is required',
+          nodeId: 'trigger-1',
+          severity: 'error',
+          rule: 'form-trigger-form-definition',
+        },
+      ],
+    })
+    mockPost.mockResolvedValue({
+      data: { is_valid: true, findings: [] },
+      error: undefined,
+      response: { ok: true },
+    })
+
+    const { result } = renderVerificationHook()
+
+    act(() => result.current.handleVerifySilent())
+
+    await waitFor(() => {
+      expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+      const setCall = mockDispatch.mock.calls.find(
+        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+      )
+      const payload = (setCall![0] as { payload: Array<{ nodeId: string | null }> }).payload
+      expect(payload[0]?.nodeId).toBe('trigger-1')
     })
   })
 })
@@ -1002,7 +1113,6 @@ describe('verification of incomplete nodes', () => {
       { id: 'e2', source: 'script-1', target: 'script-2' },
     ],
     nodePositions: {},
-    _positionsUserModified: false,
   }
 
   it('dispatches per-node errors for multiple incomplete nodes', async () => {

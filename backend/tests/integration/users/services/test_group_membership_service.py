@@ -11,6 +11,7 @@ Tests cover:
 - Error conditions (not found, duplicate)
 """
 
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -30,10 +31,12 @@ from syntara.authz.resolver import AUTHENTICATED_GROUP_NAME
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User, UserIdentity
 from syntara.core.models.group import Group, user_groups, user_idp_groups
-from syntara.identity_providers.models.identity_provider import IdentityProvider
+from syntara.identity_providers.models.identity_provider import IdentityProvider, IdentityProviderUpdate
 from syntara.identity_providers.models.identity_provider_configuration import OIDCConfiguration
 from syntara.identity_providers.models.idp_group_mapping import IdpGroupMappingEntry
+from syntara.identity_providers.services.identity_provider_service import IdentityProviderService
 from syntara.users.services.group_service import GroupsService
+from syntara.users.services.user_identity_service import UserIdentityService
 
 TEST_PASSWORD = "securepassword123"  # noqa: S105
 
@@ -620,7 +623,7 @@ async def test_list_members_idp_source(test_db_session: AsyncSession, test_user:
     await service.add_member(group.id, member.id)
 
     # Simulate IdP tracking entry
-    await test_db_session.exec(
+    await test_db_session.execute(
         user_idp_groups.insert().values(
             user_id=member.id,
             identity_provider_id=provider.id,
@@ -660,7 +663,7 @@ async def test_list_user_groups_idp_source(test_db_session: AsyncSession, test_u
 
     await service.add_member(group.id, member.id)
 
-    await test_db_session.exec(
+    await test_db_session.execute(
         user_idp_groups.insert().values(
             user_id=member.id,
             identity_provider_id=provider.id,
@@ -730,8 +733,8 @@ async def _create_mapping_entry(
 
 async def _get_user_group_ids(session: AsyncSession, user_id: UUID) -> set[UUID]:
     """Get all group IDs a user belongs to."""
-    result = await session.exec(select(user_groups.c.group_id).where(user_groups.c.user_id == user_id))
-    return set(result.all())
+    result = await session.execute(select(user_groups.c.group_id).where(user_groups.c.user_id == user_id))
+    return set(result.scalars().all())
 
 
 async def _get_user_idp_group_ids(
@@ -740,13 +743,13 @@ async def _get_user_idp_group_ids(
     provider_id: UUID,
 ) -> set[UUID]:
     """Get group IDs tracked by a specific provider for a user."""
-    result = await session.exec(
+    result = await session.execute(
         select(user_idp_groups.c.group_id).where(
             user_idp_groups.c.user_id == user_id,
             user_idp_groups.c.identity_provider_id == provider_id,
         )
     )
-    return set(result.all())
+    return set(result.scalars().all())
 
 
 @pytest.mark.asyncio
@@ -834,6 +837,123 @@ async def test_sync_idp_groups_removes_stale_memberships(test_db_session: AsyncS
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stale_provider_state", ["disabled", "unlinked"])
+async def test_sync_ignores_stale_group_grants_from_inactive_providers(
+    test_db_session: AsyncSession,
+    test_user: User,
+    stale_provider_state: str,
+) -> None:
+    """Stale tracking from a disabled or unlinked provider must not retain a group."""
+    suffix = uuid4().hex[:8]
+    active_provider = await _create_identity_provider(test_db_session, f"active-{suffix}", test_user)
+    stale_provider = await _create_identity_provider(test_db_session, f"stale-{suffix}", test_user)
+    member = await _create_test_user(test_db_session, f"inactive-src-{suffix}", f"inactive-{suffix}@example.com")
+    active_identity = await _create_user_identity(test_db_session, member, active_provider)
+    stale_identity = await _create_user_identity(test_db_session, member, stale_provider)
+    old_group = await _create_test_group(test_db_session, f"inactive-old-{suffix}", test_user)
+    new_group = await _create_test_group(test_db_session, f"inactive-new-{suffix}", test_user)
+    await _create_mapping_entry(test_db_session, active_provider.id, "new-role", new_group.id)
+
+    config = OIDCConfiguration(
+        provider_type="oidc",
+        issuer_url=active_provider.configuration.issuer_url,
+        client_id="c",
+        client_secret="s",  # noqa: S106
+        redirect_uri="http://localhost/cb",
+        group_jmespath_expression="groups[*]",
+    )
+
+    await test_db_session.execute(user_groups.insert().values(user_id=member.id, group_id=old_group.id))
+    await test_db_session.execute(
+        user_idp_groups.insert().values(
+            user_id=member.id,
+            identity_provider_id=stale_provider.id,
+            group_id=old_group.id,
+        )
+    )
+    await test_db_session.commit()
+
+    if stale_provider_state == "disabled":
+        stale_provider.enabled = False
+        test_db_session.add(stale_provider)
+    else:
+        await test_db_session.delete(stale_identity)
+    await test_db_session.commit()
+
+    await sync_idp_groups(test_db_session, member, active_identity, {"groups": ["new-role"]}, config)
+    await test_db_session.commit()
+
+    assert await _get_user_group_ids(test_db_session, member.id) == {new_group.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, active_provider.id) == {new_group.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, stale_provider.id) == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lifecycle_action", ["detach", "attach", "disable"])
+async def test_provider_lifecycle_revokes_its_exclusive_group_grants(
+    test_db_session: AsyncSession,
+    test_user: User,
+    lifecycle_action: str,
+) -> None:
+    """Detach, move, or disable a provider without removing another provider's shared grant."""
+    suffix = uuid4().hex[:8]
+    provider_a = await _create_identity_provider(test_db_session, f"lifecycle-a-{suffix}", test_user)
+    provider_b = await _create_identity_provider(test_db_session, f"lifecycle-b-{suffix}", test_user)
+    member = await _create_test_user(test_db_session, f"lifecycle-user-{suffix}", f"lifecycle-{suffix}@example.com")
+    target = await _create_test_user(test_db_session, f"lifecycle-target-{suffix}", f"target-{suffix}@example.com")
+    identity_a = await _create_user_identity(test_db_session, member, provider_a)
+    identity_b = await _create_user_identity(test_db_session, member, provider_b)
+    a_only_group = await _create_test_group(test_db_session, f"lifecycle-a-only-{suffix}", test_user)
+    shared_group = await _create_test_group(test_db_session, f"lifecycle-shared-{suffix}", test_user)
+    await _create_mapping_entry(test_db_session, provider_a.id, "a-only", a_only_group.id)
+    await _create_mapping_entry(test_db_session, provider_a.id, "shared", shared_group.id)
+    await _create_mapping_entry(test_db_session, provider_b.id, "shared", shared_group.id)
+
+    def _config(provider: IdentityProvider) -> OIDCConfiguration:
+        return OIDCConfiguration(
+            provider_type="oidc",
+            issuer_url=provider.configuration.issuer_url,
+            client_id="c",
+            client_secret="s",  # noqa: S106
+            redirect_uri="http://localhost/cb",
+            group_jmespath_expression="groups[*]",
+        )
+
+    await sync_idp_groups(
+        test_db_session,
+        member,
+        identity_a,
+        {"groups": ["a-only", "shared"]},
+        _config(provider_a),
+    )
+    await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["shared"]}, _config(provider_b))
+    await test_db_session.commit()
+    assert await _get_user_group_ids(test_db_session, member.id) == {a_only_group.id, shared_group.id}
+
+    if lifecycle_action == "disable":
+        service = IdentityProviderService(test_db_session, test_user, MagicMock())
+        await service.update_provider(provider_a.id, IdentityProviderUpdate(enabled=False))
+    else:
+        mock_store = AsyncMock()
+        mock_store.revoke_all_for_user.return_value = 0
+        with patch("syntara.users.services.user_identity_service.create_session_store", return_value=mock_store):
+            identity_service = UserIdentityService(test_db_session)
+            if lifecycle_action == "detach":
+                await identity_service.delete_identity(identity_a.id)
+            else:
+                await identity_service.attach_identity(identity_a.id, target.id)
+            await test_db_session.commit()
+
+    assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {shared_group.id}
+    assert await _get_user_group_ids(test_db_session, target.id) == set()
+    if lifecycle_action == "disable":
+        await test_db_session.refresh(provider_a)
+        assert provider_a.enabled is False
+
+
+@pytest.mark.asyncio
 async def test_sync_idp_groups_no_match_returns_false(test_db_session: AsyncSession, test_user: User) -> None:
     """sync_idp_groups should return False when no mapping entries match."""
     provider = await _create_identity_provider(test_db_session, "sync-nomatch-idp", test_user)
@@ -898,10 +1018,10 @@ async def test_sync_idp_groups_wildcard_matching(test_db_session: AsyncSession, 
 
 
 @pytest.mark.asyncio
-async def test_sync_idp_groups_session_scoped_clears_other_provider(
+async def test_sync_idp_groups_provider_scoped_preserves_other_provider(
     test_db_session: AsyncSession, test_user: User
 ) -> None:
-    """Logging in with provider B should remove groups from provider A (session-scoped)."""
+    """Logging in with provider B should preserve provider A's grants and tracking."""
     provider_a = await _create_identity_provider(test_db_session, "session-idp-a", test_user)
     provider_b = await _create_identity_provider(test_db_session, "session-idp-b", test_user)
     member = await _create_test_user(test_db_session, "session-user", "session@example.com")
@@ -936,13 +1056,13 @@ async def test_sync_idp_groups_session_scoped_clears_other_provider(
     await test_db_session.commit()
     assert await _get_user_group_ids(test_db_session, member.id) == {group_a.id}
 
-    # Login with provider B — provider A's groups should be removed
+    # Login with provider B — provider A's grant remains alongside provider B's.
     result = await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["role-b"]}, config_b)
     await test_db_session.commit()
 
     assert result is True
-    assert await _get_user_group_ids(test_db_session, member.id) == {group_b.id}
-    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_group_ids(test_db_session, member.id) == {group_a.id, group_b.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == {group_a.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {group_b.id}
 
 
@@ -957,7 +1077,7 @@ async def test_sync_idp_groups_preserves_manual_groups(test_db_session: AsyncSes
     manual_group = await _create_test_group(test_db_session, "manually-assigned", test_user)
 
     # Manually assign a group (insert directly into user_groups, no user_idp_groups entry)
-    await test_db_session.exec(user_groups.insert().values(user_id=member.id, group_id=manual_group.id))
+    await test_db_session.execute(user_groups.insert().values(user_id=member.id, group_id=manual_group.id))
     await test_db_session.commit()
 
     await _create_mapping_entry(test_db_session, provider.id, "idp-role", idp_group.id)
@@ -979,10 +1099,10 @@ async def test_sync_idp_groups_preserves_manual_groups(test_db_session: AsyncSes
 
 
 @pytest.mark.asyncio
-async def test_sync_idp_groups_session_scoped_all_idp_tracking_cleared(
+async def test_sync_idp_groups_preserves_other_provider_tracking(
     test_db_session: AsyncSession, test_user: User
 ) -> None:
-    """After login with provider B, user_idp_groups should have no rows for provider A."""
+    """Logging in with provider B should leave provider A's tracking rows intact."""
     provider_a = await _create_identity_provider(test_db_session, "track-clear-a", test_user)
     provider_b = await _create_identity_provider(test_db_session, "track-clear-b", test_user)
     member = await _create_test_user(test_db_session, "track-clear-user", "trackclear@example.com")
@@ -1021,22 +1141,21 @@ async def test_sync_idp_groups_session_scoped_all_idp_tracking_cleared(
     await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["track-b"]}, config_b)
     await test_db_session.commit()
 
-    # Provider A tracking should be completely cleared
-    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == {group_a.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {group_b.id}
 
 
 async def _get_all_user_idp_tracking_rows(session: AsyncSession, user_id: UUID) -> set[UUID]:
     """Get all group IDs tracked by any provider for a user."""
-    result = await session.exec(select(user_idp_groups.c.group_id).where(user_idp_groups.c.user_id == user_id))
-    return set(result.all())
+    result = await session.execute(select(user_idp_groups.c.group_id).where(user_idp_groups.c.user_id == user_id))
+    return set(result.scalars().all())
 
 
 @pytest.mark.asyncio
 async def test_sync_idp_groups_overlapping_group_between_providers(
     test_db_session: AsyncSession, test_user: User
 ) -> None:
-    """When providers A and B both map to the same group, login with B should retain that group."""
+    """Provider B's login should preserve both its shared grant and provider A's exclusive grant."""
     provider_a = await _create_identity_provider(test_db_session, "overlap-idp-a", test_user)
     provider_b = await _create_identity_provider(test_db_session, "overlap-idp-b", test_user)
     member = await _create_test_user(test_db_session, "overlap-user", "overlap@example.com")
@@ -1072,13 +1191,13 @@ async def test_sync_idp_groups_overlapping_group_between_providers(
     await test_db_session.commit()
     assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id, exclusive_a.id}
 
-    # Login with provider B — shared_group should survive (delete+re-insert), exclusive_a removed
+    # Login with provider B — its shared grant and provider A's exclusive grant both remain.
     result = await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["shared-role"]}, config_b)
     await test_db_session.commit()
 
     assert result is True
-    assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id}
-    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id, exclusive_a.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == {shared_group.id, exclusive_a.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {shared_group.id}
 
 
@@ -1099,7 +1218,7 @@ async def test_sync_idp_groups_deny_clears_only_authenticating_provider(
     await _create_mapping_entry(test_db_session, provider_a.id, "role-a", group_a.id)
 
     # Manually assign a group (no user_idp_groups tracking)
-    await test_db_session.exec(user_groups.insert().values(user_id=member.id, group_id=manual_group.id))
+    await test_db_session.execute(user_groups.insert().values(user_id=member.id, group_id=manual_group.id))
     await test_db_session.commit()
 
     config_a = OIDCConfiguration(

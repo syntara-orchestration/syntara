@@ -69,7 +69,7 @@ from syntara.projects.service import ProjectService
 from syntara.workflows.models import WorkflowListParams
 from syntara.workflows.models.node_permission import WorkflowWriteForbiddenProblemDetail
 from syntara.workflows.models.workflow import WorkflowListResponse
-from syntara.workflows.services import WorkflowService
+from syntara.workflows.services.workflow_service import WorkflowService
 
 router = SyntaraRouter(prefix="/projects", tags=["Projects"])
 

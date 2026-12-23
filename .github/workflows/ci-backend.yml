@@ -3,11 +3,11 @@ name: CI Backend
 
 on:
   pull_request:
-    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', 'fix/week-of-*']
+    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', foundations]
   merge_group:
     branches: [devel, early-access]
   push:
-    branches: [devel, early-access, 'fix/week-of-*']
+    branches: [devel, early-access, foundations]
 
 concurrency:
   group: ci-backend-${{ github.head_ref || github.run_id }}
@@ -449,6 +449,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # TestOasdiffIntegration exercises the real oasdiff binary and is skipped
+      # when it is missing; install it so those tests run in CI.
+      - name: Install oasdiff
+        run: ./scripts/openapi/install-oasdiff.sh
+        working-directory: backend
+
       - name: Run unit tests with coverage
         run: make test-unit-coverage
         working-directory: backend
@@ -783,10 +789,10 @@ jobs:
           backend/tools/scripts/ep-e2e-setup.sh
 
       - name: Run E2E tests (excluding global revocation)
-        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
-          timeout_minutes: 30
-          max_attempts: 3
+          timeout_minutes: 60
+          max_attempts: 2
           retry_wait_seconds: 30
           command: cd backend && make test-e2e
         env:
@@ -796,7 +802,7 @@ jobs:
           SEGMENT_SERVER_URL: http://localhost:9999
 
       - name: Run E2E tests (global revocation, isolated session)
-        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
           timeout_minutes: 10
           max_attempts: 3
@@ -958,7 +964,7 @@ jobs:
           path: backend
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets[vars.SONAR_TOKEN_SECRET_NAME] }}
         with:
@@ -991,7 +997,7 @@ jobs:
           path: backend
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets[vars.SONAR_TOKEN_SECRET_NAME] }}
         with:

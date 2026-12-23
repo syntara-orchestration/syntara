@@ -29,6 +29,7 @@ vi.mock('../routes/feature-flags/feature-flag-demo-page', () => ({
   FeatureFlagDemo: () => <div>FeatureFlagDemo</div>,
 }))
 vi.mock('../routes/approvals/Approvals', () => ({ default: () => <div>Approvals</div> }))
+vi.mock('../routes/tasks/TasksAccessGate', () => ({ default: () => <div>TasksAccessGate</div> }))
 vi.mock('../routes/execution-plane/ExecutionPlane', () => ({ default: () => <div>ExecutionPlane</div> }))
 vi.mock('../routes/execution-plane/CreateExecutionTarget', () => ({
   CreateExecutionTarget: () => <div>CreateExecutionTarget</div>,
@@ -80,9 +81,6 @@ vi.mock('../routes/access-management/users/UserDetail', () => ({
 }))
 vi.mock('../routes/access-management/users/MyProfile', () => ({ MyProfile: () => <div>MyProfile</div> }))
 vi.mock('../routes/access-management/users/EditUser', () => ({ EditUser: () => <div>EditUser</div> }))
-vi.mock('../routes/access-management/users/TransferIdentityWizard', () => ({
-  TransferIdentityWizard: () => <div>TransferIdentityWizard</div>,
-}))
 vi.mock('../routes/access-management/groups/GroupDetail', () => ({
   GroupDetail: () => <div>GroupDetail</div>,
   GroupDetailAssignmentsTabRoute: () => <div>GroupDetailAssignmentsTabRoute</div>,
@@ -126,6 +124,7 @@ const lazyRouteNames = [
   'SettingsCategoryRoute',
   'FeatureFlagDemo',
   'Approvals',
+  'TasksAccessGate',
   'ExecutionPlane',
   'CreateExecutionTarget',
   'EditExecutionTarget',
@@ -144,7 +143,6 @@ const lazyRouteNames = [
   'UserDetailTabRoute',
   'MyProfile',
   'EditUser',
-  'TransferIdentityWizard',
   'GroupDetail',
   'GroupDetailAssignmentsTabRoute',
   'GroupDetailDetailsTabRoute',

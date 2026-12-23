@@ -226,6 +226,7 @@ type VersionRowProps = Readonly<{
   createTooltip?: string
   projectId?: string
   scrollRef?: Ref<HTMLSpanElement>
+  qolLayout?: boolean
 }>
 
 function VersionCreatedByLink({ userId, name }: Readonly<{ userId: string; name: string }>) {
@@ -285,6 +286,7 @@ export function VersionRow({
   createTooltip,
   projectId,
   scrollRef,
+  qolLayout = false,
 }: VersionRowProps) {
   const stepTypes = useMemo(
     () => getStepTypesFromDefinition(version.workflow_definition),
@@ -314,7 +316,7 @@ export function VersionRow({
         />
       </Tooltip>
       <span ref={scrollRef} />
-      <Stack className={styles.versionRowStack}>
+      <Stack className={qolLayout ? `${styles.versionRowStack} ${styles.versionRowStackQol}` : styles.versionRowStack}>
         <FlexItem style={{ minWidth: 0 }}>
           <Content component={ContentVariants.p} className={styles.versionTimestamp}>
             {version.name || <ExecutionTimestamp dateString={version.created_at} />}
@@ -325,13 +327,13 @@ export function VersionRow({
           createdBy={version.created_by}
           showDatetime={showSecondaryDatetime}
         />
-        {badgeStatus && (
-          <div className={styles.labelsRow}>
+        {badgeStatus ? (
+          <div className={qolLayout ? `${styles.labelsRow} ${styles.labelsRowQol}` : styles.labelsRow}>
             <VersionStatusBadge status={badgeStatus} />
           </div>
-        )}
+        ) : null}
       </Stack>
-      <div className={styles.kebabFlexItem}>
+      <div className={qolLayout ? `${styles.kebabFlexItem} ${styles.kebabFlexItemQol}` : styles.kebabFlexItem}>
         <VersionKebabMenu
           version={version}
           isOpen={isKebabOpen}

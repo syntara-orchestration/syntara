@@ -21,4 +21,14 @@ arches:
 # `upgradePackages` maps to `dnf upgrade`, which raises
 # PackagesNotInstalledError for packages the base image does not already have.
 # The `packages:` entry above is enough to pin libatomic on both arches.
+#
+# glibc, sqlite-libs and shadow-utils ship preinstalled in ubi9/ubi-minimal, so
+# they belong in upgradePackages (dnf upgrade), not packages (dnf install,
+# a no-op for them). libxml2 is upgraded explicitly in the Containerfile
+# and pinned here for the hermetic lock.
+upgradePackages:
+  - glibc
+  - libxml2
+  - sqlite-libs
+  - shadow-utils
 installWeakDeps: false

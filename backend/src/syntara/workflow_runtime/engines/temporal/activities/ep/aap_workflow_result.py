@@ -190,7 +190,6 @@ def project_aap_workflow_result(
         job_url=output.workflow_job_url or "",
         final_status=output.workflow_job_status or "successful",
         duration_ms=duration_ms,
-        artifacts=output.artifacts,
         node_type=NODE_TYPE,
         actor_id=actor_id,
     )

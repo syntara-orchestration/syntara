@@ -58,6 +58,59 @@ describe('buildWorkflowDefinition', () => {
     expect(result.description).toBeUndefined()
   })
 
+  it('serializes form nodes without server-generated response schemas', () => {
+    const formDefinition = {
+      fields: [
+        {
+          type: 'text',
+          value_name: 'notes',
+          label: 'Notes',
+          required: false,
+        },
+      ],
+    }
+    const responseSchema = { type: 'object', properties: { notes: { type: 'string' } } }
+    const activities: Activity[] = [
+      {
+        id: 'form-prompt',
+        name: 'Collect details',
+        type: ActivityTypeEnum.FORM_PROMPT,
+        parameters: {
+          form_definition: formDefinition,
+          response_schema: responseSchema,
+        },
+      },
+      activity('finish'),
+    ]
+    const triggers: Activity[] = [
+      {
+        id: 'form-trigger',
+        name: 'Start form',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+        parameters: {
+          form_definition: formDefinition,
+          response_schema: responseSchema,
+        },
+      },
+    ]
+
+    const result = buildWorkflowDefinition({
+      workflowName: 'Test',
+      workflowDescription: '',
+      activities,
+      triggers,
+      edges: [
+        { id: 'e-start', source: 'trigger-0', target: 'form-prompt' },
+        { id: 'e-submitted', source: 'form-prompt', target: 'finish', sourceHandle: 'submitted' },
+      ],
+    })
+
+    expect(result.triggers[0].parameters).not.toHaveProperty('response_schema')
+    expect(result.triggers[0].parameters).toMatchObject({ form_definition: formDefinition })
+    expect(result.nodes[0].parameters).not.toHaveProperty('response_schema')
+    expect(result.nodes[0].parameters).toMatchObject({ form_definition: formDefinition })
+  })
+
   describe('Trigger mapping', () => {
     it('maps triggers with all properties', () => {
       const triggers: Activity[] = [
@@ -105,6 +158,53 @@ describe('buildWorkflowDefinition', () => {
       })
 
       expect(result.triggers[0]).not.toHaveProperty('name')
+    })
+
+    it('persists form_trigger parameters in workflow definition', () => {
+      const triggers: Activity[] = [
+        {
+          id: 'form',
+          name: 'Start form',
+          type: TriggerTypeEnum.FORM_TRIGGER,
+          parameters: {
+            form_definition: {
+              fields: [
+                {
+                  type: 'text',
+                  value_name: 'notes',
+                  label: 'Notes',
+                  required: false,
+                },
+              ],
+            },
+            message: 'Please fill out the form',
+            submit_label: 'Submit',
+            success_message: 'Thanks',
+          },
+        },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: [activity('task-1')],
+        triggers,
+        edges: [{ id: 'e1', source: 'trigger-0', target: 'task-1' }],
+      })
+
+      expect(result.triggers[0]).toMatchObject({
+        id: 'form',
+        name: 'Start form',
+        type: TriggerTypeEnum.FORM_TRIGGER,
+      })
+      expect(result.triggers[0].parameters).toMatchObject({
+        message: 'Please fill out the form',
+        submit_label: 'Submit',
+        success_message: 'Thanks',
+        form_definition: {
+          fields: [{ type: 'text', value_name: 'notes', label: 'Notes', required: false }],
+        },
+      })
     })
 
     it('uses empty config when config is undefined', () => {
@@ -244,6 +344,83 @@ describe('buildWorkflowDefinition', () => {
       expect(result.nodes[0]).toHaveProperty('settings', { timeout: 300, continue_on_failure: true })
     })
 
+    it('omits fallback_behavior from saved definition (backend schema uses fallback_decision only)', () => {
+      const activities: Activity[] = [
+        {
+          id: 'form-1',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: { form_definition: { type: 'object' }, fallback_decision: 'fallback' },
+          settings: { continue_on_failure: false },
+        },
+      ]
+      const edges: EdgeConnection[] = [
+        { id: 'e-fallback', source: 'form-1', target: 'next-1', sourceHandle: 'fallback' },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: [...activities, activity('next-1')],
+        triggers: [],
+        edges,
+      })
+
+      expect(result.nodes[0]).toHaveProperty('settings', { continue_on_failure: false })
+      expect(result.nodes[0].parameters).toMatchObject({
+        fallback_decision: 'fallback',
+      })
+      expect(result.nodes[0].parameters).not.toHaveProperty('fallback_behavior')
+    })
+
+    it('persists form_prompt parameters and settings in workflow definition', () => {
+      const activities: Activity[] = [
+        {
+          id: 'form-1',
+          name: 'Collect details',
+          type: ActivityTypeEnum.FORM_PROMPT,
+          parameters: {
+            form_definition: { type: 'object', properties: { notes: { type: 'string' } } },
+            message: 'Please complete the form',
+            responder_users: ['alice'],
+            responder_groups: ['operators'],
+            response_window: 7200,
+            fallback_decision: 'submit',
+            submit_label: 'Send',
+            success_message: 'Done',
+            timezone: 'UTC',
+          },
+          settings: { continue_on_failure: true, timeout: 600 },
+        },
+      ]
+      const edges: EdgeConnection[] = [
+        { id: 'e-submitted', source: 'form-1', target: 'next-1', sourceHandle: 'submitted' },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: [...activities, activity('next-1')],
+        triggers: [],
+        edges,
+      })
+
+      expect(result.nodes[0]).toMatchObject({
+        id: 'form-1',
+        name: 'Collect details',
+        type: ActivityTypeEnum.FORM_PROMPT,
+        settings: { continue_on_failure: true, timeout: 600 },
+      })
+      expect(result.nodes[0].parameters).toMatchObject({
+        message: 'Please complete the form',
+        responder_users: ['alice'],
+        responder_groups: ['operators'],
+        response_window: 7200,
+        fallback_decision: 'submit',
+        submit_label: 'Send',
+        success_message: 'Done',
+      })
+    })
+
     it('transforms approval node approver users from objects to string arrays', () => {
       const activities: Activity[] = [
         {
@@ -374,6 +551,88 @@ describe('buildWorkflowDefinition', () => {
       // Should remain unchanged for non-approval nodes
       expect(result.nodes[0].parameters).toEqual({
         approver_users: [{ id: 'user-1', username: 'alice' }],
+      })
+    })
+
+    it('canonicalizes agentic node with SELECTED strategy and missing tool selections to NONE', () => {
+      const activities: Activity[] = [
+        {
+          id: 'agent-1',
+          type: ActivityTypeEnum.AGENTIC,
+          name: 'Task Agent',
+          parameters: {
+            prompt: 'Say hello',
+            tool_selection_strategy: 'SELECTED',
+          },
+        },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: activities,
+        triggers: [],
+        edges: [],
+      })
+
+      expect(result.nodes[0].parameters).toEqual({
+        prompt: 'Say hello',
+        tool_selection_strategy: 'NONE',
+      })
+      expect(result.nodes[0].parameters).not.toHaveProperty('tool_selections')
+    })
+
+    it('canonicalizes agentic node with SELECTED strategy and empty tool selections to NONE', () => {
+      const activities: Activity[] = [
+        {
+          id: 'agent-1',
+          type: ActivityTypeEnum.AGENTIC,
+          name: 'Task Agent',
+          parameters: {
+            tool_selection_strategy: 'SELECTED',
+            tool_selections: [],
+          },
+        },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: activities,
+        triggers: [],
+        edges: [],
+      })
+
+      expect(result.nodes[0].parameters).toEqual({
+        tool_selection_strategy: 'NONE',
+      })
+      expect(result.nodes[0].parameters).not.toHaveProperty('tool_selections')
+    })
+
+    it('keeps agentic node with SELECTED strategy and non-empty tool selections unchanged', () => {
+      const activities: Activity[] = [
+        {
+          id: 'agent-1',
+          type: ActivityTypeEnum.AGENTIC,
+          name: 'Task Agent',
+          parameters: {
+            tool_selection_strategy: 'SELECTED',
+            tool_selections: ['tool-1', 'tool-2'],
+          },
+        },
+      ]
+
+      const result = buildWorkflowDefinition({
+        workflowName: 'Test',
+        workflowDescription: '',
+        activities: activities,
+        triggers: [],
+        edges: [],
+      })
+
+      expect(result.nodes[0].parameters).toEqual({
+        tool_selection_strategy: 'SELECTED',
+        tool_selections: ['tool-1', 'tool-2'],
       })
     })
   })
@@ -1301,6 +1560,86 @@ describe('transformStepParameters', () => {
       const result = transformStepParameters(ActivityTypeEnum.CONVERGE, { timeout: 30 })
 
       expect(result).toEqual({ timeout: 30 })
+    })
+  })
+
+  describe('agentic', () => {
+    it('rewrites SELECTED with missing tool_selections to NONE', () => {
+      const result = transformStepParameters(ActivityTypeEnum.AGENTIC, {
+        prompt: 'Say hello',
+        tool_selection_strategy: 'SELECTED',
+      })
+
+      expect(result).toEqual({
+        prompt: 'Say hello',
+        tool_selection_strategy: 'NONE',
+      })
+      expect(result).not.toHaveProperty('tool_selections')
+    })
+
+    it('rewrites SELECTED with empty tool_selections to NONE and drops the key', () => {
+      const result = transformStepParameters(ActivityTypeEnum.AGENTIC, {
+        tool_selection_strategy: 'SELECTED',
+        tool_selections: [],
+      })
+
+      expect(result.tool_selection_strategy).toBe('NONE')
+      expect(result).not.toHaveProperty('tool_selections')
+    })
+
+    it('rewrites SELECTED with null tool_selections to NONE and drops the key', () => {
+      const result = transformStepParameters(ActivityTypeEnum.AGENTIC, {
+        tool_selection_strategy: 'SELECTED',
+        tool_selections: null,
+      })
+
+      expect(result.tool_selection_strategy).toBe('NONE')
+      expect(result).not.toHaveProperty('tool_selections')
+    })
+
+    it('keeps SELECTED with non-empty tool_selections unchanged', () => {
+      const result = transformStepParameters(ActivityTypeEnum.AGENTIC, {
+        tool_selection_strategy: 'SELECTED',
+        tool_selections: ['tool-1', 'tool-2'],
+      })
+
+      expect(result).toEqual({
+        tool_selection_strategy: 'SELECTED',
+        tool_selections: ['tool-1', 'tool-2'],
+      })
+    })
+
+    it('leaves ALL and NONE strategies unchanged', () => {
+      expect(transformStepParameters(ActivityTypeEnum.AGENTIC, { tool_selection_strategy: 'ALL' })).toEqual({
+        tool_selection_strategy: 'ALL',
+      })
+      expect(transformStepParameters(ActivityTypeEnum.AGENTIC, { tool_selection_strategy: 'NONE' })).toEqual({
+        tool_selection_strategy: 'NONE',
+      })
+    })
+
+    it('leaves a null strategy unchanged', () => {
+      const result = transformStepParameters(ActivityTypeEnum.AGENTIC, {
+        prompt: 'Say hello',
+        tool_selection_strategy: null,
+      })
+
+      expect(result).toEqual({ prompt: 'Say hello', tool_selection_strategy: null })
+    })
+
+    it('leaves parameters without a strategy unchanged', () => {
+      const result = transformStepParameters(ActivityTypeEnum.AGENTIC, { prompt: 'Say hello' })
+
+      expect(result).toEqual({ prompt: 'Say hello' })
+      expect(result).not.toHaveProperty('tool_selection_strategy')
+    })
+
+    it('does not rewrite strategy on non-agentic nodes', () => {
+      const result = transformStepParameters(ActivityTypeEnum.SCRIPT_PYTHON, {
+        tool_selection_strategy: 'SELECTED',
+      })
+
+      expect(result.tool_selection_strategy).toBe('SELECTED')
     })
   })
 })

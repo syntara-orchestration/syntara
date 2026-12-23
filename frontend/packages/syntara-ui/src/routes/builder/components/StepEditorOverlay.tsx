@@ -1,9 +1,11 @@
 import { Flex, FlexItem } from '@patternfly/react-core'
+import type { FormDefinition } from '@syntara/contracts'
 import type { Node } from '@xyflow/react'
 import { memo, useCallback } from 'react'
 
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import type { ValidationError } from '../builderReducer'
 import { StepDetailsPanel } from '../StepDetailsPanel'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { resolveStepDocKey } from '../utils/resolveStepDocKey'
@@ -28,6 +30,9 @@ type StepEditorOverlayProps = {
   onRunStep?: () => void
   onStepAdded?: () => void
   readOnly?: boolean
+  validationErrors?: ValidationError[]
+  onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
+  canEdit?: boolean
 }
 
 /**
@@ -69,8 +74,11 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     onRunStep,
     onStepAdded,
     readOnly = false,
+    validationErrors,
+    onFormDefinitionCommitted,
+    canEdit = true,
   } = props
-  const isReadOnly = readOnly || isVersionView
+  const isReadOnly = readOnly || isVersionView || !canEdit
   const focusStepEditor = useStepEditorFocus()
 
   const stepDocKey = resolveStepDocKey({ mode, stepTypeId, stepSubtypeId, selectedNode })
@@ -112,6 +120,8 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
           onRunStep={isReadOnly ? undefined : onRunStep}
           readOnly={isReadOnly}
           onStepAdded={onStepAdded}
+          validationErrors={validationErrors}
+          onFormDefinitionCommitted={onFormDefinitionCommitted}
         />
       </FlexItem>
     </Flex>

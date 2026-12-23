@@ -3,7 +3,7 @@ import {
   RhUiFolderIcon,
   RhUiKeyIcon,
   RhUiLanguageIcon,
-  RhUiLikeIcon,
+  RhUiCheckClipboardIcon,
   RhUiListIcon,
   RhUiNetworkIcon,
   RhUiPlayCircleIcon,
@@ -58,12 +58,13 @@ export const NAV_ITEMS: TNavigationItem[] = [
     icon: <RhUiPlayCircleIcon />,
   },
   {
-    label: 'Approvals',
-    path: AppRoute.Approvals.Root,
-    icon: <RhUiLikeIcon />,
+    label: 'Tasks',
+    path: `${AppRoute.Tasks.Root}/approvals`,
+    icon: <RhUiCheckClipboardIcon />,
+    matchPattern: '/tasks/:tab',
     requiredPermissions: [
       { action: 'read', resourceType: 'approval' },
-      { action: 'decide', resourceType: 'approval' },
+      { action: 'read', resourceType: 'form_prompt' },
     ],
   },
   {
@@ -230,11 +231,6 @@ export const NAV_ITEMS: TNavigationItem[] = [
             path: AppRoute.AccessManagement.EditUser,
             hidden: true,
             routePermission: { action: 'update', resourceType: 'user' },
-          },
-          {
-            label: 'Transfer Identity',
-            path: AppRoute.AccessManagement.TransferIdentity,
-            hidden: true,
           },
           {
             label: 'User Detail',

@@ -91,6 +91,22 @@ function buildWorkflowsRowActionCallbacks({
   }
 }
 
+function resolveWorkflowCreateAccess(
+  permissions: { canCreate: boolean; tooltips: { create: string } },
+  selectedProject: { is_builtin?: boolean } | null | undefined
+) {
+  if (selectedProject?.is_builtin) {
+    return {
+      canManageWorkflows: false,
+      createActionTooltip: builtinProjectTooltip('create a workflow'),
+    }
+  }
+  return {
+    canManageWorkflows: permissions.canCreate,
+    createActionTooltip: permissions.tooltips.create,
+  }
+}
+
 function WorkflowsPageToolbar({
   headerProjectActions,
   canCreate,
@@ -104,7 +120,12 @@ function WorkflowsPageToolbar({
     <>
       {showImportWorkflow && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
-          <Button variant="secondary" icon={<RhUiImportIcon />} isAriaDisabled={!canCreate} onClick={onImportClick}>
+          <Button
+            variant="secondary"
+            icon={<RhUiImportIcon />}
+            isAriaDisabled={!canCreate}
+            onClick={canCreate ? onImportClick : undefined}
+          >
             Import workflow
           </Button>
         </DisabledWithTooltip>
@@ -241,6 +262,8 @@ export default function Workflows() {
     onSuccess: () => detachPromise(workflowsQuery.refetch()),
   })
 
+  const { canManageWorkflows, createActionTooltip } = resolveWorkflowCreateAccess(permissions, selectedProject)
+
   const { headerProjectActions, showWorkflowActions, showImportWorkflow, showToolbar } = useWorkflowsPageToolbar({
     isAllProjects,
     selectedProjectId,
@@ -266,10 +289,8 @@ export default function Workflows() {
             !hasQueryError && showToolbar ? (
               <WorkflowsPageToolbar
                 headerProjectActions={headerProjectActions}
-                canCreate={permissions.canCreate && !selectedProject?.is_builtin}
-                createTooltip={
-                  selectedProject?.is_builtin ? builtinProjectTooltip('create a workflow') : permissions.tooltips.create
-                }
+                canCreate={canManageWorkflows}
+                createTooltip={createActionTooltip}
                 showWorkflowActions={showWorkflowActions}
                 showImportWorkflow={showImportWorkflow}
                 onImportClick={() => setImportDialogOpen(true)}
@@ -291,7 +312,10 @@ export default function Workflows() {
               filterFieldDefinitions={workflowFilterDefinitions}
               onFilterChange={handleFilterChange}
               onClearAllFilters={handleClearAllFilters}
-              createWorkflowTo={permissions.canCreate && !selectedProject?.is_builtin ? createWorkflowTo : undefined}
+              createWorkflowTo={canManageWorkflows ? createWorkflowTo : undefined}
+              onImportWorkflow={() => setImportDialogOpen(true)}
+              importWorkflowDisabled={!canManageWorkflows}
+              importWorkflowTooltip={createActionTooltip}
               footer={getFooterProps(workflowsQuery.data)}
               getSortParams={getSortParams}
               isAllProjects={isAllProjects}

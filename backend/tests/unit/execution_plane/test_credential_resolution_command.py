@@ -18,7 +18,11 @@ from syntara.authz.exceptions import AuthorizationDeniedError, authorization_den
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import get_db
 from syntara.core.models.principal import service_principal_id
-from syntara.credentials.audit.credential import CredentialClusterResolvedEvent
+from syntara.credentials.audit.credential import (
+    CredentialClusterRequestedEvent,
+    CredentialClusterResolutionFailedEvent,
+    CredentialClusterResolvedEvent,
+)
 from syntara.execution_plane import bridge
 from syntara.execution_plane.commands import credentials as command_credentials
 from syntara.execution_plane.commands.context import AOCommandContext
@@ -153,13 +157,56 @@ async def test_credential_command_returns_typed_correlated_transport_receipt(
         },
     }
     assert resolved["credential_ref"] == payload.credential_ref
-    dispatch.assert_called_once()
-    event = dispatch.call_args.args[0]
-    assert isinstance(event, CredentialClusterResolvedEvent)
-    assert event.credential_id == payload.credential_ref
-    assert event.integration_id == payload.resource_id
-    assert event.message_id == message.message_id
-    assert event.service_identity == message.source_id
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialClusterRequestedEvent,
+        CredentialClusterResolvedEvent,
+    ]
+    for event in (call.args[0] for call in dispatch.call_args_list):
+        assert event.credential_id == payload.credential_ref
+        assert event.integration_id == payload.resource_id
+        assert event.message_id == message.message_id
+        assert event.service_identity == message.source_id
+
+
+@pytest.mark.asyncio
+async def test_cluster_credential_command_audits_refused_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+    command_context: AOCommandContext,
+) -> None:
+    message = credential_command()
+    payload = CredentialResolveCluster.model_validate(message.command.payload)
+    dispatch = MagicMock()
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveClusterCommandHandler,
+        "_load_integration",
+        AsyncMock(return_value=None),
+    )
+
+    with pytest.raises(CommandResourceStateError):
+        await command_credentials.CredentialResolveClusterCommandHandler().handle(
+            message,
+            payload,
+            command_context,
+        )
+
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialClusterRequestedEvent,
+        CredentialClusterResolutionFailedEvent,
+    ]
+    failed_event = dispatch.call_args_list[-1].args[0]
+    assert failed_event.error_type == "CommandResourceStateError"
+    assert failed_event.reason == "Cluster integration is not eligible for credential resolution"
+    requested, failed = (call.args[0] for call in dispatch.call_args_list)
+    assert requested.credential_id == payload.credential_ref
+    assert requested.integration_id == payload.resource_id
+    assert requested.message_id == message.message_id
+    assert requested.service_identity == message.source_id
+    assert failed.credential_id == payload.credential_ref
+    assert failed.integration_id == payload.resource_id
+    assert failed.message_id == message.message_id
+    assert failed.service_identity == message.source_id
+    assert failed.reason == CommandResourceStateReason.CLUSTER_INTEGRATION_INELIGIBLE.value
 
 
 @pytest.mark.asyncio
@@ -339,6 +386,46 @@ async def test_cluster_credential_resolver_returns_full_document(monkeypatch: py
 
 
 @pytest.mark.asyncio
+async def test_cluster_credential_resolver_omits_unsupplied_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = AsyncMock()
+    credential_ref = uuid4()
+    credential = SimpleNamespace(enabled=True, secret_id=uuid4())
+    credential_type = SimpleNamespace(
+        injectors={
+            "extra_vars": {
+                "auth_type": "aap",
+                "aap_username": "{{username}}",
+                "aap_password": "{{password}}",
+                "aap_oauth_token": "{{oauth_token}}",
+            }
+        }
+    )
+    secret_service = SimpleNamespace(
+        retrieve_secret=AsyncMock(return_value={"username": "service-account", "password": "resolved-password"})
+    )
+
+    async def fetch_credential_with_type(
+        _session: AsyncMock,
+        _credential_ref: object,
+    ) -> tuple[SimpleNamespace, SimpleNamespace]:
+        return credential, credential_type
+
+    monkeypatch.setattr(command_credentials, "fetch_credential_with_type", fetch_credential_with_type)
+    monkeypatch.setattr(command_credentials, "create_secret_service", lambda _session: secret_service)
+
+    resolved = await command_credentials.CredentialResolveClusterCommandHandler()._resolve_credential_document(
+        session,
+        credential_ref,
+    )
+
+    assert resolved == {
+        "auth_type": "aap",
+        "aap_username": "service-account",
+        "aap_password": "resolved-password",
+    }
+
+
+@pytest.mark.asyncio
 async def test_cluster_credential_resolver_rejects_disabled_credentials(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -445,13 +532,15 @@ async def test_cluster_credential_command_handler_validates_ownership_and_audits
 
     assert handled.resource is not None
     assert handled.resource.resource_id == resource_id
-    dispatch.assert_called_once()
-    event = dispatch.call_args.args[0]
-    assert isinstance(event, CredentialClusterResolvedEvent)
-    assert event.credential_id == credential_ref
-    assert event.integration_id == resource_id
-    assert event.message_id == message.message_id
-    assert event.service_identity == message.source_id
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialClusterRequestedEvent,
+        CredentialClusterResolvedEvent,
+    ]
+    for event in (call.args[0] for call in dispatch.call_args_list):
+        assert event.credential_id == credential_ref
+        assert event.integration_id == resource_id
+        assert event.message_id == message.message_id
+        assert event.service_identity == message.source_id
 
 
 @pytest.mark.asyncio
@@ -493,7 +582,13 @@ async def test_cluster_credential_command_handler_rejects_invalid_ownership(
         )
 
     resolve_credential.assert_not_awaited()
-    dispatch.assert_not_called()
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialClusterRequestedEvent,
+        CredentialClusterResolutionFailedEvent,
+    ]
+    failed_event = dispatch.call_args_list[-1].args[0]
+    assert failed_event.error_type == "CommandResourceStateError"
+    assert failed_event.reason == "Cluster integration is not eligible for credential resolution"
 
 
 async def test_cluster_credential_command_handler_rejects_disabled_integration(
@@ -529,4 +624,7 @@ async def test_cluster_credential_command_handler_rejects_disabled_integration(
         )
 
     resolve_credential.assert_not_awaited()
-    dispatch.assert_not_called()
+    assert [type(call.args[0]) for call in dispatch.call_args_list] == [
+        CredentialClusterRequestedEvent,
+        CredentialClusterResolutionFailedEvent,
+    ]

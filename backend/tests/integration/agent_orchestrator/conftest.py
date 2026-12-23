@@ -29,6 +29,16 @@ async def _seed_data(_seed_integration_data: None) -> None:
     """Opt into shared authz + builtin workflow seeding."""
 
 
+@pytest.fixture(autouse=True)
+def _require_runtime_settings(ensure_runtime_settings: None) -> None:
+    """Opt into a guaranteed SettingsCache for tests that construct agents directly.
+
+    GenericAgent reads runtime settings (for example the agentic system
+    prompt) even when a test never starts the app, so the directory needs the
+    singleton regardless of test order; see ``ensure_runtime_settings``.
+    """
+
+
 @pytest_asyncio.fixture
 async def test_project_id(test_db_session: AsyncSession) -> UUID:
     """Create a test project and return its ID.
@@ -254,6 +264,7 @@ def mock_tool_aware_llm() -> Generator[MagicMock, None, None]:
     # Set up the async mock with our smart response function
     mock_llm_with_tools.ainvoke = AsyncMock(side_effect=create_smart_response)
     mock_llm.bind_tools = MagicMock(return_value=mock_llm_with_tools)
+    mock_llm.ainvoke = mock_llm_with_tools.ainvoke
 
     # Mock CompressorService to avoid OpenRouter API key requirement
     mock_compressor = AsyncMock()

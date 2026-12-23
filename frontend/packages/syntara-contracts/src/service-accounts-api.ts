@@ -225,10 +225,9 @@ export interface components {
       description?: string | null
       /**
        * Project Id
-       * Format: uuid
-       * @description Project to create the service account in
+       * @description Owning project, or null for a global service account
        */
-      project_id: string
+      project_id?: string | null
     }
     /**
      * ServiceAccountListResponse
@@ -285,11 +284,8 @@ export interface components {
       /** Description */
       description?: string | null
       status: components['schemas']['ServiceAccountStatus']
-      /**
-       * Project Id
-       * Format: uuid
-       */
-      project_id: string
+      /** Project Id */
+      project_id: string | null
       /** Project Name */
       project_name?: string | null
       /** Last Authenticated At */
@@ -483,6 +479,12 @@ export interface components {
      * @description Schema for rotating a credential's secret.
      */
     ServiceAccountCredentialRotateRequest: {
+      /**
+       * Expires At
+       * Format: date-time
+       * @description Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.
+       */
+      expires_at?: string
       /**
        * Grace Period Seconds
        * @description Override grace period for this rotation (uses credential default if omitted)
@@ -855,6 +857,8 @@ export interface operations {
         sort?: string | null
         /** @description Include total count in response (expensive) */
         include_total?: boolean
+        /** @description Return readable accounts owned by this project, plus readable global accounts */
+        available_for_project?: string | null
         /** @description Filter by status */
         status?: components['schemas']['ServiceAccountStatus'] | null
         /** @description Filter by name */

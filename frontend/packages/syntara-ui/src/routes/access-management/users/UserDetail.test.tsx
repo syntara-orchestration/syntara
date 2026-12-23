@@ -38,19 +38,8 @@ vi.mock('../../../client', () => ({
 }))
 
 vi.mock('./UserIdentitiesPanel', () => ({
-  UserIdentitiesPanel: (props: {
-    userId: string
-    currentUserId?: string
-    isBuiltinUser: boolean
-    isLocalUser: boolean
-    hasPassword: boolean
-  }) => (
-    <div
-      data-testid="identities-panel"
-      data-is-builtin={String(props.isBuiltinUser)}
-      data-is-local={String(props.isLocalUser)}
-      data-current-user={props.currentUserId ?? ''}
-    >
+  UserIdentitiesPanel: (props: { userId: string; isBuiltinUser: boolean; hasPassword: boolean }) => (
+    <div data-testid="identities-panel" data-is-builtin={String(props.isBuiltinUser)}>
       Mock Identities Panel
     </div>
   ),
@@ -92,10 +81,11 @@ const mockUseParams = vi.fn((): { userId?: string } => ({ userId: VALID_USER_ID 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
   // Import global setup's router mock
-  const { routerTestState, MockLink } = await import('../../../test/setup')
+  const { routerTestState, MockLink, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     useParams: () => mockUseParams(),
     useNavigate: () => routerTestState.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -1459,7 +1449,7 @@ describe('UserDetail', () => {
       expect(screen.getByTestId('identities-panel')).toHaveAttribute('data-is-builtin', 'true')
     })
 
-    it('passes isLocalUser=false and hasPassword=false for federated user on identities tab', async () => {
+    it('renders the identities panel for a federated user', async () => {
       await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/identities`)
 
       vi.mocked(accessClient.useQuery).mockImplementation((_method, path) => {
@@ -1478,23 +1468,7 @@ describe('UserDetail', () => {
 
       render(<UserDetail />, { wrapper })
 
-      expect(screen.getByTestId('identities-panel')).toHaveAttribute('data-is-local', 'false')
-    })
-  })
-
-  describe('currentUserId from meQuery', () => {
-    it('passes currentUserId to identities panel when authClient returns the current user', async () => {
-      mockAuthQuery.mockReturnValue({
-        data: { id: 'me-user-id' },
-        isPending: false,
-        isError: false,
-        error: null,
-      })
-
-      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/identities`)
-      render(<UserDetail />, { wrapper })
-
-      expect(screen.getByTestId('identities-panel')).toHaveAttribute('data-current-user', 'me-user-id')
+      expect(screen.getByTestId('identities-panel')).toBeInTheDocument()
     })
   })
 

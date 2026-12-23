@@ -9,7 +9,8 @@ import {
 
 import { clickAddConnectedStep } from './add-connected-step'
 import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible } from './canvas-interaction'
-import { openNewWorkflowBuilder, selectProjectIfRequired } from './project-selection'
+import { navigateViaSidebar } from './navigation'
+import { confirmNewWorkflowProject, openNewWorkflowBuilder, selectProjectIfRequired } from './project-selection'
 import { waitForUIReady } from './ui-ready'
 import { clickSaveAndWait } from './workflow-save'
 
@@ -99,12 +100,14 @@ export async function closeStepEditorPanel(page: Page) {
  */
 export async function saveAndCloseStepForm(page: Page, isUpdate = false, stepName?: string) {
   const buttonName = isUpdate ? 'Update' : 'Create'
-  const saveButton = page.getByRole('button', { name: buttonName })
+  // exact: a lingering toast's close button ("Close Success alert: alert:
+  // Credential created") substring-matches non-exact names like 'Create'.
+  const saveButton = page.getByRole('button', { name: buttonName, exact: true })
   await expect(saveButton).toBeEnabled()
   await saveButton.click()
 
   // Wait for negative signal (button detaches - form closed)
-  await expect(page.getByRole('button', { name: buttonName })).not.toBeAttached({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: buttonName, exact: true })).not.toBeAttached({ timeout: 15_000 })
 
   await waitForUIReady(page)
   await closeStepEditorPanel(page)
@@ -401,10 +404,18 @@ export async function createBasicWorkflow(page: Page, workflowName: string, acti
  */
 export async function startWorkflowWithTrigger(page: Page) {
   await ensureProject(page)
-  await openNewWorkflowBuilder(page)
-  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
+  // Sidebar navigation instead of page.goto: a full reload re-runs the auth
+  // bootstrap, which can take tens of seconds when parallel workers share one
+  // API and starves the rest of the test's time budget.
+  await navigateViaSidebar(page, 'Workflow Builder', '/workflow-builder/new')
+  await confirmNewWorkflowProject(page)
+  // The URL changes immediately on click, but on the first client-side
+  // navigation of a session the route render can wait on the permission
+  // bootstrap under parallel load; give the readiness signal headroom.
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible({ timeout: 30_000 })
 
   await selectProjectIfRequired(page)
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Manual trigger' }).click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')

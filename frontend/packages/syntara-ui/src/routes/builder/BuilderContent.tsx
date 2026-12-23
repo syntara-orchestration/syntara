@@ -1,11 +1,10 @@
 import { StackItem } from '@patternfly/react-core'
-import { useState } from 'react'
+import type { FormDefinition } from '@syntara/contracts'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { SynLabel } from '../../components/labels/SynLabel'
 import { SynPage } from '../../components/layout/SynPage'
 import { SynReactFlowViewportGuard } from '../../components/layout/SynReactFlowViewportGuard'
 import { SynStepExpandedAllContext } from '../../components/steps/SynStepExpandedAllContext'
-import { useFeatureFlag } from '../../providers/use-feature-flag'
 import { detachPromise } from '../../utils/detachPromise'
 
 import { useBuilderAuthoring } from './builderAuthoring'
@@ -24,13 +23,13 @@ import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import type { PendingImportData } from './useWorkflowImportExport'
+import { clearNodeValidationErrorsIfFormDefinitionValid } from './utils/clearNodeValidationErrors'
 import { ValidationBanner } from './ValidationBanner'
 import { getStepFormReadOnlyReason, StepFormReadOnlyContext, StepActionsPendingContext } from './VersionViewContext'
 import { VersionViewProvider } from './VersionViewProvider'
 
 export function BuilderContent(props: BuilderContentProps) {
   const { workflow, isNew, workflowId } = props
-  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const session = useBuilderSession(props)
   const { state, dispatch, builderPermissions, isBuiltin, setLocation } = session
   const { currentWorkflow, markDirty, isDirty } = session.store
@@ -47,6 +46,21 @@ export function BuilderContent(props: BuilderContentProps) {
     guardedSaveWorkflow: authoring.guardedSaveWorkflow,
   })
   const [pendingImport, setPendingImport] = useState<PendingImportData | null>(null)
+  const validationErrorsRef = useRef(state.validationErrors)
+  useEffect(() => {
+    validationErrorsRef.current = state.validationErrors
+  }, [state.validationErrors])
+  const handleFormDefinitionCommitted = useCallback(
+    (nodeId: string, formDefinition: FormDefinition) => {
+      clearNodeValidationErrorsIfFormDefinitionValid({
+        dispatch,
+        getValidationErrors: () => validationErrorsRef.current,
+        nodeId,
+        formDefinition,
+      })
+    },
+    [dispatch]
+  )
   const versionPanel = useBuilderVersionPanel({
     workflowId,
     isNew,
@@ -159,11 +173,6 @@ export function BuilderContent(props: BuilderContentProps) {
                       isStepEditorOpen={session.isStepEditorOpen}
                     />
                   </StackItem>
-                  {isWorkflowBuilderQolEnabled && (
-                    <StackItem>
-                      <SynLabel status="info">workflow_builder_qol is enabled (test proof of concept)</SynLabel>
-                    </StackItem>
-                  )}
                   <BuilderPermissionBanner
                     session={session}
                     versionPanel={versionPanel}
@@ -184,9 +193,15 @@ export function BuilderContent(props: BuilderContentProps) {
                     workspace={workspace}
                     versionPanel={versionPanel}
                     autoSubmitRef={authoring.autoSubmitRef}
+                    onFormDefinitionCommitted={handleFormDefinitionCommitted}
                   />
                 </SynReactFlowViewportGuard>
-                <BuilderDialogs {...dialogProps} conflictDialogProps={authoring.conflictDialogProps} />
+                <BuilderDialogs
+                  {...dialogProps}
+                  canRun={builderPermissions.canRun}
+                  runTooltip={builderPermissions.tooltips.run}
+                  conflictDialogProps={authoring.conflictDialogProps}
+                />
                 <BlockedRunCopyDialog
                   blockedRunCopy={session.executionCopyToEditor.blockedRunCopy}
                   onConfirm={session.executionCopyToEditor.confirmBlockedRunCopy}

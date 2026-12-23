@@ -1,6 +1,18 @@
-import { RegistryStepId, type RegistryStepIdUnion } from '@syntara/contracts'
+import { ActivityTypeEnum, RegistryStepId as ContractRegistryStepId, TriggerTypeEnum } from '@syntara/contracts'
 
-export { RegistryStepId, type RegistryStepIdUnion } from '@syntara/contracts'
+/**
+ * Palette ids. Shared steps use the backend kinds from the contracts registry
+ * (so permission gating and the execution plane match the step type). Form and
+ * human-task entries that are still palette-only are added here.
+ */
+export const RegistryStepId = {
+  ...ContractRegistryStepId,
+  TRIGGER_FORM: TriggerTypeEnum.FORM_TRIGGER,
+  FORM_PROMPT: ActivityTypeEnum.FORM_PROMPT,
+  HUMAN_TASKS: 'human-tasks',
+} as const
+
+export type RegistryStepIdUnion = (typeof RegistryStepId)[keyof typeof RegistryStepId]
 
 /**
  * Set of all AAP (Ansible Automation Platform) step type IDs.

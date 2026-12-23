@@ -616,12 +616,12 @@ describe('InputPanel', () => {
   })
 
   describe('Search filtering', () => {
-    it('does not show search input when no data exists', () => {
+    it('shows search input when upstream is connected even without execution data', () => {
       mockUseUpstreamNodes.mockReturnValue(upstreamNodes)
 
       render(<InputPanel nodeId="node-1" />)
 
-      expect(screen.queryByPlaceholderText('Search fields')).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Search fields')).toBeInTheDocument()
     })
 
     it('shows search input when execution data exists', () => {
@@ -1007,6 +1007,84 @@ describe('InputPanel', () => {
     })
   })
 
+  describe('configured form outputs', () => {
+    const form_definition = {
+      fields: [
+        { type: 'text', value_name: 'email', label: 'Email' },
+        { type: 'number', value_name: 'age', label: 'Age' },
+      ],
+    }
+
+    it('previews configured form fields from upstream step parameters', () => {
+      mockUseUpstreamNodes.mockReturnValue([
+        { id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="node-1" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+      expect(screen.getByText('# age')).toBeInTheDocument()
+    })
+
+    it('previews configured form fields for a source activity when adding a node', () => {
+      mockUseUpstreamNodes.mockReturnValue([])
+      mockActivities.mockReturnValue([
+        { id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="" sourceNodeId="prompt-1" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+      expect(screen.getByText('# age')).toBeInTheDocument()
+    })
+
+    it('previews configured form fields for a source form trigger resolved by actual id', () => {
+      mockUseUpstreamNodes.mockReturnValue([])
+      mockTriggers.mockReturnValue([
+        { id: 'real-form-trigger', name: 'Form', type: 'form_trigger', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="" sourceNodeId="real-form-trigger" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+    })
+
+    it('previews configured form fields for a source form trigger resolved by canvas display id', () => {
+      mockUseUpstreamNodes.mockReturnValue([])
+      mockTriggers.mockReturnValue([
+        { id: 'real-form-trigger', name: 'Form', type: 'form_trigger', parameters: { form_definition } },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="" sourceNodeId="trigger-0" />)
+
+      expect(screen.getByText('T email')).toBeInTheDocument()
+      expect(screen.getByText('# age')).toBeInTheDocument()
+    })
+
+    it('shows only the fields of each form when two forms are configured differently', () => {
+      mockUseUpstreamNodes.mockReturnValue([
+        {
+          id: 'prompt-a',
+          name: 'First',
+          type: 'form_prompt',
+          parameters: { form_definition: { fields: [{ type: 'text', value_name: 'alpha', label: 'Alpha' }] } },
+        },
+        {
+          id: 'prompt-b',
+          name: 'Second',
+          type: 'form_prompt',
+          parameters: { form_definition: { fields: [{ type: 'text', value_name: 'beta', label: 'Beta' }] } },
+        },
+      ] as unknown as { id: string; name: string; type: string }[])
+
+      render(<InputPanel nodeId="node-1" />)
+
+      // Collapsed sections stay mounted, so a leak would render each field twice
+      expect(screen.getAllByText('T alpha')).toHaveLength(1)
+      expect(screen.getAllByText('T beta')).toHaveLength(1)
+    })
+  })
+
   describe('effectiveUpstream fallback to sourceNodeId', () => {
     it('includes source trigger in effectiveUpstream when no upstream edges exist', () => {
       mockUseUpstreamNodes.mockReturnValue([])
@@ -1382,6 +1460,63 @@ describe('InputPanel', () => {
 
       // Search term should still be there
       expect(searchInput).toHaveValue('timestamp')
+    })
+
+    it('finds JSON in collapsed upstream sections and restores expansion when cleared', async () => {
+      const user = userEvent.setup()
+      mockUseUpstreamNodes.mockReturnValue([
+        { id: 'node-a', name: 'Step A', type: 'script' },
+        { id: 'node-b', name: 'Step B', type: 'script' },
+      ])
+
+      render(
+        <InputPanel
+          nodeId="node-e"
+          executionData={{
+            'node-a': { stdout: 'alpha-value', return_code: 0 },
+            'node-b': { stdout: 'beta-value', return_code: 0 },
+          }}
+        />
+      )
+
+      const stepB = screen.getByRole('button', { name: 'Step B' })
+      expect(stepB).toHaveAttribute('aria-expanded', 'false')
+
+      const searchInput = screen.getByRole('textbox', { name: 'Search input fields' })
+      await user.type(searchInput, 'beta-value')
+      expect(stepB).toHaveAttribute('aria-expanded', 'false')
+
+      await user.click(screen.getByRole('button', { name: 'JSON' }))
+
+      const findInput = screen.getByRole('textbox', { name: 'Find in input JSON' })
+      expect(findInput).toHaveValue('beta-value')
+      expect(stepB).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('beta-value', { selector: 'mark' })).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('1 match')
+      expect(screen.getByText(/alpha-value/)).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: /reset/i }))
+
+      expect(findInput).toHaveValue('')
+      expect(findInput).toHaveFocus()
+      expect(stepB).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByRole('status')).toHaveTextContent('')
+    })
+
+    it('announces no matches and keeps the JSON visible', async () => {
+      const user = userEvent.setup()
+      mockUseUpstreamNodes.mockReturnValue(upstreamNodes)
+
+      render(<InputPanel nodeId="node-1" executionData={executionData} />)
+
+      await user.click(screen.getByRole('button', { name: 'JSON' }))
+      const findInput = screen.getByRole('textbox', { name: 'Find in input JSON' })
+      await user.type(findInput, 'zzzz-missing')
+
+      expect(findInput).toHaveFocus()
+      expect(screen.getByRole('status')).toHaveTextContent('No matches')
+      expect(screen.getByText(/timestamp/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Previous Step/ })).toHaveAttribute('aria-expanded', 'true')
     })
   })
 })

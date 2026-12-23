@@ -22,10 +22,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from syntara.execution_plane.commands import credentials as command_credentials
+from syntara.execution_plane.commands import activity_resolution
 from syntara.execution_plane.commands.completion import CompletionCommandHandler
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.credentials import CredentialResolveWorkloadCommandHandler
+from syntara.execution_plane.registry.models import (
+    ExecutionPlaneCredentialRecipe,
+    ExecutionPlaneIntegrationType,
+    ExecutionPlanePlugin,
+)
 from syntara.workflow_core.models import ActivityName, NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as dispatch
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
@@ -33,6 +38,11 @@ from syntara.workflow_runtime.engines.temporal.services.temporal_execution_servi
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_version import WorkflowVersion
+from tests.fixtures.execution_plane import (
+    HTTP_ACTION_MANIFEST,
+    HTTP_BEARER_RECIPE_MANIFEST,
+    HTTP_INTEGRATION_TYPE_MANIFEST,
+)
 
 if TYPE_CHECKING:
     from temporalio.client import Client
@@ -40,6 +50,10 @@ if TYPE_CHECKING:
 _NODE_ID = "test_activity"
 _DEFINITIONS = {
     _NODE_ID: {"type": "script_python"},
+    "other_activity": {"type": "http_request"},
+}
+_CREDENTIAL_DEFINITIONS = {
+    _NODE_ID: {"type": "http_request"},
     "other_activity": {"type": "http_request"},
 }
 
@@ -95,27 +109,53 @@ def ep_submission(
         yield submission
 
 
-def allow_plugin_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Isolate callback correlation from the built-in script plugin registry."""
+async def seed_http_plugin(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Install the HTTP Action and its credential contract in the test registry."""
+    async with session_factory() as session:
+        session.add(
+            ExecutionPlanePlugin(
+                name="http-request",
+                node_type=NodeType.HTTP_REQUEST,
+                step_identity="syntara.http-request.http-request",
+                manifest=HTTP_ACTION_MANIFEST,
+                image_reference="quay.io/example/http-request:test",
+            )
+        )
+        session.add(
+            ExecutionPlaneIntegrationType(
+                integration_type_id="syntara.http",
+                manifest=HTTP_INTEGRATION_TYPE_MANIFEST,
+            )
+        )
+        await session.flush()
+        session.add(
+            ExecutionPlaneCredentialRecipe(
+                credential_recipe_id="syntara.http.bearer",
+                integration_type_id="syntara.http",
+                manifest=HTTP_BEARER_RECIPE_MANIFEST,
+            )
+        )
+        await session.commit()
+
+
+def allow_http_activity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Extend the callback-supported node set only for HTTP tests."""
     monkeypatch.setattr(
-        command_credentials,
-        "get_execution_plane_plugin_by_node_type",
-        AsyncMock(return_value=SimpleNamespace(name="script-bash")),
-    )
-    monkeypatch.setattr(
-        command_credentials,
-        "execution_plane_plugin_credential_recipe_ids",
-        AsyncMock(return_value=("acme.echo.api-token",)),
+        activity_resolution,
+        "execution_plane_supported_node_types",
+        lambda: frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH, NodeType.HTTP_REQUEST}),
     )
 
 
-def active_temporal_service(activity_id: str) -> TemporalExecutionService:
+def active_temporal_service(
+    activity_id: str, activity_name: ActivityName = ActivityName.SCRIPT_BASH
+) -> TemporalExecutionService:
     """Return a Temporal service double with a scheduled, non-terminal activity."""
     event = SimpleNamespace(
         event_id=1,
         activity_task_scheduled_event_attributes=SimpleNamespace(
             activity_id=activity_id,
-            activity_type=SimpleNamespace(name=ActivityName.SCRIPT_BASH.value),
+            activity_type=SimpleNamespace(name=activity_name.value),
         ),
         activity_task_started_event_attributes=None,
         activity_task_completed_event_attributes=None,
@@ -213,32 +253,32 @@ async def test_monitor_updates_row_created_after_dispatch(
 @pytest.mark.asyncio
 async def test_dispatch_moves_credential_bindings_out_of_inputs(
     test_execution: Execution,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
     ep_submission: AsyncMock,
 ) -> None:
+    await seed_http_plugin(test_db_session_factory)
     first = uuid4()
-    second = uuid4()
     input_config = {
-        "code": "echo ok",
+        "url": "https://example.com",
+        "method": "GET",
         "credential_bindings": [
-            {"credential_recipe_id": "acme.echo.api-token", "credential_ref": first},
-            {"credential_recipe_id": "acme.echo.workspace-token", "credential_ref": second},
+            {"credential_recipe_id": "syntara.http.bearer", "credential_ref": first},
         ],
     }
 
-    await dispatch._dispatch_to_ep(input_config, None, test_execution.id, _NODE_ID, None, "script-bash")
+    await dispatch._dispatch_to_ep(input_config, None, test_execution.id, _NODE_ID, None, "http-request")
 
     first_message = ep_submission.call_args.args[1]
     payload = WorkExecute.model_validate(first_message.command.payload)
-    assert payload.invocation.inputs == {"code": "echo ok"}
+    assert payload.invocation.inputs == {"url": "https://example.com", "method": "GET"}
     assert "runtime_context" not in payload.invocation.model_dump()
     assert [
         (binding.credential_recipe_id, binding.credential_ref) for binding in payload.invocation.credential_bindings
     ] == [
-        ("acme.echo.api-token", first),
-        ("acme.echo.workspace-token", second),
+        ("syntara.http.bearer", first),
     ]
 
-    await dispatch._dispatch_to_ep(input_config, None, test_execution.id, _NODE_ID, None, "script-bash")
+    await dispatch._dispatch_to_ep(input_config, None, test_execution.id, _NODE_ID, None, "http-request")
     second_message = ep_submission.call_args.args[1]
     assert second_message.message_id != first_message.message_id
     assert payload.runtime_context == {
@@ -254,20 +294,23 @@ async def test_dispatch_moves_credential_bindings_out_of_inputs(
 @pytest.mark.asyncio
 async def test_dispatch_rejects_unresolved_credential_binding_templates(
     test_execution: Execution,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
     ep_submission: AsyncMock,
 ) -> None:
+    await seed_http_plugin(test_db_session_factory)
     input_config = {
-        "code": "echo ok",
+        "url": "https://example.com",
+        "method": "GET",
         "credential_bindings": [
             {
-                "credential_recipe_id": "acme.echo.api-token",
+                "credential_recipe_id": "syntara.http.bearer",
                 "credential_ref": "${trigger.credential}",
             }
         ],
     }
 
     with pytest.raises(ApplicationError, match="invalid for the Execution Plane command protocol"):
-        await dispatch._dispatch_to_ep(input_config, None, test_execution.id, _NODE_ID, None, "script-bash")
+        await dispatch._dispatch_to_ep(input_config, None, test_execution.id, _NODE_ID, None, "http-request")
 
     ep_submission.assert_not_called()
 
@@ -351,23 +394,28 @@ async def test_loop_body_credential_resolution_correlates_canvas_activity(
 ) -> None:
     """Credential commands can resolve loop-body work through runtime context."""
     credential_ref = uuid4()
+    allow_http_activity(monkeypatch)
+    await seed_http_plugin(test_db_session_factory)
     async with test_db_session_factory() as session:
         version = await session.get(WorkflowVersion, test_execution.workflow_version_id)
         assert version is not None
         definition = dict(version.workflow_definition)
         nodes = [dict(node) for node in definition["nodes"]]
         target = next(node for node in nodes if node["id"] == _NODE_ID)
-        parameters = dict(target.get("parameters", {}))
-        parameters["credential_bindings"] = [
-            {"credential_recipe_id": "acme.echo.api-token", "credential_ref": str(credential_ref)}
-        ]
-        target["parameters"] = parameters
+        target["type"] = "http_request"
+        target["parameters"] = {
+            "method": "GET",
+            "url": "https://example.com",
+            "credential_bindings": [
+                {"credential_recipe_id": "syntara.http.bearer", "credential_ref": str(credential_ref)}
+            ],
+        }
         definition["nodes"] = nodes
         version.workflow_definition = definition
         await session.commit()
 
     monitor = ActivitySyncService(Mock(), test_db_session_factory, AsyncMock())
-    await monitor._create_all_activities_upfront(test_execution.id, _DEFINITIONS)
+    await monitor._create_all_activities_upfront(test_execution.id, _CREDENTIAL_DEFINITIONS)
 
     loop_activity_id = f"{_NODE_ID}_iter_0"
     work_id = uuid5(test_execution.id, loop_activity_id)
@@ -375,7 +423,7 @@ async def test_loop_body_credential_resolution_correlates_canvas_activity(
         work_item_id=work_id,
         attempt_id="attempt",
         credential_ref=credential_ref,
-        credential_recipe_id="acme.echo.api-token",
+        credential_recipe_id="syntara.http.bearer",
         step_revision_id="step-revision",
         runtime_context={
             "execution_id": str(test_execution.id),
@@ -390,13 +438,12 @@ async def test_loop_body_credential_resolution_correlates_canvas_activity(
     payload = CredentialResolveWorkload.model_validate(message.command.payload)
     resolve_document = AsyncMock(return_value={"token": "resolved-token"})
     monkeypatch.setattr(CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve_document)
-    allow_plugin_recipe(monkeypatch)
 
     async with test_db_session_factory() as reader:
         handling = await CredentialResolveWorkloadCommandHandler().handle(
             message,
             payload,
-            AOCommandContext(reader, active_temporal_service(loop_activity_id)),
+            AOCommandContext(reader, active_temporal_service(loop_activity_id, ActivityName.HTTP_REQUEST)),
         )
 
     assert handling.result is not None
@@ -415,23 +462,28 @@ async def test_later_loop_iteration_credential_resolution_selects_active_row(
 ) -> None:
     """A later callback must not validate against terminal iteration zero."""
     credential_ref = uuid4()
+    allow_http_activity(monkeypatch)
+    await seed_http_plugin(test_db_session_factory)
     async with test_db_session_factory() as session:
         version = await session.get(WorkflowVersion, test_execution.workflow_version_id)
         assert version is not None
         definition = dict(version.workflow_definition)
         nodes = [dict(node) for node in definition["nodes"]]
         target = next(node for node in nodes if node["id"] == _NODE_ID)
-        parameters = dict(target.get("parameters", {}))
-        parameters["credential_bindings"] = [
-            {"credential_recipe_id": "acme.echo.api-token", "credential_ref": str(credential_ref)}
-        ]
-        target["parameters"] = parameters
+        target["type"] = "http_request"
+        target["parameters"] = {
+            "method": "GET",
+            "url": "https://example.com",
+            "credential_bindings": [
+                {"credential_recipe_id": "syntara.http.bearer", "credential_ref": str(credential_ref)}
+            ],
+        }
         definition["nodes"] = nodes
         version.workflow_definition = definition
         await session.commit()
 
     monitor = ActivitySyncService(Mock(), test_db_session_factory, AsyncMock())
-    await monitor._create_all_activities_upfront(test_execution.id, _DEFINITIONS)
+    await monitor._create_all_activities_upfront(test_execution.id, _CREDENTIAL_DEFINITIONS)
     temporal_activity_id = f"{_NODE_ID}_iter_1"
     async with test_db_session_factory() as session:
         base_row = (
@@ -448,7 +500,7 @@ async def test_later_loop_iteration_credential_resolution_selects_active_row(
             ActivityExecution(
                 execution_id=test_execution.id,
                 activity_name=f"{_NODE_ID}#iter-1",
-                node_type=NodeType.SCRIPT_PYTHON,
+                node_type=NodeType.HTTP_REQUEST,
                 temporal_activity_id=temporal_activity_id,
                 status=ActivityStatus.RUNNING,
                 iteration=1,
@@ -461,7 +513,7 @@ async def test_later_loop_iteration_credential_resolution_selects_active_row(
         work_item_id=work_id,
         attempt_id="attempt",
         credential_ref=credential_ref,
-        credential_recipe_id="acme.echo.api-token",
+        credential_recipe_id="syntara.http.bearer",
         step_revision_id="step-revision",
         runtime_context={
             "execution_id": str(test_execution.id),
@@ -476,13 +528,12 @@ async def test_later_loop_iteration_credential_resolution_selects_active_row(
     payload = CredentialResolveWorkload.model_validate(message.command.payload)
     resolve_document = AsyncMock(return_value={"token": "resolved-token"})
     monkeypatch.setattr(CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve_document)
-    allow_plugin_recipe(monkeypatch)
 
     async with test_db_session_factory() as reader:
         handling = await CredentialResolveWorkloadCommandHandler().handle(
             message,
             payload,
-            AOCommandContext(reader, active_temporal_service(temporal_activity_id)),
+            AOCommandContext(reader, active_temporal_service(temporal_activity_id, ActivityName.HTTP_REQUEST)),
         )
 
     assert handling.result is not None

@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react'
 import { SynStep } from '../../../../components/steps/SynStep'
 import { SynStepBody } from '../../../../components/steps/SynStepBody'
 import { FlowNodeType } from '../../../../constants/nodeTypes'
-import { RegistryStepId, type RegistryStepIdUnion } from '../../../../constants/registryStepIds'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { parseTriggerIndex } from '../../../../utils/triggerNodeIds'
 import type { ActivityStatus } from '../../execution/types'
 import { semanticZoomActivityTitle } from '../semanticZoom'
@@ -31,9 +31,10 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   const isScheduled = triggerType === TriggerTypeEnum.SCHEDULED
   const isWebhook = triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER
   const isEda = triggerType === TriggerTypeEnum.EDA_TRIGGER
+  const isForm = triggerType === TriggerTypeEnum.FORM_TRIGGER
 
   let metadata = stepMetadata.trigger
-  let iconId: RegistryStepIdUnion = RegistryStepId.TRIGGER_MANUAL
+  let iconId: string = RegistryStepId.TRIGGER_MANUAL
   if (isScheduled) {
     metadata = stepMetadata.scheduledTrigger
     iconId = RegistryStepId.TRIGGER_SCHEDULED
@@ -43,6 +44,9 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   } else if (isEda) {
     metadata = stepMetadata.edaTrigger
     iconId = RegistryStepId.TRIGGER_EDA
+  } else if (isForm) {
+    metadata = stepMetadata.formTrigger
+    iconId = TriggerTypeEnum.FORM_TRIGGER
   }
   const iconColor = getStepTypeColor(FlowNodeType.TRIGGER)
   const iconNode = renderStepIcon(metadata.icon, iconId, 'header', iconColor)
@@ -54,6 +58,7 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
     borderTopLeftRadius: '45px',
     borderBottomLeftRadius: '45px',
     paddingLeft: 'var(--pf-t--global--spacer--lg)',
+    ...(isForm && { paddingBottom: 'var(--pf-t--global--spacer--sm)' }),
     '--pf-v6-c-panel--BorderRadius':
       '45px var(--pf-t--global--border--radius--medium) var(--pf-t--global--border--radius--medium) 45px',
   } as CSSProperties
@@ -86,6 +91,8 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
     triggerTypeLabel = 'Webhook trigger'
   } else if (isEda) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
+  } else if (isForm) {
+    triggerTypeLabel = 'Form trigger'
   }
 
   return (
@@ -130,6 +137,7 @@ function TriggerStepDetails(
   const isScheduledTrigger = props.triggerKind === TriggerTypeEnum.SCHEDULED
   const isWebhookTrigger = props.triggerKind === TriggerTypeEnum.WEBHOOK_TRIGGER
   const isEdaTrigger = props.triggerKind === TriggerTypeEnum.EDA_TRIGGER
+  const isFormTrigger = props.triggerKind === TriggerTypeEnum.FORM_TRIGGER
   const normalizedDetails = props.triggerDetails ?? null
 
   let triggerTypeLabel = 'Manual trigger'
@@ -139,6 +147,8 @@ function TriggerStepDetails(
     triggerTypeLabel = 'Webhook trigger'
   } else if (isEdaTrigger) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
+  } else if (isFormTrigger) {
+    triggerTypeLabel = 'Form trigger'
   }
 
   const isManualTrigger = props.triggerKind == null || props.triggerKind === TriggerTypeEnum.MANUAL_TRIGGER

@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, Any
 
 from temporalio import workflow
 
+from syntara.workflow_core.constants import TEMPORAL_ACTIVITY_LOOP_SUFFIX_PATTERN
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -61,8 +63,7 @@ def use_unique_loop_iteration_ids() -> bool:
     return workflow.patched(LOOP_ITERATION_UNIQUE_IDS_PATCH)
 
 
-_LOOP_ITERATION_SUFFIX_PATTERN = r"(?:_iter_|#iter-)\d+"
-_LOOP_ITER_CHAIN_RE = re.compile(rf"(?:{_LOOP_ITERATION_SUFFIX_PATTERN})+$")
+_LOOP_ITER_CHAIN_RE = re.compile(rf"(?:{TEMPORAL_ACTIVITY_LOOP_SUFFIX_PATTERN})+$")
 _LOOP_ITER_CAPTURE_RE = re.compile(r"(?:_iter_|#iter-)(\d+)$")
 
 
@@ -149,6 +150,19 @@ def approval_temporal_activity_id(
     """
     if not use_unique_loop_iteration_ids():
         return node_id
+    return join_loop_iteration_id(node_id, loop_index_chain(node_id, loop_body_map, node_control_data))
+
+
+def form_prompt_temporal_activity_id(
+    node_id: str,
+    loop_body_map: Mapping[str, str],
+    node_control_data: Mapping[str, Mapping[str, Any]],
+) -> str:
+    """Temporal activity ID for a form_prompt node.
+
+    Form prompt is a brand-new node type with no legacy Temporal histories,
+    so it always uses the loop-index chain with no workflow.patched() gate.
+    """
     return join_loop_iteration_id(node_id, loop_index_chain(node_id, loop_body_map, node_control_data))
 
 

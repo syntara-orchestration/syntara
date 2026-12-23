@@ -6,7 +6,7 @@ import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
 import { SynSelect } from '../../components/SynSelect'
 import type { UseSynFormReturn } from '../../hooks/useSynForm'
-import { RolePrincipalType } from '../access-management/RoleAssignmentTypes'
+import { RoleAssignmentScope, RolePrincipalType } from '../access-management/RoleAssignmentTypes'
 
 import { accessControlHelp } from './accessControlFieldHelp'
 import type { AssignRoleFormData } from './assignRoleSchema'
@@ -34,19 +34,20 @@ function ScopeSelect({ value, onChange }: { value: string; onChange: (value: str
           isFullWidth
           aria-label="Scope"
         >
-          {value === 'system' ? 'System' : 'Project'}
+          {value === RoleAssignmentScope.SYSTEM ? 'System' : 'Project'}
         </MenuToggle>
       )}
     >
       <SelectList>
-        <SelectOption value="system">System</SelectOption>
-        <SelectOption value="project">Project</SelectOption>
+        <SelectOption value={RoleAssignmentScope.SYSTEM}>System</SelectOption>
+        <SelectOption value={RoleAssignmentScope.PROJECT}>Project</SelectOption>
       </SelectList>
     </SynSelect>
   )
 }
 
-export type AssignRoleFormBodyProps = {
+type AssignRoleFormBodyProps = {
+  canAssignSystem: boolean
   form: UseSynFormReturn<AssignRoleFormData>
   principalType: RolePrincipalType
   isProjectScoped: boolean
@@ -79,6 +80,7 @@ export function AssignRoleFormBody({
   form,
   principalType,
   isProjectScoped,
+  canAssignSystem,
   projectOptions,
   userOptions,
   groupOptions,
@@ -123,7 +125,7 @@ export function AssignRoleFormBody({
         )}
       </SynFormField>
 
-      {principalType !== RolePrincipalType.SERVICE_ACCOUNT && (
+      {canAssignSystem && (
         <SynFormField<AssignRoleFormData, 'scope'>
           name="scope"
           label="Scope"

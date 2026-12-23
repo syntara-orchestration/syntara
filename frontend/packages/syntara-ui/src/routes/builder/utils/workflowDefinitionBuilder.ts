@@ -1,11 +1,16 @@
 import { ActivityTypeEnum, type Activity } from '@syntara/contracts'
 
+import { canonicalToolSelectionStrategy } from '../../../stores/workflowFactories'
 import { parseExpression } from '../../../utils/expressions/parser'
 import { serializeExpression } from '../../../utils/expressions/serializer'
 import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { EdgeConnection } from '../types/edge'
 
 import { handleToV2Port } from './edgeHelpers'
+import {
+  normalizeFormPromptActivityForDefinition,
+  normalizeFormTriggerForDefinition,
+} from './formPromptSettingsNormalization'
 
 // Type guard for Activity with inputs property
 function hasInputs(activity: Activity): activity is Activity & { inputs: Record<string, unknown> } {
@@ -191,8 +196,26 @@ function transformConditionForBackend(condition: string | undefined): string | u
 }
 
 /**
+ * Canonicalize an agentic node's tool selection for the backend.
+ *
+ * `SELECTED` with a missing or empty `tool_selections` list means "no tools" and
+ * is rewritten to the canonical `NONE` form, deleting the `tool_selections` key.
+ * Definitions the builder sends to `/workflows/validate`, save, and publish are
+ * all built through this transform, so a workflow whose stored version predates
+ * the backend's save-time canonicalization still verifies and publishes without
+ * a reload — `/workflows/validate` reports the definition as sent and would
+ * otherwise reject the shape the schema forbids.
+ */
+function transformAgenticToolSelection(parameters: Record<string, unknown>): Record<string, unknown> {
+  const strategy = canonicalToolSelectionStrategy(parameters.tool_selection_strategy, parameters.tool_selections)
+  if (strategy === parameters.tool_selection_strategy) return parameters
+  const rest = Object.fromEntries(Object.entries(parameters).filter(([key]) => key !== 'tool_selections'))
+  return { ...rest, tool_selection_strategy: strategy }
+}
+
+/**
  * Apply all backend-facing transforms to a single node's parameters.
- * Consolidates condition, switch, approval, and converge transforms
+ * Consolidates condition, switch, approval, converge, and agentic transforms
  * so both `buildWorkflowDefinition` and version-duplication share one path.
  */
 export function transformStepParameters(type: string, parameters: Record<string, unknown>): Record<string, unknown> {
@@ -217,6 +240,10 @@ export function transformStepParameters(type: string, parameters: Record<string,
 
   if (type === ActivityTypeEnum.CONVERGE && 'branches' in result) {
     result = Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'branches'))
+  }
+
+  if (type === ActivityTypeEnum.AGENTIC) {
+    result = transformAgenticToolSelection(result)
   }
 
   return result
@@ -251,16 +278,19 @@ export function buildWorkflowDefinition(params: {
   const sanitizedName = workflowName.replace(CONTROL_CHAR_PATTERN, '')
   const sanitizedDescription = workflowDescription?.replace(CONTROL_CHAR_PATTERN, '') || undefined
 
-  validateEntityIds(activities, triggers, edges)
+  const activitiesForDefinition = activities.map((activity) => normalizeFormPromptActivityForDefinition(activity))
+  const triggersForDefinition = triggers.map((trigger) => normalizeFormTriggerForDefinition(trigger))
+
+  validateEntityIds(activitiesForDefinition, triggers, edges)
 
   // SECURITY: Build allowlist of known real IDs for positive validation of edge endpoints.
   // After trigger display IDs are resolved, every edge source/target must match a known
   // activity or trigger ID. This is more robust than negative prefix checks alone.
   const knownIds = new Set<string>()
-  for (const a of activities) {
+  for (const a of activitiesForDefinition) {
     knownIds.add(a.id)
   }
-  for (const t of triggers) {
+  for (const t of triggersForDefinition) {
     if (hasId(t)) {
       knownIds.add(t.id)
     }
@@ -270,7 +300,7 @@ export function buildWorkflowDefinition(params: {
     schema_version: '2.1.0' as const,
     name: sanitizedName,
     description: sanitizedDescription,
-    triggers: triggers.map((t) => {
+    triggers: triggersForDefinition.map((t) => {
       validateNameLength(t.name, 'Trigger name')
       const sanitizedTriggerName = t.name?.replace(CONTROL_CHAR_PATTERN, '')
       return {
@@ -281,7 +311,7 @@ export function buildWorkflowDefinition(params: {
         ...(nodePositions[t.id] ? { position: nodePositions[t.id] } : {}),
       }
     }),
-    nodes: activities.map((a) => {
+    nodes: activitiesForDefinition.map((a) => {
       validateNameLength(a.name, 'Step name')
       const sanitizedNodeName = a.name?.replace(CONTROL_CHAR_PATTERN, '')
       const inputs = hasInputs(a) ? a.inputs : undefined

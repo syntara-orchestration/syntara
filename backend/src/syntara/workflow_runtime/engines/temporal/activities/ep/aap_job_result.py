@@ -107,7 +107,6 @@ def project_aap_job_result(
             job_url=output.job_url,
             final_status=status,
             duration_ms=duration_ms,
-            artifacts=output.artifacts,
             node_type=NODE_TYPE,
             actor_id=actor_id,
         )

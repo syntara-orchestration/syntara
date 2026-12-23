@@ -144,6 +144,29 @@ class TestRolePolicyMapping:  # noqa: D101
         names = builtin_role_policy_names("auditor")
         assert not any("credential:use" in n for n in names)
 
+    def test_admin_has_system_scoped_approval_decide(self) -> None:
+        names = builtin_role_policy_names("admin")
+        assert "approval:decide:any" in names
+
+    def test_project_admin_has_approval_decide(self) -> None:
+        names = builtin_role_policy_names("project-admin")
+        assert "approval:decide:project" in names
+
+    def test_project_user_does_not_have_approval_decide(self) -> None:
+        names = builtin_role_policy_names("project-user")
+        assert not any("approval:decide" in n for n in names)
+
+    def test_project_user_retains_other_approval_and_workflow_policies(self) -> None:
+        names = builtin_role_policy_names("project-user")
+        assert "approval:read:project" in names
+        assert "workflow:create:project" in names
+        assert "workflow:update:project" in names
+        assert "execution:run:project" in names
+
+    def test_project_auditor_does_not_have_approval_decide(self) -> None:
+        names = builtin_role_policy_names("project-auditor")
+        assert not any("approval:decide" in n for n in names)
+
     def test_execution_plane_callback_role_has_only_callback_policies(self) -> None:
         names = builtin_role_policy_names("execution-plane-callback")
         assert names == [

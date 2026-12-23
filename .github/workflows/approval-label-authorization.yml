@@ -12,7 +12,15 @@ permissions:
 
 jobs:
   approval-label-authorization:
-    uses: ansible/actions/.github/workflows/approval-label-authorization.yml@88a8f7b6c7d5cd318062b87c61254a780e421600
+    # Risk acceptance: unlike this repo's SHA-pinning convention, this
+    # reusable workflow is referenced by the api-contract-stable tag, even
+    # though it receives the org-members App private key. This is a scoped,
+    # approved exception for the API contract workflows; see "Exception: API
+    # contract workflows" in the handbook's Shared GitHub Workflows page.
+    # The integrity control is upstream: an ansible/actions tag ruleset
+    # restricts who can create, move, or delete api-contract-stable, and tag
+    # moves are manual.
+    uses: ansible/actions/.github/workflows/approval-label-authorization.yml@api-contract-stable
     with:
       app-client-id: ${{ vars.ANSIBLE_ORG_MEMBERS_READ_ONLY_APP_CLIENT_ID }}
     secrets:

@@ -55,7 +55,8 @@ from syntara.workflows.models.node_permission import (
     WorkflowWriteForbiddenProblemDetail,
 )
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
-from syntara.workflows.services import ExecutionService, WorkflowService
+from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services.workflow_service import WorkflowService
 from syntara.workflows.validators import get_system_continue_on_failure, workflow_validator
 
 
@@ -262,7 +263,7 @@ async def validate_workflow_definition(
     data with no workflow_id or project_id in scope to authorize against.
     """
     system_cof = await get_system_continue_on_failure()
-    result = workflow_validator.collect_findings(
+    result = await workflow_validator.collect_findings_with_execution_targets(
         request.workflow_definition,
         system_continue_on_failure=system_cof,
     )

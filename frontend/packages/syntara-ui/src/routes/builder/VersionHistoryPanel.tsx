@@ -60,6 +60,7 @@ type VersionHistoryPanelProps = Readonly<{
   projectId?: string
   publishedVersionName?: string | null
   paginationFooterProps?: PaginationFooterProps
+  qolLayout?: boolean
 }>
 
 const STATUS_FILTER_OPTIONS: { label: string; value: string }[] = [
@@ -101,6 +102,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
     projectId,
     publishedVersionName,
     paginationFooterProps,
+    qolLayout = false,
   } = props
 
   const groups = useMemo(() => groupVersionsByDate(versions), [versions])
@@ -123,7 +125,11 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
     )
   } else {
     listBody = (
-      <SimpleList isControlled={false} aria-label="Version history list" className={styles.simpleList}>
+      <SimpleList
+        isControlled={false}
+        aria-label="Version history list"
+        className={qolLayout ? `${styles.simpleList} ${styles.simpleListQol}` : styles.simpleList}
+      >
         {groups.map(({ label, items }) => (
           <SimpleListGroup
             key={label}
@@ -158,6 +164,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
                   canEdit={canEdit}
                   editTooltip={editTooltip}
                   scrollRef={isActive ? selectedRef : undefined}
+                  qolLayout={qolLayout}
                 />,
                 <Divider key={`${version.id}-divider`} component="li" />,
               ]
@@ -169,7 +176,12 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
   }
 
   return (
-    <SynPanel hasNoPadding isFullHeight className={styles.panelRoot}>
+    <SynPanel
+      hasNoPadding
+      isFullHeight
+      className={styles.panelRoot}
+      {...(qolLayout ? { role: 'region', 'aria-label': 'Version history' } : {})}
+    >
       <div className={styles.panelInner}>
         <Stack className={styles.panelStack}>
           <StackItem className={styles.panelHeader}>

@@ -12,7 +12,7 @@ import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/use
 import { resolveJobTemplateUseInputVariables } from '../utils/aapHelpers'
 import { useIsStepFormReadOnly } from '../VersionViewContext'
 
-import { applyDefaultValues, sanitizeArrayField } from './aapFormHelpers'
+import { sanitizeArrayField } from './aapFormHelpers'
 import { aapJobTemplateSchema, type AAPJobTemplateFormData } from './aapJobTemplateSchema'
 import { PromptOnLaunchFields } from './AAPPromptOnLaunchFields'
 import { AAPResourcePickers } from './AAPResourcePickers'
@@ -24,6 +24,11 @@ import { StepFormContainer } from './shared/StepFormContainer'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
 import { StepSettingsForm } from './shared/StepSettingsForm'
+import {
+  useApplyJobTemplateDetailDefaults,
+  useJobTemplateLastIdRef,
+  useResolveJobTemplateFromName,
+} from './useResolveJobTemplateFromName'
 
 export type { AAPJobTemplateFormData } from './aapJobTemplateSchema'
 
@@ -51,15 +56,19 @@ function AAPFormFields({
   projectId?: string
 }>) {
   const isVersionView = useIsStepFormReadOnly()
-  const { control, setValue, getValues } = useFormContext<AAPJobTemplateFormData>()
+  const { control, setValue, getValues, reset } = useFormContext<AAPJobTemplateFormData>()
 
-  const expressionMode = Boolean(useWatch({ name: 'use_input_variables' }))
+  const expressionMode = Boolean(useWatch({ control, name: 'use_input_variables' }))
+  const organizationName = useWatch({ control, name: 'organization_name' }) ?? ''
+  const jobTemplateName = useWatch({ control, name: 'job_template_name' }) ?? ''
+  const jobTemplateId = useWatch({ control, name: 'job_template_id' })
 
   const browser = useAAPBrowser(
     selectedCredentialId,
     {
-      organization: initialData?.organization_name,
-      jobTemplateId: initialData?.job_template_id,
+      organization: organizationName || initialData?.organization_name,
+      templateId: jobTemplateId ?? initialData?.job_template_id,
+      templateName: expressionMode ? undefined : jobTemplateName,
     },
     undefined,
     selectedIntegrationId
@@ -70,6 +79,20 @@ function AAPFormFields({
     [control]
   )
 
+  const lastTemplateIdRef = useJobTemplateLastIdRef(initialData?.job_template_id)
+
+  useResolveJobTemplateFromName({
+    browser,
+    expressionMode,
+    jobTemplateId,
+    jobTemplateName,
+    initialJobTemplateId: initialData?.job_template_id,
+    getValues,
+    reset,
+    setValue,
+    lastTemplateIdRef,
+  })
+
   useEffect(() => {
     onHeaderContentChange?.(nameField)
     return () => {
@@ -77,25 +100,14 @@ function AAPFormFields({
     }
   }, [nameField, onHeaderContentChange])
 
-  // Pre-populate prompt-on-launch fields with defaults when template detail is loaded
-  // This includes BOTH resource defaults (inventory, credentials, etc.) AND scalar defaults
-  // (verbosity, job_type, forks, timeout, diff_mode, limit, tags, skip_tags, labels, extra_vars)
-  // Track the last template ID to detect template switches and re-apply defaults
-  // Initialize with the initial template ID to avoid overwriting saved values when editing
-  const lastTemplateIdRef = useRef<number | undefined>(initialData?.job_template_id)
-
-  useEffect(() => {
-    const detail = browser.templateDetail
-    if (!detail || browser.loadingTemplateDetail) return
-
-    const templateChanged = lastTemplateIdRef.current !== detail.id
-    lastTemplateIdRef.current = detail.id
-
-    // applyDefaultValues calls applyResourceDefaults, applyScalarDefaults, applyExtraVarsDefaults, and applyLabelsDefaults
-    applyDefaultValues(detail, templateChanged, getValues, setValue)
-    // getValues is stable from react-hook-form, no need to include in deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browser.templateDetail, setValue])
+  useApplyJobTemplateDetailDefaults({
+    browser,
+    lastTemplateIdRef,
+    getValues,
+    initialJobTemplateId: initialData?.job_template_id,
+    jobTemplateName,
+    setValue,
+  })
 
   const parametersContent = (
     <Stack hasGutter>

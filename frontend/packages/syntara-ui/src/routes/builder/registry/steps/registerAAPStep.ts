@@ -45,6 +45,7 @@ export default function registerAAPStep() {
             icon: AnsibleIcon,
             description: 'Execute an Ansible job template',
             formTitle: 'Configure AAP Job Template',
+            keywords: ['ansible', 'aap', 'job', 'template', 'playbook'],
             formComponent: AAPJobTemplateForm,
           },
           {
@@ -53,6 +54,7 @@ export default function registerAAPStep() {
             icon: AnsibleIcon,
             description: 'Execute an Ansible workflow template',
             formTitle: 'Configure AAP Workflow Template',
+            keywords: ['ansible', 'aap', 'workflow', 'template'],
             formComponent: AAPWorkflowTemplateForm,
           },
         ],

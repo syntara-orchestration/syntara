@@ -43,6 +43,8 @@ type UseWorkflowImportExportOptions = Readonly<{
    */
   getImportRefusal?: GetImportRefusal
   canEdit?: boolean
+  /** Flush open step editor into the store before manual Verify (same as silent verify on load). */
+  beforeVerify?: () => Promise<boolean>
 }>
 
 export function applyImportToCanvas(
@@ -80,10 +82,11 @@ export function useWorkflowImportExport({
   onPendingImport,
   getImportRefusal,
   canEdit = true,
+  beforeVerify,
 }: UseWorkflowImportExportOptions) {
   const importFileRef = useRef<HTMLInputElement>(null)
   const { showAlert, showError } = useAlerts()
-  const verification = useWorkflowVerification({ dispatch })
+  const verification = useWorkflowVerification({ dispatch, beforeVerify })
 
   const handleImportFile = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {

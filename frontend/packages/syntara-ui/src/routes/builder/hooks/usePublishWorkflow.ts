@@ -8,6 +8,7 @@ import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { getStepTypeWriteDenialAlert } from '../../../utils/stepTypeWriteDenialAlert'
+import { getWorkflowValidationFailureDescription } from '../useWorkflowVerification'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import type { ConflictInfo } from '../VersionConflictDialog'
 
@@ -105,7 +106,12 @@ export function usePublishWorkflow({
               return
             }
             const title = 'Failed to publish workflow'
-            showError(getStepTypeWriteDenialAlert(error, title) ?? { title, description: getErrorMessage(error) })
+            showError(
+              getStepTypeWriteDenialAlert(error, title) ?? {
+                title,
+                description: getWorkflowValidationFailureDescription(error) ?? getErrorMessage(error),
+              }
+            )
           },
           onSettled,
         }
