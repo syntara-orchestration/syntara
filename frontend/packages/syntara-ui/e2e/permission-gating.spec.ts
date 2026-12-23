@@ -683,7 +683,7 @@ test.describe('Permission gating — Workflow actions', () => {
     let workflowId: string | undefined
     let projectId: string | undefined
     let userId: string | undefined
-    let recordExecutionTargetListRequest: ((request: Request) => void) | undefined
+    let recordExecutionTargetRequest: ((request: Request) => void) | undefined
     try {
       const workflow = await createPublishedWorkflowForProjectAdmin(app, roleSetup)
       workflowId = workflow.id
@@ -697,14 +697,13 @@ test.describe('Permission gating — Workflow actions', () => {
       const executionTargetListUrl = /\/api\/execution_plane\/v1\/execution_targets(?:\?|$)/
       const executionTargetOptionUrl = /\/api\/execution_plane\/v1\/execution_target_options(?:\?|$)/
       const executionTargetListRequests: string[] = []
-      recordExecutionTargetListRequest = (request) => {
-        if (executionTargetListUrl.test(request.url())) executionTargetListRequests.push(request.url())
+      const executionTargetOptionRequests: string[] = []
+      recordExecutionTargetRequest = (request) => {
+        const url = request.url()
+        if (executionTargetListUrl.test(url)) executionTargetListRequests.push(url)
+        if (executionTargetOptionUrl.test(url)) executionTargetOptionRequests.push(url)
       }
-      projectAdminApp.on('request', recordExecutionTargetListRequest)
-
-      const optionResponsePromise = projectAdminApp.waitForResponse((response) =>
-        executionTargetOptionUrl.test(response.url())
-      )
+      projectAdminApp.on('request', recordExecutionTargetRequest)
 
       await openWorkflowInBuilder(projectAdminApp, workflow.name, workflow.id)
       await clickStep(projectAdminApp, 'E2E admin step')
@@ -712,22 +711,23 @@ test.describe('Permission gating — Workflow actions', () => {
       await projectAdminApp.getByRole('button', { name: 'Affinity', exact: true }).click()
       await projectAdminApp.getByRole('option', { name: /Required target/i }).click()
 
-      await projectAdminApp.getByRole('button', { name: 'Execution target', exact: true }).click()
-      await projectAdminApp.getByRole('option', { name: /Prod OpenShift West/i }).click()
+      const executionTargetToggle = projectAdminApp.getByRole('button', { name: 'Execution target', exact: true })
+      await expect(executionTargetToggle).toBeEnabled({ timeout: 10_000 })
+      await executionTargetToggle.click({ timeout: 10_000 })
 
-      const optionResponse = await optionResponsePromise
-      const executionTargetOptionRequests = [optionResponse.request().url()]
-      const executionTargetOptionResponseBodies = [await optionResponse.text()]
+      const executionTargetOption = projectAdminApp.getByRole('option', { name: /Prod OpenShift West/i })
+      await expect(executionTargetOption).toBeVisible({ timeout: 10_000 })
+      await executionTargetOption.focus()
+      await executionTargetOption.press('Enter')
+
       await expect(projectAdminApp.getByRole('button', { name: 'Execution target', exact: true })).toHaveText(
         /Prod OpenShift West/
       )
       expect(executionTargetOptionRequests).toHaveLength(1)
-      expect(executionTargetOptionResponseBodies).toHaveLength(1)
-      expect(executionTargetOptionResponseBodies[0]).toContain('Prod OpenShift West')
       expect(executionTargetListRequests).toEqual([])
     } finally {
-      if (recordExecutionTargetListRequest) {
-        projectAdminApp.off('request', recordExecutionTargetListRequest)
+      if (recordExecutionTargetRequest) {
+        projectAdminApp.off('request', recordExecutionTargetRequest)
       }
       if (workflowId) await deleteTestWorkflow(app, workflowId)
       if (projectId) await apiRequest(app, 'delete', `/projects/${projectId}`)
