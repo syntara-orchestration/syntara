@@ -367,7 +367,7 @@ async def retry_from_failure(
     # credential:use checks as saving those references into a definition.
     if any(body.input_parameter_overrides.values()):
         workflow_context_result = await db.exec(
-            select(
+            select(  # type: ignore[call-overload]
                 Execution.workflow_id,
                 Workflow.labels,
                 Workflow.project_id,

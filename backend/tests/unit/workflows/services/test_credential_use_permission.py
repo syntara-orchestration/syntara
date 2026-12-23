@@ -10,6 +10,7 @@ Covers _check_credential_use_permission and _validate_credential_project_scope:
 """
 
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -204,7 +205,7 @@ class TestDefinitionWithParameterOverrides:
     def test_merges_overrides_without_mutating_original(self) -> None:
         low = str(uuid4())
         high = str(uuid4())
-        original = {
+        original: dict[str, Any] = {
             "nodes": [
                 {
                     "id": "h",
@@ -218,8 +219,10 @@ class TestDefinitionWithParameterOverrides:
             original, {"h": {"credential_id": high, "url": "http://ok"}}
         )
 
-        assert original["nodes"][0]["parameters"]["credential_id"] == low
-        assert effective["nodes"][0]["parameters"] == {
+        original_params = original["nodes"][0]["parameters"]
+        effective_params = effective["nodes"][0]["parameters"]
+        assert original_params["credential_id"] == low
+        assert effective_params == {
             "url": "http://ok",
             "credential_id": high,
         }
