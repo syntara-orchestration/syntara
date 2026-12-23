@@ -33,7 +33,9 @@ from syntara.workflows.models.execution import (
 )
 from syntara.workflows.models.query_params import ActivityListParams, ExecutionIncludeParams
 from syntara.workflows.models.workflow import Workflow
+from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services.workflow_service import WorkflowService
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -361,16 +363,25 @@ async def retry_from_failure(
     # AC-14: changing resolved inputs is a workflow edit, scoped to the
     # workflow associated with the original execution. A retry without values
     # to override still requires only execution:run.
+    # Credential references in overrides use the same project-scope and
+    # credential:use checks as saving those references into a definition.
     if any(body.input_parameter_overrides.values()):
         workflow_context_result = await db.exec(
-            select(Execution.workflow_id, Workflow.labels, Project.name)
+            select(
+                Execution.workflow_id,
+                Workflow.labels,
+                Workflow.project_id,
+                Project.name,
+                WorkflowVersion.workflow_definition,
+            )
             .join(Workflow, col(Workflow.id) == col(Execution.workflow_id))
+            .join(WorkflowVersion, col(WorkflowVersion.id) == col(Execution.workflow_version_id))
             .outerjoin(Project, col(Project.id) == col(Workflow.project_id))
             .where(Execution.id == execution_id)
         )
         workflow_context = workflow_context_result.first()
         if workflow_context is not None:
-            workflow_id, workflow_labels, resource_project = workflow_context
+            workflow_id, workflow_labels, project_id, resource_project, workflow_definition = workflow_context
             authz_result = await authorize(
                 db,
                 get_authz_evaluator(request),
@@ -396,6 +407,13 @@ async def retry_from_failure(
                 )
                 msg = "Not authorized to perform update on workflow"
                 raise AuthorizationDeniedError(msg)
+
+            workflow_service = WorkflowService(db, current_user, get_authz_evaluator(request))
+            await workflow_service.validate_retry_credential_overrides(
+                workflow_definition or {},
+                body.input_parameter_overrides,
+                project_id,
+            )
 
     logger.info("Retrying execution from failure", execution_id=execution_id)
     return await service.retry_from_failure(execution_id, body.retry_point_ids, body.input_parameter_overrides)
