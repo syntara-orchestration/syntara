@@ -350,7 +350,11 @@ describe('validateWorkflowTemplateId', () => {
     expect(validateWorkflowTemplateId(456)).toBe(456)
   })
 
-  it('throws on undefined', () => {
+  it('returns undefined when id is missing but a workflow template name is provided', () => {
+    expect(validateWorkflowTemplateId(undefined, 'Deploy Workflow')).toBeUndefined()
+  })
+
+  it('throws on undefined when no workflow template name is provided', () => {
     expect(() => validateWorkflowTemplateId(undefined)).toThrow('Workflow Template ID must be a valid positive integer')
   })
 
