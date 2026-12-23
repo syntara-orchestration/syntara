@@ -5,8 +5,10 @@
   "description": "Execute task agent tasks with optional tool selection and structured output",
   "parameterSchema": {
     "type": "object",
+    "description": "Publish-time parameters for Task Agent nodes. credential_id is required here; OpenAPI AgenticExecutorParameters keeps credential_id optional for draft saves and backward-compatible API payloads.",
     "required": [
-      "prompt"
+      "prompt",
+      "credential_id"
     ],
     "properties": {
       "agent": {
@@ -29,7 +31,8 @@
         ]
       },
       "credential_id": {
-        "$ref": "../common-definitions.schema.json#/$defs/credential_id"
+        "$ref": "../common-definitions.schema.json#/$defs/credential_id",
+        "minLength": 1
       },
       "credential_bindings": {
         "$ref": "../common-definitions.schema.json#/$defs/credential_bindings"

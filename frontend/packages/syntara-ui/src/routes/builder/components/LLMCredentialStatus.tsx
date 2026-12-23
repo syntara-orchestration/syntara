@@ -15,6 +15,10 @@ export type LLMCredentialStatusProps = {
   onChange: (credentialId: string | undefined) => void
   isDisabled?: boolean
   projectId?: string
+  /** Form validation message for the credential field. */
+  errorMessage?: string
+  /** IDs passed to the credential selector `aria-describedby` (e.g. validation error). */
+  fieldDescribedBy?: string
 }
 
 /**
@@ -32,6 +36,8 @@ export function LLMCredentialStatus({
   onChange,
   isDisabled = false,
   projectId,
+  errorMessage,
+  fieldDescribedBy,
 }: Readonly<LLMCredentialStatusProps>) {
   const [isPickerOpen, setIsPickerOpen] = useState(false)
 
@@ -80,8 +86,8 @@ export function LLMCredentialStatus({
     )
   }
 
-  // States: no credential / picker open
-  const showPicker = isPickerOpen || (credentialId && !credentialName)
+  // States: no credential / picker open (including when validation failed on save)
+  const showPicker = isPickerOpen || (credentialId && !credentialName) || (!!errorMessage && !credentialId)
 
   return (
     <div className={styles.statusContainer}>
@@ -116,6 +122,9 @@ export function LLMCredentialStatus({
             allowCreate
             isDisabled={isDisabled}
             projectId={projectId}
+            errorMessage={errorMessage}
+            associateErrorExternally={!!fieldDescribedBy}
+            ariaDescribedBy={fieldDescribedBy}
           />
         </div>
       )}

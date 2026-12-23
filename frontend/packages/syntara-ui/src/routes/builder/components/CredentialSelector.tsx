@@ -53,6 +53,10 @@ export type CredentialSelectorProps = {
   isRequired?: boolean
   /** Validation error message — when set, shows danger styling and error text */
   errorMessage?: string
+  /** When true, validation styling applies but error text is rendered by a parent field. */
+  associateErrorExternally?: boolean
+  /** Extra IDs for the toggle `aria-describedby` (e.g. parent validation message). */
+  ariaDescribedBy?: string
 }
 
 const NO_CREDENTIAL_VALUE = '__none__'
@@ -113,6 +117,7 @@ type MenuToggleProps = {
   label: string
   toggleLabel: string
   setIsOpen: React.Dispatch<React.SetStateAction<boolean>>
+  ariaDescribedBy?: string
 }
 
 function CredentialMenuToggle({
@@ -125,14 +130,19 @@ function CredentialMenuToggle({
   label,
   toggleLabel,
   setIsOpen,
+  ariaDescribedBy,
 }: Readonly<MenuToggleProps>) {
+  const describedBy =
+    [isReadOnlyCredential ? 'credential-readonly-warning' : undefined, ariaDescribedBy].filter(Boolean).join(' ') ||
+    undefined
+
   return (
     <MenuToggle
       ref={toggleRef}
       onClick={() => setIsOpen((prev) => !prev)}
       isExpanded={isOpen}
       isDisabled={isDisabled || isPending}
-      aria-describedby={isReadOnlyCredential ? 'credential-readonly-warning' : undefined}
+      aria-describedby={describedBy}
       isFullWidth
       status={hasDanger ? 'danger' : undefined}
       aria-label={label}
@@ -212,6 +222,8 @@ export function CredentialSelector({
   projectId,
   isRequired = false,
   errorMessage,
+  associateErrorExternally = false,
+  ariaDescribedBy,
 }: Readonly<CredentialSelectorProps>) {
   const [isOpen, setIsOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -314,9 +326,20 @@ export function CredentialSelector({
         label={label}
         toggleLabel={toggleLabel}
         setIsOpen={setIsOpen}
+        ariaDescribedBy={ariaDescribedBy}
       />
     ),
-    [isOpen, isDisabled, isPending, isSingleCredPending, isReadOnlyCredential, hasDanger, label, toggleLabel]
+    [
+      isOpen,
+      isDisabled,
+      isPending,
+      isSingleCredPending,
+      isReadOnlyCredential,
+      hasDanger,
+      label,
+      toggleLabel,
+      ariaDescribedBy,
+    ]
   )
 
   return (
@@ -354,7 +377,7 @@ export function CredentialSelector({
         </SelectList>
       </SynSelect>
 
-      <FieldError message={errorMessage} />
+      {!associateErrorExternally && <FieldError message={errorMessage} />}
       <ReadOnlyCredentialWarning show={isReadOnlyCredential} />
       {isError && (
         <Button variant="link" size="sm" onClick={() => detachPromise(refetch())}>

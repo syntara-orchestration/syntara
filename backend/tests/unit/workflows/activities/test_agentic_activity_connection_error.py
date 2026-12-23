@@ -9,6 +9,7 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.workflow_runtime.clients.agent_orchestrator_client import AgentOrchestratorClientConnectionError
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import execute_agentic_activity
+from tests.fixtures.agentic_executor_parameters import AGENTIC_TEST_CREDENTIAL_ID
 
 AGENT_SERVICE_UNAVAILABLE_MESSAGE = (
     "The AI Agent service is temporarily unavailable. This is a system issue. "
@@ -55,6 +56,7 @@ class TestAgenticActivityConnectionError:
 
         input_config = {
             "prompt": "Test prompt",
+            "credential_id": AGENTIC_TEST_CREDENTIAL_ID,
             "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
         }
 

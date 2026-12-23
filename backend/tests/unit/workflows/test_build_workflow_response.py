@@ -102,12 +102,47 @@ async def test_returns_workflow_read_with_version_by_default() -> None:
 
 
 @pytest.mark.asyncio
+async def test_publish_endpoint_returns_legacy_validation_result() -> None:
+    from syntara.workflows.models.validation_finding import (
+        ValidationCategory,
+        ValidationFinding,
+        ValidationResult,
+        ValidationSeverity,
+    )
+
+    mock_service = _make_mock_service()
+    legacy_finding = ValidationFinding(
+        severity=ValidationSeverity.warning,
+        category=ValidationCategory.schema_violation,
+        message="Task Agent nodes now require an LLM credential when saved; attach a credential on the next edit.",
+        node_id="n1",
+        field_path="parameters.credential_id",
+    )
+    legacy_result = ValidationResult.from_findings([legacy_finding])
+    mock_service.publish_workflow_version.return_value = (
+        _make_mock_workflow(),
+        _make_mock_version(),
+        legacy_finding.message,
+        legacy_result,
+    )
+    request = PublishVersionRequest(publish_name=None, change_description=None)
+
+    result = await publish_workflow_version(workflow_id=uuid4(), version=1, request=request, service=mock_service)
+
+    assert isinstance(result, PublishWorkflowVersionResponse)
+    assert result.validation_result is not None
+    assert result.validation_result.warning_count == 1
+    assert legacy_finding.message in result.warning
+
+
+@pytest.mark.asyncio
 async def test_publish_endpoint_returns_warning() -> None:
     mock_service = _make_mock_service()
     mock_service.publish_workflow_version.return_value = (
         _make_mock_workflow(),
         _make_mock_version(),
         "sync failed",
+        None,
     )
     request = PublishVersionRequest(publish_name=None, change_description=None)
 

@@ -11,6 +11,7 @@ These tests verify:
 """
 
 from syntara.workflow_core.models import AgenticExecutorParameters
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 
 class TestAgenticExecutorParametersResponseSchema:
@@ -22,7 +23,7 @@ class TestAgenticExecutorParametersResponseSchema:
 
     def test_response_schema_defaults_to_none(self) -> None:
         """Test that response_schema defaults to None when not provided."""
-        config = AgenticExecutorParameters(prompt="Test prompt")
+        config = make_agentic_executor_parameters(prompt="Test prompt")
 
         assert config.response_schema is None
 
@@ -36,14 +37,14 @@ class TestAgenticExecutorParametersResponseSchema:
             },
             "required": ["hostname"],
         }
-        config = AgenticExecutorParameters(prompt="Test prompt", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test prompt", responseSchema=schema)
 
         assert config.response_schema == schema
 
     def test_response_schema_accepts_simple_string_schema(self) -> None:
         """Test that a simple string schema is accepted."""
         schema = {"type": "string"}
-        config = AgenticExecutorParameters(prompt="Test prompt", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test prompt", responseSchema=schema)
 
         assert config.response_schema == schema
 
@@ -53,7 +54,7 @@ class TestAgenticExecutorParametersResponseSchema:
             "type": "array",
             "items": {"type": "string"},
         }
-        config = AgenticExecutorParameters(prompt="Test prompt", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test prompt", responseSchema=schema)
 
         assert config.response_schema == schema
 
@@ -77,13 +78,13 @@ class TestAgenticExecutorParametersResponseSchema:
             },
             "required": ["servers"],
         }
-        config = AgenticExecutorParameters(prompt="Test prompt", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test prompt", responseSchema=schema)
 
         assert config.response_schema == schema
 
     def test_response_schema_accepts_none_explicitly(self) -> None:
         """Test that None can be explicitly set."""
-        config = AgenticExecutorParameters(prompt="Test prompt", responseSchema=None)
+        config = make_agentic_executor_parameters(prompt="Test prompt", responseSchema=None)
 
         assert config.response_schema is None
 
@@ -94,14 +95,14 @@ class TestAgenticExecutorParametersResponseSchema:
     def test_response_schema_template_expression_bypass(self) -> None:
         """Test that template expressions bypass schema validation."""
         template = "${trigger.schema}"
-        config = AgenticExecutorParameters(prompt="Test prompt", responseSchema=template)
+        config = make_agentic_executor_parameters(prompt="Test prompt", responseSchema=template)
 
         assert config.response_schema == template
 
     def test_response_schema_complex_template_expression(self) -> None:
         """Test that complex template expressions are allowed."""
         template = "${workflow.vars.output_schemas.server_info}"
-        config = AgenticExecutorParameters(prompt="Test", responseSchema=template)
+        config = make_agentic_executor_parameters(prompt="Test", responseSchema=template)
 
         assert config.response_schema == template
 
@@ -109,7 +110,7 @@ class TestAgenticExecutorParametersResponseSchema:
         """Test that template expressions work in nested schema fields."""
         # When the entire response_schema is a template string, it bypasses dict validation
         template = "${input.dynamic_schema}"
-        config = AgenticExecutorParameters(prompt="Test", responseSchema=template)
+        config = make_agentic_executor_parameters(prompt="Test", responseSchema=template)
 
         assert config.response_schema == template
 
@@ -122,12 +123,12 @@ class TestAgenticExecutorParametersResponseSchema:
         schema = {
             "properties": {"name": {"type": "string"}},
         }
-        config = AgenticExecutorParameters(prompt="Test", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test", responseSchema=schema)
         assert config.response_schema == schema
 
     def test_response_schema_accepts_empty_dict(self) -> None:
         """Empty dict is valid JSON Schema per Draft-07 (matches anything)."""
-        config = AgenticExecutorParameters(prompt="Test", responseSchema={})
+        config = make_agentic_executor_parameters(prompt="Test", responseSchema={})
         assert config.response_schema == {}
 
     # ==========================================================================
@@ -142,6 +143,7 @@ class TestAgenticExecutorParametersResponseSchema:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "Test",
+                "credential_id": "550e8400-e29b-41d4-a716-446655440000",
                 "timeout": 300,
                 "responseSchema": schema,
             }
@@ -152,7 +154,7 @@ class TestAgenticExecutorParametersResponseSchema:
     def test_response_schema_serializes_with_alias(self) -> None:
         """Test that response_schema serializes to responseSchema when using by_alias."""
         schema = {"type": "string"}
-        config = AgenticExecutorParameters(prompt="Test", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test", responseSchema=schema)
 
         # Serialize with by_alias=True (for API responses)
         serialized = config.model_dump(mode="json", by_alias=True)
@@ -164,7 +166,7 @@ class TestAgenticExecutorParametersResponseSchema:
     def test_response_schema_serializes_without_alias(self) -> None:
         """Test that response_schema serializes to response_schema when not using alias."""
         schema = {"type": "string"}
-        config = AgenticExecutorParameters(prompt="Test", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="Test", responseSchema=schema)
 
         # Serialize without by_alias (Python-style)
         serialized = config.model_dump()
@@ -174,7 +176,7 @@ class TestAgenticExecutorParametersResponseSchema:
 
     def test_response_schema_omitted_when_none_in_serialization(self) -> None:
         """Test that response_schema is included even when None (Pydantic default behavior)."""
-        config = AgenticExecutorParameters(prompt="Test")
+        config = make_agentic_executor_parameters(prompt="Test")
 
         serialized = config.model_dump(mode="json", by_alias=True)
 
@@ -196,7 +198,7 @@ class TestAgenticExecutorParametersResponseSchemaIntegration:
             "required": ["summary"],
         }
 
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="Analyze the data",
             agent="data-analyzer",
             responseSchema=schema,
@@ -210,6 +212,7 @@ class TestAgenticExecutorParametersResponseSchemaIntegration:
         """Test config parsing from workflow YAML-like dict with response_schema."""
         yaml_config = {
             "prompt": "Extract server info",
+            "credential_id": "550e8400-e29b-41d4-a716-446655440000",
             "agent": "server-analyzer",
             "timeout": 600,
             "responseSchema": {
@@ -234,7 +237,7 @@ class TestAgenticExecutorParametersResponseSchemaIntegration:
         schema = {"type": "array", "items": {"type": "string"}}
         file_ids = ["550e8400-e29b-41d4-a716-446655440000"]
 
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="Process files and return list",
             file_ids=file_ids,
             responseSchema=schema,

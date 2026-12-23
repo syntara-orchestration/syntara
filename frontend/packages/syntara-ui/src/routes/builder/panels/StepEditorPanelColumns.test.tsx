@@ -6,8 +6,13 @@ import { axe } from 'vitest-axe'
 
 import { StepEditorPanelColumns } from './StepEditorPanelColumns'
 
+let inputPanelMountCount = 0
+
 vi.mock('./InputPanel', () => ({
-  InputPanel: () => <div role="region" aria-label="Input panel mock" />,
+  InputPanel: () => {
+    inputPanelMountCount += 1
+    return <div role="region" aria-label="Input panel mock" />
+  },
 }))
 
 vi.mock('./OutputPanel', () => ({
@@ -48,6 +53,43 @@ function renderColumns(
 }
 
 describe('StepEditorPanelColumns', () => {
+  it('remounts InputPanel when the selected step changes so JSON find state resets', () => {
+    inputPanelMountCount = 0
+    const { rerender } = renderColumns({ safeNodeId: 'step-a' })
+    const mountsAfterFirst = inputPanelMountCount
+
+    const containerRef = createRef<HTMLDivElement>()
+    rerender(
+      <StepEditorPanelColumns
+        showInputPanel
+        mountInputSection
+        mountParamsSection
+        mountOutputSection
+        isInputSectionVisible
+        isParamsSectionVisible
+        isOutputSectionVisible
+        showInputParamsDivider
+        showParamsOutputDivider
+        isStepEditorPanelLayoutEnabled
+        isSplitLayout
+        widths={[33.3, 33.3, 33.4]}
+        paramsIndex={1}
+        outputIndex={2}
+        safeNodeId="step-b"
+        inputData={null}
+        outputData={null}
+        parametersContent={<div>Parameters content</div>}
+        handleResize={vi.fn()}
+        handleResizeEnd={vi.fn()}
+        containerRef={containerRef}
+        showPreviousArrow={false}
+        showNextArrow={false}
+      />
+    )
+
+    expect(inputPanelMountCount).toBeGreaterThan(mountsAfterFirst)
+  })
+
   it('renders resize dividers when panel layout is enabled in split mode', () => {
     renderColumns()
 

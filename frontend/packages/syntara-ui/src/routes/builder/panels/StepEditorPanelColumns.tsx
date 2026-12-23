@@ -102,6 +102,7 @@ export function StepEditorPanelColumns({
             style={getStepEditorPanelSlotStyle(isStepEditorPanelLayoutEnabled, isSplitLayout, widths[0])}
           >
             <InputPanel
+              key={safeNodeId}
               nodeId={safeNodeId}
               executionData={inputData}
               sourceNodeId={sourceNodeId}

@@ -7,12 +7,12 @@ from uuid import uuid4
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflow_runtime.engines.models import AgenticExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import (
     _build_agent_metadata,
     _inject_runtime_settings,
     execute_agentic_activity,
 )
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +76,11 @@ class TestExecuteAgenticActivitySettingsIntegration:
     @pytest.mark.asyncio
     async def test_missing_project_id_raises(self) -> None:
         """Activity raises ApplicationError when project_id is empty."""
-        config: dict[str, object] = {"prompt": "test", "timeout": 300}
+        config: dict[str, object] = {
+            "prompt": "test",
+            "credential_id": "550e8400-e29b-41d4-a716-446655440000",
+            "timeout": 300,
+        }
         with pytest.raises(ApplicationError) as exc_info:
             await execute_agentic_activity(config, None, project_id="")
         assert exc_info.value.type == "ConfigError"
@@ -96,7 +100,7 @@ class TestBuildAgentMetadata:
 
         Timeout flows via invoke_agent_async parameter, not metadata.
         """
-        config = AgenticExecutorParameters(prompt="test prompt")
+        config = make_agentic_executor_parameters(prompt="test prompt")
         input_config: dict[str, object] = {"prompt": "test prompt", "timeout": 60}
         metadata = _build_agent_metadata(
             config,
@@ -112,7 +116,7 @@ class TestBuildAgentMetadata:
 
     def test_includes_core_fields(self) -> None:
         """Verify workflow_id, activity_id, etc are in metadata."""
-        config = AgenticExecutorParameters(prompt="test prompt")
+        config = make_agentic_executor_parameters(prompt="test prompt")
         input_config: dict[str, object] = {"prompt": "test prompt"}
         metadata = _build_agent_metadata(
             config,

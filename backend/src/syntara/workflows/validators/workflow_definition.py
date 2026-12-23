@@ -10,6 +10,7 @@ import json
 import re
 from collections import defaultdict, deque
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
@@ -77,6 +78,77 @@ def has_empty_tool_selection(workflow_definition: dict[str, Any]) -> bool:
             return True
 
     return False
+
+
+_LEGACY_AGENTIC_CREDENTIAL_WARNING_SUFFIX = (
+    " Task Agent nodes now require an LLM credential when saved; attach a credential on the next edit."
+)
+
+# Stored workflow versions created before this timestamp may be republished without an LLM
+# credential on Task Agent nodes; save paths after this date still enforce credential_id.
+AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE = datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC)
+
+
+def _stored_version_predates_agentic_credential_requirement(created_at: datetime | None) -> bool:
+    if not isinstance(created_at, datetime):
+        return False
+    aware_created_at = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=UTC)
+    return aware_created_at < AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE
+
+
+def _is_agentic_missing_credential_finding(finding: ValidationFinding) -> bool:
+    """Return whether a finding is the publish-time *missing* credential_id violation."""
+    if finding.node_id is None:
+        return False
+    return "'credential_id' is a required property" in finding.message
+
+
+def is_legacy_agentic_credential_publish_warning(finding: ValidationFinding) -> bool:
+    """Whether a warning was produced by legacy publish-time credential downgrade."""
+    return finding.severity == ValidationSeverity.warning and finding.message.endswith(
+        _LEGACY_AGENTIC_CREDENTIAL_WARNING_SUFFIX
+    )
+
+
+def downgrade_legacy_agentic_credential_errors_for_stored_publish(
+    result: ValidationResult,
+    workflow_definition: dict[str, Any],
+    *,
+    version_created_at: datetime | None,
+) -> ValidationResult:
+    """Downgrade missing Task Agent credential errors when republishing a stored version.
+
+    Versions saved before ``credential_id`` became required can be republished without
+    blocking; new save-and-publish paths still treat the finding as an error.
+    """
+    if not _stored_version_predates_agentic_credential_requirement(version_created_at):
+        return result
+    agentic_node_ids = {
+        node["id"]
+        for node in workflow_definition.get("nodes", [])
+        if isinstance(node, dict) and node.get("type") == NodeType.AGENTIC and isinstance(node.get("id"), str)
+    }
+    if not agentic_node_ids:
+        return result
+
+    adjusted: list[ValidationFinding] = []
+    for finding in result.findings:
+        if (
+            finding.severity == ValidationSeverity.error
+            and finding.node_id in agentic_node_ids
+            and _is_agentic_missing_credential_finding(finding)
+        ):
+            adjusted.append(
+                finding.model_copy(
+                    update={
+                        "severity": ValidationSeverity.warning,
+                        "message": finding.message + _LEGACY_AGENTIC_CREDENTIAL_WARNING_SUFFIX,
+                    }
+                )
+            )
+        else:
+            adjusted.append(finding)
+    return ValidationResult.from_findings(adjusted)
 
 
 def canonicalize_empty_tool_selections(workflow_definition: dict[str, Any]) -> None:

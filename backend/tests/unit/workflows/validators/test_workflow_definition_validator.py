@@ -56,6 +56,25 @@ def _definition(schema_version: str, node_type: str) -> dict[str, Any]:
     }
 
 
+_AGENTIC_CREDENTIAL_ID = "550e8400-e29b-41d4-a716-446655440000"
+
+
+def _agentic_node_definition(parameters: dict[str, Any]) -> dict[str, Any]:
+    definition = _valid_definition()
+    definition["nodes"] = [{"id": "n1", "type": "agentic", "parameters": parameters}]
+    return definition
+
+
+def _assert_agentic_credential_finding(result: ValidationResult) -> None:
+    assert result.is_valid is False
+    assert any(
+        finding.severity == ValidationSeverity.error
+        and finding.node_id == "n1"
+        and (finding.field_path == "parameters.credential_id" or "credential" in finding.message.lower())
+        for finding in result.findings
+    ), result.findings
+
+
 class TestValidWorkflowDefinition:
     """Valid V2 workflow definition passes validation."""
 
@@ -224,7 +243,7 @@ class TestCredentialBindings:
         ("node_type", "parameters"),
         [
             ("http_request", {"method": "GET", "url": "https://example.com"}),
-            ("agentic", {"prompt": "Say hello"}),
+            ("agentic", {"prompt": "Say hello", "credential_id": "550e8400-e29b-41d4-a716-446655440000"}),
             ("approval", {}),
             ("aap_job_template", {"job_template_id": 1}),
             ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
@@ -627,6 +646,107 @@ class TestCollectFindings:
         assert result.warning_count == 0
         assert result.findings == []
 
+    @pytest.mark.parametrize(
+        "parameters",
+        [
+            {"prompt": "Summarize the workflow input."},
+            {"prompt": "Summarize the workflow input.", "credential_id": ""},
+            {"prompt": "Summarize the workflow input.", "credential_id": None},
+        ],
+        ids=["missing", "empty", "null"],
+    )
+    def test_agentic_node_without_llm_credential_reports_error(
+        self,
+        validator: WorkflowValidator,
+        parameters: dict[str, Any],
+    ) -> None:
+        """Task Agent save validation rejects missing, empty, and null LLM credentials."""
+        result = validator.collect_findings(_agentic_node_definition(parameters))
+        _assert_agentic_credential_finding(result)
+
+    def test_stored_publish_downgrades_missing_agentic_credential_to_warning(
+        self, validator: WorkflowValidator
+    ) -> None:
+        definition = _agentic_node_definition({"prompt": "Summarize the workflow input."})
+        strict = validator.collect_findings(definition)
+        _assert_agentic_credential_finding(strict)
+
+        from datetime import UTC, datetime
+
+        from syntara.workflows.validators.workflow_definition import (
+            downgrade_legacy_agentic_credential_errors_for_stored_publish,
+        )
+
+        legacy_created_at = datetime(2020, 1, 1, tzinfo=UTC)
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+            strict, definition, version_created_at=legacy_created_at
+        )
+        assert relaxed.error_count == 0
+        assert relaxed.warning_count >= 1
+        assert any(
+            f.severity == ValidationSeverity.warning and f.node_id == "n1" and "credential" in f.message.lower()
+            for f in relaxed.findings
+        )
+
+    def test_stored_publish_keeps_empty_credential_as_error(self, validator: WorkflowValidator) -> None:
+        definition = _agentic_node_definition(
+            {"prompt": "Summarize the workflow input.", "credential_id": ""},
+        )
+        strict = validator.collect_findings(definition)
+
+        from datetime import UTC, datetime
+
+        from syntara.workflows.validators.workflow_definition import (
+            downgrade_legacy_agentic_credential_errors_for_stored_publish,
+        )
+
+        legacy_created_at = datetime(2020, 1, 1, tzinfo=UTC)
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+            strict, definition, version_created_at=legacy_created_at
+        )
+        assert relaxed.error_count >= 1
+        assert any(
+            finding.severity == ValidationSeverity.error
+            and finding.node_id == "n1"
+            and finding.field_path == "parameters.credential_id"
+            for finding in relaxed.findings
+        )
+
+    def test_stored_publish_does_not_downgrade_versions_saved_after_requirement(
+        self, validator: WorkflowValidator
+    ) -> None:
+        definition = _agentic_node_definition({"prompt": "Summarize the workflow input."})
+        strict = validator.collect_findings(definition)
+
+        from syntara.workflows.validators.workflow_definition import (
+            AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE,
+            downgrade_legacy_agentic_credential_errors_for_stored_publish,
+        )
+
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+            strict,
+            definition,
+            version_created_at=AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE,
+        )
+        assert relaxed.error_count == strict.error_count
+
+    def test_agentic_node_with_llm_credential_passes_schema_validation(self, validator: WorkflowValidator) -> None:
+        parameters = {
+            "prompt": "Summarize the workflow input.",
+            "credential_id": _AGENTIC_CREDENTIAL_ID,
+        }
+        result = validator.collect_findings(_agentic_node_definition(parameters))
+        credential_findings = [f for f in result.findings if f.node_id == "n1" and "credential" in f.message.lower()]
+        assert credential_findings == []
+
+    def test_validate_workflow_definition_rejects_agentic_without_credential(
+        self,
+        validator: WorkflowValidator,
+    ) -> None:
+        definition = _agentic_node_definition({"prompt": "Summarize the workflow input."})
+        with pytest.raises(SafeValueError, match="schema validation failed"):
+            validator.validate_workflow_definition(definition)
+
     def test_orphaned_node_finding(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
             "schema_version": "2.1.0",
@@ -730,7 +850,13 @@ class TestCollectFindings:
     @pytest.mark.parametrize(
         ("node_type", "expected"),
         [
-            ("agentic", [("'prompt' is a required property", "parameters")]),
+            (
+                "agentic",
+                [
+                    ("'prompt' is a required property", "parameters"),
+                    ("'credential_id' is a required property", "parameters"),
+                ],
+            ),
             ("script_python", [("'code' is a required property", "parameters")]),
             (
                 "http_request",

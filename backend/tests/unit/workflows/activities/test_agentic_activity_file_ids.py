@@ -18,6 +18,7 @@ from temporalio.exceptions import ApplicationError
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import (
     execute_agentic_activity,
 )
+from tests.fixtures.agentic_executor_parameters import minimal_agentic_activity_config
 from tests.fixtures.temporal import CompleteAsyncError
 
 
@@ -56,10 +57,7 @@ class TestAgenticActivityFileIds:
     async def test_file_ids_extracted_from_config(self, mock_agent_client: AsyncMock) -> None:
         """Test that file_ids are correctly extracted from config and passed as parameter."""
         file_ids = generate_valid_uuids(3)
-        input_config = {
-            "prompt": "Analyze these files",
-            "file_ids": file_ids,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Analyze these files", file_ids=file_ids)
 
         with (
             patch(
@@ -78,9 +76,7 @@ class TestAgenticActivityFileIds:
     @pytest.mark.asyncio
     async def test_file_ids_empty_when_not_specified(self, mock_agent_client: AsyncMock) -> None:
         """Test that when no file_ids specified, empty list is passed as parameter."""
-        input_config = {
-            "prompt": "Process without files",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Process without files")
 
         with (
             patch(
@@ -100,10 +96,7 @@ class TestAgenticActivityFileIds:
     async def test_file_ids_passed_as_separate_parameter(self, mock_agent_client: AsyncMock) -> None:
         """Test that file_ids are passed as separate parameter, not merged with input_data."""
         file_ids = generate_valid_uuids(2)
-        input_config = {
-            "prompt": "Process with context",
-            "file_ids": file_ids,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Process with context", file_ids=file_ids)
 
         with (
             patch(
@@ -123,10 +116,7 @@ class TestAgenticActivityFileIds:
     async def test_file_ids_max_count_accepted(self, mock_agent_client: AsyncMock) -> None:
         """Test that maximum 10 file_ids are accepted and passed correctly as parameter."""
         file_ids = generate_valid_uuids(10)
-        input_config = {
-            "prompt": "Process all 10 files",
-            "file_ids": file_ids,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Process all 10 files", file_ids=file_ids)
 
         with (
             patch(
@@ -144,10 +134,7 @@ class TestAgenticActivityFileIds:
     @pytest.mark.asyncio
     async def test_file_ids_invalid_rejected_during_config_validation(self) -> None:
         """Test that invalid file_ids are rejected during config validation."""
-        input_config = {
-            "prompt": "Test",
-            "file_ids": ["not-a-valid-uuid"],
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test", file_ids=["not-a-valid-uuid"])
 
         with pytest.raises(ApplicationError) as exc_info:
             await execute_agentic_activity(input_config, None, project_id=str(uuid.uuid4()))
@@ -157,10 +144,7 @@ class TestAgenticActivityFileIds:
     @pytest.mark.asyncio
     async def test_file_ids_too_many_rejected(self) -> None:
         """Test that more than 10 file_ids are rejected."""
-        input_config = {
-            "prompt": "Test",
-            "file_ids": generate_valid_uuids(11),
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test", file_ids=generate_valid_uuids(11))
 
         with pytest.raises(ApplicationError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid.uuid4()))
@@ -169,10 +153,7 @@ class TestAgenticActivityFileIds:
     async def test_file_count_logged(self, mock_agent_client: AsyncMock) -> None:
         """Test that file count is logged for observability."""
         file_ids = generate_valid_uuids(5)
-        input_config = {
-            "prompt": "Test",
-            "file_ids": file_ids,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test", file_ids=file_ids)
 
         with (
             patch(

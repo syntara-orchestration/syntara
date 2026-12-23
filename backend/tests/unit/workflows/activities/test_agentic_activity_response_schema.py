@@ -19,6 +19,7 @@ from temporalio.exceptions import ApplicationError
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import (
     execute_agentic_activity,
 )
+from tests.fixtures.agentic_executor_parameters import minimal_agentic_activity_config
 from tests.fixtures.temporal import CompleteAsyncError
 
 
@@ -54,10 +55,7 @@ class TestAgenticActivityResponseSchema:
             },
             "required": ["hostname"],
         }
-        input_config = {
-            "prompt": "Extract server info",
-            "responseSchema": schema,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Extract server info", responseSchema=schema)
 
         with (
             patch(
@@ -80,9 +78,7 @@ class TestAgenticActivityResponseSchema:
     @pytest.mark.asyncio
     async def test_response_schema_not_in_metadata_when_none(self, mock_agent_client: AsyncMock) -> None:
         """Test that response_schema is not in metadata when None."""
-        input_config = {
-            "prompt": "Process without schema",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Process without schema")
 
         with (
             patch(
@@ -102,10 +98,7 @@ class TestAgenticActivityResponseSchema:
     async def test_response_schema_simple_type(self, mock_agent_client: AsyncMock) -> None:
         """Test that simple schema types are passed correctly."""
         schema = {"type": "string"}
-        input_config = {
-            "prompt": "Return a string",
-            "responseSchema": schema,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Return a string", responseSchema=schema)
 
         with (
             patch(
@@ -126,10 +119,7 @@ class TestAgenticActivityResponseSchema:
             "type": "array",
             "items": {"type": "string"},
         }
-        input_config = {
-            "prompt": "Return a list of hostnames",
-            "responseSchema": schema,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Return a list of hostnames", responseSchema=schema)
 
         with (
             patch(
@@ -164,10 +154,7 @@ class TestAgenticActivityResponseSchema:
             },
             "required": ["servers"],
         }
-        input_config = {
-            "prompt": "Return server status",
-            "responseSchema": schema,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Return server status", responseSchema=schema)
 
         with (
             patch(
@@ -186,13 +173,9 @@ class TestAgenticActivityResponseSchema:
         """Test that response_schema works alongside other config fields."""
         schema = {"type": "object", "properties": {"result": {"type": "string"}}}
         llm_model_id = "550e8400-e29b-41d4-a716-446655440000"
-        input_config = {
-            "prompt": "Analyze data",
-            "agent": "analyzer",
-            "llm_model_id": llm_model_id,
-            "timeout": 300,
-            "responseSchema": schema,
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Analyze data", agent="analyzer", llm_model_id=llm_model_id, timeout=300, responseSchema=schema
+        )
 
         with (
             patch(
@@ -212,10 +195,10 @@ class TestAgenticActivityResponseSchema:
     @pytest.mark.asyncio
     async def test_response_schema_invalid_rejected(self) -> None:
         """Test that invalid response_schema is rejected during validation."""
-        input_config = {
-            "prompt": "Test",
-            "responseSchema": {"type": "object", "properties": {"data": {"$ref": "https://evil.com/schema"}}},
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test",
+            responseSchema={"type": "object", "properties": {"data": {"$ref": "https://evil.com/schema"}}},
+        )
 
         with pytest.raises(ApplicationError) as exc_info:
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -225,10 +208,7 @@ class TestAgenticActivityResponseSchema:
     async def test_response_schema_template_expression(self, mock_agent_client: AsyncMock) -> None:
         """Test that template expressions bypass validation and are passed through."""
         template = "${trigger.schema}"
-        input_config = {
-            "prompt": "Use dynamic schema",
-            "responseSchema": template,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Use dynamic schema", responseSchema=template)
 
         with (
             patch(
@@ -249,6 +229,7 @@ class TestAgenticActivityResponseSchema:
         schema = {"type": "string"}
         input_config = {
             "prompt": "Test",
+            "credential_id": "550e8400-e29b-41d4-a716-446655440000",
             "responseSchema": schema,
             "credentialId": "550e8400-e29b-41d4-a716-446655440000",
             "_resolved_credentials": {

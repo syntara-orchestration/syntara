@@ -1,8 +1,9 @@
 import { Alert, Button, FormGroup, FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
 import { RhUiErrorIcon } from '@patternfly/react-icons'
 import { useState } from 'react'
-import { useFormContext, useWatch } from 'react-hook-form'
+import { useFormContext, useFormState, useWatch } from 'react-hook-form'
 
+import { FormFieldError } from '../../../components/FormFieldError'
 import { LLMCredentialStatus } from '../components/LLMCredentialStatus'
 import { LLMModelSelector, type LLMModelSelection } from '../components/LLMModelSelector'
 
@@ -27,9 +28,13 @@ export function ToolsLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
 
 type LLMSectionProps = Readonly<{ isVersionView: boolean; projectId?: string }>
 
+const CREDENTIAL_FIELD_ERROR_ID = 'agent-credential-error'
+
 export function LLMSection({ isVersionView, projectId }: LLMSectionProps) {
   const { control, setValue } = useFormContext<AIAgentFormData>()
+  const { errors } = useFormState({ control })
   const [staleModelWarning, setStaleModelWarning] = useState('')
+  const credentialError = errors.credential_id?.message
 
   // useWatch fires synchronously in the same render as setValue — avoids the stale
   // closure bug that Controller's render prop had when llm_model_id and credential_id
@@ -68,19 +73,30 @@ export function LLMSection({ isVersionView, projectId }: LLMSectionProps) {
           <Alert variant="warning" isInline isPlain title={staleModelWarning} />
         </StackItem>
       )}
-      {watchedLlmModelId ? (
-        <StackItem>
-          <FormGroup label="Credential" labelHelp={stepHelp.aiCredential} fieldId="agent-credential">
+      <StackItem>
+        <FormGroup label="Credential" isRequired labelHelp={stepHelp.aiCredential} fieldId="agent-credential">
+          {watchedLlmModelId ? (
             <LLMCredentialStatus
               modelSelected
               credentialId={watchedCredentialId}
-              onChange={(credentialId) => setValue('credential_id', credentialId, { shouldDirty: true })}
+              onChange={(credentialId) =>
+                setValue('credential_id', credentialId, { shouldDirty: true, shouldValidate: true })
+              }
               isDisabled={isVersionView}
               projectId={projectId}
+              errorMessage={credentialError}
+              fieldDescribedBy={credentialError ? CREDENTIAL_FIELD_ERROR_ID : undefined}
             />
-          </FormGroup>
-        </StackItem>
-      ) : null}
+          ) : (
+            <FormHelperText>
+              <HelperText>
+                <HelperTextItem>Select a model to configure the LLM credential.</HelperTextItem>
+              </HelperText>
+            </FormHelperText>
+          )}
+          <FormFieldError id={CREDENTIAL_FIELD_ERROR_ID} message={credentialError} />
+        </FormGroup>
+      </StackItem>
     </>
   )
 }
