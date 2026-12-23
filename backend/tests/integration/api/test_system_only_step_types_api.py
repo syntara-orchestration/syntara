@@ -180,15 +180,16 @@ async def test_publishing_a_stored_draft_with_a_system_reserved_step_type_is_ref
     workflow_id = uuid4()
     published_version_id = uuid4()
     # Insert the workflow before its versions (workflow_versions references
-    # workflows), and set published_version_id only after the versions exist
-    # (it references workflow_versions).
+    # workflows), and enable it together with the published pointer only
+    # after the versions exist: ck_workflows_is_enabled_published_version_id
+    # requires is_enabled to match published_version_id being set.
     workflow = Workflow(
         id=workflow_id,
         name="health-audit-stored",
         project_id=project.id,
         created_by=author.id,
         current_version=2,
-        is_enabled=True,
+        is_enabled=False,
         workflow_definition=_wait_definition("health-audit-stored"),
     )
     db.add(workflow)
@@ -214,6 +215,7 @@ async def test_publishing_a_stored_draft_with_a_system_reserved_step_type_is_ref
     )
     await db.flush()
     workflow.published_version_id = published_version_id
+    workflow.is_enabled = True
     await db.commit()
 
     response = await base_client.post(f"{WORKFLOWS_URL}/{workflow_id}/versions/2/publish", json={})
