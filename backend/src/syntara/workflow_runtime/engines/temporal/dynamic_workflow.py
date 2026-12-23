@@ -1210,6 +1210,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
 
         parent_loop_id = self.loop_body_map[completed_node_id]
+        if parent_loop_id == completed_node_id:
+            return
         if parent_loop_id in self.failed_nodes:
             return
         # Don't re-iterate a loop that has already decided to complete — its
@@ -1486,7 +1488,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         """
         # Find all loop body nodes (those mapped to this loop)
-        loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
+        # Exclude the controller's own self-entry created by the feedback edge
+        # (post -> loop). That entry exists only to preserve retry ancestry and
+        # to guard the pending controller task in older logic; treating it as a
+        # body node would make the loop think its body is still iterating
+        # (next_port == "iterate") and block re-iteration forever.
+        loop_body_nodes = [
+            node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id and node_id != loop_id
+        ]
 
         if not loop_body_nodes:
             # No body nodes tracked — either the body was already cleared for
@@ -1528,14 +1537,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             True if any loop body nodes are pending
 
         """
-        # Find all loop body nodes
-        loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
+        # Find all loop body nodes, excluding the controller's self-entry from
+        # the feedback edge. The feedback edge schedules the controller before
+        # body completion is checked; counting that just-scheduled controller as
+        # pending would prevent the previous iteration from ever clearing.
+        loop_body_nodes = [
+            node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id and node_id != loop_id
+        ]
 
-        # Do not consider the controller itself as blocking. The feedback edge
-        # (post -> loop) schedules the controller before _check_loop_body_completion
-        # runs; if we treated the just-scheduled controller as pending we would
-        # never clear the previous iteration and the loop would stall with a
-        # detached ANY branch inside the body.
         return any(node_id in pending_tasks for node_id in loop_body_nodes)
 
     def _clear_loop_body(self, loop_id: str) -> None:
@@ -1554,11 +1563,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Find all loop body nodes
         loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
+        # Do not aggregate the controller's own output as a body result; its
+        # self-entry exists only for retry ancestry and must not pollute the
+        # iteration result map.
+        body_nodes_for_results = [nid for nid in loop_body_nodes if nid != loop_id]
 
         # Collect iteration results for aggregation
         loop_results = self.loop_iteration_results[loop_id]
 
-        for node_id in loop_body_nodes:
+        for node_id in body_nodes_for_results:
             if not self.resolver.has_namespace(node_id):
                 continue  # Skip nodes that didn't execute (e.g., skipped by condition)
             node_result = self.resolver.get_namespace(node_id)
