@@ -1466,6 +1466,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """
         if not self._skipped_node_may_run_after_loop_exit(start_node_id, graph):
             return
+        if graph.get_node(start_node_id).type == NodeType.CONVERGE:
+            self.skipped_nodes.discard(start_node_id)
+            return
         queue = collections.deque([start_node_id])
         released: set[str] = set()
 

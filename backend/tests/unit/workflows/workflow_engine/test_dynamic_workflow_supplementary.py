@@ -1293,6 +1293,23 @@ class TestLoopBranchRejectThenComplete:
         assert "tail" in wf.skipped_nodes
         assert "tail" not in pending
 
+    def test_release_direct_complete_to_converge_does_not_unskip_descendants(self) -> None:
+        """Loop complete → converge must only clear the gate, not downstream work."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node("join", {"id": "join", "type": "converge", "parameters": {}})
+        backend.add_node("tail", {"id": "tail", "type": "script_bash", "parameters": {}})
+        backend.add_edge("loop_node", "join", {"from_port": "complete"})
+        backend.add_edge("join", "tail", None)
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.skipped_nodes.update({"join", "tail"})
+        wf._release_skipped_from("join", graph)
+
+        assert "join" not in wf.skipped_nodes
+        assert "tail" in wf.skipped_nodes
+
 
 class TestLoopStillIteratingConverge:
     """A loop routing to 'iterate' must not count as terminal or successful."""
