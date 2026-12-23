@@ -3,7 +3,7 @@
  * Extracted to keep the stories file within the max-lines limit.
  * Not part of the public component API.
  */
-import { Badge, Button, Content, Tab, TabTitleText } from '@patternfly/react-core'
+import { ActionGroup, Badge, Button, Content, Tab, TabTitleText } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiExportIcon, RhUiImportIcon, RhUiRefreshIcon } from '@patternfly/react-icons'
 import { ActionsColumn, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useMemo, useState } from 'react'
@@ -62,23 +62,44 @@ const MEMBERS: TabbedRow[] = Array.from({ length: 4 }, (_, i) => ({
   status: 'Active',
 }))
 
+const SCROLLING_MEMBERS: TabbedRow[] = Array.from({ length: 40 }, (_, i) => ({
+  id: `m${i}`,
+  name: `member-${String(i + 1).padStart(2, '0')}`,
+  status: 'Active',
+}))
+
 const ROLES: TabbedRow[] = Array.from({ length: 3 }, (_, i) => ({
   id: `r${i}`,
   name: `role-${String(i + 1).padStart(2, '0')}`,
   status: 'Active',
 }))
 
-function TabbedListContent() {
+type ListState = 'data' | 'loading' | 'empty' | 'error'
+
+function TabbedListContent({
+  withFooter = false,
+  listState = 'data',
+}: Readonly<{ withFooter?: boolean; listState?: ListState }>) {
   const [activeTab] = useUrlTab(TABBED_BASE_PATH, 'members')
+  const members = withFooter ? SCROLLING_MEMBERS : MEMBERS
 
   return (
-    <SynListPanel>
+    <SynListPanel
+      footer={
+        withFooter ? (
+          <ActionGroup>
+            <Button variant="primary">Save</Button>
+            <Button variant="secondary">Cancel</Button>
+          </ActionGroup>
+        ) : undefined
+      }
+    >
       <SynListPanelTabs basePath={TABBED_BASE_PATH} defaultTab="members" aria-label="Group resources">
         <Tab
           eventKey="members"
           title={
             <TabTitleText>
-              Members <Badge isRead>{MEMBERS.length}</Badge>
+              Members <Badge isRead>{members.length}</Badge>
             </TabTitleText>
           }
         />
@@ -94,10 +115,10 @@ function TabbedListContent() {
 
       {activeTab === 'members' && (
         <SynListPanelView
-          isPending={false}
-          error={null}
+          isPending={listState === 'loading'}
+          error={listState === 'error' ? new Error('Unable to load members') : null}
           onRetry={() => {}}
-          isEmpty={MEMBERS.length === 0}
+          isEmpty={listState === 'empty' || members.length === 0}
           hasActiveFilters={false}
           onClearAllFilters={() => {}}
           tabKey="members"
@@ -114,7 +135,7 @@ function TabbedListContent() {
                 </Tr>
               </Thead>
               <Tbody>
-                {MEMBERS.map((row) => (
+                {members.map((row) => (
                   <Tr key={row.id}>
                     <Td dataLabel="Name">{row.name}</Td>
                     <Td dataLabel="Status">{row.status}</Td>
@@ -128,10 +149,10 @@ function TabbedListContent() {
 
       {activeTab === 'roles' && (
         <SynListPanelView
-          isPending={false}
-          error={null}
+          isPending={listState === 'loading'}
+          error={listState === 'error' ? new Error('Unable to load assignments') : null}
           onRetry={() => {}}
-          isEmpty={ROLES.length === 0}
+          isEmpty={listState === 'empty' || ROLES.length === 0}
           hasActiveFilters={false}
           onClearAllFilters={() => {}}
           tabKey="roles"
@@ -166,6 +187,11 @@ function TabbedListContent() {
 /** Renders the tabbed list; the story supplies its initial URL through Storybook's router parameters. */
 export function TabbedListStory() {
   return <TabbedListContent />
+}
+
+/** Demonstrates panel actions that stay visible while the active list scrolls. */
+export function TabbedListWithFooterStory({ listState }: Readonly<{ listState: ListState }>) {
+  return <TabbedListContent withFooter listState={listState} />
 }
 
 type KitchenRow = { id: string; name: string; status: string; count: number }
