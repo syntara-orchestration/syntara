@@ -10,7 +10,7 @@ describe('SynStepHeaderActions', () => {
   it('renders expand toggle only when expandable without menu actions', () => {
     render(
       <SynStepExpandedContext.Provider value={[false, vi.fn()]}>
-        <SynStepHeaderActions stepTitle="Deploy" showMenuActions={false} expandable />
+        <SynStepHeaderActions stepTitle="Deploy" showViewButton={false} showKebabMenu={false} expandable />
       </SynStepExpandedContext.Provider>
     )
 
@@ -20,7 +20,13 @@ describe('SynStepHeaderActions', () => {
 
   it('returns null when there are no header actions to show', () => {
     const { container } = render(
-      <SynStepHeaderActions stepTitle="Deploy" showMenuActions={false} menuActions={[]} expandable={false} />
+      <SynStepHeaderActions
+        stepTitle="Deploy"
+        showViewButton={false}
+        showKebabMenu={false}
+        menuActions={[]}
+        expandable={false}
+      />
     )
 
     expect(container).toBeEmptyDOMElement()
@@ -36,7 +42,7 @@ describe('SynStepHeaderActions', () => {
 
     render(
       <SynStepExpandedContext.Provider value={[true, vi.fn()]}>
-        <SynStepHeaderActions stepTitle="Deploy" showMenuActions menuActions={menuActions} expandable />
+        <SynStepHeaderActions stepTitle="Deploy" showViewButton showKebabMenu menuActions={menuActions} expandable />
       </SynStepExpandedContext.Provider>
     )
 
@@ -56,7 +62,8 @@ describe('SynStepHeaderActions', () => {
     render(
       <SynStepHeaderActions
         stepTitle="Deploy"
-        showMenuActions
+        showViewButton={false}
+        showKebabMenu
         menuActions={[{ id: 'delete', label: 'Delete', onClick: vi.fn(), variant: 'danger' as const }]}
       />
     )
@@ -73,7 +80,8 @@ describe('SynStepHeaderActions', () => {
       <SynStepExpandedContext.Provider value={[true, vi.fn()]}>
         <SynStepHeaderActions
           stepTitle="Deploy"
-          showMenuActions
+          showViewButton
+          showKebabMenu={false}
           expandable
           menuActions={[{ id: 'view-details', label: 'Edit', onClick: vi.fn() }]}
         />

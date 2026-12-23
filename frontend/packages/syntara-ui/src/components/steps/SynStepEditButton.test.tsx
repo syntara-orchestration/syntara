@@ -38,6 +38,12 @@ describe('SynStepEditButton', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Edit step')
   })
 
+  it('renders View label and accessible name in view mode', () => {
+    render(<SynStepEditButton stepTitle="Python Script" onClick={vi.fn()} mode="view" />)
+
+    expect(screen.getByRole('button', { name: 'View Python Script' })).toHaveTextContent('View')
+  })
+
   it('has no axe violations', async () => {
     const { container } = render(<SynStepEditButton stepTitle="Deploy" onClick={vi.fn()} />)
 

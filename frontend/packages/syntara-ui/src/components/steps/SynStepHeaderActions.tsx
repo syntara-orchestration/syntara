@@ -13,19 +13,21 @@ export function SynStepHeaderActions(
     stepTitle: string
     menuActions?: StepMenuAction[]
     expandable?: boolean
-    showMenuActions: boolean
+    showViewButton: boolean
+    showKebabMenu: boolean
+    viewButtonMode?: 'edit' | 'view'
     menuClassName?: string
     menuPopperProps?: ComponentProps<typeof SynStepMenu>['popperProps']
   }>
 ) {
   const menuActions = props.menuActions ?? []
-  const editAction = menuActions.find((action) => action.id === 'view-details')
-  const showEdit = props.showMenuActions && editAction !== undefined
-  const kebabActions = showEdit ? menuActions.filter((action) => action.id !== 'view-details') : menuActions
-  const showMenu = props.showMenuActions && kebabActions.length > 0
+  const openStepAction = menuActions.find((action) => action.id === 'view-details')
+  const showOpenStepButton = props.showViewButton && openStepAction !== undefined
+  const kebabActions = openStepAction ? menuActions.filter((action) => action.id !== 'view-details') : menuActions
+  const showMenu = props.showKebabMenu && kebabActions.length > 0
   const showExpand = props.expandable === true
 
-  if (!showEdit && !showExpand && !showMenu) {
+  if (!showOpenStepButton && !showExpand && !showMenu) {
     return null
   }
 
@@ -40,9 +42,13 @@ export function SynStepHeaderActions(
           <SynStepExpandToggle stepLabel={props.stepTitle} />
         </FlexItem>
       ) : null}
-      {showEdit && editAction ? (
+      {showOpenStepButton && openStepAction ? (
         <FlexItem>
-          <SynStepEditButton stepTitle={props.stepTitle} onClick={editAction.onClick} />
+          <SynStepEditButton
+            stepTitle={props.stepTitle}
+            onClick={openStepAction.onClick}
+            mode={props.viewButtonMode ?? 'edit'}
+          />
         </FlexItem>
       ) : null}
       {showMenu ? (
