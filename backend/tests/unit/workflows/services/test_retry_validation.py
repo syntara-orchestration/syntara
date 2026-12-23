@@ -888,6 +888,24 @@ async def test_validate_retry_rejects_failure_under_completed_converge() -> None
 
 
 @pytest.mark.asyncio
+async def test_validate_retry_default_rejects_when_all_failures_feed_completed_converge() -> None:
+    execution = _make_execution(ExecutionStatus.FAILED)
+    session = _converge_session(execution, "completed")
+
+    verdict = await validate_retry_from_failure(session, execution.id, [])
+
+    assert verdict.eligible is False
+    assert verdict.eligible_point_ids == ["step_a"]
+    assert verdict.reason == (
+        "failure points feed an already-completed converge node "
+        "(step_a (converge conv_1 already completed)); the workflow already moved past these branches"
+    )
+    assert verdict.step_count_by_eligible_point == {}
+    assert verdict.total_step_count == 0
+    assert verdict.retained_result_count == 0
+
+
+@pytest.mark.asyncio
 async def test_validate_retry_allows_later_loop_failure_when_earlier_converge_completed() -> None:
     """A completed converge from iteration 0 must not block a failure in iteration 1."""
     execution = _make_execution(ExecutionStatus.FAILED)
