@@ -99,6 +99,12 @@ class TemporalWorkerService:
         self.temporal_address = temporal_address
         self.namespace = namespace
         self._activity_registry = activity_registry
+        # The sub-workflow setup activity is user-facing and requires a fatally-gated
+        # authz evaluator (a policy-load failure crashes the worker). Register both
+        # only on the full (main) worker. The background worker runs a reduced
+        # registry for a smaller attack surface and performs no authorization, so it
+        # must not acquire a user-facing activity or a fatal policy-load dependency.
+        self._enable_sub_workflow_setup = activity_registry is ACTIVITY_REGISTRY
         self.task_queue = task_queue
         self.max_cached_workflows = max_cached_workflows
         self.max_concurrent_workflow_tasks = max_concurrent_workflow_tasks
@@ -189,26 +195,32 @@ class TemporalWorkerService:
                 session_factory=AsyncSessionLocal,
                 task_queue=self.task_queue,
             )
-            from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (  # noqa: PLC0415
-                SubWorkflowSetupActivity,
-            )
-
-            # The worker runs as a separate process from the API, so it loads
-            # its own Rego policy (fails closed on an unhealthy evaluator).
-            authz_evaluator = await _start_worker_authz_evaluator()
-            self._authz_evaluator = authz_evaluator
-            logger.info("Authorization evaluator ready for worker")
-
-            sub_workflow_setup = SubWorkflowSetupActivity(
-                session_factory=AsyncSessionLocal,
-                task_queue=self.task_queue,
-                evaluator=authz_evaluator,
-            )
             activities: list[Callable[..., Any]] = [
                 *self._activity_registry.values(),
                 scheduled_launcher.run,
-                sub_workflow_setup.run,
             ]
+
+            # Register the user-facing sub-workflow setup activity and its authz
+            # evaluator only on the full worker. On the background worker this block
+            # is skipped, so a policy-load failure cannot take down a worker that
+            # never performs authorization.
+            if self._enable_sub_workflow_setup:
+                from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (  # noqa: PLC0415
+                    SubWorkflowSetupActivity,
+                )
+
+                # The worker runs as a separate process from the API, so it loads
+                # its own Rego policy (fails closed on an unhealthy evaluator).
+                authz_evaluator = await _start_worker_authz_evaluator()
+                self._authz_evaluator = authz_evaluator
+                logger.info("Authorization evaluator ready for worker")
+
+                sub_workflow_setup = SubWorkflowSetupActivity(
+                    session_factory=AsyncSessionLocal,
+                    task_queue=self.task_queue,
+                    evaluator=authz_evaluator,
+                )
+                activities.append(sub_workflow_setup.run)
 
             # Create worker with workflows, activities, and interceptors
             logger.debug("creating_temporal_worker", task_queue=self.task_queue)
