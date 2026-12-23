@@ -1219,7 +1219,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if self.node_control_data.get(parent_loop_id, {}).get("next_port") == "complete":
             return
         if self._loop_body_complete(parent_loop_id) and not self._loop_has_pending_nodes(parent_loop_id, pending_tasks):
+            # The feedback edge (post -> loop) may have already scheduled the
+            # controller via _schedule_successors. In that case we only need to
+            # clear the old iteration's tracking so the next iteration starts
+            # fresh; scheduling a second task would overwrite and orphan the first.
+            already_scheduled = parent_loop_id in pending_tasks
             self._clear_loop_body(parent_loop_id)
+            if already_scheduled:
+                workflow.logger.info(f"Cleared loop body for {parent_loop_id} (controller already scheduled)")
+                return
             loop_node = graph.get_node(parent_loop_id)
             workflow.logger.info(f"Re-executing loop node: {parent_loop_id}")
             task = asyncio.create_task(self._execute_node(node=loop_node, graph=graph))
@@ -1523,10 +1531,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # Find all loop body nodes
         loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
 
-        # The feedback edge schedules the controller itself. For a nested loop,
-        # its parent mapping must remain intact, so it is not necessarily present
-        # among its own body nodes while that task is pending.
-        return loop_id in pending_tasks or any(node_id in pending_tasks for node_id in loop_body_nodes)
+        # Do not consider the controller itself as blocking. The feedback edge
+        # (post -> loop) schedules the controller before _check_loop_body_completion
+        # runs; if we treated the just-scheduled controller as pending we would
+        # never clear the previous iteration and the loop would stall with a
+        # detached ANY branch inside the body.
+        return any(node_id in pending_tasks for node_id in loop_body_nodes)
 
     def _clear_loop_body(self, loop_id: str) -> None:
         """Clear loop body nodes from tracking to allow re-execution.
