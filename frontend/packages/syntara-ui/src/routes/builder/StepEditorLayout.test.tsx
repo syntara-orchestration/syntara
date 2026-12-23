@@ -674,7 +674,7 @@ describe('StepEditorLayout', () => {
   })
   it('explains blocked step types in the step editor', () => {
     const reason = "This workflow contains step types that your assigned policies don't allow you to edit."
-    render(
+    renderWithProviders(
       <StepFormReadOnlyContext.Provider value={reason}>
         <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} readOnly />
       </StepFormReadOnlyContext.Provider>
@@ -691,11 +691,18 @@ describe('StepEditorLayout', () => {
       isProjectScoped: true,
       editTooltip: "This workflow contains step types that your assigned policies don't allow you to edit.",
     })
+    const Router = createTestRouter()
     const { container } = render(
       <StepFormReadOnlyContext.Provider value={reason}>
         <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} readOnly />
       </StepFormReadOnlyContext.Provider>,
-      { wrapper: createTestRouter() }
+      {
+        wrapper: ({ children }) => (
+          <FeatureFlagsProvider>
+            <Router>{children}</Router>
+          </FeatureFlagsProvider>
+        ),
+      }
     )
 
     const permissionsLink = await screen.findByRole('link', { name: 'permissions' })
