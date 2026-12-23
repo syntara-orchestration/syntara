@@ -49,6 +49,7 @@ def _make_workflow(
     wf._detached_nodes = set()
     wf._active_ep_nodes = set()
     wf._converge_branch_nodes = {}
+    wf._deferred_skip_successors = set()
     init_workflow_runtime(wf)
     wf.pre_resolved_outputs = {}
     wf.stop_after_nodes = set()
@@ -138,6 +139,57 @@ def _build_condition_parallel_rejoin_graph() -> WorkflowGraph:
     backend.add_edge("cond", "taken", {"from_port": "true"})
     backend.add_edge("cond", "shared", {"from_port": "false"})
     backend.add_edge("fast", "shared", None)
+    return WorkflowGraph(backend)
+
+
+def _build_deferred_skip_upstream_condition_graph() -> WorkflowGraph:
+    """Build: trigger fans to cond_a and x; shared join deferred until cond_b dies.
+
+    Ordering-sensitive graph from review feedback: cond_a can defer skipping
+    ``shared`` while cond_b is still pending, then x skipping cond_b must
+    re-evaluate ``shared`` so the ALL converge can still run.
+    """
+    backend = InMemoryGraphBackend()
+    backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+    backend.add_node("x", {"id": "x", "type": "condition", "parameters": {"expr": "false"}})
+    backend.add_node("cond_a", {"id": "cond_a", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("cond_b", {"id": "cond_b", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("x_other", {"id": "x_other", "type": "script", "parameters": {}})
+    backend.add_node("a_taken", {"id": "a_taken", "type": "script", "parameters": {}})
+    backend.add_node("b_taken", {"id": "b_taken", "type": "script", "parameters": {}})
+    backend.add_node("shared", {"id": "shared", "type": "script", "parameters": {}})
+    backend.add_node("conv", {"id": "conv", "type": "converge", "parameters": {"strategy": "all"}})
+    backend.add_edge("trigger", "x", None)
+    backend.add_edge("trigger", "cond_a", None)
+    backend.add_edge("x", "cond_b", {"from_port": "true"})
+    backend.add_edge("x", "x_other", {"from_port": "false"})
+    backend.add_edge("cond_a", "a_taken", {"from_port": "true"})
+    backend.add_edge("cond_a", "shared", {"from_port": "false"})
+    backend.add_edge("cond_b", "b_taken", {"from_port": "true"})
+    backend.add_edge("cond_b", "shared", {"from_port": "false"})
+    backend.add_edge("a_taken", "conv", None)
+    backend.add_edge("b_taken", "conv", None)
+    backend.add_edge("shared", "conv", None)
+    return WorkflowGraph(backend)
+
+
+def _build_shared_converge_join_graph() -> WorkflowGraph:
+    """Build: two conditions join into a CONVERGE node instead of a script."""
+    backend = InMemoryGraphBackend()
+    backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+    backend.add_node("cond_a", {"id": "cond_a", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("cond_b", {"id": "cond_b", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("a_taken", {"id": "a_taken", "type": "script", "parameters": {}})
+    backend.add_node("b_taken", {"id": "b_taken", "type": "script", "parameters": {}})
+    backend.add_node("shared", {"id": "shared", "type": "converge", "parameters": {"strategy": "all"}})
+    backend.add_node("downstream", {"id": "downstream", "type": "script", "parameters": {}})
+    backend.add_edge("trigger", "cond_a", None)
+    backend.add_edge("trigger", "cond_b", None)
+    backend.add_edge("cond_a", "a_taken", {"from_port": "true"})
+    backend.add_edge("cond_a", "shared", {"from_port": "false"})
+    backend.add_edge("cond_b", "b_taken", {"from_port": "true"})
+    backend.add_edge("cond_b", "shared", {"from_port": "false"})
+    backend.add_edge("shared", "downstream", None)
     return WorkflowGraph(backend)
 
 
@@ -355,6 +407,72 @@ class TestSkipPropagation:
         _run_schedule_successors(wf, "cond_b", graph, pending)
 
         assert "shared" in wf.skipped_nodes
+        assert "shared" not in pending
+        assert "conv" not in wf.skipped_nodes
+
+    def test_deferred_join_reevaluated_when_co_predecessor_skipped_later(self) -> None:
+        """A deferred join must be skipped once the last live predecessor dies."""
+        wf = _make_workflow()
+        graph = _build_deferred_skip_upstream_condition_graph()
+        wf.resolver.set_namespace("trigger", {})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        wf.resolver.set_namespace("cond_a", {"result": True})
+        wf.node_control_data["cond_a"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond_a", graph, pending)
+
+        assert "shared" not in wf.skipped_nodes
+        assert "shared" in wf._deferred_skip_successors
+
+        wf.resolver.set_namespace("x", {"result": False})
+        wf.node_control_data["x"] = {"next_port": "false"}
+        _run_schedule_successors(wf, "x", graph, pending)
+
+        assert "shared" in wf.skipped_nodes
+        assert "shared" not in wf._deferred_skip_successors
+        assert "b_taken" in wf.skipped_nodes
+
+        wf.resolver.set_namespace("a_taken", {})
+        pending.pop("a_taken", None)
+        _run_schedule_successors(wf, "a_taken", graph, pending)
+
+        assert "conv" in pending, "ALL converge must run after the deferred join is skipped"
+
+    def test_deferred_join_reevaluated_when_co_predecessor_fails(self) -> None:
+        """Failure of a pending co-predecessor must still allow the deferred join to be skipped."""
+        wf = _make_workflow()
+        graph = _build_deferred_skip_upstream_condition_graph()
+        wf.resolver.set_namespace("trigger", {})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        wf.resolver.set_namespace("cond_a", {"result": True})
+        wf.node_control_data["cond_a"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond_a", graph, pending)
+        assert "shared" in wf._deferred_skip_successors
+
+        wf.failed_nodes["cond_b"] = "boom"
+        wf.resolver.set_namespace("cond_b", {"status": "failed", "error": "boom"})
+        wf._reevaluate_deferred_skips(graph, pending)
+
+        assert "shared" in wf.skipped_nodes
+
+    def test_deferred_join_as_converge_node_skipped_when_unreachable(self) -> None:
+        """When the shared join is a converge node, deferral must still resolve to skipped."""
+        wf = _make_workflow()
+        graph = _build_shared_converge_join_graph()
+        wf.resolver.set_namespace("trigger", {})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        wf.resolver.set_namespace("cond_a", {"result": True})
+        wf.node_control_data["cond_a"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond_a", graph, pending)
+
+        wf.resolver.set_namespace("cond_b", {"result": True})
+        wf.node_control_data["cond_b"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond_b", graph, pending)
+
+        assert "shared" in wf.skipped_nodes
+        assert "downstream" in wf.skipped_nodes
 
 
 # ---------------------------------------------------------------------------
