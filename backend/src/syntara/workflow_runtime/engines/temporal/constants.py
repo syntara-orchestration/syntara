@@ -57,6 +57,15 @@ _TEMPORAL_BLOB_SIZE_ERROR = 2_097_152  # 2 MB
 # 10% headroom covers JSON escaping expansion and protobuf envelope overhead.
 TEMPORAL_PAYLOAD_MAX_BYTES = int(_TEMPORAL_BLOB_SIZE_ERROR * 0.9)
 
+# Reserved key under which the parent workflow passes a value-scrubbed copy of the
+# invocation input (for the node's display/persistence summary) through the setup
+# activity params. The parent computes it where the run's secret values are in scope;
+# the sync processor uses it in place of key-name-only scrubbing. The copy is already
+# scrubbed, so this adds no raw secret to activity args or history. Defined here (not
+# beside the setup activity) so the workflow can read it without importing the activity
+# module into Temporal's sandbox.
+SANITIZED_INPUT_MAPPING_KEY = "__sanitized_input_mapping__"
+
 #: Source statuses a restored node may carry when replaying a failed run's
 #: upstream state. Defined here rather than beside the replay activity because
 #: the workflow mixin needs it too, and importing an activity module from inside

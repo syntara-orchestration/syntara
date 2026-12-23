@@ -65,6 +65,7 @@ with workflow.unsafe.imports_passed_through():
         ENGINE_MAX_OUTPUT_BYTES_KEY,
         ENGINE_TIMEOUT_SECONDS_KEY,
         INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS,
+        SANITIZED_INPUT_MAPPING_KEY,
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
@@ -98,6 +99,7 @@ _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-su
 _PENDING_NODE_CANCELLATION_PATCH = "workflow-cancel-pending-node-tasks"
 _SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH = "subworkflow-node-execution-timeout"
 _SUBWORKFLOW_EXECUTION_TIMEOUT_REMOVED_PATCH = "subworkflow-node-execution-timeout-removed"
+_SUBWORKFLOW_SANITIZED_IO_PATCH = "subworkflow-sanitized-io"
 _DETACHED_NODES_RESULT_PATCH = "workflow-result-detached-nodes"
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
@@ -2706,6 +2708,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         node: ActivityNode,
         resolved_parameters: dict[str, Any],
     ) -> dict[str, Any]:
+        # Attach a value-scrubbed copy of the invocation input for the node's
+        # display/persistence summary, computed here where the run's accumulated
+        # secret values (self._secret_values) are available, and carried to the
+        # setup activity and on to the sync processor as a reserved key in the
+        # params dict (arg count unchanged). Gated by a patch so in-flight
+        # executions replay with their original activity args. The copy is already
+        # scrubbed, so no raw secret enters activity args or history; the child's
+        # actual invocation input (setup_result["input_data"]) is unaffected.
+        if workflow.patched(_SUBWORKFLOW_SANITIZED_IO_PATCH):
+            sanitized_input_mapping = self._scrub_data(dict(resolved_parameters.get("input_mapping") or {}))
+            resolved_parameters = {**resolved_parameters, SANITIZED_INPUT_MAPPING_KEY: sanitized_input_mapping}
         # Iteration-aware invocation identity: the canvas node id plus one
         # _iter_{n} suffix per enclosing loop, so a sub_workflow node inside a
         # for_each derives a distinct child per iteration; outside a loop it is
@@ -2786,6 +2799,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         err_status, reason = OrchestratorWorkflow._classify_child_workflow_failure(exc)
         output = OrchestratorWorkflow._build_sub_workflow_output(setup_result, err_status)
         msg = f"Sub-workflow {reason}"
+        # Surface the child's own failure detail so the parent step error is not a
+        # bare "Sub-workflow failed" (acceptance criteria require the child's error
+        # to reach the parent record). Only for non-cancel outcomes. This is the
+        # child's already-handled error string, mirroring how _child_result_error
+        # surfaces the result-dict failure detail -- no additional raw data is added.
+        if err_status != "cancelled":
+            cause = exc.cause
+            detail = (getattr(cause, "message", None) or (str(cause) if cause is not None else "")).strip()
+            if detail:
+                msg = f"{msg} — {detail}"
         # A cancelled child is a cancelled *step* (shown cancelled, not retried,
         # continue_on_failure still applies) that must not cancel the whole parent
         # run; _handle_node_failure routes SubWorkflowCancelledError accordingly.

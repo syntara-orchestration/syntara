@@ -463,7 +463,14 @@ class ActivitySyncEventProcessorMixin:
             "workflow_id": setup_result.get("child_workflow_id"),
             "workflow_name": setup_result.get("child_workflow_name"),
             "trigger_node_id": setup_result.get("trigger_node_id"),
-            "input_parameters": scrub_credentials(setup_result.get("input_data") or {}),
+            # Prefer the parent-sanitized copy (two-layer scrub produced where the run's
+            # secret values are available). Fall back to key-name scrubbing for
+            # executions started before the sanitized-IO patch (no sanitized copy present).
+            "input_parameters": (
+                setup_result["input_data_sanitized"]
+                if setup_result.get("input_data_sanitized") is not None
+                else scrub_credentials(setup_result.get("input_data") or {})
+            ),
         }
         output_data = {
             "workflow_id": setup_result.get("child_workflow_id"),

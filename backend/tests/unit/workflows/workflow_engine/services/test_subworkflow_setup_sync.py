@@ -640,6 +640,28 @@ class TestSetupIoReconstruction:
         io = _EP._build_subworkflow_io(_setup_result(input_data=None))
         assert io["input"]["input_parameters"] == {}
 
+    def test_build_io_prefers_sanitized_copy_over_raw_input(self) -> None:
+        # D2: the parent attaches a value-scrubbed copy; the sync summary must use it
+        # rather than the raw input_data (which may carry a resolved secret under an
+        # ordinary field name that key-name scrubbing alone would not redact).
+        io = _EP._build_subworkflow_io(
+            _setup_result(
+                input_data={"api_token": "s3cr3t-value", "name": "ok"},
+                input_data_sanitized={"api_token": "[REDACTED]", "name": "ok"},
+            )
+        )
+        assert io["input"]["input_parameters"] == {"api_token": "[REDACTED]", "name": "ok"}
+
+    def test_build_io_sanitized_preserves_nested_and_arrays(self) -> None:
+        sanitized = {"nested": {"k": "[REDACTED]"}, "items": ["[REDACTED]", "plain"]}
+        io = _EP._build_subworkflow_io(_setup_result(input_data={"nested": {"k": "x"}}, input_data_sanitized=sanitized))
+        assert io["input"]["input_parameters"] == sanitized
+
+    def test_build_io_falls_back_to_key_name_scrub_without_sanitized(self) -> None:
+        # Executions started before the sanitized-IO patch carry no sanitized copy.
+        io = _EP._build_subworkflow_io(_setup_result(input_data={"name": "ok"}))
+        assert io["input"]["input_parameters"] == {"name": "ok"}
+
     def test_build_io_missing_keys_become_none(self) -> None:
         io = _EP._build_subworkflow_io({})
         assert io["input"]["workflow_id"] is None

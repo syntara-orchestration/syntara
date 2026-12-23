@@ -41,6 +41,7 @@ from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_act
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
+from syntara.workflow_runtime.engines.temporal.constants import SANITIZED_INPUT_MAPPING_KEY
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import (
     OrchestratorWorkflow,
 )
@@ -553,6 +554,7 @@ class TestSubWorkflowDispatch:
         with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
+            mock_wf.patched = MagicMock(return_value=True)
 
             node = ActivityNode(
                 node_id="sub_wf_1",
@@ -565,7 +567,11 @@ class TestSubWorkflowDispatch:
             call_kwargs = mock_wf.execute_activity.call_args
             assert call_kwargs[0][0] == ActivityName.SUB_WORKFLOW
             args = call_kwargs[1]["args"]
-            assert args[0] == node.parameters
+            # D2: with the sanitized-IO patch active, the setup-activity params carry a reserved
+            # scrubbed copy of the input under SANITIZED_INPUT_MAPPING_KEY; the child's actual
+            # invocation params are otherwise passed through unchanged.
+            assert {k: v for k, v in args[0].items() if k != SANITIZED_INPUT_MAPPING_KEY} == node.parameters
+            assert args[0][SANITIZED_INPUT_MAPPING_KEY] == {}
             assert args[1] == wf.execution_id
             assert args[2] == "sub_wf_1"
             assert args[3] == wf._created_by_user_id
@@ -1157,3 +1163,21 @@ class TestIdentityPropagation:
             await wf._execute_sub_workflow_node(node, node.parameters)
         args = mock_wf.execute_activity.call_args[1]["args"]
         assert args[3] == user_id
+
+
+async def test_child_start_error_surfaces_child_failure_detail() -> None:
+    """D4: the raise path includes the child's failure detail, not a bare 'Sub-workflow failed'."""
+    setup_result = _make_setup_result()
+    err = _make_child_workflow_error(RuntimeError("downstream_script failed: boom"))
+    app_error = OrchestratorWorkflow._child_start_error(setup_result, err)
+    assert app_error.type == "SubWorkflowFailedError"
+    assert "downstream_script failed: boom" in str(app_error)
+
+
+async def test_child_start_error_cancelled_does_not_append_detail() -> None:
+    """D4: a cancelled child stays a clean cancellation message (no cause detail appended)."""
+    setup_result = _make_setup_result()
+    err = _make_child_workflow_error(TemporalCancelledError())
+    app_error = OrchestratorWorkflow._child_start_error(setup_result, err)
+    assert app_error.type == "SubWorkflowCancelledError"
+    assert "\u2014" not in str(app_error)  # em-dash detail separator not appended for cancellations
