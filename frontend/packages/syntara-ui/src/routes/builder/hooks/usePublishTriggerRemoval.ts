@@ -4,7 +4,9 @@ import { useMemo } from 'react'
 import { workflowClient } from '../../../client'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 
-type TriggerLike = { id?: string | null; type?: string | null }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 export type RemovedSubworkflowTriggers = {
   /** Subworkflow Trigger node ids present in the published version but absent from the draft. */
@@ -15,10 +17,16 @@ export type RemovedSubworkflowTriggers = {
   isError: boolean
 }
 
-function subworkflowTriggerIds(triggers: readonly TriggerLike[] | undefined): Set<string> {
+function subworkflowTriggerIds(triggers: unknown): Set<string> {
   const ids = new Set<string>()
-  for (const trigger of triggers ?? []) {
-    if (trigger.type === TriggerTypeEnum.SUBWORKFLOW_TRIGGER && trigger.id) {
+  if (!Array.isArray(triggers)) return ids
+  for (const trigger of triggers as readonly unknown[]) {
+    if (
+      isRecord(trigger) &&
+      trigger.type === TriggerTypeEnum.SUBWORKFLOW_TRIGGER &&
+      typeof trigger.id === 'string' &&
+      trigger.id
+    ) {
       ids.add(trigger.id)
     }
   }
@@ -56,9 +64,9 @@ export function useRemovedSubworkflowTriggerIds(
 
   const removedTriggerNodeIds = useMemo(() => {
     if (publishedVersionNumber == null) return []
-    const publishedDefinition = publishedVersionQuery.data?.workflow_definition as
-      { triggers?: TriggerLike[] } | undefined
-    const publishedIds = subworkflowTriggerIds(publishedDefinition?.triggers)
+    const publishedDefinition = publishedVersionQuery.data?.workflow_definition
+    const publishedTriggers = isRecord(publishedDefinition) ? publishedDefinition.triggers : undefined
+    const publishedIds = subworkflowTriggerIds(publishedTriggers)
     const draftIds = subworkflowTriggerIds(draftTriggers)
     return [...publishedIds].filter((id) => !draftIds.has(id))
   }, [publishedVersionNumber, publishedVersionQuery.data, draftTriggers])
