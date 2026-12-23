@@ -671,17 +671,64 @@ class TestCollectFindings:
         strict = validator.collect_findings(definition)
         _assert_agentic_credential_finding(strict)
 
+        from datetime import UTC, datetime
+
         from syntara.workflows.validators.workflow_definition import (
             downgrade_legacy_agentic_credential_errors_for_stored_publish,
         )
 
-        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(strict, definition)
+        legacy_created_at = datetime(2020, 1, 1, tzinfo=UTC)
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+            strict, definition, version_created_at=legacy_created_at
+        )
         assert relaxed.error_count == 0
         assert relaxed.warning_count >= 1
         assert any(
             f.severity == ValidationSeverity.warning and f.node_id == "n1" and "credential" in f.message.lower()
             for f in relaxed.findings
         )
+
+    def test_stored_publish_keeps_empty_credential_as_error(self, validator: WorkflowValidator) -> None:
+        definition = _agentic_node_definition(
+            {"prompt": "Summarize the workflow input.", "credential_id": ""},
+        )
+        strict = validator.collect_findings(definition)
+
+        from datetime import UTC, datetime
+
+        from syntara.workflows.validators.workflow_definition import (
+            downgrade_legacy_agentic_credential_errors_for_stored_publish,
+        )
+
+        legacy_created_at = datetime(2020, 1, 1, tzinfo=UTC)
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+            strict, definition, version_created_at=legacy_created_at
+        )
+        assert relaxed.error_count >= 1
+        assert any(
+            finding.severity == ValidationSeverity.error
+            and finding.node_id == "n1"
+            and finding.field_path == "parameters.credential_id"
+            for finding in relaxed.findings
+        )
+
+    def test_stored_publish_does_not_downgrade_versions_saved_after_requirement(
+        self, validator: WorkflowValidator
+    ) -> None:
+        definition = _agentic_node_definition({"prompt": "Summarize the workflow input."})
+        strict = validator.collect_findings(definition)
+
+        from syntara.workflows.validators.workflow_definition import (
+            AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE,
+            downgrade_legacy_agentic_credential_errors_for_stored_publish,
+        )
+
+        relaxed = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+            strict,
+            definition,
+            version_created_at=AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE,
+        )
+        assert relaxed.error_count == strict.error_count
 
     def test_agentic_node_with_llm_credential_passes_schema_validation(self, validator: WorkflowValidator) -> None:
         parameters = {
@@ -803,7 +850,13 @@ class TestCollectFindings:
     @pytest.mark.parametrize(
         ("node_type", "expected"),
         [
-            ("agentic", [("'prompt' is a required property", "parameters")]),
+            (
+                "agentic",
+                [
+                    ("'prompt' is a required property", "parameters"),
+                    ("'credential_id' is a required property", "parameters"),
+                ],
+            ),
             ("script_python", [("'code' is a required property", "parameters")]),
             (
                 "http_request",

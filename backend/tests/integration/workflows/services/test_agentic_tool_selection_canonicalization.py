@@ -25,6 +25,7 @@ from syntara.settings.cache.settings_cache import SettingsCache, set_runtime_set
 from syntara.workflows.exceptions import WorkflowPublishValidationError
 from syntara.workflows.models import Workflow, WorkflowVersion
 from syntara.workflows.services.workflow_service import WorkflowService
+from tests.fixtures.agentic_executor_parameters import AGENTIC_TEST_CREDENTIAL_ID
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,6 +72,7 @@ def _broken_agentic_definition(name: str) -> dict[str, Any]:
                 "name": "Task Agent",
                 "parameters": {
                     "prompt": "Say hello",
+                    "credential_id": AGENTIC_TEST_CREDENTIAL_ID,
                     "tool_selection_strategy": "SELECTED",
                 },
             }

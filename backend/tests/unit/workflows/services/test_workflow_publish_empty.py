@@ -1218,7 +1218,9 @@ class TestPublishLegacyAgenticCredentialGrace:
             "nodes": [{"id": "n1", "type": "agentic", "parameters": {"prompt": "Do work"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
-        mock_version.created_at = None
+        from datetime import UTC, datetime
+
+        mock_version.created_at = datetime(2020, 1, 1, tzinfo=UTC)
 
         with (
             patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),

@@ -83,6 +83,7 @@ from syntara.workflows.validators import (
     downgrade_legacy_agentic_credential_errors_for_stored_publish,
     get_system_continue_on_failure,
     has_empty_tool_selection,
+    is_legacy_agentic_credential_publish_warning,
     validate_workflow_references,
     validate_workflow_service_accounts,
     workflow_validator,
@@ -1519,9 +1520,21 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         result = _findings_with_empty_workflow_error(result, definition)
         republishing_stored_version = workflow_definition is None
         if republishing_stored_version and isinstance(definition, dict):
-            result = downgrade_legacy_agentic_credential_errors_for_stored_publish(result, definition)
+            result = downgrade_legacy_agentic_credential_errors_for_stored_publish(
+                result,
+                definition,
+                version_created_at=target_version.created_at,
+            )
         if republishing_stored_version:
             if result.error_count > 0:
+                raise WorkflowPublishValidationError(result)
+            blocking_warning_count = sum(
+                1
+                for finding in result.findings
+                if finding.severity == ValidationSeverity.warning
+                and not is_legacy_agentic_credential_publish_warning(finding)
+            )
+            if blocking_warning_count > 0:
                 raise WorkflowPublishValidationError(result)
         elif (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
