@@ -351,7 +351,7 @@ def require_mcp_server() -> None:
     signal for "the MCP test infra is present", which in every environment that
     provisions it (podman-compose, CI) coincides with ``mcp-server`` being in
     ``APP_INTEGRATION_URL_ALLOWED_HOSTS``. Deployments without the test server (e.g. the
-    AAP/AO environment) leave that allowlist at its empty default, so tests that need an
+    AAP/Syntara environment) leave that allowlist at its empty default, so tests that need an
     allowlisted-but-unreachable host would otherwise fail the write-time SSRF check with
     422. Depend on this fixture (and mark the test ``@pytest.mark.mcp``) to skip cleanly
     there, matching how the rest of the MCP-dependent suite behaves.

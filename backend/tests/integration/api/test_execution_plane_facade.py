@@ -1,9 +1,9 @@
-"""Integration tests for the AO Execution Plane facade authorization and proxy contracts.
+"""Integration tests for the Syntara Execution Plane facade authorization and proxy contracts.
 
 Query controls, dynamic bracket filters, and opaque cursors are forwarded to EP.
 EP's response envelope and validation errors retain their public semantics.
 
-EP HTTP calls are intercepted by respx; the AO database and Rego evaluation are real.
+EP HTTP calls are intercepted by respx; the Syntara database and Rego evaluation are real.
 """
 
 from __future__ import annotations
@@ -427,7 +427,7 @@ async def test_get_execution_targets_by_plain_id_with_limit_one(
 ) -> None:
     """Forward plain id with limit=1; preserve empty results, UUID errors, and matches.
 
-    PostgreSQL backs AO authentication. EP HTTP is mocked: this tests the facade
+    PostgreSQL backs Syntara authentication. EP HTTP is mocked: this tests the facade
     boundary, while EP's PostgreSQL tests cover actual database filtering.
     """
     query = {"id": resource_id, "limit": "1"}
@@ -517,7 +517,7 @@ async def test_get_list_preserves_ep_422_validation_error(auth_client: AsyncClie
 
 
 @pytest.mark.parametrize(("path", "ep_path"), LIST_ENDPOINTS, ids=[p for p, _ in LIST_ENDPOINTS])
-@pytest.mark.parametrize("ep_status", [401, 403, 404], ids=lambda code: f"EP {code} -> AO 502")
+@pytest.mark.parametrize("ep_status", [401, 403, 404], ids=lambda code: f"EP {code} -> Syntara 502")
 async def test_get_list_maps_service_rejection_to_bad_gateway(
     auth_client: AsyncClient,
     path: str,
@@ -546,7 +546,7 @@ INVALID_PAGES = [
 
 
 @pytest.mark.parametrize(("path", "ep_path"), LIST_ENDPOINTS, ids=[p for p, _ in LIST_ENDPOINTS])
-@pytest.mark.parametrize("page", INVALID_PAGES, ids=lambda page: f"EP page={page!r} -> AO 502")
+@pytest.mark.parametrize("page", INVALID_PAGES, ids=lambda page: f"EP page={page!r} -> Syntara 502")
 async def test_get_list_rejects_malformed_upstream_page(
     auth_client: AsyncClient,
     path: str,

@@ -48,7 +48,7 @@ async def _submit(
 
 
 def build_integration_cluster_command(integration: Integration) -> ClusterRegister:
-    """Build the desired cluster from either candidate or committed AO state."""
+    """Build the desired cluster from either candidate or committed Syntara state."""
     configuration = integration.configuration
     if not isinstance(configuration, OpenShiftConfiguration) or integration.management_credential_id is None:
         message = "OpenShift cluster synchronization requires configuration and a management credential"
@@ -67,7 +67,7 @@ def build_integration_cluster_command(integration: Integration) -> ClusterRegist
 
 
 async def submit_integration_cluster(integration: Integration) -> None:
-    """Submit candidate state without swallowing rejections or committing AO."""
+    """Submit candidate state without swallowing rejections or committing Syntara."""
     command = build_integration_cluster_command(integration)
     try:
         async with asyncio.timeout(get_settings().ep_request_timeout_seconds):

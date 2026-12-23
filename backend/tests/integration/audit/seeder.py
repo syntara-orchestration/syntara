@@ -182,7 +182,7 @@ async def seed_audit_outbox(
     """Insert realistic AuditOutboxRecords into the live audit_outbox table.
 
     Args:
-        session_factory: Async session factory connected to the AO database.
+        session_factory: Async session factory connected to the Syntara database.
         row_count: Number of records to insert.  Defaults to
             ``AUDIT_PERF_SEED_ROWS`` env var or ``DEFAULT_SEED_ROWS``.
         batch_size: Records per INSERT statement (controls transaction size).

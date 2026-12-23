@@ -1,6 +1,6 @@
-# Orchestrator CLI
+# Syntara CLI
 
-The `orchestrator` command-line client provides access to the Orchestrator API from the terminal. It dynamically builds commands at runtime from the OpenAPI spec and ships as a standalone `orchestrator-cli` Python package (separate from the auto-generated `syntara-api-client`).
+The `orchestrator` command-line client provides access to the Syntara API from the terminal. It dynamically builds commands at runtime from the OpenAPI spec and ships as a standalone `orchestrator-cli` Python package (separate from the auto-generated `syntara-api-client`).
 
 ## Installation
 

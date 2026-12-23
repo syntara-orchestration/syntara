@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "orchestrator-test-sdk"
 version = "0.1.0"
-description = "Reusable pytest fixtures for Orchestrator E2E tests"
+description = "Reusable pytest fixtures for Syntara E2E tests"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [

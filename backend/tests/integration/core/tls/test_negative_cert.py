@@ -185,7 +185,7 @@ class TestNEG1WrongCN:
 
 
 class TestExecutionPlaneCallbackCertificateScope:
-    """The EP callback certificate must not authenticate as an unrestricted AO service."""
+    """The EP callback certificate must not authenticate as an unrestricted Syntara service."""
 
     def test_execution_plane_cert_cannot_access_admin_user_endpoint(
         self, neg_server: str, neg_certs: dict[str, Path]

@@ -1,4 +1,4 @@
-"""Require committed EP deletion intent before deleting the corresponding AO owner."""
+"""Require committed EP deletion intent before deleting the corresponding Syntara owner."""
 
 from typing import Literal
 from uuid import UUID
@@ -23,10 +23,10 @@ from syntara.execution_plane.exceptions import (
 async def delete_execution_plane_work_items(
     *, owner_field: Literal["project_id", "workflow_id", "execution_id"], owner_id: UUID
 ) -> None:
-    """Block AO deletion unless EP acknowledges durable intent for all matching work.
+    """Block Syntara deletion unless EP acknowledges durable intent for all matching work.
 
     EP performs resource cleanup asynchronously. No matches is a successful no-op.
-    An uncertain outcome (including a timeout after EP commits) fails AO deletion;
+    An uncertain outcome (including a timeout after EP commits) fails Syntara deletion;
     retrying the same selector is safe.
     """
     try:

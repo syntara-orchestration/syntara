@@ -1,6 +1,6 @@
 """Outbox Write Throughput & Latency Benchmarking (AAP-79801).
 
-Benchmarks the two audit outbox write paths against a live AO deployment:
+Benchmarks the two audit outbox write paths against a live Syntara deployment:
 
 1. **Transactional path** — ``session.add(AuditOutboxRecord(...))`` + commit
    within the caller's transaction.  This is the hot path for every business

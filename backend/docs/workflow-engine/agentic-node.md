@@ -10,26 +10,26 @@ For the shared async-completion mechanics, see [Workflow Engine Architecture](wo
 sequenceDiagram
     participant WE as Workflow Engine
     participant TA as Temporal Activity
-    participant AO as Agent Orchestrator
+    participant ORCH as Agent Orchestrator
     participant CM as Context Manager
     participant LLM as LLM Provider
 
     WE->>TA: dispatch activity
     TA->>TA: validate config, mint service JWT
     TA->>TA: generate callback URL
-    TA->>AO: POST /invocations (async)
+    TA->>ORCH: POST /invocations (async)
     TA->>TA: raise_complete_async()
     Note over TA: worker slot freed
 
-    AO->>CM: plan_request()
+    ORCH->>CM: plan_request()
     CM->>CM: retrieve files from S3
     CM->>CM: validate tokens, compress if needed
-    CM-->>AO: ContextPackage
-    AO->>AO: format context into prompt
-    AO->>LLM: LLM call (± tool loop)
-    LLM-->>AO: response
+    CM-->>ORCH: ContextPackage
+    ORCH->>ORCH: format context into prompt
+    ORCH->>LLM: LLM call (± tool loop)
+    LLM-->>ORCH: response
 
-    AO->>WE: POST .../signal (success or failure)
+    ORCH->>WE: POST .../signal (success or failure)
     WE->>WE: complete_async_activity()
     WE->>WE: resume workflow, schedule successors
 ```

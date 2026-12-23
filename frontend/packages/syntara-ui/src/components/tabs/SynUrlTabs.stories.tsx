@@ -65,7 +65,7 @@ const meta: Meta<typeof SynUrlTabs> = {
           '**`validTabs`** — optional allowlist for pages whose tabs are loaded dynamically (e.g. from an API). If the URL names a tab not in this list, the component redirects (replace) to `defaultTab` — or the first valid tab if `defaultTab` is also absent from the list.\n\n' +
           'All other props are forwarded to PatternFly `Tabs`.\n\n' +
           '---\n\n' +
-          '**UX guidelines (from the AO design system):**\n\n' +
+          '**UX guidelines (from the Syntara design system):**\n\n' +
           '- Tabs must live inside `SynPanel` (the `CompassPanel` equivalent), not outside it.\n' +
           '- Tab labels must use **sentence case** (e.g. "Activity log", not "Activity Log").\n' +
           '- Labels should be clear, professional, and action-oriented.\n' +

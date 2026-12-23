@@ -1,4 +1,4 @@
-"""Unit tests for AO's authenticated Execution Plane dispatch activity."""
+"""Unit tests for Syntara's authenticated Execution Plane dispatch activity."""
 
 import asyncio
 from collections.abc import Generator
@@ -152,7 +152,7 @@ class TestScriptActivityValidation:
         ],
     )
     async def test_invalid_config_is_non_retryable(self, input_config: dict[str, str]) -> None:
-        """Invalid script fields fail before AO contacts the remote service."""
+        """Invalid script fields fail before Syntara contacts the remote service."""
         with pytest.raises(ApplicationError) as exc_info:
             await activity_module.execute_bash_script_activity(input_config, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ConfigError"
@@ -292,7 +292,7 @@ class TestScriptActivityDispatch:
 
     @pytest.mark.asyncio
     async def test_temporal_retry_reuses_work_item_id(self, mock_activity_context: MagicMock) -> None:
-        """Task attempts share an identity without an AO row lookup."""
+        """Task attempts share an identity without a Syntara row lookup."""
         for attempt in (1, 2):
             mock_activity_context.return_value.attempt = attempt
             with pytest.raises(CompletionDeferred):

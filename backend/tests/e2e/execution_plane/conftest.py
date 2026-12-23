@@ -1,6 +1,6 @@
-"""Fixtures for the live AO+EP hello-world e2e (backend suite, local demo stack).
+"""Fixtures for the live Syntara+EP hello-world e2e (backend suite, local demo stack).
 
-Runs with the rest of the backend e2e suite. The AO half uses the same
+Runs with the rest of the backend e2e suite. The Syntara half uses the same
 direct-httpx client as before; the Execution Plane half (the proof that the
 script ran on EP, not in Temporal) activates only when EP_API_URL is set —
 otherwise the test skips, like other optional-infrastructure e2e tests.
@@ -42,13 +42,13 @@ def _optional_env(*names: str) -> str | None:
 
 
 class AoClient:
-    """Talk to a live Automation Orchestrator API with a self-signed cert."""
+    """Talk to a live Syntara API with a self-signed cert."""
 
     def __init__(self, base_url: str, password: str) -> None:
-        """Authenticate against AO and keep a shared HTTP client."""
+        """Authenticate against Syntara and keep a shared HTTP client."""
         self.base_url = base_url.rstrip("/")
         self.api = f"{self.base_url}/api/v1"
-        # Kind/Konflux AO serves a self-signed ingress certificate.
+        # Kind/Konflux Syntara serves a self-signed ingress certificate.
         self._client = httpx.Client(verify=False, timeout=30.0)  # noqa: S501
         self._token = self._login(password)
 
@@ -74,7 +74,7 @@ class AoClient:
         body = self._json(response)
         token = body.get("access_token") if isinstance(body, dict) else None
         if not token:
-            pytest.fail(f"AO login failed at {self.api}/auth/login")
+            pytest.fail(f"Syntara login failed at {self.api}/auth/login")
         return str(token)
 
     def list_projects(self) -> list[dict[str, Any]]:
@@ -90,7 +90,7 @@ class AoClient:
         chosen = default or (projects[0] if projects else None)
         project_id = chosen.get("id") if chosen else None
         if not project_id:
-            pytest.fail("no AO project found; the Kind stack must be seeded")
+            pytest.fail("no Syntara project found; the Kind stack must be seeded")
         return str(project_id)
 
     def create_workflow(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -159,7 +159,7 @@ class AoClient:
 
 
 class EpClient:
-    """Talk to a live Execution Plane API with an AO-signed service JWT."""
+    """Talk to a live Execution Plane API with a Syntara-signed service JWT."""
 
     def __init__(self, base_url: str, token: str, ca_file: Path) -> None:
         """Keep a shared HTTPS client for work-item reads."""
@@ -212,7 +212,9 @@ def _mint_ep_service_token() -> str:
         pytest.fail("EP_SERVICE_TOKEN or PyJWT is required to query the Execution Plane")
     key_path = Path(os.environ.get("EP_AO_JWT_PRIVATE_KEY_FILE") or _BACKEND_ROOT / ".secrets" / "jwt-primary.pem")
     if not key_path.is_file():
-        pytest.fail(f"AO JWT private key not found at {key_path}; set EP_AO_JWT_PRIVATE_KEY_FILE or EP_SERVICE_TOKEN")
+        pytest.fail(
+            f"Syntara JWT private key not found at {key_path}; set EP_AO_JWT_PRIVATE_KEY_FILE or EP_SERVICE_TOKEN"
+        )
     now = datetime.now(UTC)
     token = jwt.encode(
         {
@@ -228,7 +230,7 @@ def _mint_ep_service_token() -> str:
         algorithm="ES256",
     )
     if not token:
-        pytest.fail("Failed to mint an AO service token for the Execution Plane")
+        pytest.fail("Failed to mint a Syntara service token for the Execution Plane")
     return token
 
 

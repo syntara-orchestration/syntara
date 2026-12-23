@@ -26,7 +26,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.mark.asyncio
 async def test_registry_resolves_script_plugins_by_node_type(test_db_session: AsyncSession) -> None:
-    """Seeded script Actions are addressable by their AO node type."""
+    """Seeded script Actions are addressable by their Syntara node type."""
     expected_names = {
         NodeType.SCRIPT_PYTHON: "script-python",
         NodeType.SCRIPT_BASH: "script-bash",

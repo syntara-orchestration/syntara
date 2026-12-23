@@ -80,7 +80,7 @@ podman compose -f podman-compose.yml down -v
 # syntara startup runs: alembic upgrade head && python -m syntara.seed --all
 ```
 
-For a database outside Compose, if it is a dedicated local/dev AO database
+For a database outside Compose, if it is a dedicated local/dev Syntara database
 created from the previous migration chain, start with a fresh database before
 migrating and seeding. There is no in-place upgrade path from the previous
 migration history.

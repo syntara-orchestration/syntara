@@ -134,7 +134,7 @@ class ClientCertAuthMiddleware:
             if missing:
                 logger.warning(
                     "Service certificate CNs missing from APP_S2S_TLS_CN_ALLOWLIST: %s — "
-                    "these certificates will not receive AO certificate identity",
+                    "these certificates will not receive service identity",
                     ", ".join(sorted(missing)),
                 )
 

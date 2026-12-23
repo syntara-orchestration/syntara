@@ -185,7 +185,7 @@ See [OpenAPI Spec Management](backend/standards/openapi-spec-management.md) for 
 
 #### Breaking-change override process
 
-This is the handbook for the AO REST API Versioning and Deprecation Policy as enforced in Syntara.
+This is the handbook for the Syntara REST API Versioning and Deprecation Policy as enforced in Syntara.
 
 1. **Do not break the current version in place.** Ship a non-breaking change, or if strictly necessary or otherwise deemed appropriate, introduce a new major version as a new spec at a new URL path (for example `/api/v2/`). Each spec is compared only against its own prior state.
 2. **Update `info.version` on every meaningful spec change.** Canonical (semantic) comparison means serialization-only diffs do not require a version change. Increment the **minor** version for additive changes (new endpoint, field, or enum value) and the **patch** version for spec-only edits (description, example, annotation).

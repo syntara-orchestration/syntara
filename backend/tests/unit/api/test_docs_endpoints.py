@@ -368,11 +368,11 @@ class TestProductionAppWiring:
             "x-package": "syntara_api_client",
         }
 
-        translated = main_module._translate_product_name(schema, "Automation Orchestrator")
+        translated = main_module._translate_product_name(schema, "Downstream Product")
 
-        assert translated["info"]["title"] == "Automation Orchestrator API"
-        assert translated["info"]["description"] == "Automation Orchestrator documentation"
-        assert translated["components"]["schemas"]["SyntaraModel"]["description"] == "Automation Orchestrator model"
+        assert translated["info"]["title"] == "Downstream Product API"
+        assert translated["info"]["description"] == "Downstream Product documentation"
+        assert translated["components"]["schemas"]["SyntaraModel"]["description"] == "Downstream Product model"
         assert translated["x-package"] == "syntara_api_client"
         assert schema["info"]["title"] == "Syntara API"
 
@@ -382,13 +382,13 @@ class TestProductionAppWiring:
 
         import syntara.api.main as main_module
 
-        monkeypatch.setenv("APP_PRODUCT_NAME", "Automation Orchestrator")
+        monkeypatch.setenv("APP_PRODUCT_NAME", "Downstream Product")
         monkeypatch.setenv("APP_ENABLE_API_DOCS", "false")
         get_settings.cache_clear()
         importlib.reload(main_module)
         try:
-            assert main_module.app.title == "Automation Orchestrator API"
-            assert main_module.app.openapi()["info"]["title"] == "Automation Orchestrator API"
+            assert main_module.app.title == "Downstream Product API"
+            assert main_module.app.openapi()["info"]["title"] == "Downstream Product API"
         finally:
             monkeypatch.delenv("APP_PRODUCT_NAME", raising=False)
             monkeypatch.setenv("APP_ENABLE_API_DOCS", "false")

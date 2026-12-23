@@ -35,7 +35,7 @@ def execution_plane_deletion_error_handler(
     request: Request,
     exc: "ExecutionPlaneDeletionError",
 ) -> JSONResponse:
-    """Report an uncertain deletion acknowledgement without claiming AO deletion succeeded."""
+    """Report an uncertain deletion acknowledgement without claiming Syntara deletion succeeded."""
     logger.warning("Execution Plane deletion acknowledgement failed", detail=exc.message)
     return create_problem_details_response(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

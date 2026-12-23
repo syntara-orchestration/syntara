@@ -659,7 +659,7 @@ jobs:
           kind_ip="$(kubectl --context kind-ep-kind get nodes \
             -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
           echo "kind API IP: ${kind_ip}"
-          # The dispatch target is registered as an AO integration, so the kind
+          # The dispatch target is registered as a Syntara integration, so the kind
           # API address must be included in the SSRF allowlist.
           echo "APP_INTEGRATION_URL_ALLOWED_HOSTS=[\"mcp-server\",\"${kind_ip}\"]" >> "$GITHUB_ENV"
 

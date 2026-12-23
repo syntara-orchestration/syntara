@@ -1,6 +1,6 @@
 # Execution Plane service-isolation decisions to revisit
 
-Updated 6 October 2026 for EP PR #1 and AO PR #728. These decisions describe
+Updated 6 October 2026 for EP PR #1 and Syntara PR #728. These decisions describe
 the first isolated release. This file is a mirror; the EP repository copy is
 canonical and should be updated first.
 
@@ -10,12 +10,12 @@ Canonical source: [EP `docs/service-isolation-revisit-decisions.md`](https://git
 
 | Decision | First release | Revisit trigger |
 | --- | --- | --- |
-| PostgreSQL topology | Reuse the existing PostgreSQL server, with a separate EP database and EP-owned runtime/migration roles. AO and EP runtime credentials cannot connect to the other service database. | EP needs an independent availability window, resource isolation, backup/restore target, compliance boundary, or recovery from server-level failure. |
-| Client scope | AO is the only configured EP client. Keep client identity and project scope in the service contract. | Before onboarding another client; define client registration, grant administration, quotas, and audit ownership. |
-| AO submission outage | Retry using the same request ID for a bounded period. AO persists the first encrypted invocation and reuses that exact payload, image, and limits on Temporal retries. Do not fall back to in-process execution after an ambiguous submit. | Operational data shows retry volume, queue age, or outage duration needs a different policy. |
-| Integration convergence | Save AO integration state and display `pending` while its revisioned outbox converges in EP. Only expose a target after EP reports it ready. | Before production users depend on the flow; confirm retry controls and user-facing failure recovery. |
-| Completion path | EP persists a completion outbox and sends an authenticated callback to AO. The notifier retries retained completions until AO returns the matching transport receipt. AO durably deduplicates callbacks and bridges them to Temporal. The work-item read API remains an inspection contract, not the completion recovery path. EP has no Temporal connection. | Validate callbacks across the real service network; make polling primary if inbound callback routing is disallowed or delivery latency is unacceptable. |
-| Workload scope | Script nodes only in the first release. AO chooses the image and versioned invocation. | Before enabling each additional node type, review its credential, output, resource, and protocol needs. |
+| PostgreSQL topology | Reuse the existing PostgreSQL server, with a separate EP database and EP-owned runtime/migration roles. Syntara and EP runtime credentials cannot connect to the other service database. | EP needs an independent availability window, resource isolation, backup/restore target, compliance boundary, or recovery from server-level failure. |
+| Client scope | Syntara is the only configured EP client. Keep client identity and project scope in the service contract. | Before onboarding another client; define client registration, grant administration, quotas, and audit ownership. |
+| Syntara submission outage | Retry using the same request ID for a bounded period. Syntara persists the first encrypted invocation and reuses that exact payload, image, and limits on Temporal retries. Do not fall back to in-process execution after an ambiguous submit. | Operational data shows retry volume, queue age, or outage duration needs a different policy. |
+| Integration convergence | Save Syntara integration state and display `pending` while its revisioned outbox converges in EP. Only expose a target after EP reports it ready. | Before production users depend on the flow; confirm retry controls and user-facing failure recovery. |
+| Completion path | EP persists a completion outbox and sends an authenticated callback to Syntara. The notifier retries retained completions until Syntara returns the matching transport receipt. Syntara durably deduplicates callbacks and bridges them to Temporal. The work-item read API remains an inspection contract, not the completion recovery path. EP has no Temporal connection. | Validate callbacks across the real service network; make polling primary if inbound callback routing is disallowed or delivery latency is unacceptable. |
+| Workload scope | Script nodes only in the first release. Syntara chooses the image and versioned invocation. | Before enabling each additional node type, review its credential, output, resource, and protocol needs. |
 | Worker selection and throughput | One EP worker replica processes one WorkItem at a time. Selection remains the first active project-eligible default target. | Before increasing replicas or enabling more clients; first wire a real capacity reservation and ranked placement path. |
 | Persisted invocation protection | EP encrypts WorkItem payloads with its configured AES-256 key. Forward migration encrypts existing rows; the same key must be available to API, worker, and migration processes. | Define key rotation, backup/restore, and retention procedures before production data depends on this key. Results and callback diagnostics have separate retention/redaction needs. |
 
@@ -58,8 +58,8 @@ networking/mTLS after testing the chosen CNI and deployment topology.
 EP only requeues failures for which it has positive evidence that Execute was
 not submitted. If the gRPC outcome is ambiguous after that boundary, EP keeps
 the WorkItem in `reconciliation_required` and never automatically allocates a
-second worker for that attempt. EP emits the state to AO through its completion
-outbox, so AO fails the activity with `WorkloadOutcomeUnknownError` instead of
+second worker for that attempt. EP emits the state to Syntara through its completion
+outbox, so Syntara fails the activity with `WorkloadOutcomeUnknownError` instead of
 waiting indefinitely. The EP WorkItem remains visible for operator
 investigation; callback delivery does not claim that execution stopped. The SDK
 has no result replay/status API. If EP loses the terminal frame before
@@ -88,11 +88,11 @@ a return/quarantine decision and cannot inherit unconditional Pod deletion.
 - Define result/outbox retention and diagnostic redaction. Payload encryption
   does not automatically encrypt terminal outputs or make arbitrary script
   output free of sensitive data.
-- Before increasing allowed egress, review AO, EP, Temporal, database, and
+- Before increasing allowed egress, review Syntara, EP, Temporal, database, and
   cluster-management destinations. The initial egress allowlist is operator
   configuration, not a per-user policy.
 
-The earlier integration and callback decisions remain in force: AO owns the
+The earlier integration and callback decisions remain in force: Syntara owns the
 user integration and Temporal state; EP owns its execution copy and work state;
 callbacks and revisioned integration updates are durable, authenticated service
 contracts.

@@ -86,7 +86,7 @@ class ExecutionPlaneDeletionError(SyntaraError):
     """The owner must be retained because EP deletion intent was not acknowledged."""
 
     def __init__(self, message: str = "Execution Plane did not acknowledge deletion") -> None:
-        """Describe the failed prerequisite for deleting the AO owner."""
+        """Describe the failed prerequisite for deleting the Syntara owner."""
         super().__init__(message)
 
 

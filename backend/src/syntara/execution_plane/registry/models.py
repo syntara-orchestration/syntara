@@ -36,7 +36,7 @@ class ExecutionPlanePlugin(BaseResource, table=True):
 
     node_type: NodeType = Field(
         ...,
-        description="AO node type dispatched to this Action",
+        description="Syntara node type dispatched to this Action",
         sa_column=postgres_enum_column(NodeType, "nodetype", nullable=False),
     )
 

@@ -1,4 +1,4 @@
-"""Contract tests for AO's shared-command HTTP transport."""
+"""Contract tests for Syntara's shared-command HTTP transport."""
 
 import json
 from uuid import uuid4

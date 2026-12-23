@@ -1,6 +1,6 @@
 # ExecutionPlaneActivityBinding status
 
-`ExecutionPlaneActivityBinding.status` is AO's durable state machine for
+`ExecutionPlaneActivityBinding.status` is Syntara's durable state machine for
 connecting one Temporal activity attempt to one idempotent Execution Plane
 request. The binding records dispatch handoff and completion delivery; it does
 not mirror the EP WorkItem state.
@@ -11,7 +11,7 @@ not mirror the EP WorkItem state.
 sequenceDiagram
     autonumber
     participant T as Temporal activity
-    participant B as AO bridge
+    participant B as Syntara bridge
     participant EP as Execution Plane
     participant C as EP callback
     participant R as Completion worker
@@ -82,5 +82,5 @@ stateDiagram-v2
 ```
 
 `reconciliation_required` is intentionally terminal from the worker's point
-of view: AO must not risk completing the Temporal activity twice when the
+of view: Syntara must not risk completing the Temporal activity twice when the
 previous completion outcome is unknown.

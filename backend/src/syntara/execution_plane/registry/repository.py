@@ -31,7 +31,7 @@ async def get_execution_plane_plugin(session: AsyncSession, name: str) -> Execut
 async def get_execution_plane_plugin_by_node_type(
     session: AsyncSession, node_type: NodeType
 ) -> ExecutionPlanePlugin | None:
-    """Return the managed plugin record for an AO node type, if seeded."""
+    """Return the managed plugin record for a Syntara node type, if seeded."""
     result = await session.exec(select(ExecutionPlanePlugin).where(ExecutionPlanePlugin.node_type == node_type))
     return result.first()
 

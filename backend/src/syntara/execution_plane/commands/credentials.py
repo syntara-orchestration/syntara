@@ -61,7 +61,7 @@ class CredentialResolveClusterCommandHandler:
         return result.one_or_none()
 
     async def _resolve_credential_document(self, session: AsyncSession, credential_ref: UUID) -> dict[str, str]:
-        """Resolve an AO credential reference without logging or persisting its values."""
+        """Resolve a Syntara credential reference without logging or persisting its values."""
         try:
             credential, credential_type = await fetch_credential_with_type(session, credential_ref)
         except IntegrationCredentialNotFoundError as error:

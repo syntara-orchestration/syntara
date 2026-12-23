@@ -153,7 +153,7 @@ make lint
 
 Execution Plane is an independent service in the public
 [syntara-execution-plane repository](https://github.com/syntara-orchestration/syntara-execution-plane).
-AO installs the separate `execution-plane-client` contract library from the
+Syntara installs the separate `execution-plane-client` contract library from the
 upstream `v0.1.4` Git tag declared in `pyproject.toml`. `uv.lock` records the resolved
 commit for reproducibility; `make install` fetches it automatically.
 `make sync-requirements` exports hashed packages to `requirements.txt` and pinned
@@ -161,7 +161,7 @@ Git packages to `requirements-vcs.txt` for Hermeto's separate prefetch passes.
 Offline builds extract the client package from that prefetched Git archive.
 It does not install or import the EP implementation package. The optional sibling
 checkout is used only when developing both services locally or building a local
-container image; deployed AO instances consume the configured EP image and API.
+container image; deployed Syntara instances consume the configured EP image and API.
 
 The first iteration can keep one PostgreSQL server, but it creates a separate
 `execution_plane` database with dedicated migration and runtime roles. Configure
@@ -175,8 +175,8 @@ make services-up
 make dev
 ```
 
-`make dev` runs the AO API/workers and starts the EP API and worker from their
-separate repositories. The EP worker delivers completion commands back to AO over
+`make dev` runs the Syntara API/workers and starts the EP API and worker from their
+separate repositories. The EP worker delivers completion commands back to Syntara over
 the configured mTLS callback. Set `APP_EP_API_URL` and the EP runtime/migration
 database URLs in the backend environment when using a non-default setup.
 
@@ -263,15 +263,15 @@ corresponding `<cluster-name>-control-plane` container name and update
 
 ### Execution Plane ownership and acceptance
 
-AO owns its HTTP client, authorization, integration-sync outbox, and Temporal
+Syntara owns its HTTP client, authorization, integration-sync outbox, and Temporal
 activity completion. EP owns its HTTP API, database, cluster
 credentials, accepted work, execution state, and completion-event outbox. The two
-services have separate database URLs and database roles; the EP runtime has no AO
+services have separate database URLs and database roles; the EP runtime has no Syntara
 database or Temporal configuration.
 
-AO constructs typed commands using `execution-plane-client` and sends their
+Syntara constructs typed commands using `execution-plane-client` and sends their
 `to_message()` envelopes to `POST /v1/commands`. Work uses the ActivityExecution
-UUID as its command UUID. Receipts acknowledge handling; AO queries the work
+UUID as its command UUID. Receipts acknowledge handling; Syntara queries the work
 resource for state and recovers that same resource after a duplicate submission.
 
 `ExecutionPlaneIntegrationSync` remains the durable integration outbox. Each row
@@ -281,7 +281,7 @@ EP's ClusterBinding reconciler to handle creation, updates and deletion even
 when requests arrive out of order. Observed status comes from `/v1/clusters/{id}`.
 
 The `/api/execution_plane/v1/commands` callback URL accepts
-`work.execute.completed` command envelopes. AO verifies the EP certificate and
+`work.execute.completed` command envelopes. Syntara verifies the EP certificate and
 participant identities, resolves the parent work UUID to its Temporal activity,
 and returns a matching `TransportReceipt`. No command history is persisted.
 
@@ -707,10 +707,10 @@ If `APP_BASE_URL` is not set, the target automatically starts the database and d
 
 > **Note:** The E2E tests use an auto-generated Python API client. If you change the OpenAPI schema, regenerate the client with `make generate-api-client` before running E2E tests.
 
-AO tests own the AO persistence and HTTP adapter boundary. EP persistence, migrations,
+Syntara tests own the Syntara persistence and HTTP adapter boundary. EP persistence, migrations,
 and worker behavior are tested in the standalone execution-plane repository. A
 cross-service PostgreSQL recovery and real-cluster acceptance run remains a release
-gate; the AO unit/integration suite is not evidence of the production isolation
+gate; the Syntara unit/integration suite is not evidence of the production isolation
 boundary.
 
 ### Syntara Test SDK

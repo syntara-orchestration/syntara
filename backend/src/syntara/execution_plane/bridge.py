@@ -1,4 +1,4 @@
-"""Authenticated AO ingress for Execution Plane commands."""
+"""Authenticated Syntara ingress for Execution Plane commands."""
 
 from __future__ import annotations
 
@@ -142,7 +142,7 @@ async def receive_execution_plane_command(
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Temporal is unavailable") from None
     except CommandResourceNotFoundError:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="No matching AO activity for this work item"
+            status_code=status.HTTP_404_NOT_FOUND, detail="No matching activity for this work item"
         ) from None
     except CommandResourceStateError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error.detail) from None

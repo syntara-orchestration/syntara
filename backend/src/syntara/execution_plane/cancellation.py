@@ -1,4 +1,4 @@
-"""Best-effort bulk cancellation of Execution Plane work owned by AO."""
+"""Best-effort bulk cancellation of Execution Plane work owned by Syntara."""
 
 from uuid import UUID
 

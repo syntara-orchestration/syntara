@@ -146,7 +146,7 @@ def test_service_auth_rejection_returns_private_502_problem_details(status_code:
     exc = ExecutionPlaneDeletionRejectedError(
         "Execution Plane rejected the deletion",
         status_code=status_code,
-        detail={"message": "AO service credentials were rejected", "code": "EP_SERVICE_AUTH_FAILED"},
+        detail={"message": "Syntara service credentials were rejected", "code": "EP_SERVICE_AUTH_FAILED"},
         code="EP_SERVICE_AUTH_FAILED",
     )
 
@@ -161,5 +161,5 @@ def test_service_auth_rejection_returns_private_502_problem_details(status_code:
     assert data["detail"] == "Execution Plane could not accept the deletion request"
     assert data["code"] == "EXECUTION_PLANE_DELETION_SERVICE_AUTH_FAILED"
     assert data["retryable"] is False
-    assert "AO service credentials" not in json.dumps(data)
+    assert "Syntara service credentials" not in json.dumps(data)
     assert "EP_SERVICE_AUTH_FAILED" not in json.dumps(data)

@@ -64,3 +64,11 @@ Code and docs in this repo are read by people who can't open the internal Jira, 
 This applies to code written by hand, by agents, and by automated pipelines (including the agentic bug-resolution pipeline). Pipelines can keep tracking issues in Jira, but generated code and docs must contain no Jira references.
 
 **Enforced in CI** by the `Jira References` workflow (`.github/workflows/jira-references.yml`). It scans only the PR diff, never the PR description, and fails when lines *added* by the PR contain `AAP-`/`ANSTRAT-` keys or Jira URLs (the hosts are listed in `JIRA_HOSTS` in `.github/scripts/src/lib/jira.ts`). Don't write Jira URLs anywhere in the repo, not even as examples. Existing references only need cleaning up when you touch those lines. Use a placeholder such as `PROJ-123` for examples. The few paths allowed to contain plain keys are listed in `JIRA_CHECK_EXCLUDED_PATHS` in `.github/scripts/src/lib/jira.ts`; those paths are still checked for Jira URLs.
+
+## Product Naming
+
+This repository is the upstream project: always refer to the product as **Syntara** or neutral wording such as "the application". Downstream product branding — the downstream product name, its abbreviations, and links to downstream product documentation — must not appear in the UI, API, source files, or documentation.
+
+This rule binds changed lines, not the whole tree: do not introduce branding in new code or prose, and clean existing references only when you touch those lines. Standing exceptions that are not product branding: the `agent_orchestrator` domain and the "Agent Orchestrator" glossary term (architecture), external integration names such as Ansible Automation Platform (AAP), and functional identifiers that still carry downstream naming (`EP_AO_*` environment variables, `*.ao.svc` service names, `.tekton` pipelines, container image labels) until they are deliberately renamed.
+
+This applies to code and docs written by hand, by agents, and by automated pipelines, exactly like the Jira-reference rule above.

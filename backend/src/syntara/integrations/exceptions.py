@@ -136,7 +136,7 @@ class IntegrationRefreshNotSupportedError(IntegrationError):
 
 @fastapi_exception(handler="syntara.integrations.error_handlers.integration_cluster_sync_handler")
 class IntegrationClusterSyncError(IntegrationError):
-    """An immediate cluster update failed before AO persistence."""
+    """An immediate cluster update failed before Syntara persistence."""
 
     def __init__(self, status_code: int, code: str, message: str) -> None:
         """Expose a safe domain error while retaining the upstream cause."""

@@ -1,6 +1,6 @@
 """Helpers for the in-cluster Kubernetes API endpoint.
 
-An OpenShift integration may register the cluster Automation Orchestrator
+An OpenShift integration may register the cluster Syntara
 itself runs on. That cluster's only address is the in-cluster API Service,
 which resolves to a private ClusterIP on every platform — and on managed
 offerings even the external API hostname resolves to private load-balancer
@@ -26,7 +26,7 @@ _IN_CLUSTER_SIGNAL = "KUBERNETES_SERVICE_HOST"
 # Kubernetes-internal DNS, unconditionally — no allowlist can override it —
 # so auto-allowing a spelling that can never pass would be misleading. The
 # bare "kubernetes" name resolves only inside the "default" namespace and is
-# excluded for the same honesty: it is not reachable where AO runs.
+# excluded for the same honesty: it is not reachable where Syntara runs.
 IN_CLUSTER_KUBERNETES_API_HOSTS = frozenset(
     {
         "kubernetes.default.svc",

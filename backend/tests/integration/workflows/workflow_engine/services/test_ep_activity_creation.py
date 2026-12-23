@@ -1,6 +1,6 @@
 """Shared activity identity with real PostgreSQL and independently started paths.
 
-The monitor alone creates AO rows. Temporal metadata, EP HTTP, and Temporal
+The monitor alone creates Syntara rows. Temporal metadata, EP HTTP, and Temporal
 completion are doubles; row creation and callback lookups use PostgreSQL.
 """
 
@@ -75,7 +75,7 @@ _PLUGIN_MANIFEST = {
 def ep_submission(
     test_execution: Execution, test_db_session_factory: async_sessionmaker[AsyncSession]
 ) -> Generator[AsyncMock, None, None]:
-    """Accept EP work without creating its AO activity row."""
+    """Accept EP work without creating its Syntara activity row."""
     info = Mock(
         workflow_id=test_execution.temporal_workflow_id,
         workflow_run_id="test-run",

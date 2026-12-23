@@ -5,7 +5,7 @@ run controlled drain cycles, and collect PostgreSQL table bloat statistics.
 
 Drain-rate calculations use ``get_drain_settings()``, which reads
 ``AUDIT_PERF_DRAIN_BATCH_SIZE`` / ``AUDIT_PERF_DRAIN_POLL_INTERVAL`` when set.
-These should mirror the running AO deployment's ``audit_outbox_*`` settings.
+These should mirror the running Syntara deployment's ``audit_outbox_*`` settings.
 
 Depth polling in ``wait_for_outbox_drain()`` uses ``AUDIT_PERF_WAIT_POLL_INTERVAL``
 (default 0.5s), separate from the production worker poll interval.
@@ -68,7 +68,7 @@ def get_drain_settings() -> DrainSettings:
     """Return drain batch size and poll interval for perf test calculations.
 
     Prefers ``AUDIT_PERF_DRAIN_BATCH_SIZE`` and ``AUDIT_PERF_DRAIN_POLL_INTERVAL``
-    when set so the test runner can mirror the live AO deployment config.
+    when set so the test runner can mirror the live Syntara deployment config.
     """
     settings = get_settings()
     batch_size = int(os.environ.get("AUDIT_PERF_DRAIN_BATCH_SIZE", str(settings.audit_outbox_batch_size)))
@@ -82,7 +82,7 @@ def get_drain_settings() -> DrainSettings:
 
 
 def log_drain_settings_for_deployment() -> None:
-    """Log effective drain settings and warn when AO mirroring env vars are unset."""
+    """Log effective drain settings and warn when Syntara mirroring env vars are unset."""
     drain = get_drain_settings()
     from_env = "AUDIT_PERF_DRAIN_BATCH_SIZE" in os.environ and "AUDIT_PERF_DRAIN_POLL_INTERVAL" in os.environ
     logger.info(
@@ -96,7 +96,7 @@ def log_drain_settings_for_deployment() -> None:
         logger.warning(
             "audit_perf_drain_settings_not_mirrored — "
             "set AUDIT_PERF_DRAIN_BATCH_SIZE and AUDIT_PERF_DRAIN_POLL_INTERVAL "
-            "to match the AO deployment",
+            "to match the Syntara deployment",
         )
 
 

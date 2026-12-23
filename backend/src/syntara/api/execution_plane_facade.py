@@ -1,4 +1,4 @@
-"""Execution Plane target CRUD and resource reads through the AO API boundary.
+"""Execution Plane target CRUD and resource reads through the Syntara API boundary.
 
 Query controls mirror syntara.core.models.base.query_params.BaseListParams.
 The client publishes filterable/sortable field metadata that both EP and the
@@ -369,7 +369,7 @@ async def list_execution_targets(
     request: Request,
     params: Annotated[ExecutionTargetListParams, Query()],
 ) -> ResourcesResponse[ExecutionTargetRead]:
-    """Read registered execution targets from EP after AO permission checks."""
+    """Read registered execution targets from EP after Syntara permission checks."""
     # Validate query params against EP metadata before forwarding
     _validate_query_params(
         request.query_params.multi_items(),
@@ -424,7 +424,7 @@ async def list_work_items(
     request: Request,
     params: Annotated[WorkItemListParams, Query()],
 ) -> ResourcesResponse[WorkItemRead]:
-    """Read work-item state from EP after AO permission checks."""
+    """Read work-item state from EP after Syntara permission checks."""
     # Validate query params against EP metadata before forwarding
     _validate_query_params(
         request.query_params.multi_items(),

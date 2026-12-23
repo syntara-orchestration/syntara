@@ -1,4 +1,4 @@
-"""Use real AO state to scope cancellation and require EP acknowledgment before owner deletion."""
+"""Use real Syntara state to scope cancellation and require EP acknowledgment before owner deletion."""
 
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID, uuid4, uuid5

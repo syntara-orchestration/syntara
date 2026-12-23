@@ -75,7 +75,7 @@ def _list_work_items(
     syntara_base_url: str,
     work_item_id: UUID,
 ) -> list[dict[str, Any]]:
-    """List one work item through the AO Execution Plane facade."""
+    """List one work item through the Syntara Execution Plane facade."""
     response = _retry_api_call(
         lambda: syntara_client.get_httpx_client().get(
             f"{syntara_base_url}/api/execution_plane/v1/work_items",
@@ -158,7 +158,7 @@ def _resolve_loop_credential(
     credential_ref: UUID,
     runtime_context: dict[str, Any],
 ) -> dict[str, Any]:
-    """Resolve a loop-body credential through AO's real mTLS command endpoint."""
+    """Resolve a loop-body credential through Syntara's real mTLS command endpoint."""
     message = CredentialResolveWorkload(
         work_item_id=work_item_id,
         attempt_id=f"e2e-{uuid5(work_item_id, 'attempt')}",

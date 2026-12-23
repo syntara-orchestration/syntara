@@ -1,4 +1,4 @@
-"""Reconcile cancellation using existing AO execution state and EP work items."""
+"""Reconcile cancellation using existing Syntara execution state and EP work items."""
 
 from __future__ import annotations
 
@@ -27,10 +27,10 @@ _PAGE_SIZE = 100
 
 
 async def reconcile_work_item_cancellations(session: AsyncSession, client: ExecutionPlaneHttpClient) -> int:
-    """Retry cancellation for live EP work whose AO execution is cancelled.
+    """Retry cancellation for live EP work whose Syntara execution is cancelled.
 
     No retry records are needed: each pass compares the existing models again.
-    Missing AO activity rows are ignored, including rows the monitor has not
+    Missing Syntara activity rows are ignored, including rows the monitor has not
     created yet. This function does not delete orphaned work or schedule itself.
     """
     cursor: str | None = None

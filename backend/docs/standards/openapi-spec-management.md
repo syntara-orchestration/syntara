@@ -99,12 +99,12 @@ The local gate (`backend/scripts/openapi/check-breaking-changes.py`, used by **(
 
 Breaking-change detection is delegated entirely to `oasdiff breaking`; there is no secondary classification layer, so coverage equals oasdiff's own ruleset. Two limits follow from this and a green check must **not** be read as full policy compliance:
 
-- **Coverage equals oasdiff.** Categories in the AO REST API Versioning and Deprecation Policy that oasdiff does not model will not be flagged. Audit oasdiff's ruleset against the policy periodically.
+- **Coverage equals oasdiff.** Categories in the Syntara REST API Versioning and Deprecation Policy that oasdiff does not model will not be flagged. Audit oasdiff's ruleset against the policy periodically.
 - **Semantic-only changes are undetectable by any schema differ.** A change where the shape is unchanged but the behavior differs for the same request/response (a "semantic change with no type change") cannot be detected by comparing schemas. Our policy classifies that class as breaking; catching it always requires human review. This gate is not a backstop for it.
 
 ### Breaking Change Policy
 
-Breaking changes are **always blocked in place** — full stop. Per the AO REST API Versioning and Deprecation Policy, breaking changes never apply in place: v1 and v2 are separate specs served from different URL paths.
+Breaking changes are **always blocked in place** — full stop. Per the Syntara REST API Versioning and Deprecation Policy, breaking changes never apply in place: v1 and v2 are separate specs served from different URL paths.
 
 The only override for an in-place breaking change is the privileged `breaking-change-approved` GitHub label. The label is sanctioned **only** for a CVE / critical security vulnerability with no non-breaking remediation, after escalation to engineering and BU leadership (Senior Director or above). An approved breaking change must still increment `info.version` by a **minor** version.
 

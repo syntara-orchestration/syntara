@@ -1,4 +1,4 @@
-"""Exercise AO's EP callback using real shared command envelopes."""
+"""Exercise Syntara's EP callback using real shared command envelopes."""
 
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
