@@ -1,0 +1,51 @@
+Usage: syn [command] [flags]
+
+Run isolated instances of syntara-orchestration/syntara, one per checkout.
+Instances share one Postgres, Temporal and moto (in containers on the Podman
+machine) but each gets its own database, Temporal namespace, S3 bucket and
+Redis, plus its own API, workers and UI on the host. Identity is the checkout's
+real path, so two worktrees of the same branch never collide.
+
+Nuke removes shared volumes only when they carry the Syn ownership label. Older
+unlabelled volumes are retained because their ownership cannot be verified.
+
+Commands:
+  start            Start this checkout's instance (default command); restarts it if running
+  restart          Same as start, keeping the saved mode and options
+  stop             Stop processes and Redis; data is kept
+  destroy          Stop and delete the instance's database and records
+  prune            Destroy every instance with no live processes
+  nuke             Remove all Syn-owned containers, volumes and state (dry run without --yes)
+  list             Running instances and their URLs
+  status           All instances with per-process liveness
+  logs [name]      Print a log: api, worker, background-worker, ui, mock, storybook,
+                   redis, database, temporal, temporal-ui, moto, mcp-server
+  url              Print the UI URL (for scripts and agents)
+  admin-password   Sync the stored admin password into the instance database
+  pw-copy          Copy the admin password to the clipboard
+  doctor           Read-only host diagnostics; never starts a VM
+  help             Show this help
+
+Selection (stop, destroy, logs, url, admin-password, pw-copy):
+  --repo PATH      checkout to act on (default: current directory, then $SYNTARA_DIR)
+  --instance ID    instance id prefix or branch name instead of a checkout
+
+Flags:
+  start/restart   --mode full|mock   full stack (default) or the mock API only
+                  --storybook        also run Storybook on the instance's port
+                  --mcp              also run the shared MCP test servers
+                  --no-storybook, --no-mcp   turn a saved option off
+  stop            --all              stop every instance
+  nuke            --yes              perform the removal printed by the dry run
+  logs            -f                 follow; -n N lines (default 200)
+  status, list, doctor   --json
+
+Ports: shared services 41000-41999; instance slot N (0-99) uses 42000+10N; locks 43000-43999
+(api +0, ui +1, redis +2, mock +3, storybook +4).
+
+Environment:
+  SYNTARA_DIR            checkout used when the current directory is not one
+  SYN_STATE_DIR         state directory (default: ~/.local/state/syn)
+  SYN_PODMAN_MACHINE    Podman machine to use (default: running machine, else the default)
+
+Exit status: 0 success, 1 failure, 64 usage error, 130 cancelled.

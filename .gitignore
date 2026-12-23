@@ -57,6 +57,11 @@ frontend/**/dist/
 frontend/**/dist-ssr/
 frontend/**/*.local
 
+# Local contributor packages
+packages/*/node_modules/
+packages/*/dist/
+qa-plan-preview.html
+
 # Test artifacts
 frontend/**/coverage/
 frontend/**/coverage.claude/
