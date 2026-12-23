@@ -626,7 +626,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
 
         self._check_converge_successors(node_id, graph, pending_tasks)
-        self._reevaluate_deferred_skips(graph, pending_tasks)
+        if pending_tasks is not None:
+            self._reevaluate_deferred_skips(graph, pending_tasks)
         if not continue_on_failure:
             self._propagate_loop_body_failure(node_id, graph, pending_tasks)
 
