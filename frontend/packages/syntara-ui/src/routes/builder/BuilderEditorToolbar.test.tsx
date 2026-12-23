@@ -64,6 +64,7 @@ describe('BuilderEditorToolbar', () => {
       canRun: true,
       canDelete: true,
       isLoading: false,
+      isCheckingProjectPermissions: false,
       tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
     },
   }
@@ -310,6 +311,7 @@ describe('BuilderEditorToolbar', () => {
     const saveButton = screen.getByRole('button', { name: 'Save' })
     await user.hover(saveButton)
 
+    // Classic toolbar (no controlSize) keeps the longer tooltip; QoL sm uses "Save".
     expect(await screen.findByRole('tooltip', { name: 'Save workflow' })).toBeInTheDocument()
   })
 
@@ -962,6 +964,7 @@ describe('BuilderEditorToolbar', () => {
 
       await user.hover(screen.getByRole('button', { name: 'Save' }))
 
+      // Classic toolbar (no controlSize) keeps the longer tooltip; QoL sm uses "Save".
       expect(await screen.findByRole('tooltip', { name: 'Save workflow' })).toBeInTheDocument()
     })
 

@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { accessClient } from '../routes/access/accessClient'
 import type { ProjectRead } from '../routes/access/types'
 import { useProjectStore } from '../stores/useProjectStore'
 
@@ -90,6 +91,11 @@ type UseProjectSelectorOptions = {
   onProjectSelect?: (project: ProjectRead | null) => void
   /** When true, the selector is disabled (greyed out, not interactive). Use for edit mode where project_id is immutable. */
   isDisabled?: boolean
+  /**
+   * When true, omits the in-toggle "Project:" prefix so the caller can render it as an
+   * external label (QoL floating toolbar). Masthead keeps the in-toggle prefix.
+   */
+  hideTogglePrefixLabel?: boolean
   /** When true, clears the persisted project selection on first mount. Use for pages that must always start with no project (e.g., new workflow builder). */
   clearSelectionOnMount?: boolean
 }
@@ -110,6 +116,11 @@ type UseProjectSelectorResult = {
    * `undefined` when "All projects" is selected or no project is selected.
    */
   stableProjectId: string | undefined
+  /**
+   * Display name for the current selection (list hit or persisted store name).
+   * Prefer this over `selectedProject?.name` when rendering a read-only label.
+   */
+  selectedProjectDisplayName: string | undefined
   isAllProjects: boolean
   projects: ProjectRead[]
   ProjectSelector: ReactNode
@@ -174,8 +185,11 @@ function useProjectSelectorSyncEffects({
   }, [clearSelectionOnMount, setSelectedProjectId])
 
   useEffect(() => {
-    if (initialProjectId) setSelectedProjectId(initialProjectId)
-  }, [initialProjectId, setSelectedProjectId])
+    if (!initialProjectId) return
+    // Already seeded: keep the persisted display name for this id.
+    if (selectedProjectId === initialProjectId) return
+    setSelectedProjectId(initialProjectId, null)
+  }, [initialProjectId, selectedProjectId, setSelectedProjectId])
 
   useEffect(() => {
     if (
@@ -197,6 +211,34 @@ function useProjectSelectorSyncEffects({
 }
 /* eslint-enable reactYouMightNotNeedAnEffect/no-event-handler, reactYouMightNotNeedAnEffect/no-pass-data-to-parent */
 
+/**
+ * Resolve a project display name by id when it is missing from the current paginated list.
+ * Returns the fetched name for render-time display — does not write into the store (avoids
+ * effect-driven parent updates). Seed `initialProjectId` via the existing sync effect above.
+ */
+function useProjectNameByIdLookup({
+  projectId,
+  selectedProjectName,
+  selectedProjectId,
+  storedProjectName,
+}: {
+  projectId: string | null
+  selectedProjectName: string | undefined
+  selectedProjectId: string | null
+  storedProjectName: string | null
+}): string | undefined {
+  const needsLookup = !!projectId && !selectedProjectName && !(selectedProjectId === projectId && storedProjectName)
+
+  const projectByIdQuery = accessClient.useQuery(
+    'get',
+    '/projects/{project_id}',
+    { params: { path: { project_id: projectId ?? '' } } },
+    { enabled: needsLookup, retry: false }
+  )
+
+  return projectByIdQuery.data?.name
+}
+
 export function useProjectSelector(options?: UseProjectSelectorOptions): UseProjectSelectorResult {
   const {
     requireProject = false,
@@ -204,6 +246,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     hasValidationError = false,
     onProjectSelect: onUserProjectSelect,
     isDisabled = false,
+    hideTogglePrefixLabel = false,
     clearSelectionOnMount = false,
   } = options ?? {}
   const {
@@ -255,7 +298,14 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     syncName,
   })
 
-  const name = resolveDisplayName(selectedProject?.name, selectedProjectId, storedProjectName)
+  const lookedUpProjectName = useProjectNameByIdLookup({
+    projectId: initialProjectId ?? null,
+    selectedProjectName: selectedProject?.name,
+    selectedProjectId,
+    storedProjectName,
+  })
+
+  const name = resolveDisplayName(selectedProject?.name ?? lookedUpProjectName, selectedProjectId, storedProjectName)
   const toggleLabel = resolveToggleLabel(name, requireProject)
   const isFilterFetching = !!debouncedFilter && projectsQuery.isFetching
   const noResults = projects.length === 0 && !!debouncedFilter && !projectsQuery.isPending
@@ -310,6 +360,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
   const ProjectSelector = (
     <ProjectSelectorDropdown
       isDisabled={isDisabled}
+      hideTogglePrefixLabel={hideTogglePrefixLabel}
       isOpen={isOpen}
       setIsOpen={setIsOpen}
       createDialogOpen={createDialogOpen}
@@ -347,6 +398,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     selectedProject,
     selectedProjectId,
     stableProjectId,
+    selectedProjectDisplayName: name,
     isAllProjects,
     projects,
     ProjectSelector,

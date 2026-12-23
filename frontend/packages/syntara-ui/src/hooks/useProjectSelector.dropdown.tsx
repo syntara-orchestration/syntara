@@ -1,42 +1,32 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Divider,
-  InputGroupItem,
   MenuFooter,
-  MenuToggle,
+  type MenuToggleElement,
   SelectGroup,
   SelectList,
   SelectOption,
   Spinner,
-  TextInputGroup,
-  TextInputGroupMain,
-  TextInputGroupUtilities,
-  Tooltip,
 } from '@patternfly/react-core'
-import { RhUiAddIcon, RhUiCloseIcon } from '@patternfly/react-icons'
-import { useRef } from 'react'
-import type { CSSProperties, Dispatch, MouseEvent, ReactNode, SetStateAction } from 'react'
+import { RhUiAddIcon } from '@patternfly/react-icons'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { CSSProperties, Dispatch, MouseEvent, ReactNode, Ref, SetStateAction } from 'react'
 
 import { SynSelect } from '../components/SynSelect'
 import type { ProjectRead } from '../routes/access/types'
 import { ProjectFormModal } from '../routes/access-management/ProjectFormModal'
 import { detachPromise } from '../utils/detachPromise'
 
+import { PROJECT_SELECTOR_LIST_MAX_HEIGHT, PROJECT_SELECTOR_WIDTH, projectSelectorUx } from './projectSelectorUtils'
 import {
-  getProjectTogglePrefixLabelStyle,
-  handleTypeaheadChange,
-  PROJECT_SELECTOR_LIST_MAX_HEIGHT,
-  PROJECT_SELECTOR_WIDTH,
-  projectSelectorUx,
-} from './projectSelectorUtils'
+  cancelProjectTypeaheadFocusLoop,
+  isPendingProjectTypeaheadFocus,
+  startProjectTypeaheadFocusLoop,
+} from './projectTypeaheadFocus'
 import { ALL_PROJECTS_VALUE, CREATE_PROJECT_VALUE, VIEW_MORE_VALUE } from './useProjectSelector.constants'
-
-/**
- * Class matches `.pf-v6-c-input-group__text`; a string avoids importing `input-group.mjs` (pulls `.css`, breaks Vitest).
- */
-const PROJECT_TOGGLE_PREFIX_TEXT_CLASS = 'pf-v6-c-input-group__text' as const
+import { renderProjectSelectorTypeaheadToggle } from './useProjectSelector.typeaheadToggle'
+import { useProjectTypeaheadTabDismiss } from './useProjectTypeaheadTabDismiss'
 
 const descriptionStyle: CSSProperties = {
   display: 'block',
@@ -129,24 +119,10 @@ function renderFilteredContent({ noResults, debouncedFilter, ...groupArgs }: Fil
   return renderProjectGroups(groupArgs)
 }
 
-function renderInputUtilities(isOpen: boolean, filterValue: string, isFilterFetching: boolean, onClear: () => void) {
-  return (
-    <TextInputGroupUtilities style={{ visibility: isOpen ? undefined : 'hidden' }}>
-      {isFilterFetching && <Spinner size="sm" aria-label="Filtering projects" />}
-      <Button
-        variant="plain"
-        aria-label="Clear filter"
-        onClick={onClear}
-        style={{ visibility: filterValue ? 'visible' : 'hidden' }}
-        tabIndex={filterValue && isOpen ? 0 : -1}
-        icon={<RhUiCloseIcon aria-hidden />}
-      />
-    </TextInputGroupUtilities>
-  )
-}
-
 export type ProjectSelectorDropdownProps = {
   isDisabled?: boolean
+  /** Omit in-toggle "Project:" when the caller renders it as an external label. */
+  hideTogglePrefixLabel?: boolean
   isOpen: boolean
   setIsOpen: Dispatch<SetStateAction<boolean>>
   createDialogOpen: boolean
@@ -183,6 +159,7 @@ export type ProjectSelectorDropdownProps = {
 export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownProps>): ReactNode {
   const {
     isDisabled,
+    hideTogglePrefixLabel = false,
     isOpen,
     setIsOpen,
     createDialogOpen,
@@ -220,113 +197,167 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
    * single spurious `onChange` so only genuine user input reaches `updateFilter`.
    */
   const suppressFilterUpdateOnCloseRef = useRef(false)
+  const typeaheadInputRef = useRef<HTMLInputElement>(null)
+  const selectorRootRef = useRef<HTMLDivElement>(null)
+  /** Outside pointer dismiss should leave focus on the clicked control. */
+  const closedByPointerRef = useRef(false)
+  /** Tab / Shift+Tab dismiss should advance focus — not return to the typeahead input. */
+  const closedByTabRef = useRef(false)
+  const tabDirectionRef = useRef<'forward' | 'backward'>('forward')
+
+  useProjectTypeaheadTabDismiss({
+    isOpen,
+    isDisabled,
+    typeaheadInputRef,
+    selectorRootRef,
+    suppressFilterUpdateOnCloseRef,
+    closedByTabRef,
+    tabDirectionRef,
+    clearTypeaheadOnly,
+    setIsOpen,
+  })
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      closedByPointerRef.current = true
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const root = selectorRootRef.current
+      const inToggle = !!root?.contains(target)
+      const inMenu = !!target.closest('[role="listbox"], [role="menu"]')
+      if (!inToggle && !inMenu) {
+        cancelProjectTypeaheadFocusLoop()
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      closedByPointerRef.current = false
+      if (event.key === 'Tab') {
+        closedByTabRef.current = true
+        cancelProjectTypeaheadFocusLoop()
+        return
+      }
+      closedByTabRef.current = false
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [])
+
+  const focusTypeaheadInputSoon = () => {
+    startProjectTypeaheadFocusLoop(typeaheadInputRef.current)
+  }
+
+  // If selection remounted this tree, finish a pending restore against the new input.
+  useLayoutEffect(() => {
+    if (!isPendingProjectTypeaheadFocus() || isOpen) return
+    startProjectTypeaheadFocusLoop(typeaheadInputRef.current)
+  }, [isOpen, selectedProjectId, toggleLabel])
+
+  const typeaheadToggle = (toggleRef: Ref<MenuToggleElement>) =>
+    renderProjectSelectorTypeaheadToggle({
+      toggleRef,
+      isDisabled: isDisabled ?? false,
+      hideTogglePrefixLabel: hideTogglePrefixLabel ?? false,
+      isOpen,
+      setIsOpen,
+      isToggleHovered,
+      setIsToggleHovered,
+      clearTypeaheadOnly,
+      selectedProject,
+      toggleLabel,
+      filterValue,
+      updateFilter,
+      menuToggleStatus,
+      isFilterFetching,
+      suppressFilterUpdateOnCloseRef,
+      typeaheadInputRef,
+      selectorRootRef,
+      focusTypeaheadInputSoon,
+      closedByTabRef,
+    })
 
   return (
     <>
-      <SynSelect
-        isOpen={isOpen}
-        variant="typeahead"
-        shouldFocusFirstItemOnOpen={false}
-        onOpenChange={(open) => {
-          if (!open) suppressFilterUpdateOnCloseRef.current = true
-          setIsOpen(open)
-          if (!open) clearTypeaheadOnly()
-        }}
-        popperProps={{ minWidth: PROJECT_SELECTOR_WIDTH, maxWidth: PROJECT_SELECTOR_WIDTH }}
-        onSelect={handleSelect}
-        onActionClick={handleFavoriteAction}
-        selected={selectedProjectId ?? (requireProject ? undefined : ALL_PROJECTS_VALUE)}
-        toggle={(toggleRef) => (
-          <Tooltip
-            content={selectedProject?.name ?? ''}
-            trigger="manual"
-            isVisible={isToggleHovered && !isOpen && !!selectedProject}
-            position="bottom"
-          >
-            <MenuToggle
-              ref={toggleRef}
-              variant="typeahead"
-              onClick={() => setIsOpen(!isOpen)}
-              isExpanded={isOpen}
-              isDisabled={isDisabled}
-              status={menuToggleStatus}
-              style={{ minWidth: PROJECT_SELECTOR_WIDTH }}
-              onMouseEnter={() => setIsToggleHovered(true)}
-              onMouseLeave={() => setIsToggleHovered(false)}
-            >
-              <TextInputGroup isPlain isDisabled={isDisabled}>
-                <InputGroupItem isPlain isBox={false}>
-                  <Content
-                    className={PROJECT_TOGGLE_PREFIX_TEXT_CLASS}
-                    style={getProjectTogglePrefixLabelStyle(isDisabled)}
-                  >
-                    {projectSelectorUx.togglePrefixLabel}
-                  </Content>
-                </InputGroupItem>
-                <TextInputGroupMain
-                  value={isOpen ? filterValue : toggleLabel}
-                  aria-label="Project"
-                  aria-invalid={menuToggleStatus === 'danger'}
-                  onChange={(_e, val) =>
-                    handleTypeaheadChange({
-                      val,
-                      suppressRef: suppressFilterUpdateOnCloseRef,
-                      isOpen,
-                      updateFilter,
-                      setIsOpen,
-                    })
-                  }
-                  onClick={() => {
-                    if (!isOpen) {
-                      suppressFilterUpdateOnCloseRef.current = false
-                      setIsOpen(true)
-                    }
-                  }}
-                  placeholder={toggleLabel}
-                  autoComplete="off"
-                />
-                {renderInputUtilities(isOpen, filterValue, isFilterFetching, () => updateFilter(''))}
-              </TextInputGroup>
-            </MenuToggle>
-          </Tooltip>
-        )}
+      {/* inert blocks all click/focus into the typeahead when project is locked (saved workflow). */}
+      <div
+        ref={selectorRootRef}
+        data-project-selector-disabled={isDisabled || undefined}
+        {...(isDisabled ? { inert: true } : {})}
       >
-        <SelectList style={{ maxHeight: PROJECT_SELECTOR_LIST_MAX_HEIGHT, overflow: 'auto' }}>
-          {!requireProject && (
-            <>
-              <SelectOption
-                key={ALL_PROJECTS_VALUE}
-                value={ALL_PROJECTS_VALUE}
-                description={projectSelectorUx.allProjectsOptionDescription}
-              >
-                {projectSelectorUx.allProjectsOptionLabel}
-              </SelectOption>
-              <Divider key="divider-all" />
-            </>
+        <SynSelect
+          isOpen={isDisabled ? false : isOpen}
+          variant="typeahead"
+          shouldFocusFirstItemOnOpen={false}
+          shouldFocusToggleOnSelect={false}
+          onOpenChange={(open) => {
+            if (isDisabled) {
+              setIsOpen(false)
+              return
+            }
+            if (!open) {
+              suppressFilterUpdateOnCloseRef.current = true
+              clearTypeaheadOnly()
+              // Escape / select: restore. Outside click / Tab: leave focus where the browser moved it.
+              if (!closedByTabRef.current && !closedByPointerRef.current) {
+                focusTypeaheadInputSoon()
+              }
+              closedByTabRef.current = false
+            }
+            setIsOpen(open)
+          }}
+          popperProps={{ minWidth: PROJECT_SELECTOR_WIDTH, maxWidth: PROJECT_SELECTOR_WIDTH }}
+          onSelect={(event, value) => {
+            const selectedValue = typeof value === 'string' || typeof value === 'number' ? value : undefined
+            handleSelect(event, selectedValue)
+            const selected = String(selectedValue ?? '')
+            // View more stays in the menu; Create opens a modal — do not pull focus back.
+            if (selected === VIEW_MORE_VALUE || selected === CREATE_PROJECT_VALUE) return
+            focusTypeaheadInputSoon()
+          }}
+          onActionClick={handleFavoriteAction}
+          selected={selectedProjectId ?? (requireProject ? undefined : ALL_PROJECTS_VALUE)}
+          toggle={typeaheadToggle}
+        >
+          <SelectList style={{ maxHeight: PROJECT_SELECTOR_LIST_MAX_HEIGHT, overflow: 'auto' }}>
+            {!requireProject && (
+              <>
+                <SelectOption
+                  key={ALL_PROJECTS_VALUE}
+                  value={ALL_PROJECTS_VALUE}
+                  description={projectSelectorUx.allProjectsOptionDescription}
+                >
+                  {projectSelectorUx.allProjectsOptionLabel}
+                </SelectOption>
+                <Divider key="divider-all" />
+              </>
+            )}
+            {renderFilteredContent({
+              noResults,
+              debouncedFilter,
+              projects,
+              favoriteProjectsOrdered,
+              favoriteProjectIdSet,
+              hasMore,
+              isLoadingMore,
+              loadMore,
+            })}
+          </SelectList>
+          <Divider key="divider-create" />
+          <SelectList>
+            <SelectOption key={CREATE_PROJECT_VALUE} value={CREATE_PROJECT_VALUE} icon={<RhUiAddIcon />}>
+              Create project
+            </SelectOption>
+          </SelectList>
+          {hasMore && !noResults && !isFilterFetching && (
+            <MenuFooter>
+              <Content component={ContentVariants.small}>Type to refine results</Content>
+            </MenuFooter>
           )}
-          {renderFilteredContent({
-            noResults,
-            debouncedFilter,
-            projects,
-            favoriteProjectsOrdered,
-            favoriteProjectIdSet,
-            hasMore,
-            isLoadingMore,
-            loadMore,
-          })}
-        </SelectList>
-        <Divider key="divider-create" />
-        <SelectList>
-          <SelectOption key={CREATE_PROJECT_VALUE} value={CREATE_PROJECT_VALUE} icon={<RhUiAddIcon />}>
-            Create project
-          </SelectOption>
-        </SelectList>
-        {hasMore && !noResults && !isFilterFetching && (
-          <MenuFooter>
-            <Content component={ContentVariants.small}>Type to refine results</Content>
-          </MenuFooter>
-        )}
-      </SynSelect>
+        </SynSelect>
+      </div>
 
       <ProjectFormModal
         isOpen={createDialogOpen}

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
@@ -8,6 +9,7 @@ import { expectPageTitle } from '../../test/pageTitle'
 
 import { BuilderWorkflowPageHeader, type BuilderWorkflowPageHeaderProps } from './BuilderWorkflowPageHeader'
 import styles from './BuilderWorkflowPageHeader.module.css'
+import { useBuilderPublishWorkflowDialog } from './useBuilderPublishWorkflowDialog'
 
 const mockWorkflowStoreState = vi.hoisted(() => ({
   isDirty: false,
@@ -51,19 +53,51 @@ vi.mock('../../providers/alerts/AlertContext', () => ({
   }),
 }))
 
+const editDetailsMockSave = vi.hoisted(() => ({
+  name: 'Updated Name',
+  description: 'New Desc',
+}))
+
 vi.mock('./EditWorkflowDetailsPopover', () => ({
   EditWorkflowDetailsPopover: ({
+    name,
+    description,
     onApply,
   }: {
     name: string
     description: string
     onApply: (name: string, description: string) => void
   }) => (
-    <button onClick={() => onApply('New Name', 'New Desc')} aria-label="Apply details">
-      Edit details
+    <button
+      type="button"
+      aria-label="Edit workflow details"
+      onClick={() => onApply(editDetailsMockSave.name, editDetailsMockSave.description)}
+    >
+      Edit workflow details ({name}/{description})
     </button>
   ),
 }))
+
+const publishDialogControls = {
+  openPublishDialog: vi.fn(),
+  publishWorkflowDialog: <span aria-hidden />,
+}
+
+function BuilderWorkflowPageHeaderWithPublishDialog({
+  onPublish,
+  isPublishing = false,
+  ...props
+}: BuilderWorkflowPageHeaderProps): ReactElement {
+  const dialogControls = useBuilderPublishWorkflowDialog({ isPublishing, onPublish })
+  return (
+    <BuilderWorkflowPageHeader
+      {...props}
+      isPublishing={isPublishing}
+      onPublish={onPublish}
+      publishDialogControls={dialogControls}
+    />
+  )
+}
 
 describe('BuilderWorkflowPageHeader', () => {
   const baseProps: BuilderWorkflowPageHeaderProps = {
@@ -98,8 +132,10 @@ describe('BuilderWorkflowPageHeader', () => {
       canRun: true,
       canDelete: true,
       isLoading: false,
+      isCheckingProjectPermissions: false,
       tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
     },
+    publishDialogControls,
   }
 
   beforeEach(() => {
@@ -128,7 +164,7 @@ describe('BuilderWorkflowPageHeader', () => {
 
     expect(screen.queryByRole('button', { name: 'Add Step' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Run/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Save/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save workflow' })).not.toBeInTheDocument()
   })
 
   it('shows Review approval button during live run with pending approval', () => {
@@ -156,7 +192,7 @@ describe('BuilderWorkflowPageHeader', () => {
     const nameInput = screen.getByRole('textbox', { name: 'Workflow name' })
     expect(nameInput).toBeVisible()
     expect(nameInput).toHaveValue('Deploy app')
-    expect(screen.getByRole('button', { name: 'Apply details' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit workflow details' })).toBeInTheDocument()
   })
 
   it('still shows the workflow name when the title row includes project and status controls', () => {
@@ -338,7 +374,7 @@ describe('BuilderWorkflowPageHeader', () => {
     expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument()
   })
 
-  it('dispatches name and description changes via onApply callback', async () => {
+  it('dispatches details changes via edit-details popover callback', async () => {
     const user = userEvent.setup()
     const dispatch = vi.fn()
     const markDirty = vi.fn()
@@ -353,34 +389,39 @@ describe('BuilderWorkflowPageHeader', () => {
       />
     )
 
-    await user.click(screen.getByRole('button', { name: 'Apply details' }))
+    await user.click(screen.getByRole('button', { name: 'Edit workflow details' }))
 
-    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_WORKFLOW_NAME', payload: 'New Name' })
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_WORKFLOW_NAME', payload: 'Updated Name' })
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_WORKFLOW_DESCRIPTION', payload: 'New Desc' })
     expect(markDirty).toHaveBeenCalled()
   })
 
-  it('does not dispatch when onApply values are unchanged', async () => {
+  it('does not dispatch when edit-details values are unchanged', async () => {
     const user = userEvent.setup()
     const dispatch = vi.fn()
     const markDirty = vi.fn()
+    editDetailsMockSave.name = 'Old Name'
+    editDetailsMockSave.description = 'Old Desc'
 
-    vi.mocked(await import('./EditWorkflowDetailsPopover')).EditWorkflowDetailsPopover = (({
-      onApply,
-    }: {
-      onApply: (name: string, description: string) => void
-    }) => (
-      <button onClick={() => onApply('wf', '')} aria-label="Apply details">
-        Edit details
-      </button>
-    )) as never
+    try {
+      render(
+        <BuilderWorkflowPageHeader
+          {...baseProps}
+          workflowName="Old Name"
+          workflowDescription="Old Desc"
+          dispatch={dispatch}
+          markDirty={markDirty}
+        />
+      )
 
-    render(<BuilderWorkflowPageHeader {...baseProps} dispatch={dispatch} markDirty={markDirty} />)
+      await user.click(screen.getByRole('button', { name: 'Edit workflow details' }))
 
-    await user.click(screen.getByRole('button', { name: 'Apply details' }))
-
-    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }))
-    expect(markDirty).not.toHaveBeenCalled()
+      expect(dispatch).not.toHaveBeenCalled()
+      expect(markDirty).not.toHaveBeenCalled()
+    } finally {
+      editDetailsMockSave.name = 'Updated Name'
+      editDetailsMockSave.description = 'New Desc'
+    }
   })
 
   it('shows approval loading state during live run', () => {
@@ -516,7 +557,7 @@ describe('BuilderWorkflowPageHeader', () => {
     )
 
     expect(screen.queryByRole('button', { name: 'Add Step' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Save/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save workflow' })).not.toBeInTheDocument()
   })
 
   it('shows Viewing date label in version view', () => {
@@ -571,7 +612,7 @@ describe('BuilderWorkflowPageHeader', () => {
     const onPublish = vi.fn()
 
     render(
-      <BuilderWorkflowPageHeader
+      <BuilderWorkflowPageHeaderWithPublishDialog
         {...baseProps}
         isNew={false}
         isDirty={false}
@@ -620,10 +661,10 @@ describe('BuilderWorkflowPageHeader', () => {
       expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }))
     })
 
-    it('hides edit workflow details popover', () => {
+    it('hides edit-details control when read-only', () => {
       render(<BuilderWorkflowPageHeader {...baseProps} builderPermissions={readOnlyPermissions} />)
 
-      expect(screen.queryByRole('button', { name: /Apply details/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Edit workflow details' })).not.toBeInTheDocument()
     })
 
     it('hides project selector', () => {
@@ -714,7 +755,7 @@ describe('BuilderWorkflowPageHeader', () => {
     expect(screen.queryByText('Unpublished changes')).not.toBeInTheDocument()
   })
 
-  it('hides edit details popover in version view', () => {
+  it('hides edit-details controls in version view', () => {
     render(
       <BuilderWorkflowPageHeader
         {...baseProps}
@@ -725,7 +766,7 @@ describe('BuilderWorkflowPageHeader', () => {
       />
     )
 
-    expect(screen.queryByRole('button', { name: /Apply details/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit workflow details' })).not.toBeInTheDocument()
   })
 
   it('shows workflow name as page title heading in version view', () => {
