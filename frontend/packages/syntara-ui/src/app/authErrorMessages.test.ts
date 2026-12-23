@@ -21,7 +21,7 @@ describe('resolveAuthError', () => {
     ['idp_logout_failed', 'Logged out successfully, but could not log out of the identity provider.'],
     [
       'email_already_linked',
-      'This email is already associated with an existing account. Please sign in with your original authentication method and link this identity provider via the Identities tab on your user profile page.',
+      'This email is already associated with an existing account. Sign in with the identity provider originally used for that account. Account identity linking is deprecated and unsupported; contact your administrator if you can no longer access that provider.',
     ],
   ])('maps known code "%s" to its display message', (code, expected) => {
     expect(resolveAuthError(code).message).toBe(expected)
