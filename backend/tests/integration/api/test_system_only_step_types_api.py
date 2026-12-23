@@ -179,18 +179,20 @@ async def test_publishing_a_stored_draft_with_a_system_reserved_step_type_is_ref
 
     workflow_id = uuid4()
     published_version_id = uuid4()
-    db.add(
-        Workflow(
-            id=workflow_id,
-            name="health-audit-stored",
-            project_id=project.id,
-            created_by=author.id,
-            current_version=2,
-            is_enabled=True,
-            published_version_id=published_version_id,
-            workflow_definition=_wait_definition("health-audit-stored"),
-        )
+    # Insert the workflow before its versions (workflow_versions references
+    # workflows), and set published_version_id only after the versions exist
+    # (it references workflow_versions).
+    workflow = Workflow(
+        id=workflow_id,
+        name="health-audit-stored",
+        project_id=project.id,
+        created_by=author.id,
+        current_version=2,
+        is_enabled=True,
+        workflow_definition=_wait_definition("health-audit-stored"),
     )
+    db.add(workflow)
+    await db.flush()
     db.add(
         WorkflowVersion(
             id=published_version_id,
@@ -210,6 +212,8 @@ async def test_publishing_a_stored_draft_with_a_system_reserved_step_type_is_ref
             created_by=author.id,
         )
     )
+    await db.flush()
+    workflow.published_version_id = published_version_id
     await db.commit()
 
     response = await base_client.post(f"{WORKFLOWS_URL}/{workflow_id}/versions/2/publish", json={})
