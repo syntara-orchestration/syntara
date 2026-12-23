@@ -28,6 +28,7 @@ import type { ReactNode, Ref } from 'react'
 import { AppRoute } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
+import { detachPromise } from '../../utils/detachPromise'
 import { stepTypeProjectQualifier } from '../../utils/nodeKindDenials'
 import { toLinkedUserId, toUserReferenceName } from '../../utils/userReference'
 
@@ -81,6 +82,8 @@ type VersionKebabMenuProps = Readonly<{
   canCreate?: boolean
   createTooltip?: string
   editTooltip?: string
+  /** Retries the per-version step-type check behind the Duplicate gate; set only when that check failed. */
+  onRetryDuplicatePermissions?: () => void
 }>
 
 function duplicateActionTooltip(
@@ -116,6 +119,26 @@ function rowDuplicateTooltip(
   return duplicateVersionTooltip(permissions)
 }
 
+/**
+ * Retry for the per-version step-type check behind a row's Duplicate gate. The check's
+ * queries do not retry on their own, so a transient failure leaves Duplicate disabled
+ * until the user retries it explicitly.
+ */
+function retryDuplicateCheck(canCreate: boolean, permissions: VersionDefinitionPermissions): (() => void) | undefined {
+  if (!canCreate || !permissions.isError) return undefined
+  return () => detachPromise(permissions.retry())
+}
+
+/** Menu item that reruns a row's failed step-type check; renders nothing while the check holds. */
+function RetryStepTypeCheckItem({ onRetry }: Readonly<{ onRetry?: () => void }>) {
+  if (!onRetry) return null
+  return (
+    <DropdownItem key="retry-step-type-permissions" onClick={onRetry}>
+      Retry step-type permission check
+    </DropdownItem>
+  )
+}
+
 function VersionKebabMenu({
   version,
   isOpen,
@@ -133,6 +156,7 @@ function VersionKebabMenu({
   canCreate = canEdit,
   createTooltip,
   editTooltip,
+  onRetryDuplicatePermissions,
 }: VersionKebabMenuProps) {
   const ariaLabel = `Actions for version ${version.version}`
   const disabledTooltip = !canEdit && editTooltip ? { content: editTooltip } : undefined
@@ -188,6 +212,7 @@ function VersionKebabMenu({
           >
             Edit version name and description
           </DropdownItem>
+          <RetryStepTypeCheckItem onRetry={onRetryDuplicatePermissions} />
           <DropdownItem
             key="duplicate"
             onClick={canCreate ? () => onDuplicate() : undefined}
@@ -311,6 +336,7 @@ export function VersionHistoryPanelRow({
   })
   const canDuplicateVersion = canCreate && duplicatePermissions.canAuthor
   const duplicateTooltip = rowDuplicateTooltip(canCreate, canDuplicateVersion, createTooltip, duplicatePermissions)
+  const retryDuplicatePermissions = retryDuplicateCheck(canCreate, duplicatePermissions)
 
   return (
     // eslint-disable-next-line syntara/prefer-pf-list-components -- SimpleListItem renders a <button> wrapper, causing invalid nested interactive elements (https://github.com/patternfly/patternfly-react/issues/11368)
@@ -361,6 +387,7 @@ export function VersionHistoryPanelRow({
           canCreate={canDuplicateVersion}
           createTooltip={duplicateTooltip}
           editTooltip={editTooltip}
+          onRetryDuplicatePermissions={retryDuplicatePermissions}
         />
       </div>
     </li>

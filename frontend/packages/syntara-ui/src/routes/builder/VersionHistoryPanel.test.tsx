@@ -316,11 +316,46 @@ describe('VersionHistoryPanel', () => {
       const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate as new workflow/i })
       expect(duplicateItem).not.toHaveAttribute('aria-disabled', 'true')
 
+      // A clean check leaves no retry item in the menu.
+      expect(screen.queryByRole('menuitem', { name: 'Retry step-type permission check' })).not.toBeInTheDocument()
+
       expect(vi.mocked(useStepTypePermissions)).toHaveBeenCalledWith(
         ['http_request', 'manual_trigger'],
         'project-1',
         expect.anything()
       )
+    })
+
+    it('retries the failed version step-type check from the row menu', async () => {
+      const erroredPermissions = {
+        canAuthor: false,
+        blockedStepTypes: [],
+        isChecking: false,
+        isError: true,
+        isProjectScoped: false,
+        retry: vi.fn().mockResolvedValue(undefined),
+      }
+      vi.mocked(useStepTypePermissions).mockImplementation(() => erroredPermissions)
+      const user = userEvent.setup()
+      render(
+        <VersionHistoryPanel
+          {...defaultProps}
+          projectId="project-1"
+          canEdit
+          canCreate
+          createTooltip="You need workflow:create."
+          versions={[versionWithNodes(2, ['http_request'])]}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
+
+      // The failed check leaves Duplicate disabled, so the menu offers the retry its tooltip asks for.
+      const retryItem = screen.getByRole('menuitem', { name: 'Retry step-type permission check' })
+      await user.click(retryItem)
+      expect(erroredPermissions.retry).toHaveBeenCalled()
     })
 
     it('disables Duplicate with the create tooltip when workflow:create is denied, without a step-type check', async () => {
