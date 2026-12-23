@@ -542,3 +542,44 @@ def test_malformed_trigger_collections_do_not_crash_contract_diff() -> None:
     ):
         assert detect_workflow_contract_changes({"triggers": malformed_triggers}, {"triggers": []}) == {}
         assert detect_workflow_contract_changes({"triggers": []}, {"triggers": malformed_triggers}) == {}
+
+
+class TestArrayItemSchemaChanges:
+    """D9: changes inside array item schemas must be detected, not just top-level properties."""
+
+    def test_removed_field_inside_array_items_is_breaking(self) -> None:
+        old = {
+            "type": "object",
+            "properties": {
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"url": {"type": "string"}, "id": {"type": "string"}},
+                    },
+                }
+            },
+        }
+        new = {
+            "type": "object",
+            "properties": {
+                "rows": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}}}}
+            },
+        }
+        changes = detect_output_schema_breaking_changes(old, new)
+        assert "rows[].url" in {c.field_path for c in changes}
+
+    def test_type_change_of_array_element_is_detected(self) -> None:
+        old = {"type": "object", "properties": {"tags": {"type": "array", "items": {"type": "string"}}}}
+        new = {"type": "object", "properties": {"tags": {"type": "array", "items": {"type": "integer"}}}}
+        changes = detect_output_schema_changes(old, new)
+        assert "tags[]" in {c.field_path for c in changes}
+
+    def test_no_change_when_array_items_unchanged(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {
+                "rows": {"type": "array", "items": {"type": "object", "properties": {"url": {"type": "string"}}}}
+            },
+        }
+        assert detect_output_schema_changes(schema, schema) == []

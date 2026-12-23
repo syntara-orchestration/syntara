@@ -57,6 +57,13 @@ def _extract_validation_constraints_flat(schema: dict[str, Any], prefix: str = "
             continue
         field_path = f"{prefix}.{field_name}" if prefix else field_name
         result.update(_extract_validation_constraints_flat(field_schema, field_path))
+
+    # Descend into array item schemas (same "[]" element marker as
+    # _extract_properties_flat) so constraint changes inside array elements are seen.
+    items_schema = schema.get("items")
+    if schema.get("type") == "array" and isinstance(items_schema, dict):
+        item_prefix = f"{prefix}[]" if prefix else "[]"
+        result.update(_extract_validation_constraints_flat(items_schema, item_prefix))
     return result
 
 
@@ -164,6 +171,17 @@ def _extract_properties_flat(
         if isinstance(field_schema.get("properties"), dict):
             nested = _extract_properties_flat(field_schema, prefix=field_path, required_ancestors=is_required)
             result.update(nested)
+
+        # Descend into array item schemas so a removed field, or a type change, inside
+        # an array element is detected. A "[]" element marker is applied identically to
+        # old and new schemas, so the diff stays consistent; the element itself is also
+        # recorded so an item-type change (e.g. string -> integer) is caught.
+        items_schema = field_schema.get("items")
+        if field_schema.get("type") == "array" and isinstance(items_schema, dict):
+            item_path = f"{field_path}[]"
+            result[item_path] = (_schema_type_label(items_schema), is_required)
+            if isinstance(items_schema.get("properties"), dict):
+                result.update(_extract_properties_flat(items_schema, prefix=item_path, required_ancestors=is_required))
 
     return result
 
