@@ -11,6 +11,7 @@
  */
 
 import { type Page, test, expect, toAppUrl } from '../fixtures'
+import { denyStepType } from '../helpers/stepTypePermissions'
 import { createWorkflowViaApi, updateWorkflowViaApi, deleteWorkflowViaApi } from '../helpers/workflow-versions'
 import { buildUniqueName } from '../helpers/workflows'
 import { publishWorkflowViaApi } from '../utils/api'
@@ -134,20 +135,7 @@ test.describe('Version History Panel @pr-check', () => {
       const unsavedName = `${name}-draft`
       await workflowName.fill(unsavedName)
 
-      await app.route('**/api/v1/step_types*', async (route) => {
-        const response = await route.fetch()
-        const stepTypes = (await response.json()) as Array<{
-          kind: string
-          can_write: boolean
-          blocked_by?: { kind: string; label: string; is_project_scoped?: boolean } | null
-        }>
-        const script = stepTypes.find((stepType) => stepType.kind === 'script_python')
-        if (script) {
-          script.can_write = false
-          script.blocked_by = { kind: 'script_python', label: 'Python Script', is_project_scoped: true }
-        }
-        await route.fulfill({ status: response.status(), json: stepTypes })
-      })
+      await denyStepType(app, { kind: 'script_python', label: 'Python Script' })
 
       await openVersionHistory(app)
       const versionActions = app.getByRole('button', { name: 'Actions for version 1', exact: true })

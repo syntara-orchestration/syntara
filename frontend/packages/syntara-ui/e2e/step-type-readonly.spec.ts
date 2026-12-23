@@ -1,4 +1,5 @@
 import { test, expect, toAppUrl, type Page } from './fixtures'
+import { denyStepType } from './helpers/stepTypePermissions'
 import { buildUniqueName, openWorkflowInBuilder } from './helpers/workflows'
 import {
   apiRequest,
@@ -36,38 +37,6 @@ async function createWaitWorkflow(app: Page, name: string, projectId?: string) {
   return { id: workflow.id, versionNumber: workflow.current_version }
 }
 
-type StepTypePermissionRead = {
-  kind: string
-  can_write: boolean
-  blocked_by?: { kind: string; label: string; is_project_scoped?: boolean } | null
-}
-
-/**
- * The builder reads every step-type write verdict from one GET /step_types
- * request, so a denied kind is mocked by rewriting that response.
- */
-async function denyStepType(app: Page, kind: string, label: string, projectId?: string) {
-  await app.route('**/api/v1/step_types*', async (route) => {
-    const requestedProjectId = new URL(route.request().url()).searchParams.get('project_id')
-    if (projectId !== undefined && requestedProjectId !== projectId) {
-      await route.continue()
-      return
-    }
-    const response = await route.fetch()
-    const stepTypes = (await response.json()) as StepTypePermissionRead[]
-    const denied = stepTypes.find((stepType) => stepType.kind === kind)
-    if (denied) {
-      denied.can_write = false
-      denied.blocked_by = { kind, label, is_project_scoped: true }
-    }
-    await route.fulfill({ status: response.status(), json: stepTypes })
-  })
-}
-
-async function denyWaitSteps(app: Page) {
-  await denyStepType(app, 'wait', 'Wait')
-}
-
 async function expectWaitFormIsViewOnly(app: Page) {
   await expect(app.getByRole('button', { name: 'Close step editor' })).toBeVisible()
   await expect(app.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled()
@@ -89,19 +58,10 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       await publishWorkflowViaApi(app, workflow.id, workflow.versionNumber)
 
       let permissionCheckUnavailable = true
-      await app.route('**/api/v1/step_types*', async (route) => {
-        if (permissionCheckUnavailable) {
-          await route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable' } })
-          return
-        }
-        const response = await route.fetch()
-        const stepTypes = (await response.json()) as StepTypePermissionRead[]
-        const wait = stepTypes.find((stepType) => stepType.kind === 'wait')
-        if (wait) {
-          wait.can_write = false
-          wait.blocked_by = { kind: 'wait', label: 'Wait', is_project_scoped: true }
-        }
-        await route.fulfill({ status: response.status(), json: stepTypes })
+      await denyStepType(app, {
+        kind: 'wait',
+        label: 'Wait',
+        unavailableWhile: () => permissionCheckUnavailable,
       })
 
       await openWorkflowInBuilder(app, workflowName, workflow.id)
@@ -168,7 +128,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
     try {
       const workflow = await createWaitWorkflow(app, workflowName)
       workflowId = workflow.id
-      await denyWaitSteps(app)
+      await denyStepType(app, { kind: 'wait', label: 'Wait' })
 
       await openWorkflowInBuilder(app, workflowName, workflow.id)
       await expect(app.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
@@ -259,7 +219,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       const allowedWorkflow = await createWaitWorkflow(app, allowedWorkflowName, allowedProject.id)
       allowedWorkflowId = allowedWorkflow.id
 
-      await denyStepType(app, 'wait', 'Wait', deniedProject.id)
+      await denyStepType(app, { kind: 'wait', label: 'Wait', projectId: deniedProject.id })
 
       await app.goto(toAppUrl('/workflows'))
       const projectSelector = app.getByRole('combobox', { name: 'Project' })
