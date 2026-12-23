@@ -34,15 +34,17 @@ def test_collect_findings_reports_a_system_reserved_step_type() -> None:
     result = workflow_validator.collect_findings(_definition_with_system_step_type())
 
     assert not result.is_valid
-    messages = [
-        finding.message
+    reserved = [
+        finding
         for finding in result.findings
         if finding.severity == ValidationSeverity.error and finding.category == ValidationCategory.schema_violation
     ]
-    assert messages == [
+    assert [finding.message for finding in reserved] == [
         f"Node type '{_SYSTEM_ONLY_KIND}' is reserved for system workflows; "
         "user-authored workflow definitions cannot contain it."
     ]
+    # The finding names the offending step so clients can point at it.
+    assert [finding.node_id for finding in reserved] == ["n1"]
 
 
 def test_system_definitions_still_pass_strict_validation() -> None:

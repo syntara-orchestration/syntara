@@ -1,0 +1,24 @@
+---
+title: "Reserved step types are refused in user-authored workflow definitions"
+type:
+  - changed
+breaking: true
+summary: >-
+  Step types reserved for system workflows (currently internal_activity) are
+  no longer accepted in caller-submitted workflow definitions. Create,
+  import, save and save-and-publish requests that use one are refused with
+  422 WORKFLOW_DEFINITION_INVALID, and the validate endpoint reports the same
+  finding. The seeded system workflows that use the reserved step type are
+  unaffected.
+endpoint:
+  - "/workflows"
+  - "/workflows/validate"
+  - "/workflows/{workflow_id}"
+  - "/workflows/{workflow_id}/versions/{version}/publish"
+migration: >-
+  Workflow drafts authored before the upgrade that contain a reserved step
+  type can no longer be saved (422 WORKFLOW_DEFINITION_INVALID) or published
+  (409 WORKFLOW_PUBLISH_VALIDATION_ERROR); the published version, if any, is
+  left untouched. Remove the reserved step type from the definition to
+  continue editing or publishing it. Restore, unpublish and delete still work
+  on these workflows without revalidation.

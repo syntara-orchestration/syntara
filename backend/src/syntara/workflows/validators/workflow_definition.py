@@ -36,7 +36,7 @@ from syntara.workflows.models.validation_finding import (
     ValidationResult,
     ValidationSeverity,
 )
-from syntara.workflows.node_kinds import system_only_kinds_in_definitions, system_only_node_kind_message
+from syntara.workflows.node_kinds import system_only_node_kind_findings
 from syntara.workflows.validators.template_expressions import check_template_expressions
 
 _SCHEMA_DIR = SCHEMA_DIR / "workflows" / "v2"
@@ -96,20 +96,11 @@ def _extract_node_ids(workflow_definition: dict[str, Any]) -> set[str]:
 def _check_system_only_node_kinds(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
     """Flag system-only step types: user-authored definitions cannot contain them.
 
-    One workflow-level finding per distinct kind, so the exact per-node schema
-    findings stay untouched. The raising variant (``validate_workflow_definition``,
-    used by the system workflow seeder) never runs this check, which is what
-    keeps the seeded system workflows that use these step types valid.
+    The raising variant (``validate_workflow_definition``, used by the system
+    workflow seeder) never runs this check, which is what keeps the seeded
+    system workflows that use these step types valid.
     """
-    kinds = system_only_kinds_in_definitions([workflow_definition])
-    return [
-        ValidationFinding(
-            severity=ValidationSeverity.error,
-            category=ValidationCategory.schema_violation,
-            message=system_only_node_kind_message(kind),
-        )
-        for kind in kinds
-    ]
+    return system_only_node_kind_findings(workflow_definition)
 
 
 def _check_definition_limits(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:

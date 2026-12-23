@@ -653,7 +653,19 @@ class TestCollectFindings:
                     ("'url' is a required property", "parameters"),
                 ],
             ),
-            ("internal_activity", [("'activity' is a required property", "parameters")]),
+            (
+                # Reserved for system workflows: besides its own required
+                # parameters, collect_findings also flags the type itself.
+                "internal_activity",
+                [
+                    ("'activity' is a required property", "parameters"),
+                    (
+                        "Node type 'internal_activity' is reserved for system workflows; "
+                        "user-authored workflow definitions cannot contain it.",
+                        None,
+                    ),
+                ],
+            ),
             ("form_prompt", [("Field required", "parameters.form_definition")]),
         ],
     )

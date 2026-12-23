@@ -55,6 +55,7 @@ from syntara.workflows.exceptions import (
     BuiltinWorkflowDeleteError,
     BuiltinWorkflowModifyError,
     ScheduledTriggerSyncError,
+    WorkflowDefinitionInvalidError,
     WorkflowHasActiveExecutionsError,
     WorkflowNameConflictError,
     WorkflowNotFoundError,
@@ -75,8 +76,7 @@ from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
 from syntara.workflows.node_kinds import (
     step_types_in_definitions,
-    system_only_kinds_in_definitions,
-    system_only_node_kind_message,
+    system_only_node_kind_findings,
 )
 from syntara.workflows.node_permissions import check_node_kind_write_permission
 from syntara.workflows.services.form_response_schema import prepare_workflow_definition_for_persistence
@@ -161,11 +161,14 @@ def _reject_system_only_node_kinds(workflow_definition: dict[str, Any]) -> None:
     caller-submitted definition that uses one is refused outright, on every
     submission path. The system workflows themselves are seeded directly and
     never pass through here.
+
+    The refusal carries the same structured findings the validate endpoint
+    reports, with the node id attached, so clients can point at the
+    offending step.
     """
-    kinds = system_only_kinds_in_definitions([workflow_definition])
-    if kinds:
-        msg = " ".join(system_only_node_kind_message(kind) for kind in kinds)
-        raise SafeValueError(msg)
+    findings = system_only_node_kind_findings(workflow_definition)
+    if findings:
+        raise WorkflowDefinitionInvalidError(ValidationResult.from_findings(findings))
 
 
 class WorkflowConvertResourceMixin(ConvertResourceMixin):

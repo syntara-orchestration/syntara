@@ -10,6 +10,7 @@ keep working unchanged.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import pytest
 from sqlmodel import col, select
@@ -63,9 +64,18 @@ async def _project(db: AsyncSession, name: str) -> Project:
 def _assert_refused(response: Response) -> None:
     assert response.status_code == 422, response.text
     body = response.json()
-    assert body["code"] == "VALIDATION_ERROR"
-    assert f"Node type '{SYSTEM_ONLY_KIND}' is reserved for system workflows" in body["detail"]
-    assert "user-authored workflow definitions cannot contain it" in body["detail"]
+    assert body["code"] == "WORKFLOW_DEFINITION_INVALID"
+    findings = [
+        finding
+        for finding in body["validation_result"]["findings"]
+        if finding["message"].startswith(f"Node type '{SYSTEM_ONLY_KIND}' is reserved for system workflows")
+    ]
+    assert findings, body
+    assert all(
+        finding["message"].endswith("user-authored workflow definitions cannot contain it.") for finding in findings
+    )
+    # The finding names the offending step so the builder can point at it.
+    assert all(finding["node_id"] == "health" for finding in findings)
 
 
 @pytest.mark.asyncio
@@ -146,6 +156,78 @@ async def test_save_and_save_and_publish_refuse_a_system_reserved_step_type(
 
     workflow = (await db.exec(select(Workflow).where(col(Workflow.id) == workflow_id))).one()
     assert workflow.current_version == 1
+
+
+@pytest.mark.asyncio
+async def test_publishing_a_stored_draft_with_a_system_reserved_step_type_is_refused(
+    base_client: AsyncClient,
+    test_db_session: AsyncSession,
+    user_factory: Callable[..., Awaitable[User]],
+    auth_as: Callable[[User], None],
+) -> None:
+    """A draft stored before the refusal existed is stopped by the publish validation gate.
+
+    Publishing without a submitted definition reads the stored draft, so the
+    inline rejection never runs: the collect_findings gate must return 409
+    before the published pointer moves.
+    """
+    db = test_db_session
+    author = await user_factory(username="catalog-author", email="catalog-author@example.com")
+    project = await _project(db, "payments")
+    await make_project_admin(db, author, project)
+    auth_as(author)
+
+    workflow_id = uuid4()
+    published_version_id = uuid4()
+    db.add(
+        Workflow(
+            id=workflow_id,
+            name="health-audit-stored",
+            project_id=project.id,
+            created_by=author.id,
+            current_version=2,
+            is_enabled=True,
+            published_version_id=published_version_id,
+            workflow_definition=_wait_definition("health-audit-stored"),
+        )
+    )
+    db.add(
+        WorkflowVersion(
+            id=published_version_id,
+            workflow_id=workflow_id,
+            version=1,
+            schema_version="2.1.0",
+            workflow_definition=_wait_definition("health-audit-stored"),
+            created_by=author.id,
+        )
+    )
+    db.add(
+        WorkflowVersion(
+            workflow_id=workflow_id,
+            version=2,
+            schema_version="2.1.0",
+            workflow_definition=_system_definition("health-audit-stored"),
+            created_by=author.id,
+        )
+    )
+    await db.commit()
+
+    response = await base_client.post(f"{WORKFLOWS_URL}/{workflow_id}/versions/2/publish", json={})
+
+    assert response.status_code == 409, response.text
+    body = response.json()
+    assert body["code"] == "WORKFLOW_PUBLISH_VALIDATION_ERROR"
+    findings = body["validation_result"]["findings"]
+    assert any(
+        finding["node_id"] == "health"
+        and finding["message"].startswith(f"Node type '{SYSTEM_ONLY_KIND}' is reserved for system workflows")
+        for finding in findings
+    ), findings
+
+    workflow = (await db.exec(select(Workflow).where(col(Workflow.id) == workflow_id))).one()
+    assert workflow.published_version_id == published_version_id
+    assert workflow.current_version == 2
+    assert workflow.is_enabled is True
 
 
 @pytest.mark.asyncio
