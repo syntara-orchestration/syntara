@@ -393,6 +393,15 @@ Service accounts can receive role assignments via the standard role assignment A
 
 The role assignment service (`src/syntara/authz/services/role_assignment_service.py`) handles the `"service_account"` principal type: it validates the SA exists, resolves its name for display, and outer-joins the `ServiceAccount` table in queries.
 
+### Step-type deny roles at creation
+
+A service account's permissions come only from the roles assigned to it — never from whoever created or last edited it. To keep a restricted user from minting an unrestricted account, the creator's step-type write denies are made explicit on the new account at creation:
+
+- Every deny-only step-type deny role the creator holds (directly or through a group) is assigned to the new service account in the same transaction, keeping each assignment's project scope. The copied assignments are ordinary, revocable role assignments: they show up in Access Management, and an administrator can lift the restriction by revoking them.
+- A deny that shares its role with other permissions cannot be copied without granting permissions the creator never delegated. Creation then fails closed with `403 SERVICE_ACCOUNT_CREATION_RESTRICTED` and an audit event naming the role; moving the deny into a role of its own (the documented pattern) lets creation proceed.
+
+Denies granted to the creator after the account exists are not retroactive: an administrator assigns them to the account explicitly, like any other role. Existing accounts created before this behavior landed keep whatever assignments they have.
+
 ## Webhook and EDA Integration
 
 Service accounts are the required authentication mechanism for webhook and EDA trigger endpoints. External systems (GitHub, Jira, Slack, EDA, etc.) must present a valid service account Bearer token to invoke a trigger.

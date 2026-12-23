@@ -4,18 +4,27 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from contextlib import AbstractContextManager
 
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from syntara.service_accounts.exceptions import ServiceAccountNameConflictError, ServiceAccountNotFoundError
+from syntara.authz.models.assignments import RoleAssignment
+from syntara.authz.resolver import StepTypeDenyRoles
+from syntara.service_accounts.exceptions import (
+    ServiceAccountCreationRestrictedError,
+    ServiceAccountNameConflictError,
+    ServiceAccountNotFoundError,
+)
 from syntara.service_accounts.models.service_account import ServiceAccount, ServiceAccountStatus
 from syntara.service_accounts.schemas import ServiceAccountListResponse, ServiceAccountRead
+from syntara.service_accounts.services import service_account_service as service_account_service_module
 from syntara.service_accounts.services.service_account_service import ServiceAccountService
 
 
@@ -44,6 +53,16 @@ def mock_user() -> MagicMock:
 def service(mock_session: AsyncMock, mock_user: MagicMock) -> ServiceAccountService:
     """Create a ServiceAccountService with mocked dependencies."""
     return ServiceAccountService(mock_session, mock_user)
+
+
+@pytest.fixture(autouse=True)
+def _no_step_type_deny_roles(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Serve an empty deny-role lookup unless a test scripts its own."""
+
+    async def _empty(db: AsyncSession, principal_id: UUID) -> StepTypeDenyRoles:
+        return StepTypeDenyRoles()
+
+    monkeypatch.setattr(service_account_service_module, "step_type_deny_roles", _empty)
 
 
 class TestCreateServiceAccount:
@@ -88,6 +107,69 @@ class TestCreateServiceAccount:
     async def test_create_description_defaults_none(self, service: ServiceAccountService) -> None:
         sa = await service.create_service_account(name="test", project_id=uuid4())
         assert sa.description is None
+
+
+class TestCreateServiceAccountStepTypeDenies:
+    """Tests for the creator's step-type deny roles at service account creation."""
+
+    @pytest.fixture
+    def set_deny_roles(self, monkeypatch: pytest.MonkeyPatch) -> Callable[[StepTypeDenyRoles], None]:
+        """Return a setter that scripts the deny-role lookup used by creation."""
+
+        def _set(roles: StepTypeDenyRoles) -> None:
+            async def _lookup(db: AsyncSession, principal_id: UUID) -> StepTypeDenyRoles:
+                return roles
+
+            monkeypatch.setattr(service_account_service_module, "step_type_deny_roles", _lookup)
+
+        return _set
+
+    @pytest.mark.asyncio
+    async def test_create_copies_deny_only_roles(
+        self,
+        service: ServiceAccountService,
+        mock_session: AsyncMock,
+        set_deny_roles: Callable[[StepTypeDenyRoles], None],
+    ) -> None:
+        project_id = uuid4()
+        set_deny_roles(StepTypeDenyRoles(copyable=[("no-script", None), ("no-bash", project_id)]))
+
+        sa = await service.create_service_account(name="ci", project_id=project_id)
+
+        added = [call.args[0] for call in mock_session.add.call_args_list]
+        assignments = [resource for resource in added if isinstance(resource, RoleAssignment)]
+        assert [(a.role_name, a.project_id, a.principal_id) for a in assignments] == [
+            ("no-script", None, sa.id),
+            ("no-bash", project_id, sa.id),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_create_without_denies_adds_no_assignments(
+        self,
+        service: ServiceAccountService,
+        mock_session: AsyncMock,
+    ) -> None:
+        await service.create_service_account(name="ci", project_id=uuid4())
+
+        added = [call.args[0] for call in mock_session.add.call_args_list]
+        assert all(isinstance(resource, ServiceAccount) for resource in added)
+
+    @pytest.mark.asyncio
+    async def test_create_refuses_a_mixed_deny_role(
+        self,
+        service: ServiceAccountService,
+        mock_session: AsyncMock,
+        set_deny_roles: Callable[[StepTypeDenyRoles], None],
+    ) -> None:
+        set_deny_roles(StepTypeDenyRoles(mixed=["restricted"]))
+
+        with pytest.raises(ServiceAccountCreationRestrictedError) as exc_info:
+            await service.create_service_account(name="ci", project_id=uuid4())
+
+        assert exc_info.value.role_names == ["restricted"]
+        assert "restricted" in exc_info.value.message
+        mock_session.add.assert_not_called()
+        mock_session.commit.assert_not_awaited()
 
 
 class TestGetServiceAccount:
