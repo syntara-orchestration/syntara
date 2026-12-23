@@ -8,9 +8,13 @@ import {
 } from '../utils/api'
 
 import { clickAddConnectedStep } from './add-connected-step'
-import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible } from './canvas-interaction'
+// prettier-ignore
+import { canvasStepNode, clickCanvasStepToOpenEditor, expectCanvasStepTitleVisible, expectStepEditorOpenForStep } from './canvas-interaction'
 import { navigateViaSidebar } from './navigation'
+import { closeStepEditorPanel, saveAndCloseStepForm } from './step-editor-panel'
 import { clickSaveAndWait } from './workflow-save'
+
+export { closeStepEditorPanel, saveAndCloseStepForm }
 
 export { createBasicWorkflowViaApi, publishWorkflowViaApi }
 export { clickAddConnectedStep }
@@ -40,15 +44,7 @@ export async function waitForUIReady(page: Page) {
     .catch(() => {})
 }
 
-/**
- * Click the "Reset layout" button to trigger an auto-layout of the canvas.
- * Uses explicit `toBeVisible()` to ride out any layout animations still settling
- * from a previous call (e.g. after addPythonScriptStep).
- *
- * Use this when you only need nodes repositioned after adding steps. Use
- * {@link layoutCanvas} when tests must also fit the viewport (typical in CI) before
- * clicking nodes or edge controls.
- */
+/** Click Reset layout and wait for canvas nodes (no fit view). */
 export async function triggerLayout(page: Page) {
   const layoutButton = page.getByRole('button', { name: 'Reset layout', exact: true })
   await expect(layoutButton).toBeVisible({ timeout: 10000 })
@@ -67,85 +63,17 @@ export async function confirmWorkflowStepDeleteDialog(page: Page) {
   await expect(deleteDialog).not.toBeVisible()
 }
 
-export async function closeStepEditorPanel(page: Page) {
-  // The step editor cancel button has different aria-labels depending on mode:
-  //   edit mode  → "Cancel without saving"
-  //   add mode   → "Cancel step creation"
-  //   read-only  → "Close step editor"
-  // Try each in order.
-  const cancelEditButton = page.getByRole('button', { name: 'Cancel without saving' })
-  if ((await cancelEditButton.count()) > 0) {
-    await expect(cancelEditButton).toBeVisible()
-    await cancelEditButton.click()
-    await expect(cancelEditButton).toHaveCount(0, { timeout: 10000 })
-    return
-  }
-  const cancelAddButton = page.getByRole('button', { name: 'Cancel step creation' })
-  if ((await cancelAddButton.count()) > 0) {
-    await expect(cancelAddButton).toBeVisible()
-    await cancelAddButton.click()
-    await expect(cancelAddButton).toHaveCount(0, { timeout: 10000 })
-    return
-  }
-  // Scope the "Close" button query to the drawer panel to avoid matching alert close buttons
-  const drawer = page.getByRole('dialog').or(page.locator('[class*="drawer"]'))
-  const closeButton = drawer.getByRole('button', { name: 'Close step editor' })
-  if ((await closeButton.count()) > 0) {
-    await expect(closeButton).toBeVisible()
-    await closeButton.click()
-    await expect(closeButton).toHaveCount(0, { timeout: 10000 })
-  }
-}
-
-/**
- * Save and close a step form by clicking Create/Update button.
- * Waits for the button to detach (form closed) and optionally verifies the step appears on canvas.
- *
- * @param page - Playwright Page instance
- * @param isUpdate - If true, clicks "Update" button; otherwise clicks "Create" button
- * @param stepName - Optional step name to verify it appears on canvas after saving
- */
-export async function saveAndCloseStepForm(page: Page, isUpdate = false, stepName?: string) {
-  const buttonName = isUpdate ? 'Update' : 'Create'
-  // exact: a lingering toast's close button ("Close Success alert: alert:
-  // Credential created") substring-matches non-exact names like 'Create'.
-  const saveButton = page.getByRole('button', { name: buttonName, exact: true })
-  await expect(saveButton).toBeEnabled()
-  await saveButton.click()
-
-  // Wait for negative signal (button detaches - form closed)
-  await expect(page.getByRole('button', { name: buttonName, exact: true })).not.toBeAttached({ timeout: 15_000 })
-
-  await waitForUIReady(page)
-  await closeStepEditorPanel(page)
-
-  // Wait for positive signal (step appears on canvas) if step name provided
-  if (stepName) {
-    await verifyStepVisible(page, stepName)
-  }
-}
-
-/**
- * Open a step for editing via the canvas step header Edit control.
- *
- * Retries layout + click while the editor hydrates. Under CI load the click can
- * land during a React Flow viewport transform and be lost, so callers must not
- * use a bare `getByText(stepName).click()`.
- *
- * @param page - Playwright Page instance
- * @param stepName - Name of the step to open
- */
+/** Open step editor from canvas Edit control with layout/click retries. */
 export async function openStepForEditing(page: Page, stepName: string) {
   await triggerLayout(page)
   const node = canvasStepNode(page, stepName)
   await waitForUIReady(page)
 
-  const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(async () => {
     await expect(node).toBeVisible({ timeout: 5_000 })
     await clickCanvasStepToOpenEditor(node, stepName)
-    await expect(nameInput).toHaveValue(stepName, { timeout: 5_000 })
-  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+    await expectStepEditorOpenForStep(page, stepName)
+  }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] })
 }
 
 export async function fillCodeEditor(

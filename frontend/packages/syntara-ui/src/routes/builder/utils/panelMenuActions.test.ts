@@ -64,6 +64,50 @@ describe('buildPanelMenuActions', () => {
     expect(resetView).toHaveBeenCalledTimes(1)
   })
 
+  it('returns only reset view in read-only edit mode', () => {
+    const onClose = vi.fn()
+    const resetView = vi.fn()
+    const node: Node<NodeType['data']> = {
+      id: 'task-1',
+      type: 'task',
+      position: { x: 0, y: 0 },
+      data: { id: 'task-1', type: 'task', name: 'Task' },
+    }
+
+    const actions = buildPanelMenuActions(
+      'edit',
+      node,
+      [
+        { id: 'duplicate', label: 'Duplicate', onClick: vi.fn() },
+        { id: 'delete', label: 'Delete', onClick: vi.fn(), variant: 'danger' },
+      ],
+      {
+        onClose,
+        readOnly: true,
+        resetViewAction: { id: 'reset-view', label: 'Reset view', onClick: resetView },
+      }
+    )
+
+    expect(actions).toHaveLength(1)
+    expect(actions[0].id).toBe('reset-view')
+  })
+
+  it('returns empty actions in read-only edit mode without reset view', () => {
+    const node: Node<NodeType['data']> = {
+      id: 'task-1',
+      type: 'task',
+      position: { x: 0, y: 0 },
+      data: { id: 'task-1', type: 'task', name: 'Task' },
+    }
+
+    const actions = buildPanelMenuActions('edit', node, [{ id: 'delete', label: 'Delete', onClick: vi.fn() }], {
+      onClose: vi.fn(),
+      readOnly: true,
+    })
+
+    expect(actions).toEqual([])
+  })
+
   it('wraps delete action to close panel', () => {
     const onClose = vi.fn()
     const onDelete = vi.fn()

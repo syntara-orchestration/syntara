@@ -1228,6 +1228,12 @@ test.describe('Step editor panels', () => {
   })
 
   test.describe('workflow builder panel layout (workflow_builder_qol)', () => {
+    test.afterEach(async ({ app }) => {
+      await app.evaluate(() => {
+        localStorage.removeItem('syn.flags.workflow_builder_qol')
+      })
+    })
+
     async function enableWorkflowBuilderPanelLayout(app: Page) {
       await app.evaluate(() => {
         localStorage.setItem('syn.flags.workflow_builder_qol', 'true')
