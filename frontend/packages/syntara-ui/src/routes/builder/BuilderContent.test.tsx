@@ -3574,9 +3574,9 @@ describe('BuilderContent', () => {
     })
   })
 
-  describe('Step-type gating follows the workflow summary, Duplicate the draft', () => {
+  describe('Step-type gating follows the workflow summary, Duplicate the canvas', () => {
     // The published version has a script_python step, so the workflow summary step_types
-    // include it; the latest draft (what Duplicate copies) does not.
+    // include it; the latest draft (what the canvas holds until it is edited) does not.
     const workflowWithPublishedDeniedType = () =>
       ({
         ...createWorkflowWithNodes(),
@@ -3623,9 +3623,9 @@ describe('BuilderContent', () => {
 
       await renderBuilder({ workflow, isNew: false, workflowId: 'workflow-1' })
 
-      // The authoring surface follows the workflow's summary step types, which count the
-      // published version the API checks on every write: the banner is up, the name and
-      // Save are locked, even though the draft itself has no denied step type.
+      // The authoring surface follows the workflow's summary step types, a defense-in-depth
+      // union over the API's per-operation checks: the banner is up, the name and Save are
+      // locked, even though the draft itself has no denied step type.
       expect(
         screen.getByText(
           (_, element) =>
@@ -3636,7 +3636,7 @@ describe('BuilderContent', () => {
       expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
 
-      // Duplicate copies the draft, whose step types contain no denial, so it stays enabled.
+      // Duplicate copies the canvas — here the clean draft — so it stays enabled.
       const user = userEvent.setup()
       await user.click(screen.getByLabelText('Workflow actions'))
       const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
@@ -3671,6 +3671,42 @@ describe('BuilderContent', () => {
       const user = userEvent.setup()
       await user.click(screen.getByLabelText('Workflow actions'))
       const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
+      expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('locks Duplicate when an unsaved edit adds a denied step type to the canvas', async () => {
+      mockSummaryDenied()
+      const workflow = workflowWithPublishedDeniedType()
+
+      await renderBuilder({ workflow, isNew: false, workflowId: 'workflow-1' })
+
+      const user = userEvent.setup()
+      await user.click(screen.getByLabelText('Workflow actions'))
+      let duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
+      expect(duplicateItem).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(screen.getByLabelText('Workflow actions'))
+
+      // The copy submits the canvas, so an edit that adds a denied step type to it must
+      // lock Duplicate, even though the saved draft is still clean.
+      act(() => {
+        const { currentWorkflow } = useWorkflowStore.getState()
+        if (!currentWorkflow) return
+        useWorkflowStore.setState({
+          currentWorkflow: {
+            ...currentWorkflow,
+            workflow: {
+              ...currentWorkflow.workflow,
+              activities: [
+                ...currentWorkflow.workflow.activities,
+                { id: 'p1', name: 'p1', type: 'script_python', parameters: {} },
+              ],
+            },
+          },
+        })
+      })
+
+      await user.click(screen.getByLabelText('Workflow actions'))
+      duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/i })
       expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
     })
   })
@@ -3828,6 +3864,11 @@ describe('BuilderContent', () => {
       await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
       const cleanDuplicate = await screen.findByRole('menuitem', { name: /Duplicate as new workflow/i })
       expect(cleanDuplicate).not.toHaveAttribute('aria-disabled', 'true')
+
+      // An enabled Duplicate carries no tooltip: the edit-denial message explains actions
+      // the user cannot use, not the one they can.
+      await user.hover(cleanDuplicate)
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     })
   })
 

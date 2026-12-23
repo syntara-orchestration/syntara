@@ -29,7 +29,8 @@ export function useBuilderDuplication({
   workflowName: string
   workflowDescription: string
   currentWorkflow: WorkflowDefinition | null
-  /** Gates duplicating the latest draft: workflow:create plus the draft's own step types. */
+  /** Gates duplicating the canvas: workflow:create plus the canvas's own step types —
+   * the latest draft plus unsaved edits, or the version open in version view. */
   canCreate: boolean
   /** Gates duplicating a historical version: workflow:create alone; its step types are
    * checked by the version-history row that offers the action. */

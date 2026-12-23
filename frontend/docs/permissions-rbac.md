@@ -204,8 +204,12 @@ With a workflow project selected, the picker lists readable accounts owned by th
 With no project selected, **Create new service account** requires system-scoped `service_account:create` and creates a global account. Access Management also supports global creation.
 
 The builder also checks `step_type:write` for every type in the workflow's `step_types` summary
-(latest saved draft plus published version), using `resource_project` and `resource_labels.kind` —
-the same set the API checks on every write. A denied type or a failed check locks all authoring
+(latest saved draft plus published version), using `resource_project` and `resource_labels.kind`.
+That union is deliberate defense in depth on top of the API's per-operation checks: create checks
+the submitted definition, save checks the current and submitted definitions, publish checks the
+target version, and unpublish and delete also check the published version — so the UI keeps every
+authoring action locked while any version of the workflow contains a denied type. A denied type
+or a failed check locks all authoring
 actions. For explicit denials and missing allow grants, the read-only banner says "This workflow
 contains step types that your assigned policies don't allow you to edit. Check your permissions."
 The **permissions** link opens **My Profile → Permissions**, where users can review their assigned
@@ -217,14 +221,14 @@ their previous-version explanation. The canvas and step forms remain available f
 Run continues to use execution permission, and read-only Run
 does not save local edits first. Workflow-list row checks are deferred until a row menu opens and share
 TanStack Query cache keys by project and kind. Duplicate is the exception: it is gated on the
-step types of the definition it copies. The workflow-list row and the builder's actions menu copy
-the latest draft, so they check the draft's own step types — when the summary reports a denied
-type, the row fetches the workflow detail and re-checks the draft, so a denied type that exists
-only in the published version does not disable them. Each version-history row copies the
+step types of the definition it copies. The workflow-list row copies the latest draft, so when
+the summary reports a denied type it fetches the workflow detail and re-checks the draft, and a
+denied type that exists only in the published version does not disable it. The builder's actions
+menu duplicates the canvas — the latest draft plus unsaved edits, or the historical version open
+in version view — so it checks the canvas's own step types. Each version-history row copies the
 historical version it belongs to, so it checks that version's own step types and stays enabled
 when that version is clean, even if the draft or another version is denied. Every other action
-keeps the workflow-wide summary, which is what the API enforces for saves, publishes,
-unpublishes and deletes.
+keeps the workflow-wide summary as defense in depth on top of the API's per-operation checks.
 
 When project deletion is blocked by step-type permissions, all project deletion views show an error
 titled `Cannot delete project "<project name>"`, with the blocked step types in the message:
