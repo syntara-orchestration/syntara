@@ -20,6 +20,7 @@ import pytest
 from structlog.testing import capture_logs
 from temporalio.exceptions import ApplicationError
 
+from syntara.authz.engine import clear_authz_cache
 from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
@@ -426,3 +427,92 @@ async def test_denied_message_is_sanitized_and_logs_diagnostics(
     assert entry["child_workflow_name"] == child.name
     assert entry["project_id"] == str(child.project_id)
     assert entry["denial_reason"] == "policy_deny"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_resume_revalidates_authorization_and_terminalizes_on_revoked_permission(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """A setup retry (resume of a not-yet-started PENDING child) re-checks authorization.
+
+    If permission was revoked after the first attempt authorized and created the child,
+    the resume refuses non-retryably and terminalizes the PENDING child so no orphan
+    remains. The child cannot have started: the parent starts it only after setup returns.
+    """
+    child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
+    parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
+
+    allow_setup = SubWorkflowSetupActivity(
+        session_factory=test_db_session_factory, task_queue=_TASK_QUEUE, evaluator=_StubEvaluator(allow=True)
+    )
+    result = await allow_setup.run(_params(child_wf_id), parent_exec, _NODE_ID, str(test_user.id), 0)
+    child_execution_id = UUID(result["execution_id"])
+
+    # Permission revoked before the Temporal activity retry: the resume must refuse.
+    deny_setup = SubWorkflowSetupActivity(
+        session_factory=test_db_session_factory, task_queue=_TASK_QUEUE, evaluator=_StubEvaluator(allow=False)
+    )
+    # The authz engine caches decisions (300s TTL, enabled in the integration env), so the first
+    # attempt's allow would otherwise be re-used on a cache hit. Clear it so the resume
+    # re-authorizes against the now-denying evaluator -- this exercises the re-auth path itself,
+    # not the separate (global) authz cache-staleness behavior.
+    clear_authz_cache()
+    with pytest.raises(ApplicationError) as exc:
+        await deny_setup.run(_params(child_wf_id), parent_exec, _NODE_ID, str(test_user.id), 0)
+
+    assert exc.value.type == _AUTHZ_ERROR
+    assert exc.value.non_retryable is True
+
+    async with test_db_session_factory() as session:
+        child = await session.get(Execution, child_execution_id)
+    assert child is not None
+    assert child.status == ExecutionStatus.CANCELLED
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_resume_refuses_and_terminalizes_when_child_disabled_between_attempts(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """A child disabled after the first attempt makes the resume refuse.
+
+    It raises a non-retryable WorkflowDisabledError and terminalizes the PENDING child.
+    """
+    child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
+    parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
+
+    allow_setup = SubWorkflowSetupActivity(
+        session_factory=test_db_session_factory, task_queue=_TASK_QUEUE, evaluator=_StubEvaluator(allow=True)
+    )
+    result = await allow_setup.run(_params(child_wf_id), parent_exec, _NODE_ID, str(test_user.id), 0)
+    child_execution_id = UUID(result["execution_id"])
+
+    # Disable the child workflow between attempts. The schema constraint
+    # (published_version_id IS NULL) = (NOT is_enabled) means a published workflow is always
+    # enabled, so a disabled child must also be unpublished. The resume still finds its PINNED
+    # version from the child execution (existing.workflow_version_id), independent of the live
+    # published_version_id, so it reaches the is_enabled gate and refuses.
+    child_wf = await test_db_session.get(Workflow, child_wf_id)
+    assert child_wf is not None
+    child_wf.is_enabled = False
+    child_wf.published_version_id = None
+    test_db_session.add(child_wf)
+    await test_db_session.commit()
+
+    with pytest.raises(ApplicationError) as exc:
+        await allow_setup.run(_params(child_wf_id), parent_exec, _NODE_ID, str(test_user.id), 0)
+
+    assert exc.value.type == "WorkflowDisabledError"
+    assert exc.value.non_retryable is True
+
+    async with test_db_session_factory() as session:
+        child = await session.get(Execution, child_execution_id)
+    assert child is not None
+    assert child.status == ExecutionStatus.CANCELLED

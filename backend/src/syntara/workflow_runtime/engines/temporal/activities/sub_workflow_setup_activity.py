@@ -27,6 +27,7 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.workflow_core.models import ActivityName, NodeType
+from syntara.workflow_runtime.engines.temporal.constants import SANITIZED_INPUT_MAPPING_KEY
 from syntara.workflows.audit.subworkflow_invocation import (
     SubWorkflowAuthorizationDeniedEvent,
     SubWorkflowInvocationEvent,
@@ -295,6 +296,7 @@ class SubWorkflowSetupActivity:
             created_by_uuid=created_by_uuid,
             current_depth=current_depth,
             invocation_started_at=invocation_started_at,
+            sanitized_input_mapping=parameters.get(SANITIZED_INPUT_MAPPING_KEY),
         )
 
     async def _prepare_child_execution(
@@ -311,6 +313,7 @@ class SubWorkflowSetupActivity:
         created_by_uuid: UUID,
         current_depth: int,
         invocation_started_at: datetime,
+        sanitized_input_mapping: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         from syntara.workflow_runtime.utils.workflow_metadata import (  # noqa: PLC0415
             build_workflow_metadata,
@@ -338,6 +341,8 @@ class SubWorkflowSetupActivity:
                     created_by_user_id=created_by_user_id,
                     current_depth=current_depth,
                     parent_execution_id=parent_execution_id,
+                    parent_node_id=parent_node_id,
+                    sanitized_input_mapping=sanitized_input_mapping,
                 )
         if resume_result is not None:
             return resume_result
@@ -501,6 +506,7 @@ class SubWorkflowSetupActivity:
             "child_workflow_id": str(child_wf_id),
             "child_workflow_name": child_wf_name,
             "child_workflow_version": child_version_number,
+            "input_data_sanitized": sanitized_input_mapping,
         }
 
     @staticmethod
@@ -579,6 +585,29 @@ class SubWorkflowSetupActivity:
 
         return parent.workflow_id
 
+    @staticmethod
+    async def _terminalize_pending_child(session: AsyncSession, child_execution_id: UUID) -> None:
+        """Cancel the child only while it is still PENDING, atomically.
+
+        A PENDING row is not proof the Temporal child has not started: a child's status is
+        advanced to RUNNING only once it begins, so there is a window where the Temporal child
+        is running while its row is still PENDING. Cancelling with a conditional UPDATE
+        (WHERE status = PENDING) leaves a child that has raced past PENDING untouched, so the
+        resume refuses an unauthorized or disabled invocation without orphaning or clobbering a
+        child that may already be executing.
+        """
+        from sqlmodel import update  # noqa: PLC0415
+
+        from syntara.workflows.models.execution import Execution, ExecutionStatus  # noqa: PLC0415
+
+        await session.exec(
+            update(Execution)
+            .where(Execution.id == child_execution_id)  # type: ignore[arg-type]
+            .where(Execution.status == ExecutionStatus.PENDING)  # type: ignore[arg-type]
+            .values(status=ExecutionStatus.CANCELLED)
+        )
+        await session.commit()
+
     async def _resume_pinned_child_execution(
         self,
         session: AsyncSession,
@@ -591,6 +620,8 @@ class SubWorkflowSetupActivity:
         created_by_user_id: str,
         current_depth: int,
         parent_execution_id: str,
+        parent_node_id: str,
+        sanitized_input_mapping: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Resume an already-created child execution from its pinned version.
 
@@ -606,6 +637,7 @@ class SubWorkflowSetupActivity:
             build_workflow_metadata,
             resolve_user_display_name,
         )
+        from syntara.workflows.models.execution import ExecutionStatus  # noqa: PLC0415
         from syntara.workflows.models.workflow import Workflow  # noqa: PLC0415
         from syntara.workflows.models.workflow_version import WorkflowVersion  # noqa: PLC0415
 
@@ -630,13 +662,51 @@ class SubWorkflowSetupActivity:
             msg = f"Workflow '{existing.workflow_id}' for child execution '{child_execution_id_str}' no longer exists."
             raise ApplicationError(msg, type="WorkflowMissingError", non_retryable=True)
 
-        await self._assert_child_in_parent_project(
+        parent_workflow_id = await self._assert_child_in_parent_project(
             session,
             parent_execution_id=parent_execution_id,
             child_workflow_id=existing.workflow_id,
             child_project_id=child_workflow.project_id,
             child_execution_id_str=child_execution_id_str,
         )
+
+        # Lifecycle-aware authorization re-check for a child created but not yet started.
+        # The gate enters only while the row is PENDING, so a child already advanced to
+        # RUNNING/terminal (e.g. by reconciliation) is left untouched and never re-authorized
+        # mid-run. A PENDING row is not by itself proof the Temporal child has not started, so
+        # terminalization below uses an atomic conditional update (cancel only while PENDING):
+        # a child that raced to RUNNING is never clobbered, and ambiguous state is never treated
+        # as authorization to start a new child. Version pinning is unchanged; is_enabled is the
+        # workflow-enabled flag, orthogonal to publication state.
+        if existing.status == ExecutionStatus.PENDING and self._evaluator is not None:
+            parent_workflow = await session.get(Workflow, parent_workflow_id)
+            parent_workflow_name = parent_workflow.name if parent_workflow is not None else str(parent_workflow_id)
+            if not child_workflow.is_enabled:
+                await self._terminalize_pending_child(session, existing.id)
+                msg = (
+                    f"Workflow '{existing.workflow_id}' is disabled and cannot be invoked as a "
+                    f"sub-workflow. Re-enable it before retrying."
+                )
+                raise ApplicationError(msg, type="WorkflowDisabledError", non_retryable=True)
+            try:
+                await authorize_child_invocation(
+                    session,
+                    self._evaluator,
+                    actor_id=UUID(created_by_user_id),
+                    child_workflow=child_workflow,
+                    parent_workflow_id=parent_workflow_id,
+                    parent_workflow_name=parent_workflow_name,
+                    parent_execution_id=UUID(parent_execution_id),
+                    parent_node_id=parent_node_id,
+                )
+            except ApplicationError:
+                # authorize_child_invocation already emitted and committed the denial audit
+                # event and raised non-retryably. Terminalize the child only while still PENDING
+                # (atomic conditional update): a child that raced to RUNNING is left untouched
+                # rather than orphaned, while a genuinely not-yet-started child is cancelled so a
+                # revoked invocation leaves no orphan. Then re-raise.
+                await self._terminalize_pending_child(session, existing.id)
+                raise
 
         author_name = await resolve_user_display_name(session, child_workflow.created_by)
         created_at = existing.created_at or datetime.now(UTC)
@@ -677,6 +747,7 @@ class SubWorkflowSetupActivity:
             "child_workflow_id": str(child_workflow.id),
             "child_workflow_name": child_workflow.name,
             "child_workflow_version": pinned_version.version,
+            "input_data_sanitized": sanitized_input_mapping,
         }
 
     @staticmethod
@@ -711,8 +782,12 @@ class SubWorkflowSetupActivity:
         child.
         """
         import jsonschema  # noqa: PLC0415
+        from referencing.exceptions import Unresolvable  # noqa: PLC0415
 
-        from syntara.workflow_core.validation import apply_schema_defaults  # noqa: PLC0415
+        from syntara.workflow_core.validation import (  # noqa: PLC0415
+            apply_schema_defaults,
+            validate_json_schema_definition,
+        )
 
         trigger = next(
             (t for t in workflow_def.get("triggers", []) if t.get("id") == trigger_node_id),
@@ -722,8 +797,25 @@ class SubWorkflowSetupActivity:
         if not input_schema:
             return
 
+        # Defense in depth for previously-persisted or imported definitions: reject an
+        # unsafe or structurally-invalid input_schema (SSRF via $ref, ReDoS pattern, or
+        # a malformed schema) as a non-retryable config error before apply_schema_defaults
+        # executes it. Mirrors ExecutionService._apply_trigger_schema_defaults and the
+        # definition-time _check_input_trigger_contract check.
+        try:
+            validate_json_schema_definition(input_schema)
+        except ValueError as exc:
+            msg = f"Sub-workflow input_schema for trigger '{trigger_node_id}' is invalid or unsafe: {exc}"
+            raise ApplicationError(msg, type="SubWorkflowInputValidationError", non_retryable=True) from None
+
         try:
             apply_schema_defaults(input_data, input_schema)
         except jsonschema.ValidationError as exc:
             msg = f"Sub-workflow input validation failed for trigger '{trigger_node_id}': {exc.message}"
+            raise ApplicationError(msg, type="SubWorkflowInputValidationError", non_retryable=True) from None
+        except (jsonschema.SchemaError, jsonschema.exceptions.UnknownType) as exc:
+            msg = f"Sub-workflow input_schema for trigger '{trigger_node_id}' is malformed: {exc}"
+            raise ApplicationError(msg, type="SubWorkflowInputValidationError", non_retryable=True) from None
+        except Unresolvable as exc:
+            msg = f"Sub-workflow input_schema for trigger '{trigger_node_id}' has an unresolvable reference: {exc}"
             raise ApplicationError(msg, type="SubWorkflowInputValidationError", non_retryable=True) from None
