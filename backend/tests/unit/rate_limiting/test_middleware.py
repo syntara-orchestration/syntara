@@ -261,15 +261,16 @@ class TestRateLimitMiddleware:
         assert start_msg["status"] == 200
 
     @pytest.mark.asyncio
-    async def test_rate_limit_disabled_passes_through(
+    async def test_oidc_authorize_passes_through_when_global_limit_is_disabled(
         self,
         middleware: RateLimitMiddleware,
+        mock_token_bucket: AsyncMock,
     ) -> None:
-        """When settings return 0 for requests_per_window, no rate limiting."""
+        """OIDC authorize is not specially limited when global limiting is disabled."""
         disabled_cache = AsyncMock()
         disabled_cache.get_int.return_value = 0
 
-        scope = _make_scope()
+        scope = _make_scope(path="/api/v1/auth/oidc/authorize")
         send = AsyncMock()
         actor = AuditActorContext(actor_id=uuid4(), actor_username="user1")
         token = actor_context_var.set(actor)
@@ -283,3 +284,4 @@ class TestRateLimitMiddleware:
             actor_context_var.reset(token)
 
         assert send.await_count >= 1
+        mock_token_bucket.consume.assert_not_awaited()

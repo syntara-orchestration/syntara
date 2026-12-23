@@ -16,7 +16,7 @@ from base64 import urlsafe_b64encode
 from functools import lru_cache
 from typing import Any
 from urllib.parse import urlencode, urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import jwt as pyjwt
@@ -99,8 +99,8 @@ class OIDCError(SyntaraError):
 class OIDCService:
     """Service for OIDC authorization code flow with PKCE.
 
-    Stateless utility — no connection state. OIDC flow state is encoded
-    as a signed JWT in the OAuth2 state parameter (no server-side storage).
+    OIDC flow data is encrypted into the OAuth2 state parameter. A separate
+    shared database marker makes each authorization flow single-use.
     """
 
     def _validate_url(self, url: str) -> None:
@@ -228,12 +228,15 @@ class OIDCService:
         flow_type: str | None = None,
         user_id: str | None = None,
         session_jti: str | None = None,
+        flow_id: UUID | str | None = None,
+        browser_binding: str | None = None,
     ) -> str:
         """Encrypt OIDC flow state and return as the OAuth2 state parameter.
 
         Uses AES-256-GCM (via SecretEncryptor) so the payload — including
         the PKCE code_verifier — is not visible in the browser URL bar.
-        An ``exp`` timestamp is embedded for TTL enforcement on decode.
+        An ``exp`` timestamp is embedded for TTL enforcement on decode, and
+        the state carries browser-binding data checked by the callback.
         """
         now = time.time()
         payload: dict[str, Any] = {
@@ -241,6 +244,8 @@ class OIDCService:
             "nonce": nonce,
             "code_verifier": code_verifier,
             "exp": now + OIDC_STATE_TTL_SECONDS,
+            "flow_id": str(flow_id or uuid4()),
+            "browser_binding": browser_binding or secrets.token_urlsafe(32),
         }
         if redirect_to:
             payload["redirect_to"] = redirect_to

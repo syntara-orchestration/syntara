@@ -1,7 +1,7 @@
 """Unit tests for auth error handlers and exceptions."""
 
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from syntara.auth.error_handlers import (
     admin_delete_handler,
@@ -182,12 +182,15 @@ class TestErrorHandlers:
         request = MagicMock()
         request.url = "http://localhost:8000/api/v1/auth/callback?code=secret&state=abc"
         request.method = "GET"
+        request.state.oidc_flow_id = UUID("00000000-0000-4000-8000-000000000001")
         response = session_store_unavailable_handler(request, exc)
         assert response.status_code == 503
         body = bytes(response.body).decode()
         assert "SESSION_STORE_UNAVAILABLE" in body
         # Query string should be stripped from the instance URL
         assert "code=secret" not in body
+        assert 'ao_oidc_flow_00000000000040008000000000000001=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     def test_admin_delete_handler_returns_403(self) -> None:
         exc = AdminDeleteError()

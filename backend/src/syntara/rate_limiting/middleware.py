@@ -1,7 +1,6 @@
 """ASGI middleware for API rate limiting.
 
-Enforces a global per-user token bucket rate limit using Redis.
-When unconfigured (default), all requests pass through unrestricted.
+Enforces configured token bucket rate limits using Redis.
 
 Reads ``actor_context_var`` for per-user rate limit keys.  For
 mTLS-authenticated requests the audit middleware sets this from the
@@ -50,9 +49,9 @@ _PROBLEM_JSON = b"application/problem+json"
 class RateLimitMiddleware:
     """ASGI middleware that enforces per-user token bucket rate limiting.
 
-    When rate limiting is unconfigured (``requests_per_window == 0``),
-    all requests pass through without overhead.  On Redis failure the
-    middleware fails open (allows the request).
+    When global rate limiting is unconfigured (``requests_per_window == 0``),
+    requests pass through.
+    On Redis failure the middleware fails open (allows the request).
 
     Args:
         app: The next ASGI application in the chain.
@@ -105,8 +104,7 @@ class RateLimitMiddleware:
         """Evaluate whether the current request should be rate limited.
 
         Returns a :class:`TokenBucketResult` when rate limiting applies,
-        or ``None`` when the request should pass through unrestricted
-        (unconfigured or Redis unavailable).
+        or ``None`` when no configured limit applies or Redis is unavailable.
 
         Authenticated requests are keyed by actor ID; unauthenticated
         requests fall back to the client IP address so that endpoints
@@ -117,6 +115,19 @@ class RateLimitMiddleware:
         if token_bucket is None:
             return None
 
+        global_result = await self._check_global_rate_limit(scope, token_bucket)
+        if global_result is not None and not global_result.allowed:
+            return global_result
+        return global_result
+
+    async def _check_global_rate_limit(
+        self,
+        scope: Scope,
+        token_bucket: TokenBucket,
+    ) -> TokenBucketResult | None:
+        """Apply the optional global rate limit using actor or client IP."""
+        state = self._fastapi_app.state
+        client: tuple[str, int] | None = scope.get("client")
         settings_cache = getattr(state, "settings_cache", None) or get_runtime_settings()
         config = await get_rate_limit_config(settings_cache)
         if config is None:
@@ -128,13 +139,12 @@ class RateLimitMiddleware:
         if actor is not None and actor.actor_id is not None:
             rate_limit_key = str(actor.actor_id)
         else:
-            client: tuple[str, int] | None = scope.get("client")
             if client is None:
                 return None
             rate_limit_key = f"ip:{client[0]}"
 
         try:
-            return await token_bucket.consume(
+            global_result = await token_bucket.consume(
                 user_id=rate_limit_key,
                 max_tokens=requests_per_window,
                 window_seconds=window_seconds,
@@ -142,6 +152,7 @@ class RateLimitMiddleware:
         except RedisError:
             logger.warning("rate_limit_redis_unavailable", rate_limit_key=rate_limit_key)
             return None
+        return global_result
 
 
 def _build_rate_limit_headers(limit: int, remaining: int, reset_at: float) -> list[tuple[bytes, bytes]]:
