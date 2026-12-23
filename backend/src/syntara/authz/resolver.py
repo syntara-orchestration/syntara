@@ -5,6 +5,7 @@ Resolution chain: user → groups (GroupMembership) → role assignments
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -20,12 +21,17 @@ from syntara.authz.role_conventions import (
     get_builtin_role,
     is_builtin_policy,
     resolve_builtin_policy_statements,
+    resolve_builtin_role_statements,
 )
 from syntara.core.models.group import Group, user_groups
+from syntara.workflows.node_kinds import NODE_ACTION_WRITE, NODE_RESOURCE_TYPE
 
 logger = structlog.stdlib.get_logger(__name__)
 
 AUTHENTICATED_GROUP_NAME = "authenticated"
+
+#: The only action a deny policy may carry (see ``authz.deny_eligibility``).
+STEP_TYPE_WRITE_FILTER = f"{NODE_RESOURCE_TYPE}:{NODE_ACTION_WRITE}"
 
 
 def _action_matches(stmt: dict[str, Any], action_accept: set[str] | None) -> bool:
@@ -308,6 +314,93 @@ async def resolve_effective_policies(
             )
 
     return result
+
+
+@dataclass(frozen=True)
+class StepTypeDenyRoles:
+    """Step-type write deny roles found among a principal's role assignments.
+
+    * ``copyable`` — ``(role_name, project_id)`` pairs whose role resolves to
+      nothing but ``step_type:write`` deny statements in that assignment's
+      scope. Safe to assign verbatim to another principal, so a restriction
+      follows the delegation a service account represents.
+    * ``mixed`` — names of deny-carrying roles that also grant other
+      permissions. Assigning those to a service account would grant
+      permissions its creator never delegated, so callers must refuse the
+      operation instead.
+    """
+
+    copyable: list[tuple[str, UUID | None]] = field(default_factory=list)
+    mixed: list[str] = field(default_factory=list)
+
+
+def _is_step_type_write_deny(statement: dict[str, Any]) -> bool:
+    """Return True for a ``step_type:write`` deny-effect statement."""
+    return statement.get("effect") == "deny" and STEP_TYPE_WRITE_FILTER in statement.get("actions", ())
+
+
+async def step_type_deny_roles(db: AsyncSession, principal_id: UUID) -> StepTypeDenyRoles:
+    """Collect the step-type write deny roles that apply to a principal.
+
+    Walks the same resolution path as :func:`resolve_effective_policies`
+    (direct assignments plus group assignments, built-in and custom roles)
+    but keeps the role assignment as the unit, so the denies can be
+    re-assigned explicitly — for example to a service account at its
+    creation — instead of being re-derived on every authorization call.
+    """
+    group_ids = await get_user_group_ids(db, principal_id)
+    conditions = [RoleAssignment.principal_id == principal_id]
+    if group_ids:
+        conditions.append(RoleAssignment.group_id.in_(group_ids))  # type: ignore[union-attr]
+    assignments_result = await db.exec(select(RoleAssignment).where(or_(*conditions)))
+    assignments = list(assignments_result.all())
+
+    analyzed: dict[tuple[str, UUID | None], tuple[bool, bool]] = {}
+    for assignment in assignments:
+        key = (assignment.role_name, assignment.project_id)
+        if key in analyzed:
+            continue
+        statements = await _role_statements(db, assignment.role_name, assignment.project_id)
+        carries_deny = any(_is_step_type_write_deny(s) for s in statements)
+        deny_only = carries_deny and all(_is_step_type_write_deny(s) for s in statements)
+        analyzed[key] = (carries_deny, deny_only)
+
+    copyable = [pair for pair, (carries, deny_only) in analyzed.items() if carries and deny_only]
+    mixed = sorted({pair[0] for pair, (carries, deny_only) in analyzed.items() if carries and not deny_only})
+    return StepTypeDenyRoles(copyable=copyable, mixed=mixed)
+
+
+async def _role_statements(db: AsyncSession, role_name: str, project_id: UUID | None) -> list[dict[str, Any]]:
+    """Resolve one role's policy statements in the scope of an assignment.
+
+    Mirrors the resolution order of ``_resolve_roles_to_policies``: built-in
+    roles come from the code registry, custom roles from the roles and
+    policies tables with the assignment's project scope. A custom role name
+    assigned globally only resolves global role rows, exactly as the
+    effective-policy resolution does.
+    """
+    if get_builtin_role(role_name):
+        return resolve_builtin_role_statements(role_name)
+
+    roles_result = await db.exec(
+        select(Role).where(
+            Role.name == role_name,
+            or_(Role.project_id == project_id, Role.project_id.is_(None)),  # type: ignore[union-attr]
+        )
+    )
+    roles = list(roles_result.all())
+    if not roles:
+        return []
+
+    policy_names = list(dict.fromkeys(name for role in roles for name in role.policy_names))
+    custom_policies = await _load_custom_policies(
+        db, [name for name in policy_names if not is_builtin_policy(name)], project_id
+    )
+    statements: list[dict[str, Any]] = []
+    for policy_name in policy_names:
+        resolved, _fallback = _resolve_policy_statements(policy_name, custom_policies)
+        statements.extend(resolved)
+    return statements
 
 
 async def resolve_user_groups(

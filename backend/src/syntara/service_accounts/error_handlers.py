@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from syntara.service_accounts.exceptions import (
         CredentialExpirationExceededError,
         CredentialExpirationInPastError,
+        ServiceAccountCreationRestrictedError,
         ServiceAccountCredentialLimitError,
         ServiceAccountCredentialNotFoundError,
         ServiceAccountError,
@@ -118,6 +119,25 @@ def sa_credential_expiration_in_past_handler(request: Request, exc: "CredentialE
         title="Credential Expiration In Past",
         detail=exc.message,
         code="CREDENTIAL_EXPIRATION_IN_PAST",
+        retryable=False,
+        instance=str(request.url),
+    )
+
+
+def service_account_creation_restricted_handler(
+    request: Request, exc: "ServiceAccountCreationRestrictedError"
+) -> JSONResponse:
+    """Handle ServiceAccountCreationRestrictedError with RFC 9457 format."""
+    logger.warning(
+        "Service account creation restricted by a mixed deny role",
+        role_names=exc.role_names,
+    )
+    return create_problem_details_response(
+        status_code=status.HTTP_403_FORBIDDEN,
+        problem_type=PROBLEM_TYPES["forbidden"],
+        title="Service Account Creation Restricted",
+        detail=exc.message,
+        code="SERVICE_ACCOUNT_CREATION_RESTRICTED",
         retryable=False,
         instance=str(request.url),
     )

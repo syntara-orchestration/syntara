@@ -54,3 +54,24 @@ class CredentialExpirationExceededError(ServiceAccountError):
 @fastapi_exception(handler="syntara.service_accounts.error_handlers.sa_credential_expiration_in_past_handler")
 class CredentialExpirationInPastError(ServiceAccountError):
     """Exception raised when a requested expires_at is in the past."""
+
+
+@fastapi_exception(handler="syntara.service_accounts.error_handlers.service_account_creation_restricted_handler")
+class ServiceAccountCreationRestrictedError(ServiceAccountError):
+    """Exception raised when a step-type deny role cannot be carried to a service account.
+
+    The creating user holds a role that combines a ``step_type:write`` deny
+    with other permissions. That role cannot be assigned to the new service
+    account without granting permissions the creator never delegated, so
+    creation fails closed.
+    """
+
+    def __init__(self, role_names: list[str]) -> None:
+        """Initialize with the names of the offending roles."""
+        self.role_names = role_names
+        quoted = ", ".join(f"'{name}'" for name in role_names)
+        super().__init__(
+            f"Role {quoted} combines a step-type write deny with other permissions, "
+            "so it cannot be carried by a service account. Move the deny into a role "
+            "of its own, or ask an administrator to create the service account."
+        )

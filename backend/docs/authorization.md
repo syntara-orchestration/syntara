@@ -200,6 +200,13 @@ revoke the role assignment to lift the restriction.
 
 Deploy the default allow before enabling workflow-save enforcement.
 
+Denies reach service accounts only through their own role assignments — an
+account never inherits its creator's policies implicitly. At service-account
+creation, every deny-only step-type deny role the creator holds is assigned to
+the new account (keeping the project scope); a deny sharing its role with other
+permissions refuses the creation with an explicit error instead of
+over-granting. See [service-accounts.md](service-accounts.md) for details.
+
 ## Protecting API Endpoints
 
 Use the `PermissionChecker` dependency on your router endpoints:
