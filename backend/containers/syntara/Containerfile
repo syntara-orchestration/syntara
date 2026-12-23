@@ -90,7 +90,7 @@ RUN if [ -n "${PIP_FIND_LINKS:-}" ]; then \
     fi
 
 # Stage 2: Runtime - minimal image with Python and app copied from builder
-FROM registry.access.redhat.com/ubi9/ubi-minimal:latest@sha256:86638b0af48c43458a1f8ea850d0847137359b95d0db1615672affd49bf4e88b AS runtime-base
+FROM registry.access.redhat.com/ubi9/ubi-minimal:latest@sha256:66d1fdeeb28ccb47a769750494fddba2b23ddbca7dc3958f67ede3ff1d501b3d AS runtime-base
 
 USER root
 
