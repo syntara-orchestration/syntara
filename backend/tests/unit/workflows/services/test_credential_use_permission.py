@@ -10,6 +10,7 @@ Covers _check_credential_use_permission and _validate_credential_project_scope:
 """
 
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -196,6 +197,132 @@ class TestValidateCredentialProjectScope:  # noqa: D101
             await svc._validate_credential_project_scope(self._def_with_cred(str(cred_id)), project_id=project_id)
 
         authorize.assert_not_called()
+
+
+class TestDefinitionWithParameterOverrides:
+    """Retry overrides are merged into a copy of the retained definition for credential checks."""
+
+    def test_merges_overrides_without_mutating_original(self) -> None:
+        low = str(uuid4())
+        high = str(uuid4())
+        original: dict[str, Any] = {
+            "nodes": [
+                {
+                    "id": "h",
+                    "type": "http_request",
+                    "parameters": {"url": "http://fail", "credential_id": low},
+                }
+            ]
+        }
+
+        effective = WorkflowService._definition_with_parameter_overrides(
+            original, {"h": {"credential_id": high, "url": "http://ok"}}
+        )
+
+        original_params = original["nodes"][0]["parameters"]
+        effective_params = effective["nodes"][0]["parameters"]
+        assert original_params["credential_id"] == low
+        assert effective_params == {
+            "url": "http://ok",
+            "credential_id": high,
+        }
+
+    def test_empty_override_map_returns_original(self) -> None:
+        definition = {"nodes": [{"id": "h", "parameters": {"credential_id": "c1"}}]}
+        assert WorkflowService._definition_with_parameter_overrides(definition, {"h": {}}) is definition
+
+
+class TestValidateRetryCredentialOverrides:
+    """Retry input overrides must use the same credential scope and use checks as save."""
+
+    @staticmethod
+    def _http_def(cred_id: str) -> dict[str, object]:
+        return {
+            "schema_version": "2.1.0",
+            "nodes": [
+                {
+                    "id": "h",
+                    "type": "http_request",
+                    "parameters": {"method": "GET", "url": "http://fail", "credential_id": cred_id},
+                }
+            ],
+            "edges": [],
+            "triggers": [],
+        }
+
+    @pytest.mark.asyncio
+    async def test_no_value_overrides_returns_early(self) -> None:
+        svc, session = _make_service()
+        await svc.validate_retry_credential_overrides(self._http_def(str(uuid4())), {"h": {}}, project_id=uuid4())
+        session.exec.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_same_credential_override_skips_use_check(self) -> None:
+        """Re-specifying the retained credential_id is not a newly added reference."""
+        cred_id = uuid4()
+        project_id = uuid4()
+        svc, session = _make_service()
+
+        in_project = MagicMock()
+        in_project.all.return_value = [(cred_id, project_id)]
+        not_infrastructure = MagicMock()
+        not_infrastructure.all.return_value = []
+        session.exec.side_effect = [in_project, not_infrastructure]
+
+        with patch("syntara.workflows.services.workflow_service.authorize") as authorize:
+            await svc.validate_retry_credential_overrides(
+                self._http_def(str(cred_id)),
+                {"h": {"credential_id": str(cred_id)}},
+                project_id=project_id,
+            )
+
+        authorize.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_new_credential_denied_raises(self) -> None:
+        low = uuid4()
+        high = uuid4()
+        project_id = uuid4()
+        svc, session = _make_service()
+
+        in_project = MagicMock()
+        in_project.all.return_value = [(low, project_id), (high, project_id)]
+        not_infrastructure = MagicMock()
+        not_infrastructure.all.return_value = []
+        project_name = MagicMock()
+        project_name.first.return_value = "test-project"
+        session.exec.side_effect = [in_project, not_infrastructure, project_name]
+
+        denied = MagicMock()
+        denied.allowed = False
+        with (
+            patch("syntara.workflows.services.workflow_service.authorize", return_value=denied),
+            pytest.raises(AuthorizationDeniedError, match="Not authorized to use"),
+        ):
+            await svc.validate_retry_credential_overrides(
+                self._http_def(str(low)),
+                {"h": {"credential_id": str(high)}},
+                project_id=project_id,
+            )
+
+    @pytest.mark.asyncio
+    async def test_cross_project_credential_raises(self) -> None:
+        low = uuid4()
+        high = uuid4()
+        project_id = uuid4()
+        other_project = uuid4()
+        svc, session = _make_service()
+
+        wrong_project = MagicMock()
+        wrong_project.all.return_value = [(low, project_id), (high, other_project)]
+        session.exec.return_value = wrong_project
+
+        with pytest.raises(SafeValueError, match="invalid or belong to a different project"):
+            await svc.validate_retry_credential_overrides(
+                self._http_def(str(low)),
+                {"h": {"credential_id": str(high)}},
+                project_id=project_id,
+            )
 
 
 class TestExtractCredentialIds:

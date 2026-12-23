@@ -562,6 +562,69 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 msg = "Not authorized to use one or more credentials in this workflow"
                 raise AuthorizationDeniedError(msg)
 
+    @staticmethod
+    def _definition_with_parameter_overrides(
+        workflow_definition: dict[str, Any],
+        overrides: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Return a deep copy of the definition with per-node parameter overrides applied.
+
+        Used to evaluate credential references as they would exist for a single
+        retry run after ``input_parameter_overrides`` are merged into node
+        parameters. Does not mutate the retained workflow version.
+        """
+        if not any(overrides.values()):
+            return workflow_definition
+
+        effective = deepcopy(workflow_definition)
+        by_id = {node["id"]: node for node in effective.get("nodes", []) if isinstance(node, dict) and "id" in node}
+        for node_id, params in overrides.items():
+            if not params:
+                continue
+            node = by_id.get(node_id)
+            if node is None:
+                continue
+            existing = node.get("parameters")
+            if not isinstance(existing, dict):
+                continue
+            node["parameters"] = {**existing, **params}
+        return effective
+
+    async def validate_retry_credential_overrides(
+        self,
+        workflow_definition: dict[str, Any],
+        input_parameter_overrides: dict[str, dict[str, Any]],
+        project_id: UUID,
+    ) -> None:
+        """Apply the same credential scope and credential:use checks as workflow save.
+
+        Retry-from-failure may override node inputs for one run. Swapping a
+        credential reference must not bypass the checks that saving the same
+        reference into a definition would enforce.
+
+        Args:
+            workflow_definition: Retained workflow definition from the source run.
+            input_parameter_overrides: Per-node parameter overrides for this retry.
+            project_id: Project the workflow (and credentials) must belong to.
+
+        Raises:
+            SafeValueError: If an overridden credential is missing, cross-project,
+                or reserved for infrastructure.
+            AuthorizationDeniedError: If the caller lacks credential:use on a
+                newly referenced credential.
+
+        """
+        if not any(input_parameter_overrides.values()):
+            return
+
+        previous_credential_ids = self._extract_credential_ids(workflow_definition)
+        effective_definition = self._definition_with_parameter_overrides(workflow_definition, input_parameter_overrides)
+        await self._validate_credential_project_scope(
+            effective_definition,
+            project_id,
+            previous_credential_ids=previous_credential_ids,
+        )
+
     async def _validate_no_secret_url_conflicts(
         self,
         workflow_definition: dict[str, Any],
