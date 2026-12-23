@@ -716,6 +716,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             WorkflowNameConflictError: If workflow name already exists
 
         """
+        _reject_system_only_node_kinds(workflow_definition)
         recorder = get_metrics_recorder()
         component = ComponentLabel.WORKFLOW_ENGINE
         system_cof = await get_system_continue_on_failure()
@@ -751,7 +752,6 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             msg = f"Cannot create workflows in built-in project '{project.name}'"
             raise BuiltinProtectionError(msg)
 
-        _reject_system_only_node_kinds(workflow_definition)
         await check_node_kind_write_permission(
             self.session,
             self.opa_client,
