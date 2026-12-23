@@ -225,6 +225,75 @@ describe('AAPTypeaheadSelect', () => {
     })
   })
 
+  describe('Disabled state', () => {
+    it('renders the filter input as disabled when isDisabled is true', () => {
+      renderSelect({ isDisabled: true })
+      expect(getInput()).toBeDisabled()
+    })
+
+    it('forwards the describedBy attribute to the filter input', () => {
+      renderSelect({ describedBy: 'aap-org-helper-text' })
+
+      expect(getInput()).toHaveAttribute('aria-describedby', 'aap-org-helper-text')
+    })
+
+    it('renders an enabled filter input when isDisabled is not set', () => {
+      renderSelect()
+      expect(getInput()).toBeEnabled()
+    })
+
+    it('does not open the dropdown when clicked while disabled', async () => {
+      const user = userEvent.setup()
+      renderSelect({ isDisabled: true })
+
+      await user.click(getInput())
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: /Alpha/i })).not.toBeInTheDocument()
+    })
+
+    it('does not show the clear button while disabled', () => {
+      renderSelect({ selected: 'opt-1', isDisabled: true })
+      expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument()
+    })
+
+    it('keeps the selected value visible while disabled', () => {
+      renderSelect({ selected: 'opt-1', isDisabled: true })
+      expect(getInput()).toHaveValue('Alpha')
+    })
+
+    it('has no accessibility violations while disabled', async () => {
+      const { container } = renderSelect({ selected: 'opt-1', isDisabled: true })
+      expect(await axe(container)).toHaveNoViolations()
+    })
+
+    it('closes an open dropdown and clears the filter when it becomes disabled', async () => {
+      const user = userEvent.setup()
+      const onChange = vi.fn()
+      const onSearchChange = vi.fn()
+      const props = {
+        id: 'test-typeahead',
+        ariaLabel: 'Test typeahead',
+        options: [...defaultOptions],
+        selected: '',
+        onChange,
+        onSearchChange,
+      }
+      const { rerender } = render(<AAPTypeaheadSelect {...props} />)
+
+      await user.click(getInput())
+      await user.type(getInput(), 'Alpha')
+      expect(screen.getByRole('listbox')).toBeInTheDocument()
+
+      rerender(<AAPTypeaheadSelect {...props} isDisabled />)
+
+      await waitFor(() => {
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      })
+      expect(getInput()).toBeDisabled()
+    })
+  })
+
   describe('Debounced search', () => {
     it('calls onSearchChange after debounce when typing', async () => {
       const user = userEvent.setup()
