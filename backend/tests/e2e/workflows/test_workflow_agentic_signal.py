@@ -41,8 +41,8 @@ def _to_dict(output: object) -> dict[str, Any]:
 
 @pytest.mark.xfail(
     reason=(
-        "Test races the real agent orchestrator: when APP_OPENROUTER_API_KEY is set "
-        "and OpenRouter has credits, the agent completes the LLM call and signals "
+        "Test races the real agent orchestrator: when the OpenAI credential is configured, "
+        "the agent can complete the LLM call and signal "
         "the workflow before the test can send its own manual signal. The execution "
         "reaches a terminal state before wait_for_agentic_activity sees 'waiting'."
     ),

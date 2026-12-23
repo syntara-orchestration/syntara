@@ -477,10 +477,9 @@ def cleanup_workflows(syntara_api: SyntaraApiRegistry) -> Generator[list[UUID], 
 def llm_model() -> str:
     """Return the LLM model to use in agentic node configs.
 
-    Reads APP_OPENROUTER_MODEL from the environment; falls back to the
-    app's default so local runs work without any extra configuration.
+    Override the default gpt-4o-mini model with OPENAI_MODEL.
     """
-    return os.environ.get("APP_OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5")
+    return os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
 
 @pytest.fixture(scope="session")
@@ -489,12 +488,12 @@ def llm_credential_id(
 ) -> Generator[str, None, None]:
     """Create an LLM Provider credential for e2e tests and yield its UUID.
 
-    Reads APP_OPENROUTER_API_KEY from the environment; skips if not set.
+    Reads OPENAI_API_KEY from the environment; skips if not set.
     The credential is deleted on teardown.
     """
-    api_key = os.environ.get("APP_OPENROUTER_API_KEY")
+    api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        pytest.skip("APP_OPENROUTER_API_KEY not set — LLM credential required")
+        pytest.skip("OPENAI_API_KEY not set — LLM credential required")
 
     types_list = syntara_api.credentials.list_types().assert_and_get()
     llm_type_id: UUID | None = None
@@ -533,8 +532,7 @@ def llm_model_id(
 ) -> Generator[str, None, None]:
     """Create an LLM provider integration with a model and yield the LLMModel UUID.
 
-    Creates a CUSTOM LLM provider integration pointing at the OpenRouter API,
-    seeds it with the model from APP_OPENROUTER_MODEL, and yields the database
+    Creates an OpenAI integration with the selected test model and yields the database
     UUID of that LLMModel record.  The integration (and its models) are deleted
     on teardown.
     """
@@ -544,8 +542,8 @@ def llm_model_id(
             description="LLM provider for E2E tests",
             integration_type=IntegrationType.LLM_PROVIDER,
             configuration=LLMProviderConfiguration(
-                provider_hint=LLMProviderHint.CUSTOM,
-                base_url="https://openrouter.ai/api/v1",
+                provider_hint=LLMProviderHint.OPENAI,
+                base_url="https://api.openai.com/v1",
             ),
             management_credential_id=UUID(llm_credential_id),
             discovered_models=[
