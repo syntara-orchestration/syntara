@@ -133,7 +133,7 @@ async def eda_workflow(
         workflow_definition=workflow_definition,
         project_id=test_project_id,
     )
-    workflow, _version, _warning = await workflow_service.publish_workflow_version(workflow.id, version=1)
+    workflow, _version, _warning, _ = await workflow_service.publish_workflow_version(workflow.id, version=1)
 
     return workflow
 
@@ -181,7 +181,7 @@ async def eda_workflow_with_schema(
         workflow_definition=workflow_definition,
         project_id=test_project_id,
     )
-    workflow, _version, _warning = await workflow_service.publish_workflow_version(workflow.id, version=1)
+    workflow, _version, _warning, _ = await workflow_service.publish_workflow_version(workflow.id, version=1)
 
     return workflow
 
@@ -467,7 +467,7 @@ class TestCrossTypePathIsolation:
             },
             project_id=test_project_id,
         )
-        wf_a, _v_a, _warning = await workflow_service.publish_workflow_version(wf_a.id, version=1)
+        wf_a, _v_a, _warning, _ = await workflow_service.publish_workflow_version(wf_a.id, version=1)
 
         wf_b, _v_b, _ = await workflow_service.create_workflow(
             name="EDA Webhook Workflow",
@@ -493,7 +493,7 @@ class TestCrossTypePathIsolation:
             },
             project_id=test_project_id,
         )
-        wf_b, _v_b, _warning = await workflow_service.publish_workflow_version(wf_b.id, version=1)
+        wf_b, _v_b, _warning, _ = await workflow_service.publish_workflow_version(wf_b.id, version=1)
 
         return wf_a, wf_b
 

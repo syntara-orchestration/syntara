@@ -547,7 +547,7 @@ async def publish_workflow_version(
     service: Annotated[WorkflowService, Depends(get_workflow_service)],
 ) -> PublishWorkflowVersionResponse:
     """Publish a specific workflow version."""
-    workflow, published_version, warning = await service.publish_workflow_version(
+    workflow, published_version, warning, validation_result = await service.publish_workflow_version(
         workflow_id=workflow_id,
         version=version,
         name=request.name,
@@ -557,7 +557,13 @@ async def publish_workflow_version(
         else None,
         expected_version=request.expected_version,
     )
-    return await _build_workflow_with_version_response(workflow, published_version, service, warning=warning)
+    return await _build_workflow_with_version_response(
+        workflow,
+        published_version,
+        service,
+        warning=warning,
+        validation_result=validation_result,
+    )
 
 
 @router.post(

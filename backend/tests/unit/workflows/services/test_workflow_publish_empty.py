@@ -15,6 +15,7 @@ from syntara.workflows.exceptions import (
     TriggerValidationError,
     WorkflowPublishValidationError,
 )
+from syntara.workflows.models.validation_finding import ValidationSeverity
 from syntara.workflows.services import scheduled_trigger_service as scheduled_trigger_service_mod
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
 from syntara.workflows.services.workflow_service import WorkflowService, _pending_schedule_delete_tasks
@@ -115,7 +116,7 @@ class TestPublishEmptyWorkflow:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, _version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+            workflow, _version, _warning, _ = await mock_service.publish_workflow_version(workflow_id, version=1)
 
         assert workflow == mock_workflow
 
@@ -182,7 +183,7 @@ class TestPublishEmptyWorkflow:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, _version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+            workflow, _version, _warning, _ = await mock_service.publish_workflow_version(workflow_id, version=1)
 
         assert workflow == mock_workflow
 
@@ -220,7 +221,7 @@ class TestPublishEmptyWorkflow:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, version, _warning = await mock_service.publish_workflow_version(
+            workflow, version, _warning, _ = await mock_service.publish_workflow_version(
                 workflow_id, version=1, name="Release v1.0", change_description="First release"
             )
 
@@ -282,7 +283,7 @@ class TestPublishEmptyWorkflow:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, published, _warning = await mock_service.publish_workflow_version(
+            workflow, published, _warning, _ = await mock_service.publish_workflow_version(
                 workflow_id, version=1, workflow_definition=new_definition
             )
 
@@ -402,7 +403,7 @@ class TestUnpublishWorkflow:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            _, version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+            _, version, _warning, _ = await mock_service.publish_workflow_version(workflow_id, version=1)
 
         assert version.name == "Original Name"
         assert version.change_description == "Original Desc"
@@ -746,7 +747,7 @@ class TestPublishImplicitUnpublishEvent:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, _version, warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+            workflow, _version, warning, _ = await mock_service.publish_workflow_version(workflow_id, version=1)
 
         assert workflow == mock_workflow
         assert warning == (
@@ -1232,9 +1233,152 @@ class TestPublishLegacyAgenticCredentialGrace:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, _version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+            workflow, _version, warning, validation_result = await mock_service.publish_workflow_version(
+                workflow_id, version=1
+            )
 
         assert workflow == mock_workflow
+        assert validation_result is not None
+        assert validation_result.warning_count >= 1
+        assert any("credential" in finding.message.lower() for finding in validation_result.findings)
+        assert "credential" in warning.lower()
+
+    @pytest.mark.asyncio
+    async def test_stored_version_saved_after_cutoff_still_blocked(self, mock_service: WorkflowService) -> None:
+        workflow_id = uuid4()
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.is_builtin = False
+
+        mock_version = MagicMock()
+        mock_version.version = 1
+        mock_version.workflow_definition = {
+            "schema_version": "2.1.0",
+            "name": "legacy-agentic",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": "agentic", "parameters": {"prompt": "Do work"}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        from syntara.workflows.validators.workflow_definition import AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE
+
+        mock_version.created_at = AGENTIC_LLM_CREDENTIAL_REQUIRED_SINCE
+
+        with (
+            patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
+            pytest.raises(WorkflowPublishValidationError),
+        ):
+            await mock_service.publish_workflow_version(workflow_id, version=1)
+
+    @pytest.mark.asyncio
+    async def test_tool_heal_keeps_source_version_timestamp_for_legacy_grace(
+        self, mock_service: WorkflowService
+    ) -> None:
+        workflow_id = uuid4()
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.is_builtin = False
+        mock_workflow.published_version_id = None
+        mock_workflow.current_version = 1
+        mock_workflow.name = "heal-and-legacy"
+        mock_workflow.project_id = uuid4()
+
+        from datetime import UTC, datetime
+
+        stored_definition = {
+            "schema_version": "2.1.0",
+            "name": "heal-and-legacy",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": "agentic",
+                    "parameters": {"prompt": "Do work", "tool_selection_strategy": "SELECTED"},
+                }
+            ],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        mock_version = MagicMock()
+        mock_version.id = uuid4()
+        mock_version.version = 1
+        mock_version.workflow_definition = stored_definition
+        mock_version.created_at = datetime(2020, 1, 1, tzinfo=UTC)
+
+        healed_version = MagicMock()
+        healed_version.id = uuid4()
+        healed_version.version = 2
+        healed_version.created_at = datetime(2026, 12, 23, tzinfo=UTC)
+        healed_version.workflow_definition = {
+            **stored_definition,
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": "agentic",
+                    "parameters": {"prompt": "Do work", "tool_selection_strategy": "NONE"},
+                }
+            ],
+        }
+
+        async def _heal_version(*_args: object, **_kwargs: object) -> MagicMock:
+            return healed_version
+
+        with (
+            patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
+            patch.object(mock_service, "_create_and_flush_version", side_effect=_heal_version),
+            patch.object(mock_service, "_flush_with_duplicate_check", new_callable=AsyncMock),
+            patch.object(mock_service, "_sync_all_trigger_types", new_callable=AsyncMock),
+            patch.object(mock_service, "_sync_scheduled_triggers", new_callable=AsyncMock),
+            patch.object(mock_service.session, "commit", new_callable=AsyncMock),
+            patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
+            patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
+        ):
+            _workflow, _version, _warning, validation_result = await mock_service.publish_workflow_version(
+                workflow_id, version=1
+            )
+
+        assert validation_result is not None
+
+    @pytest.mark.asyncio
+    async def test_unrelated_publish_warnings_still_block_stored_republish(self, mock_service: WorkflowService) -> None:
+        workflow_id = uuid4()
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.is_builtin = False
+
+        mock_version = MagicMock()
+        mock_version.version = 1
+        mock_version.workflow_definition = {
+            "schema_version": "2.1.0",
+            "name": "approval-warning",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": "approval",
+                    "parameters": {"fallback_decision": "approve"},
+                    "settings": {"continue_on_failure": False},
+                }
+            ],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+        from datetime import UTC, datetime
+
+        mock_version.created_at = datetime(2020, 1, 1, tzinfo=UTC)
+
+        with (
+            patch.object(mock_service, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(mock_service, "_get_version_or_none", return_value=mock_version),
+            pytest.raises(WorkflowPublishValidationError) as exc_info,
+        ):
+            await mock_service.publish_workflow_version(workflow_id, version=1)
+
+        assert any(
+            finding.severity == ValidationSeverity.warning and "fallback" in finding.message.lower()
+            for finding in exc_info.value.validation_result.findings
+        )
 
     @pytest.mark.asyncio
     async def test_save_and_publish_without_agentic_credential_still_blocked(
@@ -1429,7 +1573,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
             patch("syntara.workflows.services.workflow_service.WebhookTriggerService"),
         ):
-            workflow, _version, _warning = await mock_service.publish_workflow_version(workflow_id, version=1)
+            workflow, _version, _warning, _ = await mock_service.publish_workflow_version(workflow_id, version=1)
 
         assert workflow.published_version_id == mock_version.id
 

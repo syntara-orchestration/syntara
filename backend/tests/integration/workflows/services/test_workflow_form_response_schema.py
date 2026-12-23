@@ -335,7 +335,7 @@ class TestWorkflowFormResponseSchemaPersistence:
             patch.object(WorkflowService, "_sync_all_trigger_types", AsyncMock()),
             patch.object(WorkflowService, "_sync_scheduled_triggers", AsyncMock()),
         ):
-            result_workflow, published_version, _warning = await service.publish_workflow_version(
+            result_workflow, published_version, _warning, _ = await service.publish_workflow_version(
                 workflow_id=workflow.id,
                 version=initial_version.version,
                 workflow_definition=inline_definition,

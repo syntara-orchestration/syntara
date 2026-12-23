@@ -1461,7 +1461,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         change_description: str | None = None,
         workflow_definition: dict[str, Any] | None = None,
         expected_version: int | None = None,
-    ) -> tuple[Workflow, WorkflowVersion, str]:
+    ) -> tuple[Workflow, WorkflowVersion, str, ValidationResult | None]:
         """Publish a workflow version via pointer update (no copy).
 
         Creates a ``WorkflowPublishEvent`` and points
@@ -1470,9 +1470,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         a new version is created first via ``_create_version_record``,
         then published.
 
-        Returns a tuple of (workflow, version, warning). Warning is
-        populated when the DB commit succeeds but a non-critical post-commit
-        operation fails gracefully (e.g. scheduled trigger sync).
+        Returns a tuple of (workflow, version, warning, validation_result).
+        Warning is populated when the DB commit succeeds but a non-critical
+        post-commit operation fails gracefully (e.g. scheduled trigger sync).
+        validation_result carries legacy publish guidance (e.g. missing Task
+        Agent credentials on stored versions) without treating it as a failure.
         """
         workflow = await self._get_workflow_for_update(workflow_id)
 
@@ -1484,6 +1486,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         target_version = await self._get_version_or_none(workflow_id, version)
         if not target_version:
             raise WorkflowVersionNotFoundError(workflow_id, version)
+
+        source_version_created_at = target_version.created_at
 
         previous_definition: dict[str, Any] | None = target_version.workflow_definition
         if workflow_definition is not None:
@@ -1523,7 +1527,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             result = downgrade_legacy_agentic_credential_errors_for_stored_publish(
                 result,
                 definition,
-                version_created_at=target_version.created_at,
+                version_created_at=source_version_created_at,
             )
         if republishing_stored_version:
             if result.error_count > 0:
@@ -1638,6 +1642,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             stale_msg = "; ".join(f.message for f in stale_tool_findings)
             warning = "; ".join(filter(None, [warning, stale_msg]))
 
+        publish_validation_result: ValidationResult | None = None
+        if republishing_stored_version:
+            legacy_findings = [
+                finding for finding in result.findings if is_legacy_agentic_credential_publish_warning(finding)
+            ]
+            if legacy_findings:
+                publish_validation_result = ValidationResult.from_findings(legacy_findings)
+                legacy_warning = "; ".join(finding.message for finding in legacy_findings)
+                warning = "; ".join(filter(None, [warning, legacy_warning]))
+
         AuditEventDispatcher.dispatch(
             WorkflowVersionPublishedEvent(
                 workflow_id=workflow.id,
@@ -1649,7 +1663,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
         )
 
-        return workflow, target_version, warning
+        return workflow, target_version, warning, publish_validation_result
 
     async def unpublish_workflow(self, workflow_id: UUID) -> Workflow:
         """Unpublish the currently published version."""

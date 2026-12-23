@@ -216,7 +216,7 @@ class TestWorkflowEndpoints:
         mock_workflow = MagicMock()
         mock_version = MagicMock()
         mock_version.id = uuid4()
-        mock_service.publish_workflow_version.return_value = (mock_workflow, mock_version, "")
+        mock_service.publish_workflow_version.return_value = (mock_workflow, mock_version, "", None)
         mock_response = MagicMock()
         workflow_id = uuid4()
         request = PublishVersionRequest()
@@ -241,7 +241,9 @@ class TestWorkflowEndpoints:
             workflow_definition=None,
             expected_version=None,
         )
-        mock_build.assert_awaited_once_with(mock_workflow, mock_version, mock_service, warning="")
+        mock_build.assert_awaited_once_with(
+            mock_workflow, mock_version, mock_service, warning="", validation_result=None
+        )
         assert result is mock_response
 
     @pytest.mark.asyncio

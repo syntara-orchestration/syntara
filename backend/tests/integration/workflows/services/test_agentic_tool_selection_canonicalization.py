@@ -208,7 +208,7 @@ class TestPublishAtomicSaveHealsEmptySelectedStrategy:
         mock_wh_svc = MagicMock()
         mock_wh_svc.return_value.sync_webhook_triggers = AsyncMock()
         with patch("syntara.workflows.services.workflow_service.WebhookTriggerService", mock_wh_svc):
-            result_workflow, result_version, _warning = await service.publish_workflow_version(
+            result_workflow, result_version, _warning, _ = await service.publish_workflow_version(
                 workflow_id=workflow.id,
                 version=1,
                 workflow_definition=broken_definition,
@@ -247,7 +247,7 @@ class TestPlainPublishHealsStoredBrokenDefinition:
         mock_wh_svc = MagicMock()
         mock_wh_svc.return_value.sync_webhook_triggers = AsyncMock()
         with patch("syntara.workflows.services.workflow_service.WebhookTriggerService", mock_wh_svc):
-            result_workflow, result_version, _warning = await service.publish_workflow_version(
+            result_workflow, result_version, _warning, _ = await service.publish_workflow_version(
                 workflow_id=workflow.id,
                 version=1,
             )
