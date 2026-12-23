@@ -7,7 +7,6 @@ from syntara.agent_orchestrator.token_manager.models import TokenUsageRecord, Us
 from syntara.approvals.models.approval_request import ApprovalRequest
 from syntara.audit.outbox.models import AuditOutboxRecord, AuditTableMetadata
 from syntara.auth.models.global_revocation_timestamp import GlobalRevocationTimestamp
-from syntara.auth.models.oidc_flow_state import OIDCFlowState
 from syntara.auth.session.models import RefreshSession
 from syntara.authz.models import (
     Policy,
@@ -53,7 +52,6 @@ from syntara.workflows.models.execution import Execution
 ALL_MODELS = [
     Principal,
     GlobalRevocationTimestamp,
-    OIDCFlowState,
     Installation,
     Invocation,
     User,

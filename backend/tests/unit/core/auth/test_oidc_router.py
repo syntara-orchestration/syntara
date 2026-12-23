@@ -240,16 +240,6 @@ def _mock_audit_emission() -> Generator[None, None, None]:
         yield
 
 
-@pytest.fixture(autouse=True)
-def _mock_oidc_flow_state_store() -> Generator[None, None, None]:
-    """Keep router unit tests independent of PostgreSQL flow-state storage."""
-    with (
-        patch("syntara.auth.router.register_oidc_flow_state", AsyncMock()),
-        patch("syntara.auth.router.consume_oidc_flow_state", AsyncMock(return_value=True)),
-    ):
-        yield
-
-
 # =============================================================================
 # List Auth Providers
 # =============================================================================
@@ -504,7 +494,6 @@ class TestOidcCallback:
         with (
             patch("syntara.auth.router.OIDCService", return_value=mock_svc),
             patch("syntara.auth.router.get_settings", return_value=settings),
-            patch("syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock) as consume_state,
             patch("syntara.auth.router._exchange_and_validate_tokens", new_callable=AsyncMock) as exchange,
         ):
             response = await oidc_callback(
@@ -516,8 +505,8 @@ class TestOidcCallback:
 
         assert response.status_code == 302
         assert "auth_error=auth_failed" in response.headers["location"]
-        assert response.headers.get("set-cookie") is None
-        consume_state.assert_not_awaited()
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
         exchange.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -540,7 +529,6 @@ class TestOidcCallback:
         with (
             patch("syntara.auth.router.OIDCService", return_value=mock_svc),
             patch("syntara.auth.router.get_settings", return_value=settings),
-            patch("syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock) as consume_state,
         ):
             response = await oidc_callback(
                 state="link-callback-state",
@@ -551,42 +539,8 @@ class TestOidcCallback:
 
         assert response.status_code == 302
         assert response.headers["location"] == f"{redirect_to}?link_error=auth_failed"
-        consume_state.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_expired_link_flow_preserves_safe_error_redirect(self) -> None:
-        """An expired link marker returns to the originating page with its inline error."""
-        frontend_origin = "https://app.example.com"
-        redirect_to = f"{frontend_origin}/settings/identities"
-        mock_svc = _make_oidc_service_mock(
-            state_data={
-                "provider_id": str(uuid4()),
-                "nonce": "nonce-xyz",
-                "code_verifier": "verifier-123",
-                "flow_type": "link",
-                "redirect_to": redirect_to,
-                "origin": frontend_origin,
-            }
-        )
-        settings = MagicMock(jwt_issuer="https://api.example.com", cors_allow_origins=[frontend_origin])
-
-        with (
-            patch("syntara.auth.router.OIDCService", return_value=mock_svc),
-            patch("syntara.auth.router.get_settings", return_value=settings),
-            patch(
-                "syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock, return_value=False
-            ) as consume_state,
-        ):
-            response = await oidc_callback(
-                state="expired-link-callback-state",
-                request=_make_request(),
-                db=AsyncMock(),
-                code="authorization-code",
-            )
-
-        assert response.status_code == 302
-        assert response.headers["location"] == f"{redirect_to}?link_error=auth_failed"
-        consume_state.assert_awaited_once()
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     @pytest.mark.asyncio
     async def test_non_ascii_flow_cookie_is_rejected_as_binding_mismatch(self) -> None:
@@ -605,7 +559,6 @@ class TestOidcCallback:
         with (
             patch("syntara.auth.router.OIDCService", return_value=mock_svc),
             patch("syntara.auth.router.get_settings", return_value=settings),
-            patch("syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock) as consume_state,
         ):
             response = await oidc_callback(
                 state="malformed-cookie-state",
@@ -616,37 +569,8 @@ class TestOidcCallback:
 
         assert response.status_code == 302
         assert response.headers["location"].startswith(f"{frontend_origin}?auth_error=auth_failed")
-        consume_state.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_rejects_replayed_state_before_exchanging_code(self) -> None:
-        """A callback state already consumed by another request cannot establish a session."""
-        mock_svc = _make_oidc_service_mock(
-            state_data={
-                "provider_id": str(uuid4()),
-                "nonce": "nonce-xyz",
-                "code_verifier": "verifier-123",
-            }
-        )
-        settings = MagicMock(jwt_issuer="http://localhost:3000", cors_allow_origins=["http://localhost:3000"])
-
-        with (
-            patch("syntara.auth.router.OIDCService", return_value=mock_svc),
-            patch("syntara.auth.router.get_settings", return_value=settings),
-            patch("syntara.auth.router.consume_oidc_flow_state", new_callable=AsyncMock, return_value=False),
-            patch("syntara.auth.router._exchange_and_validate_tokens", new_callable=AsyncMock) as exchange,
-        ):
-            response = await oidc_callback(
-                state="replayed-state",
-                request=_make_request(),
-                db=AsyncMock(),
-                code="fresh-authorization-code",
-            )
-
-        assert response.status_code == 302
-        assert "auth_error=auth_failed" in response.headers["location"]
-        assert response.headers.get("set-cookie") is None
-        exchange.assert_not_awaited()
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     @pytest.mark.asyncio
     async def test_handles_error_parameter_from_idp(self) -> None:
@@ -681,6 +605,8 @@ class TestOidcCallback:
 
         assert response.status_code == 302
         assert "auth_error=auth_failed" in response.headers["location"]
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     @pytest.mark.asyncio
     async def test_handles_missing_code_parameter(self) -> None:
@@ -714,6 +640,8 @@ class TestOidcCallback:
 
         assert response.status_code == 302
         assert "auth_error=" in response.headers["location"]
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     @pytest.mark.asyncio
     async def test_handles_invalid_expired_state(self) -> None:
@@ -2714,6 +2642,7 @@ class TestOidcCallbackLinkFlow:
     async def test_link_flow_error_redirects_with_link_error(self) -> None:
         """Should redirect to redirect_to with link_error param on link flow failure."""
         request = _make_request()
+        request.state.oidc_flow_id = _TEST_OIDC_FLOW_ID
         db = AsyncMock()
 
         error = OIDCCallbackError(
@@ -2742,18 +2671,22 @@ class TestOidcCallbackLinkFlow:
         location = response.headers["location"]
         assert "link_error=" in location
         assert "settings/identities" in location
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     @pytest.mark.asyncio
     async def test_unexpected_exception_returns_generic_error(self) -> None:
         """Should catch unexpected exceptions and redirect with generic auth_error."""
         request = _make_request()
+        request.state.oidc_flow_id = _TEST_OIDC_FLOW_ID
         db = AsyncMock()
         mock_settings = MagicMock()
         mock_settings.jwt_issuer = "http://localhost:3000"
         mock_settings.cors_allow_origins = ["http://localhost:3000"]
+        unexpected_error = RuntimeError("unexpected")
 
         with (
-            patch("syntara.auth.router._process_oidc_callback", AsyncMock(side_effect=RuntimeError("unexpected"))),
+            patch("syntara.auth.router._process_oidc_callback", AsyncMock(side_effect=unexpected_error)),
             patch("syntara.auth.router.get_settings", return_value=mock_settings),
         ):
             response = await oidc_callback(
@@ -2765,6 +2698,8 @@ class TestOidcCallbackLinkFlow:
 
         assert response.status_code == 302
         assert "auth_error=" in response.headers["location"]
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
 
 class TestResolveOidcUserRetryExhausted:

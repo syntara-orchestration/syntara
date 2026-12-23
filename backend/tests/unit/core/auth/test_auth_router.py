@@ -63,16 +63,6 @@ def _mock_audit_emission() -> Generator[None, None, None]:
         yield
 
 
-@pytest.fixture(autouse=True)
-def _mock_oidc_flow_state_store() -> Generator[None, None, None]:
-    """Keep router unit tests independent of PostgreSQL flow-state storage."""
-    with (
-        patch("syntara.auth.router.register_oidc_flow_state", AsyncMock()),
-        patch("syntara.auth.router.consume_oidc_flow_state", AsyncMock(return_value=True)),
-    ):
-        yield
-
-
 def _make_request(*, cookie_value: str | None = None) -> MagicMock:
     """Build a mock Request with optional refresh-token cookie."""
     request = MagicMock()

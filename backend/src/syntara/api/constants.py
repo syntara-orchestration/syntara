@@ -19,7 +19,6 @@ API_DOCS_V1_OPENAPI_PATH = API_DOCS_V1_PATH_PREFIX + "/openapi.json"
 # Full path to the OIDC callback endpoint, used by the auth router and
 # referenced by the AAP setup service when registering redirect URIs.
 OIDC_CALLBACK_PATH = f"{API_V1_PATH_PREFIX}/auth/oidc/callback"
-OIDC_AUTHORIZE_PATH = f"{API_V1_PATH_PREFIX}/auth/oidc/authorize"
 
 # Paths excluded from middleware instrumentation (analytics, metrics).
 # Health checks, discovery endpoints, and documentation endpoints are

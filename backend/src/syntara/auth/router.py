@@ -84,7 +84,6 @@ from syntara.auth.services.oidc_service import (
     OIDCService,
     _is_ssl_verification_error,
 )
-from syntara.auth.services.oidc_state_store import consume_oidc_flow_state, register_oidc_flow_state
 from syntara.auth.services.token_service import TokenPayload, get_database_time
 from syntara.auth.session import SessionInfo, create_session_store
 from syntara.authz.audit.group_membership import GroupMembershipEvent
@@ -1173,7 +1172,7 @@ async def _build_oidc_authorize_redirect(
     origin = _extract_referer_origin(request)
     safe_redirect = _safe_redirect_url(redirect_to, origin=origin) if redirect_to else None
 
-    # Encrypt OIDC flow state; a shared DB marker enforces one-time callbacks.
+    # Encrypt OIDC flow state, including the binding for the initiating browser.
     state = oidc_service.store_oidc_state(
         provider_id=provider.id,
         nonce=nonce,
@@ -1206,7 +1205,6 @@ async def _build_oidc_authorize_redirect(
 
     logger.info("Redirecting to OIDC provider", provider_id=str(provider_id), provider_name=provider.name)
 
-    await register_oidc_flow_state(db, flow_id)
     response = RedirectResponse(url=auth_url, status_code=302)
     set_oidc_flow_cookie(response, flow_id, browser_binding, OIDC_STATE_TTL_SECONDS)
     return response
@@ -1724,7 +1722,8 @@ async def oidc_callback(
         AuditEventDispatcher.dispatch(
             OIDCFlowEvent(provider_id=None, stage=OIDCStage.CALLBACK, error_type=type(e).__name__)
         )
-        return _build_callback_error_redirect(e)
+        response = _build_callback_error_redirect(e)
+        return _clear_oidc_flow_cookie_for_request(response, request)
     except SessionStoreUnavailableError:
         raise
     except Exception:
@@ -1735,7 +1734,8 @@ async def oidc_callback(
             error=error,
         )
         base_url = _get_frontend_base_url(None)
-        return RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
+        response = RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
+        return _clear_oidc_flow_cookie_for_request(response, request)
 
     flow_type = state_data.get("flow_type")
 
@@ -1756,7 +1756,9 @@ async def oidc_callback(
     # Login flow: user and identity are guaranteed non-None here
     if user is None or identity is None:  # pragma: no cover - defensive guard for type narrowing
         base_url = _get_frontend_base_url(None)
-        return RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
+        response = RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
+        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+        return response
 
     response = await _build_login_session_redirect(
         user, provider, identity, state_data, request, db, id_token_raw, is_first_login=is_first_login
@@ -1791,6 +1793,14 @@ def _build_callback_error_redirect(e: "OIDCCallbackError") -> RedirectResponse:
         return RedirectResponse(url=f"{safe_redirect}?link_error={quote(e.error_code)}", status_code=302)
     base_url = _get_frontend_base_url(e.origin)
     return RedirectResponse(url=f"{base_url}?auth_error={quote(e.error_code)}", status_code=302)
+
+
+def _clear_oidc_flow_cookie_for_request(response: RedirectResponse, request: Request) -> RedirectResponse:
+    """Clear the callback flow cookie when decoded state identified its flow."""
+    flow_id = getattr(request.state, "oidc_flow_id", None)
+    if isinstance(flow_id, UUID):
+        clear_oidc_flow_cookie(response, flow_id)
+    return response
 
 
 async def _build_link_redirect(
@@ -2037,7 +2047,7 @@ async def _process_oidc_callback(
         raise OIDCCallbackError(_OIDC_ERR_STATE_EXPIRED, error_code=OIDCErrorCode.STATE_EXPIRED)
 
     origin = _revalidate_origin(state_data.get("origin"))
-    await _validate_oidc_flow_callback(request, state_data, db, origin)
+    await _validate_oidc_flow_callback(request, state_data, origin)
 
     if error:
         logger.warning("OIDC provider returned error", error=error, description=error_description)
@@ -2103,15 +2113,26 @@ async def _process_oidc_callback(
 async def _validate_oidc_flow_callback(
     request: Request,
     state_data: dict[str, str],
-    db: AsyncSession,
     origin: str | None,
 ) -> None:
-    """Verify the callback comes from the browser that started this one-time flow."""
+    """Verify the callback comes from the browser that started this flow."""
     redirect_to = state_data.get("redirect_to") if state_data.get("flow_type") == "link" else None
     try:
         flow_id = UUID(state_data["flow_id"])
-        browser_binding = state_data["browser_binding"]
     except (KeyError, ValueError) as e:
+        logger.warning("OIDC callback state is missing browser binding data")
+        raise OIDCCallbackError(
+            _OIDC_ERR_AUTH_FAILED,
+            error_code=OIDCErrorCode.AUTH_FAILED,
+            origin=origin,
+            redirect_to=redirect_to,
+        ) from e
+
+    request.state.oidc_flow_id = flow_id
+
+    try:
+        browser_binding = state_data["browser_binding"]
+    except KeyError as e:
         logger.warning("OIDC callback state is missing browser binding data")
         raise OIDCCallbackError(
             _OIDC_ERR_AUTH_FAILED,
@@ -2125,15 +2146,6 @@ async def _validate_oidc_flow_callback(
         flow_cookie.encode("utf-8", "surrogatepass"), browser_binding.encode("utf-8", "surrogatepass")
     ):
         logger.warning("OIDC callback browser binding mismatch")
-        raise OIDCCallbackError(
-            _OIDC_ERR_AUTH_FAILED,
-            error_code=OIDCErrorCode.AUTH_FAILED,
-            origin=origin,
-            redirect_to=redirect_to,
-        )
-
-    if not await consume_oidc_flow_state(db, flow_id):
-        logger.warning("OIDC callback state was already consumed or expired")
         raise OIDCCallbackError(
             _OIDC_ERR_AUTH_FAILED,
             error_code=OIDCErrorCode.AUTH_FAILED,
