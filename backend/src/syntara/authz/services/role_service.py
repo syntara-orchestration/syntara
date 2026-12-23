@@ -418,7 +418,7 @@ class RoleService(BaseService):
             await self._check_name_conflict(name, role.project_id)
             old_name = role.name
             role.name = name
-            await self._propagate_role_rename(old_name, name)
+            await self._propagate_role_rename(old_name, name, role.project_id)
         if description is not None:
             role.description = description
         if policies is not None:
@@ -453,7 +453,7 @@ class RoleService(BaseService):
             msg = "Cannot delete builtin role"
             raise BuiltinProtectionError(msg)
 
-        results = await self.session.exec(select(RoleAssignment).where(RoleAssignment.role_name == role.name))
+        results = await self.session.exec(self._assignments_in_role_scope(role.name, role.project_id))
         assignments = results.all()
         affected_count = len(assignments)
         for row in assignments:
@@ -473,9 +473,22 @@ class RoleService(BaseService):
             ),
         )
 
-    async def _propagate_role_rename(self, old_name: str, new_name: str) -> None:
-        """Update all assignments that reference the old role name."""
-        results = await self.session.exec(select(RoleAssignment).where(RoleAssignment.role_name == old_name))
+    def _assignments_in_role_scope(self, role_name: str, project_id: UUID | None) -> SelectOfScalar[RoleAssignment]:
+        """Select the assignments that reference ``role_name`` within one scope.
+
+        A role name is only unique within its scope, so a role's assignments are
+        the ones whose project matches the role's project (global role = global
+        assignments).  Same-named assignments in other projects, or in the
+        global scope, reference their own role and must stay untouched.
+        """
+        scope = (
+            RoleAssignment.project_id == project_id if project_id is not None else RoleAssignment.project_id.is_(None)  # type: ignore[union-attr]
+        )
+        return select(RoleAssignment).where(RoleAssignment.role_name == role_name, scope)
+
+    async def _propagate_role_rename(self, old_name: str, new_name: str, project_id: UUID | None) -> None:
+        """Update the assignments in the role's scope that reference the old role name."""
+        results = await self.session.exec(self._assignments_in_role_scope(old_name, project_id))
         for row in results.all():
             row.role_name = new_name
             self.session.add(row)

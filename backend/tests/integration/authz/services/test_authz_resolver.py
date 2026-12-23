@@ -442,6 +442,77 @@ async def test_resolve_effective_policies_cross_project_isolation(seeded_db: Asy
     assert len(proj_a_policies) == 0
 
 
+@pytest.mark.asyncio
+async def test_resolve_effective_policies_same_named_global_role_isolated(
+    seeded_db: AsyncSession,
+    test_user: User,
+) -> None:
+    """A project assignment never picks up a same-named global role's policies."""
+    project = Project(name="global-isolation-proj", labels={})
+    seeded_db.add(project)
+    await seeded_db.flush()
+
+    project_policy = Policy(
+        name="scope-role-policy",
+        statements=[{"name": "scope-role-policy", "effect": "allow", "actions": ["scope-action"], "scope": "any"}],
+        is_builtin=False,
+        labels={},
+        project_id=project.id,
+    )
+    global_policy = Policy(
+        name="global-role-policy",
+        statements=[{"name": "global-role-policy", "effect": "allow", "actions": ["global-action"], "scope": "any"}],
+        is_builtin=False,
+        labels={},
+    )
+    seeded_db.add(project_policy)
+    seeded_db.add(global_policy)
+    await seeded_db.flush()
+
+    project_role = Role(
+        name="shared-scope-role",
+        is_builtin=False,
+        policy_names=["scope-role-policy"],
+        labels={},
+        project_id=project.id,
+    )
+    global_role = Role(
+        name="shared-scope-role",
+        is_builtin=False,
+        policy_names=["global-role-policy"],
+        labels={},
+    )
+    seeded_db.add(project_role)
+    seeded_db.add(global_role)
+    await seeded_db.flush()
+
+    assignment = RoleAssignment(
+        principal_id=test_user.id,
+        role_name="shared-scope-role",
+        project_id=project.id,
+    )
+    seeded_db.add(assignment)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, test_user.id)
+    proj_policies = [p for p in policies if p.get("scope") == "project" and p.get("project") == "global-isolation-proj"]
+    actions = {tuple(p["actions"]) for p in proj_policies}
+    assert ("scope-action",) in actions
+    assert ("global-action",) not in actions
+
+    # A global assignment of the same name still resolves the global role.
+    global_assignment = RoleAssignment(
+        principal_id=test_user.id,
+        role_name="shared-scope-role",
+        project_id=None,
+    )
+    seeded_db.add(global_assignment)
+    await seeded_db.commit()
+
+    policies = await resolve_effective_policies(seeded_db, test_user.id)
+    assert any(p.get("actions") == ["global-action"] for p in policies)
+
+
 # ============================================================================
 # resolve_user_groups
 # ============================================================================

@@ -130,6 +130,12 @@ async def _resolve_custom_roles(
 
     Reads ``policy_names`` from each Role, then resolves each name
     against builtins first, falling back to the policies table.
+
+    A role name is only unique within its scope: when a project role and a
+    global role share a name, the role matching the resolution scope wins,
+    so a project assignment never picks up the policies of a same-named
+    global role. A name with no role in the resolution scope still falls
+    back to the global role.
     """
     roles_result = await db.exec(
         select(Role).where(
@@ -140,6 +146,12 @@ async def _resolve_custom_roles(
     roles = list(roles_result.all())
     if not roles:
         return
+
+    resolved: dict[str, Role] = {}
+    for role in roles:
+        if role.name not in resolved or role.project_id == project_id:
+            resolved[role.name] = role
+    roles = list(resolved.values())
 
     all_policy_names: set[str] = set()
     for role in roles:
