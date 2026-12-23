@@ -624,22 +624,28 @@ Key concepts:
 - The `user_identities` table links federated identities to users. Each row represents one OIDC identity.
 - **Local users (password-based) have no `user_identities` rows.** The table is exclusively for federated identities.
 - **Local and federated users are mutually exclusive.** A user is either local (`auth_type = 'local'`, password-based) or federated (`auth_type = 'federated'`, identity-provider-based), never both. Setting a password on a federated user or linking an identity to a local user returns 409 Conflict. A database CHECK constraint enforces this invariant.
-- A federated user can have **multiple federated identities** from different providers.
+- Existing federated users may have multiple linked identities from earlier releases. The intended account model is one Automation Orchestrator account per identity-provider identity.
 - Existing OIDC users get their `user_identities` row created automatically on next login.
 
-### Identity Management
+### Identity linking and transfer deprecation
 
-Admins can manage federated identities via the API:
+Adding an additional provider identity to an account and moving an identity between accounts are deprecated and unsupported. The API returns an `X-API-Deprecation-Notice` header and a `Link` header to the [identity provider links guide](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links).
+
+This is a notice-only deprecation for this release. Existing linked identities continue to authenticate and remain visible. Users and administrators can still disconnect an existing identity. No automatic migration or forced unlinking occurs, and the API operations are not removed in this release. Full removal is deferred to a future API lifecycle. Email matches do not link accounts automatically; a collision continues to require signing in with the identity provider originally associated with the account.
+
+Administrators can list and detach federated identities through the API. A deprecated attach operation remains available for compatibility:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/auth/users/{user_id}/identities` | List federated identities for a user |
-| `POST` | `/auth/users/{user_id}/identities` | Attach an identity from another user (`{ identity_id }`) |
-| `DELETE` | `/auth/users/{user_id}/identities/{identity_id}` | Detach (hard-delete) an identity |
+| `GET` | `/api/v1/users/{user_id}/identities` | List federated identities for a user |
+| `POST` | `/api/v1/users/{user_id}/identities` | Deprecated: moves an identity from another user (`{ identity_id }`) |
+| `DELETE` | `/api/v1/users/{user_id}/identities/{identity_id}` | Detach (hard-delete) an identity |
 
-When attaching an identity from User B to User A, User B's record is preserved even if they have no remaining identities or password. This supports audit trails — an admin can later re-attach an identity or set a password for User B.
+Self-service OIDC linking through `GET /api/v1/auth/oidc/authorize?flow=link` is also deprecated. The endpoint remains available for compatibility, but the Automation Orchestrator UI no longer offers a connect or transfer workflow.
 
-Identity management is also available in the UI under each user's "Identities" tab, which supports filtering, sorting, attaching identities from other users, and detaching identities with confirmation.
+Existing identities remain visible in the user's **Identities** tab. Users can open **My Profile > Identities**; administrators can open **Access Management > Users > [user] > Identities**. In the identity row's actions menu, select **Disconnect identity** and confirm. Disconnecting removes that provider association, so make sure another supported sign-in method remains available.
+
+The built-in administrator account remains a local account for emergency recovery. If local administrator access is lost, an OpenShift administrator must access an Automation Orchestrator API pod and use the `automation-orchestrator-admin reset-password` command. See [Password Reset](#password-reset) and [Built-in account protections](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-built_in_account_protections).
 
 ### OIDC Login Flow
 
@@ -1084,40 +1090,32 @@ A `CHECK` constraint on the `users` table enforces this invariant:
 OR (auth_type = 'federated' AND password_hash IS NULL)
 ```
 
-**Local-to-federated conversion:** Non-builtin local users can link an identity provider. When they do, the user is permanently converted to federated: `auth_type` is set to `'federated'`, `password_hash` is cleared, all sessions are revoked, and the user's `token_version` is incremented to immediately invalidate any outstanding access tokens. This is a one-way conversion — federated users cannot set a password. Built-in users (e.g., the seeded admin) cannot link identity providers.
+**Local-to-federated conversion:** When a non-builtin local user linked an identity provider through the self-service linking flow, the user was permanently converted to federated: `auth_type` was set to `'federated'`, `password_hash` was cleared, all sessions were revoked, and the user's `token_version` was incremented to immediately invalidate any outstanding access tokens. This one-way conversion remains possible through the deprecated API for compatibility, but the UI no longer offers identity linking. Federated users cannot set a password. Built-in users (e.g., the seeded admin) cannot link identity providers.
 
 **Enforcement points:**
 
 | Action | Guard | Error Code |
 |--------|-------|------------|
 | Set password on federated user (`PATCH /users/{id}`) | `PasswordOnFederatedUserError` | `PASSWORD_ON_FEDERATED_USER` (409) |
-| Attach identity to built-in user (`POST /users/{id}/identities`) | `IdentityOnBuiltinUserError` | `IDENTITY_ON_BUILTIN_USER` (409) |
+| Attach identity to built-in user (`POST /api/v1/users/{id}/identities`) | `IdentityOnBuiltinUserError` | `IDENTITY_ON_BUILTIN_USER` (409) |
 | Self-service OIDC link for built-in user | `OIDCError` | Redirects with `link_error` param |
 
 OIDC auto-created users are always created with `auth_type = 'federated'`. Users created via `POST /users` (with a password) are always `auth_type = 'local'`.
 
-### Self-Service Identity Linking
+### Self-Service OIDC Linking (Deprecated)
 
-Users can link OIDC identities to their account from the **User Detail > Identities** tab. Local users see a conversion warning before linking — the action permanently removes their password and converts them to a federated account. Built-in users cannot link identity providers.
+Self-service OIDC linking is deprecated and remains available through the API for compatibility. Identity linking no longer has a corresponding Connect workflow in the Automation Orchestrator UI. Requests to the linking flow receive the identity-linking deprecation headers described above.
 
-```
-User clicks "Connect" on an unlinked provider
-  -> Browser navigates to: GET /api/v1/auth/oidc/authorize?provider_id=X&flow=link&redirect_to=...
-  -> Backend verifies the user's session via ao_refresh_token cookie
-  -> Backend encodes flow_type="link" and user_id in encrypted state parameter
-  -> OIDC flow proceeds normally (redirect to provider, callback)
-  -> On callback, backend creates a UserIdentity for the authenticated user
-  -> No new session is created (user is already logged in)
-  -> Backend redirects back to the identities page
-```
+API clients can initiate the flow with `GET /api/v1/auth/oidc/authorize?provider_id={provider_id}&flow=link&redirect_to={redirect_to}`. The backend verifies the user's session via the `ao_refresh_token` cookie, encodes `flow_type="link"` and the user ID in the encrypted state parameter, and proceeds through the OIDC callback. On success, it creates a `UserIdentity` for the authenticated user without creating a new session. Built-in users cannot link identity providers.
 
-If the identity `(issuer, sub)` is already linked to another account, the flow returns a `link_error` and the UI displays a notification.
+If the identity `(issuer, sub)` is already linked to another account, the flow returns a `link_error` to the supplied redirect target.
 
 ### Identity Lifecycle
 
 - **last_used_at** — updated on each OIDC login and on initial link, tracked per identity
 - **Disconnect** — users can disconnect their own identities (unless it's their only sign-in method and they have no password). All sessions are revoked and `token_version` is incremented
-- **Attach/Detach** — admins can manually move identities between users via the Attach Identity modal. On attach, sessions are revoked and `token_version` is incremented for both source and target users. On detach, sessions are revoked and `token_version` is incremented for the affected user
+- **Attach (deprecated)** — administrators can move an identity between users through `POST /api/v1/users/{user_id}/identities`. The API remains available for compatibility and returns the identity-linking deprecation headers. On attach, sessions are revoked and `token_version` is incremented for both source and target users.
+- **Detach** — administrators can detach identities through `DELETE /api/v1/users/{user_id}/identities/{identity_id}`, and users can disconnect their own identities in the UI. Sessions are revoked and `token_version` is incremented for the affected user
 - **Provider deletion** — deleting an identity provider bulk-deletes all linked user identities and revokes active sessions authenticated via that provider (indexed by provider ID for efficient lookup)
 - **User disabled/deleted** — disabling or soft-deleting a user immediately revokes all their active sessions (see [Session Revocation](#session-revocation))
 

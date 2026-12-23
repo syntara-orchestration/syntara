@@ -976,14 +976,14 @@ wheels = [
 
 [[package]]
 name = "execution-plane-client"
-version = "0.1.34"
+version = "0.1.35"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/b4/6028c6ced37e97e7151b6a5fb3ff361789922a1ecfdc6962582549e8d1af/execution_plane_client-0.1.34.tar.gz", hash = "sha256:6cdecf2144b49cc9e3d5559a37ccbad8c736ec0a5119e3e7cf5314b9925cd72b", size = 21777, upload-time = "2026-12-16T16:11:58.614Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3c/04/3c148ca68014e950f9c38fe8eca479d2b0b0c1eccf1e183166e46994ba33/execution_plane_client-0.1.35.tar.gz", hash = "sha256:bfaea94b962c4d734aaff6ae471fb155c050f4555bc5bb31747ff4e7d96f9719", size = 21892, upload-time = "2026-12-22T11:23:26.945Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/80/8b9c0adb9f56f4c8f26c5ecc01b8b4f0fac83bd73382c9cc1416b272ea01/execution_plane_client-0.1.34-py3-none-any.whl", hash = "sha256:3dbc43bb1eb132710ed6347fcca6d0149f067fcd6ad6f1f8f10f2bc2bf12a243", size = 34165, upload-time = "2026-12-16T16:11:57.624Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/0e/0141cac4ad38f3466af48c1f4e9eeb6d8a5aaeee8dc1d02ac2584923ed9f/execution_plane_client-0.1.35-py3-none-any.whl", hash = "sha256:eb685d18ca30808b1fa48304059ee7e579a80bc667010ea1c2e3ba2060735f26", size = 34355, upload-time = "2026-12-22T11:23:25.985Z" },
 ]
 
 [[package]]
@@ -4444,7 +4444,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["s3"], marker = "extra == 'dev'", specifier = ">=1.35.0" },
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
-    { name = "execution-plane-client", specifier = ">=0.1.34,<0.2.0" },
+    { name = "execution-plane-client", specifier = ">=0.1.35,<0.2.0" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },
