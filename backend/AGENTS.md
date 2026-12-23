@@ -59,8 +59,8 @@ Syntara is a distributed multi-agent system that enables coordinated AI agents t
    - Project structure
    - Development workflow
 
-5. **Konflux CI skip patterns**: When a backend E2E test fails only in the Konflux pipeline (not locally or GitHub CI), use one of these patterns rather than disabling the test globally. See the full reference in the root [CLAUDE.md](../CLAUDE.md) under "Konflux CI Environment". For a known flaky test that needs temporary quarantine from CI, follow the [test quarantine workflow](../docs/ci/test-quarantine.md). Quick summary:
-   - **Graceful skip on backend connectivity failure**: when the Temporal worker can't reach the httpbin URL, the execution fails with no `status_code`; check `if not output.get("status_code"): pytest.skip(...)`. Do **not** use this skip for `error: "SSRF blocked: private IP range"` — that means `httpbin` is missing from `workflowHttpRequestAllowedHosts` on the worker.
+5. **Konflux CI skip patterns**: When a backend E2E test fails only in the Konflux pipeline (not locally or GitHub CI), use one of these patterns rather than disabling the test globally. See the full reference in the root [AGENTS.md](../AGENTS.md) under "Konflux CI Environment". For a known flaky test that needs temporary quarantine from CI, follow the [test quarantine workflow](../docs/ci/test-quarantine.md). Quick summary:
+   - **Graceful skip on backend connectivity failure**: when the Temporal worker can't reach the httpbin URL, the execution fails with no `status_code`. Check the `error` for `"SSRF blocked"` **first** and let the test fail on it — that means `httpbin` is missing from `workflowHttpRequestAllowedHosts` on the worker and CI must be fixed, not skipped. Only skip on genuine connectivity failures (`if not output.get("status_code"): pytest.skip(...)`).
    - **Graceful skip on 502**: catch `UnexpectedResponseException` from `syntara_api_client.types` and `pytest.skip()` when `exc.status_code == 502` — these are transient nginx/backend restart failures under cluster load.
    - After adding any skip, run `uv run ruff format <file>` — the pre-commit `backend: ruff format` hook will fail otherwise.
 
@@ -70,7 +70,7 @@ Syntara is a distributed multi-agent system that enables coordinated AI agents t
    - Quality check requirements change
    - Database schema or migrations are modified
 
-7. **No Jira references in code, docs, or tests**: Jira issue keys (`PROJ-123`), Jira URLs, and phrases like "per the Jira ticket" must not appear in code comments, docstrings, log/error/user-facing messages, Markdown docs, or test names/docstrings/`pytest.skip` reasons. See the full rule in the root [CLAUDE.md](../CLAUDE.md) under "No Jira References in Code or Docs" — explain the *why* in plain language instead, and reference the Jira key only in the PR description.
+7. **No Jira references in code, docs, or tests**: Jira issue keys (`PROJ-123`), Jira URLs, and phrases like "per the Jira ticket" must not appear in code comments, docstrings, log/error/user-facing messages, Markdown docs, or test names/docstrings/`pytest.skip` reasons. See the full rule in the root [AGENTS.md](../AGENTS.md) under "No Jira References in Code or Docs" — explain the *why* in plain language instead, and reference the Jira key only in the PR description.
 
 ### Standards Reference
 

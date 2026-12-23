@@ -143,7 +143,7 @@ startup window.
 
 GitHub **CI Frontend** path detection strips `frontend/.cursor*` paths before
 deciding whether to run the full stack (synced Cursor rules are not product
-code). PRs that only touch `.claude/skills/` already skip that stack because
+code). PRs that only touch `.claude/skills` already skip that stack because
 those paths do not match the `frontend/` filter.
 
 ### Fork PRs
