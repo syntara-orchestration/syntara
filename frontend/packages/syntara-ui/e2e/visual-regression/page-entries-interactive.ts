@@ -85,14 +85,13 @@ async function enterBuilderVersionViewHeaderState(page: Page, workflowId: string
  * pass that visible title string when opening by name.
  */
 async function openStepEditorFromCanvasTitle(page: Page, title: string | RegExp) {
-  const canvas = page.locator('.react-flow')
   // ReactFlow pans/zooms nodes with CSS transforms, not native scroll, so a node
   // positioned outside the viewport ReactFlow settled on at mount is unreachable to
   // Playwright's scroll-into-view actionability check and hangs the click until
   // timeout. Explicitly fit the whole graph into view first so every node — including
   // ones far from the trigger — is guaranteed to be on-screen and clickable.
   await page.getByRole('button', { name: 'Fit view' }).click()
-  const heading = canvas.getByRole('heading', { name: title, level: 2 }).first()
+  const heading = page.getByRole('heading', { name: title, level: 2 }).first()
   await expect(heading).toBeVisible({ timeout: 15_000 })
   const node = page.locator('[role="group"][aria-roledescription="node"]').filter({ has: heading })
   if (typeof title === 'string') {
