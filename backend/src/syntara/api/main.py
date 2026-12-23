@@ -51,17 +51,20 @@ from syntara.authz.exceptions import (  # noqa: F401
     RoleNameConflictError,
     RoleNotFoundError,
 )
+from syntara.core.api_deprecation import (
+    IdentityLinkingDeprecationMiddleware,
+    identity_linking_generic_exception_handler,
+)
 from syntara.core.config.base import get_settings, validate_encryption_key_at_startup, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal, engine
 from syntara.core.error_handlers import (
-    generic_exception_handler,
+    http_exception_handler as core_http_exception_handler,
+)
+from syntara.core.error_handlers import (
     integrity_error_handler,
     problem_details_response_map,
     validation_error_handler,
     value_error_handler,
-)
-from syntara.core.error_handlers import (
-    http_exception_handler as core_http_exception_handler,
 )
 from syntara.core.exception_registry import register_exceptions
 from syntara.core.logging.logging import apply_runtime_log_level, build_uvicorn_logging_config
@@ -476,6 +479,7 @@ app.add_middleware(
     allow_credentials=_settings.cors_allow_credentials,
     allow_methods=_settings.cors_allow_methods,
     allow_headers=_settings.cors_allow_headers,
+    expose_headers=["Link", "X-API-Deprecation-Notice"],
 )
 
 # Register stale token rejection middleware.
@@ -496,6 +500,9 @@ app.add_middleware(AuditMiddleware, fastapi_app=app)
 
 # Reject oversized request bodies before handlers buffer or parse JSON/multipart bodies.
 app.add_middleware(RequestBodySizeMiddleware)
+
+# Add the deprecation notice after endpoint responses, including handled errors.
+app.add_middleware(IdentityLinkingDeprecationMiddleware)
 
 # Register mTLS client certificate authentication middleware (outermost).
 # Must be outermost to access the raw uvicorn transport for cert extraction.
@@ -520,7 +527,9 @@ app.add_exception_handler(IntegrityError, integrity_error_handler)  # type: igno
 app.add_exception_handler(ValueError, value_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(HTTPException, core_http_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(BodyTooLargeError, body_too_large_exception_handler)  # type: ignore[arg-type]
-app.add_exception_handler(Exception, generic_exception_handler)
+
+
+app.add_exception_handler(Exception, identity_linking_generic_exception_handler)
 
 # Routers are automatically discovered and registered via router_discovery system
 # See lifespan function above for router registration logic
