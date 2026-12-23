@@ -227,3 +227,102 @@ async def test_schema_default_is_applied_to_child_input(
         child_execution = await session.get(Execution, UUID(result["execution_id"]))
     assert child_execution is not None
     assert child_execution.input_data == {"greeting": "hello"}
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_unsafe_ref_input_schema_rejected_non_retryable(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Defense in depth: a persisted input_schema containing $ref (SSRF) is rejected non-retryably.
+
+    The rejection happens at runtime, before apply_schema_defaults executes it.
+    """
+    wf_id = await _create_published_child(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        input_schema={"type": "object", "properties": {"x": {"$ref": "https://evil.example/s.json"}}},
+    )
+    setup = SubWorkflowSetupActivity(session_factory=test_db_session_factory, task_queue=_TASK_QUEUE)
+
+    with pytest.raises(ApplicationError) as exc_info:
+        await setup.run(
+            _params(wf_id, {"x": "y"}),
+            str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id)),
+            "sub_wf_node",
+            str(test_user.id),
+            0,
+        )
+
+    assert exc_info.value.type == "SubWorkflowInputValidationError"
+    assert exc_info.value.non_retryable is True
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_redos_pattern_input_schema_rejected_non_retryable(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Defense in depth: a persisted input_schema with a nested-quantifier (ReDoS) pattern is rejected.
+
+    The rejection is non-retryable and happens at runtime.
+    """
+    wf_id = await _create_published_child(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        input_schema={"type": "object", "properties": {"x": {"type": "string", "pattern": "(a+)+$"}}},
+    )
+    setup = SubWorkflowSetupActivity(session_factory=test_db_session_factory, task_queue=_TASK_QUEUE)
+
+    with pytest.raises(ApplicationError) as exc_info:
+        await setup.run(
+            _params(wf_id, {"x": "aaa"}),
+            str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id)),
+            "sub_wf_node",
+            str(test_user.id),
+            0,
+        )
+
+    assert exc_info.value.type == "SubWorkflowInputValidationError"
+    assert exc_info.value.non_retryable is True
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_malformed_input_schema_rejected_non_retryable_not_retried(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """A structurally invalid persisted input_schema is a deterministic failure.
+
+    It is rejected non-retryably rather than surfacing a retryable SchemaError.
+    """
+    wf_id = await _create_published_child(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        input_schema={"type": "not-a-real-type"},
+    )
+    setup = SubWorkflowSetupActivity(session_factory=test_db_session_factory, task_queue=_TASK_QUEUE)
+
+    with pytest.raises(ApplicationError) as exc_info:
+        await setup.run(
+            _params(wf_id, {"x": "y"}),
+            str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id)),
+            "sub_wf_node",
+            str(test_user.id),
+            0,
+        )
+
+    assert exc_info.value.type == "SubWorkflowInputValidationError"
+    assert exc_info.value.non_retryable is True

@@ -1539,8 +1539,48 @@ def _check_output_trigger_contract(trigger: dict[str, Any]) -> list[ValidationFi
     return findings
 
 
+def _check_input_trigger_contract(trigger: dict[str, Any]) -> list[ValidationFinding]:
+    """Validate a SubWorkflow Trigger's user-authored ``input_schema`` at definition time.
+
+    An ``input_schema`` is a user-authored JSON Schema executed at runtime against
+    parent-supplied input, so it must pass the same SSRF (``$ref``) / ReDoS
+    (``pattern``) / structural guards that ``output_schema`` here, and the webhook
+    and form input schemas, already apply via ``validate_json_schema_definition``.
+    """
+    trigger_id = trigger.get("id")
+    parameters = trigger.get("parameters", {})
+    if not isinstance(parameters, dict):
+        return []
+    input_schema = parameters.get("input_schema")
+    if input_schema is None:
+        return []
+    if not isinstance(input_schema, dict):
+        return [
+            ValidationFinding(
+                severity=ValidationSeverity.error,
+                category=ValidationCategory.schema_violation,
+                message="SubWorkflow Trigger input_schema must be a JSON object.",
+                node_id=trigger_id,
+                field_path="parameters.input_schema",
+            )
+        ]
+    try:
+        validate_json_schema_definition(input_schema)
+    except ValueError as exc:
+        return [
+            ValidationFinding(
+                severity=ValidationSeverity.error,
+                category=ValidationCategory.schema_violation,
+                message=f"Invalid SubWorkflow Trigger input_schema: {exc}",
+                node_id=trigger_id,
+                field_path="parameters.input_schema",
+            )
+        ]
+    return []
+
+
 def _check_output_contract_findings(workflow_definition: dict[str, Any]) -> list[ValidationFinding]:
-    """Validate each SubWorkflow Trigger's output schema and mapping contract."""
+    """Validate each SubWorkflow Trigger's input/output schema and mapping contract."""
     triggers = workflow_definition.get("triggers", [])
     if not isinstance(triggers, list):
         return []
@@ -1548,7 +1588,7 @@ def _check_output_contract_findings(workflow_definition: dict[str, Any]) -> list
         finding
         for trigger in triggers
         if isinstance(trigger, dict) and trigger.get("type") == "subworkflow_trigger"
-        for finding in _check_output_trigger_contract(trigger)
+        for finding in (*_check_input_trigger_contract(trigger), *_check_output_trigger_contract(trigger))
     ]
 
 

@@ -1857,3 +1857,73 @@ class TestSubWorkflowOutputMappingValidation:
         }
 
         validator.validate_workflow_definition(definition)
+
+
+class TestSubworkflowInputSchemaValidation:
+    """Definition-time hardening of a SubWorkflow Trigger's user-authored ``input_schema``.
+
+    Mirrors the existing ``output_schema`` hardening: an ``input_schema`` is executed
+    at runtime against parent-supplied input, so unsafe (``$ref`` / ReDoS) or
+    structurally invalid schemas must be rejected when the workflow is created,
+    updated or restored. Valid constructs (defaults, nested objects, arrays) must
+    continue to be accepted.
+    """
+
+    @staticmethod
+    def _definition_with_input_schema(input_schema: object) -> dict[str, Any]:
+        return {
+            "schema_version": "2.1.0",
+            "name": "subworkflow-input-schema",
+            "triggers": [
+                {
+                    "id": "child_trigger",
+                    "type": "subworkflow_trigger",
+                    "parameters": {"input_schema": input_schema},
+                }
+            ],
+            "nodes": [{"id": "run", "type": "script_python", "parameters": {"code": "print(1)"}}],
+            "edges": [{"from": "child_trigger", "to": "run"}],
+        }
+
+    def test_valid_input_schema_accepted(self, validator: WorkflowValidator) -> None:
+        schema = {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "default": "anon"},
+                "nested": {
+                    "type": "object",
+                    "properties": {"count": {"type": "integer", "default": 0}},
+                },
+                "items": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["name"],
+        }
+        # Must not raise: valid constructs (defaults, nested objects, arrays) are preserved.
+        validator.validate_workflow_definition(self._definition_with_input_schema(schema))
+
+    def test_input_schema_rejects_ref_ssrf(self, validator: WorkflowValidator) -> None:
+        schema = {"type": "object", "properties": {"x": {"$ref": "https://evil.example/schema.json"}}}
+        with pytest.raises(SafeValueError, match="input_schema"):
+            validator.validate_workflow_definition(self._definition_with_input_schema(schema))
+
+    def test_input_schema_rejects_redos_pattern(self, validator: WorkflowValidator) -> None:
+        schema = {"type": "object", "properties": {"x": {"type": "string", "pattern": "(a+)+$"}}}
+        with pytest.raises(SafeValueError, match="input_schema"):
+            validator.validate_workflow_definition(self._definition_with_input_schema(schema))
+
+    def test_input_schema_rejects_structurally_invalid(self, validator: WorkflowValidator) -> None:
+        schema = {"type": "not-a-real-type"}
+        with pytest.raises(SafeValueError, match="input_schema"):
+            validator.validate_workflow_definition(self._definition_with_input_schema(schema))
+
+    def test_input_schema_rejects_non_object(self, validator: WorkflowValidator) -> None:
+        # Devel's merged definition-schema validation rejects a non-object input_schema at the
+        # trigger-schema layer before the contract check; the non-object is still explicitly
+        # rejected (defense in depth preserved), only the surfacing layer/message differs.
+        with pytest.raises(SafeValueError, match=r"triggers\.0:.*not valid under any of the given schemas"):
+            validator.validate_workflow_definition(self._definition_with_input_schema("not-a-schema"))
+
+    def test_absent_input_schema_is_accepted(self, validator: WorkflowValidator) -> None:
+        definition = self._definition_with_input_schema({"type": "object"})
+        del definition["triggers"][0]["parameters"]["input_schema"]
+        validator.validate_workflow_definition(definition)
