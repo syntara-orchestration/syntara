@@ -976,7 +976,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
-                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
+                f"cancel-execution-plane:{','.join(sorted(dispatched_activity_ids))}",
             )
             await asyncio.shield(
                 workflow.execute_activity(
