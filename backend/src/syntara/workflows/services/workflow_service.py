@@ -46,7 +46,7 @@ from syntara.integrations.lib.infrastructure_credentials import (
 )
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType
+from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType, SubWorkflowExecutorParameters
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -177,6 +177,53 @@ def _has_safe_workflow_reference_structure(workflow_definition: Mapping[str, Any
 
 def _is_optional_string(value: object) -> bool:
     return value is None or isinstance(value, str)
+
+
+def _subworkflow_node_references_child(
+    node: Mapping[str, Any], child_workflow_id: UUID, changed_trigger_ids: set[str]
+) -> bool:
+    """Return True if ``node`` is a sub_workflow step referencing ``child_workflow_id``.
+
+    Safe, canonical comparison (D8/D10): the stored ``workflow_id`` is parsed the same way the
+    cycle validator does. ``parse_workflow_id`` tolerates case but rejects truly non-canonical or
+    malformed values, matching the case-insensitive SQL pre-filter so the Used-By count,
+    delete/publish gate and the preview list agree. Missing/non-string or malformed references,
+    and (when a trigger filter is active) a step selecting an unchanged trigger, do not match.
+    """
+    if node.get("type") != NodeType.SUB_WORKFLOW.value:
+        return False
+    parameters = node.get("parameters")
+    if not isinstance(parameters, dict):
+        return False
+    raw_workflow_id = parameters.get("workflow_id")
+    if not isinstance(raw_workflow_id, str):
+        return False
+    try:
+        referenced_workflow_id = SubWorkflowExecutorParameters.parse_workflow_id(raw_workflow_id)
+    except ValueError:
+        return False
+    if referenced_workflow_id != child_workflow_id:
+        return False
+    selected_trigger_id = parameters.get("trigger_node_id")
+    return not (isinstance(selected_trigger_id, str) and selected_trigger_id not in changed_trigger_ids)
+
+
+def _matching_subworkflow_steps(
+    workflow_definition: object, child_workflow_id: UUID, changed_trigger_ids: set[str]
+) -> list[tuple[str, str | None]]:
+    """Extract (step_id, step_name) for each matching sub_workflow step in a parent definition."""
+    nodes = workflow_definition.get("nodes", []) if isinstance(workflow_definition, dict) else []
+    if not isinstance(nodes, list):
+        return []
+    steps: list[tuple[str, str | None]] = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        if not _subworkflow_node_references_child(node, child_workflow_id, changed_trigger_ids):
+            continue
+        node_name = node.get("name")
+        steps.append((str(node.get("id", "")), node_name if isinstance(node_name, str) else None))
+    return steps
 
 
 def _has_safe_node_external_references(node: Mapping[str, Any]) -> bool:
@@ -1231,17 +1278,52 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
     ) -> "ColumnElement[bool]":
         """Predicate: a workflow's published version references the child via a sub_workflow node.
 
-        JSONB containment ignores the node's other keys and any extra nodes, so a parent with
-        several sub-workflow nodes to the same child still satisfies it, as a single row. When
-        ``trigger_node_id`` is given, only parents invoking that specific child trigger match.
+        Case-insensitive on ``workflow_id`` (via jsonb_array_elements extraction) so a reference
+        persisted with a non-canonical UUID is still detected by the Used-By count, delete gate and
+        publish gate. When ``trigger_node_id`` is given, only parents invoking that child trigger match.
         """
-        parameters: dict[str, str] = {"workflow_id": str(child_workflow_id)}
+        # Case-insensitive on workflow_id so a non-canonical (upper/mixed-case) reference the
+        # pre-canonicalization lifecycle could persist is still detected. Same jsonb_array_elements
+        # extraction as count_published_parents_batch; no GIN index on workflow_definition exists,
+        # so no index-accelerated path is lost. Static SQL templates (no string interpolation): every
+        # value is a bound parameter, mirroring count_published_parents_batch's construction.
+        child_lower = str(child_workflow_id).lower()
         if trigger_node_id is not None:
-            parameters["trigger_node_id"] = trigger_node_id
-        reference = {"nodes": [{"type": "sub_workflow", "parameters": parameters}]}
-        referencing_versions = select(WorkflowVersion.id).where(
-            col(WorkflowVersion.workflow_definition).contains(reference)
-        )
+            exists_clause = text(
+                """
+                EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(workflow_versions.workflow_definition->'nodes') = 'array'
+                            THEN workflow_versions.workflow_definition->'nodes'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS node
+                    WHERE node->>'type' = 'sub_workflow'
+                      AND lower(node->'parameters'->>'workflow_id') = :child_lower
+                      AND node->'parameters'->>'trigger_node_id' = :trigger_node_id
+                )
+                """
+            ).bindparams(child_lower=child_lower, trigger_node_id=trigger_node_id)
+        else:
+            exists_clause = text(
+                """
+                EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(workflow_versions.workflow_definition->'nodes') = 'array'
+                            THEN workflow_versions.workflow_definition->'nodes'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS node
+                    WHERE node->>'type' = 'sub_workflow'
+                      AND lower(node->'parameters'->>'workflow_id') = :child_lower
+                )
+                """
+            ).bindparams(child_lower=child_lower)
+        referencing_versions = select(WorkflowVersion.id).where(exists_clause)
         return col(Workflow.published_version_id).in_(referencing_versions)
 
     @classmethod
@@ -1468,10 +1550,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         # published parents are zero-filled below so every readable id is represented.
         if not readable_ids:
             return WorkflowUsedByCountsResponse(counts=[])
-        child_id_strs = [str(workflow_id) for workflow_id in readable_ids]
+        child_id_strs = [str(workflow_id).lower() for workflow_id in readable_ids]
         aggregate = text(
             """
-            SELECT node->'parameters'->>'workflow_id' AS child_id, COUNT(DISTINCT w.id) AS cnt
+            SELECT lower(node->'parameters'->>'workflow_id') AS child_id, COUNT(DISTINCT w.id) AS cnt
             FROM workflows w
             JOIN workflow_versions v ON v.id = w.published_version_id
             CROSS JOIN LATERAL jsonb_array_elements(
@@ -1482,8 +1564,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 END
             ) AS node
             WHERE node->>'type' = 'sub_workflow'
-              AND node->'parameters'->>'workflow_id' IN :child_ids
-            GROUP BY child_id
+              AND lower(node->'parameters'->>'workflow_id') IN :child_ids
+            GROUP BY lower(node->'parameters'->>'workflow_id')
             """
         ).bindparams(bindparam("child_ids", value=child_id_strs, expanding=True))
         result = await self.session.execute(aggregate)
@@ -1831,6 +1913,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if not allowed_projects.all_projects and project_id not in allowed_projects.project_ids:
             return []
 
+        # Pre-filter with the same JSONB reference predicate the Used-By count, delete
+        # gate and publish gate use (D8: one predicate family across all parent-impact
+        # surfaces) so this surface agrees with them on which published parents count.
+        # The helper below remains the authoritative extractor of step_id/step_name
+        # and the changed-trigger filter; the predicate only narrows the scanned set.
+        reference_predicate = (
+            self._references_any_trigger(child_workflow_id, sorted(changed_trigger_ids))
+            if changed_trigger_ids
+            else self._references_published_child(child_workflow_id)
+        )
         result = await self.session.exec(
             select(Workflow, WorkflowVersion)
             .join(WorkflowVersion, col(WorkflowVersion.id) == col(Workflow.published_version_id))
@@ -1838,33 +1930,17 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 col(Workflow.project_id) == project_id,
                 col(Workflow.id) != child_workflow_id,
                 col(Workflow.is_enabled).is_(True),
+                reference_predicate,
             )
         )
         parent_versions = result.all()
         matching_references: list[tuple[Workflow, WorkflowVersion, str, str | None]] = []
 
         for parent, parent_version in parent_versions:
-            definition = parent_version.workflow_definition
-            nodes = definition.get("nodes", []) if isinstance(definition, dict) else []
-            if not isinstance(nodes, list):
-                continue
-            for node in nodes:
-                if not isinstance(node, dict) or node.get("type") != NodeType.SUB_WORKFLOW.value:
-                    continue
-                parameters = node.get("parameters")
-                if not isinstance(parameters, dict) or parameters.get("workflow_id") != str(child_workflow_id):
-                    continue
-                selected_trigger_id = parameters.get("trigger_node_id")
-                if isinstance(selected_trigger_id, str) and selected_trigger_id not in changed_trigger_ids:
-                    continue
-                matching_references.append(
-                    (
-                        parent,
-                        parent_version,
-                        str(node.get("id", "")),
-                        node.get("name") if isinstance(node.get("name"), str) else None,
-                    )
-                )
+            for step_id, step_name in _matching_subworkflow_steps(
+                parent_version.workflow_definition, child_workflow_id, changed_trigger_ids
+            ):
+                matching_references.append((parent, parent_version, step_id, step_name))
 
         return [
             WorkflowReferenceRead(

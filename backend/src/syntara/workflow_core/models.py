@@ -997,9 +997,15 @@ class SubWorkflowExecutorParameters(BaseModel):
     @field_validator("workflow_id")
     @classmethod
     def validate_workflow_id_format(cls, v: str) -> str:
-        """Validate that workflow_id is a selected workflow UUID, never an expression."""
-        cls.parse_workflow_id(v)
-        return v
+        """Validate that workflow_id is a selected workflow UUID, never an expression.
+
+        Returns the canonical (lowercase) UUID string so a persisted sub-workflow
+        reference matches the canonical ``str(child_workflow_id)`` used by the Used-By
+        count, the delete-confirmation gate and the publish trigger-removal gate,
+        regardless of the case the author supplied. Without this, a reference written
+        in non-canonical case is silently never counted, defeating those safeguards.
+        """
+        return str(cls.parse_workflow_id(v))
 
 
 # ---------------------------------------------------------------------------

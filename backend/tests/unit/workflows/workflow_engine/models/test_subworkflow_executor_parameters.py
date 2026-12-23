@@ -32,6 +32,17 @@ class TestSubWorkflowExecutorParametersValidation:
         assert params.trigger_node_id == trigger_node_id
         assert params.input_mapping == {}
 
+    def test_workflow_id_is_canonicalized_to_lowercase(self) -> None:
+        """D10: a non-canonical (upper/mixed case) UUID is stored canonically.
+
+        The Used-By / delete-gate / publish-gate predicates (which match the canonical
+        str(child_workflow_id)) then count the reference instead of silently missing it.
+        """
+        raw = str(uuid.uuid4()).upper()
+        params = SubWorkflowExecutorParameters(workflow_id=raw, trigger_node_id="subworkflow_trigger")
+        assert params.workflow_id == raw.lower()
+        assert params.workflow_id == str(uuid.UUID(raw))
+
     @pytest.mark.parametrize(
         "template_value",
         [

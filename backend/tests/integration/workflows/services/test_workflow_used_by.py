@@ -1342,3 +1342,109 @@ async def test_delete_with_active_executions_skips_ep_cleanup(
     ep_cleanup.assert_not_called()
     test_db_session.expire_all()
     assert await test_db_session.get(Workflow, workflow_id) is not None
+
+
+def _upper_ref_def(child_id: UUID) -> dict[str, Any]:
+    """Build a referencing definition with an UPPER-cased stored workflow_id.
+
+    Mimics a non-canonical reference the pre-canonicalization lifecycle could have persisted.
+    """
+    return _definition(
+        [
+            {
+                "id": "sub_0",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(child_id).upper(),
+                    "trigger_node_id": "child_trigger",
+                    "input_mapping": {},
+                },
+            }
+        ]
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_get_published_parent_references_agrees_with_count_and_excludes_drafts(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """D8: get_published_parent_references uses the shared reference predicate.
+
+    It agrees with count_referencing_published_parents across multiple parents, multiple
+    references, and drafts.
+    """
+    service = WorkflowService(test_db_session, test_user)
+    child_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_plain_def(),
+        name=f"child-{uuid4().hex[:8]}",
+    )
+    p1 = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id, 2),
+        name=f"P1-{uuid4().hex[:8]}",
+    )
+    p2 = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id, 1),
+        name=f"P2-{uuid4().hex[:8]}",
+    )
+    await _draft(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id, 1),
+        name=f"Draft-{uuid4().hex[:8]}",
+    )
+
+    count = await service.count_referencing_published_parents(child_id, ["child_trigger"])
+    refs = await service.get_published_parent_references(child_id, test_project_id, _ALL_PROJECTS, {"child_trigger"})
+
+    assert count == 2  # two published parents; the draft is excluded
+    assert {r.workflow_id for r in refs} == {p1, p2}
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_dependency_detection_matches_noncanonical_uuid_references(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """D10: a non-canonical (UPPER-case) UUID reference is still detected by every dependency surface.
+
+    The single count, the batch Used-By count, and the publish-impact references all match it, so the
+    delete and publish guards do not miss historical references. Without the case-insensitive query
+    fix this test fails (every surface returns zero) — the confirmed dependency-safety defect; it must
+    not be hidden behind xfail.
+    """
+    service = WorkflowService(test_db_session, test_user)
+    child_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_plain_def(),
+        name=f"child-{uuid4().hex[:8]}",
+    )
+    parent = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_upper_ref_def(child_id),
+        name=f"UP-{uuid4().hex[:8]}",
+    )
+
+    count = await service.count_referencing_published_parents(child_id, ["child_trigger"])
+    batch = await service.count_published_parents_batch([child_id], allowed_projects=_ALL_PROJECTS)
+    refs = await service.get_published_parent_references(child_id, test_project_id, _ALL_PROJECTS, {"child_trigger"})
+
+    assert count == 1, "delete/publish gate must detect a non-canonical UUID reference"
+    assert batch.counts
+    assert batch.counts[0].workflow_id == child_id
+    assert batch.counts[0].referencing_parent_count == 1, "Used-By badge must count a non-canonical reference"
+    assert {r.workflow_id for r in refs} == {parent}, "publish-impact preview must list the parent"
