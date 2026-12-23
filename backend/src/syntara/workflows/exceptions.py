@@ -42,7 +42,12 @@ class WorkflowValidationError(WorkflowError):
 
 @fastapi_exception(handler="syntara.workflows.error_handlers.definition_invalid_handler")
 class WorkflowDefinitionInvalidError(WorkflowError):
-    """Raised when a workflow definition fails validation via the validate endpoint."""
+    """Raised when a caller-submitted workflow definition fails validation.
+
+    Carries the structured findings so clients can point at the offending
+    steps, on the validate endpoint and on submission paths that refuse a
+    definition outright.
+    """
 
     def __init__(self, validation_result: ValidationResult) -> None:
         """Initialize with the validation result."""
