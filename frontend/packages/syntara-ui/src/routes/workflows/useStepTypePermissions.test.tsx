@@ -7,7 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
 import { accessFetchClient } from '../access/accessClient'
 
-import { getStepTypePermissionMessage, useStepTypePermissions } from './useStepTypePermissions'
+import {
+  getStepTypePermissionMessage,
+  getStepTypesFromCanvasWorkflow,
+  useStepTypePermissions,
+} from './useStepTypePermissions'
 
 const STEP_TYPE_DENIAL_MESSAGE =
   "This workflow contains step types that your assigned policies don't allow you to edit."
@@ -74,6 +78,19 @@ describe('useStepTypePermissions', () => {
     expect(result.current.canAuthor).toBe(false)
     await act(async () => result.current.retry())
     expect(retryContext).toHaveBeenCalledOnce()
+  })
+
+  it('reports checking, not an error, while the step types are still loading', () => {
+    vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
+    const { result } = renderHook(
+      () => useStepTypePermissions(['script_bash'], 'project-1', { contextLoading: true }),
+      { wrapper: createWrapper() }
+    )
+
+    expect(result.current.isChecking).toBe(true)
+    expect(result.current.isError).toBe(false)
+    expect(result.current.canAuthor).toBe(false)
+    expect(getStepTypePermissionMessage(result.current)).toBe('Checking step-type permissions.')
   })
 
   it('can retry a failed permission query', async () => {
@@ -199,5 +216,38 @@ describe('getStepTypePermissionMessage', () => {
     [{ isChecking: false, isError: false }, 'Step-type permission is required.'],
   ])('preserves the permission-check message: %j', (status, message) => {
     expect(getStepTypePermissionMessage({ blockedStepTypes: [], ...status })).toBe(message)
+  })
+})
+
+describe('getStepTypesFromCanvasWorkflow', () => {
+  it('collects the distinct step types of the canvas activities and triggers', () => {
+    expect(
+      getStepTypesFromCanvasWorkflow({
+        schema_version: '2.1.0',
+        name: 'canvas',
+        workflow: {
+          activities: [
+            { id: 'a1', name: 'a1', type: 'wait', parameters: {} },
+            { id: 'a2', name: 'a2', type: 'script_python', parameters: {} },
+            { id: 'a3', name: 'a3', type: 'wait', parameters: {} },
+          ],
+        },
+        triggers: [{ id: 't1', name: 't1', type: 'manual_trigger', parameters: {} }],
+      })
+    ).toEqual(['manual_trigger', 'script_python', 'wait'])
+  })
+
+  it('returns undefined while the canvas is not loaded', () => {
+    expect(getStepTypesFromCanvasWorkflow(null)).toBeUndefined()
+  })
+
+  it('returns an empty list for a canvas with no steps', () => {
+    expect(
+      getStepTypesFromCanvasWorkflow({
+        schema_version: '2.1.0',
+        name: 'empty',
+        workflow: { activities: [] },
+      })
+    ).toEqual([])
   })
 })

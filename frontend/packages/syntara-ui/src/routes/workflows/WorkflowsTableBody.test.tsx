@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { workflowClient } from '../../client'
 import { accessFetchClient } from '../access/accessClient'
 
 import type { WorkflowRowActionCallbacks } from './workflowRowActions'
@@ -17,6 +18,7 @@ vi.mock('../access/accessClient', () => ({
 vi.mock('../../client', () => ({
   authMiddleware: { onRequest: vi.fn() },
   interfaceTagMiddleware: { onRequest: vi.fn() },
+  workflowClient: { useQuery: vi.fn() },
 }))
 
 vi.mock('../access-management/useProjectPermissions', () => ({
@@ -70,10 +72,68 @@ function renderInTable(ui: ReactNode) {
   )
 }
 
+/** Workflow detail whose latest draft contains a script_bash step (matches the blocked-type tests). */
+const draftWithScriptBashDetail = {
+  id: 'wf-1',
+  name: 'Deploy Pipeline',
+  current_version: 2,
+  is_builtin: false,
+  is_enabled: false,
+  published_version_id: 'version-1',
+  published_version_number: 1,
+  step_types: ['manual_trigger', 'script_bash', 'wait'],
+  project_id: 'proj-1',
+  created_at: '2023-01-01T12:00:00Z',
+  updated_at: '2023-01-02T12:00:00Z',
+  version: {
+    id: 'version-2',
+    workflow_id: 'wf-1',
+    version: 2,
+    schema_version: '2.1.0',
+    workflow_definition: {
+      schema_version: '2.1.0',
+      name: 'Deploy Pipeline',
+      triggers: [{ id: 'trigger', type: 'manual_trigger', parameters: {} }],
+      nodes: [
+        { id: 's1', name: 's1', type: 'script_bash', parameters: { code: 'true' } },
+        { id: 'w1', name: 'w1', type: 'wait', parameters: { duration: 1 } },
+      ],
+      edges: [
+        { from: 'trigger', to: 's1' },
+        { from: 's1', to: 'w1' },
+      ],
+    },
+  },
+}
+
+/** Workflow detail whose script_bash step exists only in the published version, not the draft. */
+const draftOnlyDetail = {
+  ...draftWithScriptBashDetail,
+  version: {
+    ...draftWithScriptBashDetail.version,
+    workflow_definition: {
+      ...draftWithScriptBashDetail.version.workflow_definition,
+      nodes: [{ id: 'w1', name: 'w1', type: 'wait', parameters: { duration: 1 } }],
+      edges: [{ from: 'trigger', to: 'w1' }],
+    },
+  },
+}
+
+function mockWorkflowDetail(detail: unknown = draftWithScriptBashDetail) {
+  vi.mocked(workflowClient.useQuery).mockReturnValue({
+    data: detail,
+    isPending: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  } as ReturnType<typeof workflowClient.useQuery>)
+}
+
 describe('WorkflowsTableBody', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
+    mockWorkflowDetail()
   })
 
   describe('GroupedWorkflowsTableBody', () => {
@@ -263,6 +323,80 @@ describe('WorkflowsTableBody', () => {
           resource_labels: { kind: 'script_bash' },
           resource_project: 'proj-1',
         },
+      })
+    })
+
+    it('enables Duplicate when only the published version contains the denied step type', async () => {
+      const user = userEvent.setup()
+      vi.mocked(accessFetchClient.POST).mockImplementation((_path, options) => {
+        const body = Reflect.get(options, 'body') as {
+          resource_type?: string
+          resource_labels?: { kind?: string }
+        }
+        const allowed = body?.resource_type === 'step_type' ? body.resource_labels?.kind !== 'script_bash' : true
+        return Promise.resolve({ data: { allowed } })
+      })
+      mockWorkflowDetail(draftOnlyDetail)
+      const workflow: Workflow = {
+        ...baseWorkflow,
+        current_version: 2,
+        published_version_id: 'version-1',
+        step_types: ['manual_trigger', 'script_bash', 'wait'],
+      }
+      renderInTable(
+        <FlatWorkflowsTableBody
+          workflows={[workflow]}
+          isWorkflowProjectBuiltin={isWorkflowProjectBuiltin}
+          rowActionCallbacks={rowActionCallbacks}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for Deploy Pipeline' }))
+
+      // The summary step_types include the published version's script_bash, but the latest
+      // draft (what Duplicate copies) contains only wait.
+      const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/ })
+      await waitFor(() => {
+        expect(duplicateItem).not.toHaveAttribute('aria-disabled', 'true')
+      })
+      expect(screen.getByRole('menuitem', { name: /Edit workflow/ })).toHaveAttribute('aria-disabled', 'true')
+      expect(workflowClient.useQuery).toHaveBeenCalledWith(
+        'get',
+        '/workflows/{workflow_id}',
+        { params: { path: { workflow_id: 'wf-1' } } },
+        expect.objectContaining({ enabled: true })
+      )
+    })
+
+    it('keeps Duplicate disabled when the latest draft contains the denied step type', async () => {
+      const user = userEvent.setup()
+      vi.mocked(accessFetchClient.POST).mockImplementation((_path, options) => {
+        const body = Reflect.get(options, 'body') as {
+          resource_type?: string
+          resource_labels?: { kind?: string }
+        }
+        const allowed = body?.resource_type === 'step_type' ? body.resource_labels?.kind !== 'script_bash' : true
+        return Promise.resolve({ data: { allowed } })
+      })
+      const workflow: Workflow = {
+        ...baseWorkflow,
+        current_version: 2,
+        published_version_id: 'version-1',
+        step_types: ['manual_trigger', 'script_bash'],
+      }
+      renderInTable(
+        <FlatWorkflowsTableBody
+          workflows={[workflow]}
+          isWorkflowProjectBuiltin={isWorkflowProjectBuiltin}
+          rowActionCallbacks={rowActionCallbacks}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for Deploy Pipeline' }))
+
+      const duplicateItem = await screen.findByRole('menuitem', { name: /Duplicate workflow/ })
+      await waitFor(() => {
+        expect(duplicateItem).toHaveAttribute('aria-disabled', 'true')
       })
     })
 

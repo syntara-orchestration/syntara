@@ -22,13 +22,19 @@ export function useBuilderDuplication({
   workflowDescription,
   currentWorkflow,
   canCreate,
+  canCreateVersion,
   guardedSaveWorkflow,
   setLocation,
 }: Pick<BuilderContentProps, 'workflow'> & {
   workflowName: string
   workflowDescription: string
   currentWorkflow: WorkflowDefinition | null
+  /** Gates duplicating the canvas: workflow:create plus the canvas's own step types —
+   * the latest draft plus unsaved edits, or the version open in version view. */
   canCreate: boolean
+  /** Gates duplicating a historical version: workflow:create alone; its step types are
+   * checked by the version-history row that offers the action. */
+  canCreateVersion: boolean
   guardedSaveWorkflow: () => Promise<boolean>
   setLocation: (to: string) => void
 }) {
@@ -38,8 +44,8 @@ export function useBuilderDuplication({
   const { mutate: duplicateWorkflow, isPending: isDuplicating } = workflowClient.useMutation('post', '/workflows')
 
   const executeDuplicateWorkflow = useCallback(
-    (definition: Record<string, unknown>) => {
-      if (!canCreate || isDuplicating || !workflow?.name || !workflow.project_id) return
+    (definition: Record<string, unknown>, canStart: boolean) => {
+      if (!canStart || isDuplicating || !workflow?.name || !workflow.project_id) return
       const timestamp = Date.now().toString(36)
       const suffix = ` - duplicate-${timestamp}`
       const maxBaseLength = 255 - suffix.length
@@ -101,17 +107,7 @@ export function useBuilderDuplication({
         }
       )
     },
-    [
-      canCreate,
-      isDuplicating,
-      workflow,
-      duplicateWorkflow,
-      queryClient,
-      showAlert,
-      showError,
-      setLocation,
-      workflowDescription,
-    ]
+    [isDuplicating, workflow, duplicateWorkflow, queryClient, showAlert, showError, setLocation, workflowDescription]
   )
 
   const handleDuplicateVersion = useCallback(
@@ -121,9 +117,9 @@ export function useBuilderDuplication({
         showError({ title: 'Failed to duplicate workflow', description: 'Version has no definition to duplicate' })
         return
       }
-      executeDuplicateWorkflow(definition)
+      executeDuplicateWorkflow(definition, canCreateVersion)
     },
-    [executeDuplicateWorkflow, showError]
+    [executeDuplicateWorkflow, canCreateVersion, showError]
   )
 
   const handleDuplicateWorkflow = useCallback(() => {
@@ -142,8 +138,8 @@ export function useBuilderDuplication({
       edges,
       nodePositions,
     })
-    executeDuplicateWorkflow(definition)
-  }, [currentWorkflow, workflowName, workflowDescription, executeDuplicateWorkflow, showError])
+    executeDuplicateWorkflow(definition, canCreate)
+  }, [currentWorkflow, workflowName, workflowDescription, executeDuplicateWorkflow, canCreate, showError])
 
   const handleSaveBeforeDuplicateNavigation = useCallback(async (): Promise<boolean> => {
     const destinationPath = pendingDuplicateNavigation

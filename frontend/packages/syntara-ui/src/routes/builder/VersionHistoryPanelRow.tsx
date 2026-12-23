@@ -28,10 +28,13 @@ import type { ReactNode, Ref } from 'react'
 import { AppRoute } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
+import { detachPromise } from '../../utils/detachPromise'
+import { stepTypeProjectQualifier } from '../../utils/nodeKindDenials'
 import { toLinkedUserId, toUserReferenceName } from '../../utils/userReference'
 
 import { formatHistoryDateTime } from './historyDateUtils'
 import { resolveVersionStatusForBadge, shouldShowSecondaryVersionDatetime } from './hooks/historyRowModel'
+import { useVersionDefinitionPermissions } from './hooks/useVersionDefinitionPermissions'
 import { closeWhenDropdownCloses } from './hooks/versionHistoryHelpers'
 import styles from './VersionHistoryPanel.module.css'
 import { VersionStatusBadge } from './VersionStatusBadge'
@@ -79,6 +82,8 @@ type VersionKebabMenuProps = Readonly<{
   canCreate?: boolean
   createTooltip?: string
   editTooltip?: string
+  /** Retries the per-version step-type check behind the Duplicate gate; set only when that check failed. */
+  onRetryDuplicatePermissions?: () => void
 }>
 
 function duplicateActionTooltip(
@@ -86,8 +91,53 @@ function duplicateActionTooltip(
   createTooltip: string | undefined,
   disabledTooltip: { content: string } | undefined
 ): { content: string } | undefined {
-  if (!canCreate && createTooltip) return { content: createTooltip }
-  return disabledTooltip
+  // An enabled Duplicate carries no tooltip: the tooltip only explains why it is disabled.
+  if (canCreate) return undefined
+  return createTooltip ? { content: createTooltip } : disabledTooltip
+}
+
+type VersionDefinitionPermissions = ReturnType<typeof useVersionDefinitionPermissions>
+
+/** Why a row's Duplicate is disabled by the step types of the version that row copies. */
+function duplicateVersionTooltip(permissions: VersionDefinitionPermissions): string {
+  if (permissions.isChecking) return 'Checking the selected version step types.'
+  if (permissions.isError) return 'Unable to check the selected version step types. Retry the permission check.'
+  if (permissions.blockedStepTypes.length > 0) {
+    return `You can’t duplicate this version because you don’t have permission to edit one or more steps${stepTypeProjectQualifier(permissions.isProjectScoped)}.`
+  }
+  return 'Step-type permission is required.'
+}
+
+/** Tooltip for a row's Duplicate item, preferring the RBAC create reason over the step-type one. */
+function rowDuplicateTooltip(
+  canCreate: boolean,
+  canDuplicate: boolean,
+  createTooltip: string | undefined,
+  permissions: VersionDefinitionPermissions
+): string | undefined {
+  if (!canCreate) return createTooltip
+  if (canDuplicate) return undefined
+  return duplicateVersionTooltip(permissions)
+}
+
+/**
+ * Retry for the per-version step-type check behind a row's Duplicate gate. The check's
+ * queries do not retry on their own, so a transient failure leaves Duplicate disabled
+ * until the user retries it explicitly.
+ */
+function retryDuplicateCheck(canCreate: boolean, permissions: VersionDefinitionPermissions): (() => void) | undefined {
+  if (!canCreate || !permissions.isError) return undefined
+  return () => detachPromise(permissions.retry())
+}
+
+/** Menu item that reruns a row's failed step-type check; renders nothing while the check holds. */
+function RetryStepTypeCheckItem({ onRetry }: Readonly<{ onRetry?: () => void }>) {
+  if (!onRetry) return null
+  return (
+    <DropdownItem key="retry-step-type-permissions" onClick={onRetry}>
+      Retry step-type permission check
+    </DropdownItem>
+  )
 }
 
 function VersionKebabMenu({
@@ -107,6 +157,7 @@ function VersionKebabMenu({
   canCreate = canEdit,
   createTooltip,
   editTooltip,
+  onRetryDuplicatePermissions,
 }: VersionKebabMenuProps) {
   const ariaLabel = `Actions for version ${version.version}`
   const disabledTooltip = !canEdit && editTooltip ? { content: editTooltip } : undefined
@@ -162,6 +213,7 @@ function VersionKebabMenu({
           >
             Edit version name and description
           </DropdownItem>
+          <RetryStepTypeCheckItem onRetry={onRetryDuplicatePermissions} />
           <DropdownItem
             key="duplicate"
             onClick={canCreate ? () => onDuplicate() : undefined}
@@ -268,6 +320,7 @@ export function VersionHistoryPanelRow({
   canCreate = canEdit,
   createTooltip,
   editTooltip,
+  projectId,
   scrollRef,
   qolLayout = false,
 }: VersionHistoryPanelRowProps) {
@@ -275,6 +328,16 @@ export function VersionHistoryPanelRow({
   const showSecondaryDatetime = shouldShowSecondaryVersionDatetime(version.name, version.created_at)
   const rowLabel =
     version.name || (version.created_at ? formatHistoryDateTime(version.created_at) : `Version ${version.version}`)
+  // Duplicate on a version row copies that row's historical definition, so its step-type
+  // gate reads that version's own step types — not the latest draft's. The RBAC
+  // `workflow:create` check (`canCreate`) still applies; while it denies creation the
+  // per-row step-type check stays off, and the RBAC tooltip explains the disabled item.
+  const duplicatePermissions = useVersionDefinitionPermissions(version.workflow_definition, projectId, {
+    enabled: canCreate,
+  })
+  const canDuplicateVersion = canCreate && duplicatePermissions.canAuthor
+  const duplicateTooltip = rowDuplicateTooltip(canCreate, canDuplicateVersion, createTooltip, duplicatePermissions)
+  const retryDuplicatePermissions = retryDuplicateCheck(canCreate, duplicatePermissions)
 
   return (
     // eslint-disable-next-line syntara/prefer-pf-list-components -- SimpleListItem renders a <button> wrapper, causing invalid nested interactive elements (https://github.com/patternfly/patternfly-react/issues/11368)
@@ -322,9 +385,10 @@ export function VersionHistoryPanelRow({
           onEdit={onEdit}
           onDuplicate={onDuplicate}
           canEdit={canEdit}
-          canCreate={canCreate}
-          createTooltip={createTooltip}
+          canCreate={canDuplicateVersion}
+          createTooltip={duplicateTooltip}
           editTooltip={editTooltip}
+          onRetryDuplicatePermissions={retryDuplicatePermissions}
         />
       </div>
     </li>

@@ -11,10 +11,15 @@ import { useCursorPagination } from '../../hooks/useCursorPagination'
 import { useProjectSelector } from '../../hooks/useProjectSelector'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
+import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
 import { detachPromise } from '../../utils/detachPromise'
 import { accessClient } from '../access/accessClient'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
-import { getStepTypePermissionMessage, useStepTypePermissions } from '../workflows/useStepTypePermissions'
+import {
+  getStepTypePermissionMessage,
+  getStepTypesFromCanvasWorkflow,
+  useStepTypePermissions,
+} from '../workflows/useStepTypePermissions'
 
 import styles from './BuilderContent.module.css'
 import { builderReducer, getInitialBuilderState, type BuilderAction } from './builderReducer'
@@ -32,46 +37,76 @@ function useEditorPermissions({
   isNew,
   isBuiltin,
   builderProjectId,
+  currentWorkflow,
   queryClient,
 }: Pick<BuilderContentProps, 'workflow' | 'workflowId' | 'isNew'> & {
   isBuiltin: boolean
   builderProjectId?: string
+  currentWorkflow: WorkflowDefinition | null
   queryClient: ReturnType<typeof useQueryClient>
 }) {
   const workflowPermissionChecks = useBuilderPermissions(isNew, isBuiltin, builderProjectId)
   const retryWorkflowPermissionContext = useCallback(() => invalidateWorkflowQueries(queryClient), [queryClient])
+  // The workflow's `step_types` summary (latest draft plus published version) gates the
+  // authoring surface as defense in depth: the API's step-type checks vary by operation
+  // (the submitted definition on create, current and submitted definitions on save, the
+  // target version on publish, the published version on unpublish and delete), so the UI
+  // keeps authoring locked while any version contains a denied type. Duplicate submits
+  // the canvas definition — the latest draft plus unsaved edits, or the version open in
+  // version view — so its gate reads the canvas's own step types: a denied type that
+  // exists only in the published version does not disable the copy.
+  const stepTypeChecksEnabled = !isNew && Boolean(workflowId) && !isBuiltin
   const stepTypePermissions = useStepTypePermissions(workflow?.step_types, builderProjectId, {
-    enabled: !isNew && Boolean(workflowId) && !isBuiltin,
+    enabled: stepTypeChecksEnabled,
+    retryContext: retryWorkflowPermissionContext,
+  })
+  const duplicateStepTypes = useMemo(() => getStepTypesFromCanvasWorkflow(currentWorkflow), [currentWorkflow])
+  const duplicateStepTypePermissions = useStepTypePermissions(duplicateStepTypes, builderProjectId, {
+    enabled: stepTypeChecksEnabled,
+    contextLoading: !currentWorkflow,
     retryContext: retryWorkflowPermissionContext,
   })
   const stepTypeTooltip = getStepTypePermissionMessage(stepTypePermissions)
+  const duplicateStepTypeTooltip = getStepTypePermissionMessage(duplicateStepTypePermissions)
   const builderTooltips = useMemo(() => {
-    if (stepTypePermissions.canAuthor) return workflowPermissionChecks.tooltips
-    return {
-      edit: stepTypeTooltip,
-      save: stepTypeTooltip,
-      publish: stepTypeTooltip,
-      unpublish: stepTypeTooltip,
-      run: workflowPermissionChecks.tooltips.run,
-      delete: stepTypeTooltip,
-      create: stepTypeTooltip,
+    const tooltips = {
+      ...workflowPermissionChecks.tooltips,
+      ...(stepTypePermissions.canAuthor
+        ? {}
+        : {
+            edit: stepTypeTooltip,
+            save: stepTypeTooltip,
+            publish: stepTypeTooltip,
+            unpublish: stepTypeTooltip,
+            delete: stepTypeTooltip,
+          }),
+      ...(duplicateStepTypePermissions.canAuthor ? {} : { create: duplicateStepTypeTooltip }),
     }
-  }, [workflowPermissionChecks.tooltips, stepTypePermissions.canAuthor, stepTypeTooltip])
+    return tooltips
+  }, [
+    workflowPermissionChecks.tooltips,
+    stepTypePermissions.canAuthor,
+    duplicateStepTypePermissions.canAuthor,
+    stepTypeTooltip,
+    duplicateStepTypeTooltip,
+  ])
   const builderPermissions = useMemo(
     () => ({
       ...workflowPermissionChecks,
       canEdit: workflowPermissionChecks.canEdit && stepTypePermissions.canAuthor,
-      canCreate: workflowPermissionChecks.canCreate && stepTypePermissions.canAuthor,
+      canCreate: workflowPermissionChecks.canCreate && duplicateStepTypePermissions.canAuthor,
       canDelete: workflowPermissionChecks.canDelete && stepTypePermissions.canAuthor,
-      isLoading: workflowPermissionChecks.isLoading || stepTypePermissions.isChecking,
+      isLoading:
+        workflowPermissionChecks.isLoading || stepTypePermissions.isChecking || duplicateStepTypePermissions.isChecking,
       stepTypePermissionError: stepTypePermissions.isError,
       stepTypePermissionLoading: stepTypePermissions.isChecking,
       blockedStepTypes: stepTypePermissions.blockedStepTypes.map((stepType) => stepType.label),
       isProjectScoped: stepTypePermissions.isProjectScoped,
-      retryStepTypePermissions: stepTypePermissions.retry,
+      retryStepTypePermissions: () =>
+        Promise.all([stepTypePermissions.retry(), duplicateStepTypePermissions.retry()]).then(() => undefined),
       tooltips: builderTooltips,
     }),
-    [workflowPermissionChecks, stepTypePermissions, builderTooltips]
+    [workflowPermissionChecks, stepTypePermissions, duplicateStepTypePermissions, builderTooltips]
   )
 
   return { builderPermissions, workflowPermissionChecks, retryWorkflowPermissionContext, stepTypePermissions }
@@ -284,7 +319,15 @@ export function useBuilderSession({
     }
   }, [initialViewVersion, dispatch, clearExecutionFilters])
   const isBuiltin = currentWorkflow?.is_builtin === true
-  const permissions = useEditorPermissions({ workflow, workflowId, isNew, isBuiltin, builderProjectId, queryClient })
+  const permissions = useEditorPermissions({
+    workflow,
+    workflowId,
+    isNew,
+    isBuiltin,
+    builderProjectId,
+    currentWorkflow,
+    queryClient,
+  })
   const { builderPermissions } = permissions
   useUndoRedoKeyboard({
     disabled: isStepEditorOpen || state.viewingVersion !== null || !builderPermissions.canEdit,

@@ -3,8 +3,9 @@ import { RhUiCaretDownIcon, RhUiCaretRightIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Tr } from '@patternfly/react-table'
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
+import { workflowClient } from '../../client'
 import groupedTableStyles from '../../components/groupedTable.module.css'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
@@ -16,7 +17,7 @@ import type { ProjectRead } from '../access/types'
 import { useProjectPermissions } from '../access-management/useProjectPermissions'
 
 import { buildProjectRowActions, type ProjectRowActionCallbacks } from './projectRowActions'
-import { useStepTypePermissions } from './useStepTypePermissions'
+import { getStepTypesFromDefinition, useStepTypePermissions } from './useStepTypePermissions'
 import { useWorkflowPermissions } from './useWorkflowPermissions'
 import { buildWorkflowRowActions, type WorkflowRowActionCallbacks } from './workflowRowActions'
 
@@ -48,6 +49,25 @@ function WorkflowRow({
     enabled: showRowActions && rowChecksEnabled,
     retryContext: retryWorkflowContext,
   })
+  // Duplicate copies the latest draft, so when the summary reports a denied step type the
+  // draft's own definition decides whether the copy would introduce it: the type may exist
+  // only in the published version, which the copy omits.
+  const duplicateCheckEnabled = showRowActions && rowChecksEnabled && stepTypePermissions.blockedStepTypes.length > 0
+  const workflowDetailQuery = workflowClient.useQuery(
+    'get',
+    '/workflows/{workflow_id}',
+    { params: { path: { workflow_id: workflow.id } } },
+    { enabled: duplicateCheckEnabled, retry: false }
+  )
+  const duplicateStepTypes = useMemo(
+    () => getStepTypesFromDefinition(workflowDetailQuery.data?.version?.workflow_definition),
+    [workflowDetailQuery.data]
+  )
+  const duplicateStepTypePermissions = useStepTypePermissions(duplicateStepTypes, workflow.project_id, {
+    enabled: duplicateCheckEnabled,
+    retryContext: retryWorkflowContext,
+    contextLoading: duplicateCheckEnabled && workflowDetailQuery.isPending,
+  })
   const actions =
     showRowActions && rowActionCallbacks
       ? buildWorkflowRowActions({
@@ -56,6 +76,7 @@ function WorkflowRow({
           isBuiltinProject,
           callbacks: rowActionCallbacks,
           stepTypePermissions,
+          duplicateStepTypePermissions,
         })
       : []
 

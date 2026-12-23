@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import type { BlockedStepType } from '../../hooks/useStepTypesQuery'
+import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
 import { areStepTypeDenialsProjectScoped, workflowStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 import { accessFetchClient } from '../access/accessClient'
 
@@ -74,10 +75,27 @@ export function getStepTypesFromDefinition(definition: Record<string, unknown> |
   return [...types].sort((a, b) => a.localeCompare(b))
 }
 
+/**
+ * Step types of the builder canvas — what `buildWorkflowDefinition` submits when the
+ * workflow is duplicated: the latest draft plus unsaved edits, or the historical
+ * version open in version view. Returns undefined while the canvas is not loaded yet.
+ */
+export function getStepTypesFromCanvasWorkflow(definition: WorkflowDefinition | null): string[] | undefined {
+  if (!definition) return undefined
+  const types = new Set<string>()
+  for (const activity of definition.workflow?.activities ?? []) {
+    if (typeof activity.type === 'string') types.add(activity.type)
+  }
+  for (const trigger of definition.triggers ?? []) {
+    if (typeof trigger.type === 'string') types.add(trigger.type)
+  }
+  return [...types].sort((a, b) => a.localeCompare(b))
+}
+
 export function useStepTypePermissions(
   stepTypes: string[] | null | undefined,
   resourceProject: string | undefined,
-  options: { enabled?: boolean; retryContext?: () => Promise<unknown> } = {}
+  options: { enabled?: boolean; retryContext?: () => Promise<unknown>; contextLoading?: boolean } = {}
 ): StepTypePermissions {
   const enabled = options.enabled !== false
   const hasContext = stepTypes !== null && stepTypes !== undefined
@@ -101,13 +119,18 @@ export function useStepTypePermissions(
   })
 
   const canCheck = enabled && hasContext && Boolean(resourceProject)
-  const isChecking = canCheck && queries.some((query) => query.isPending || query.isFetching)
+  // While the step types themselves are still being fetched (contextLoading), the check
+  // reports "checking" rather than an error, so gated actions stay disabled with an
+  // honest message instead of a failed-check one.
+  const isChecking =
+    (enabled && options.contextLoading === true) ||
+    (canCheck && queries.some((query) => query.isPending || query.isFetching))
   // A query has a usable decision once it settled without an error and returned
   // an explicit allow or deny. openapi-fetch sets `error` on any non-ok response,
   // so a successful query with no error always carries the decision payload.
   const hasDecision = (query: (typeof queries)[number]) =>
     !query.isError && query.data?.error === undefined && typeof query.data?.data?.allowed === 'boolean'
-  const isError = enabled && (!canCheck || (!isChecking && queries.some((query) => !hasDecision(query))))
+  const isError = enabled && !isChecking && (!canCheck || queries.some((query) => !hasDecision(query)))
   const blockedStepTypes = enabled
     ? kinds.flatMap((kind, index) => {
         const decision = queries[index].data?.data

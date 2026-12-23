@@ -204,8 +204,10 @@ export function BuilderWorkspace({
           editPermission={{
             canEdit: builderPermissions.canEdit,
             tooltip: builderPermissions.tooltips.edit,
-            canCreate: builderPermissions.canCreate,
-            createTooltip: builderPermissions.tooltips.create,
+            // Rows copy historical versions, not the draft, so their Duplicate keeps the
+            // plain workflow:create gate here and re-checks each row's own step types.
+            canCreate: workflowPermissionChecks.canCreate,
+            createTooltip: workflowPermissionChecks.tooltips.create,
           }}
         />
 
