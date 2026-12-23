@@ -6363,6 +6363,43 @@ class TestReconcileStaleExecutions:
         mock_session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_missing_temporal_subworkflow_child_dispatches_recovery_telemetry(self) -> None:
+        """D5: a sub-workflow child recovered without a Temporal workflow still emits telemetry.
+
+        So recovered children are not a blind spot in adoption/invocation metrics.
+        """
+        service, mock_session, mock_client = self._make_service()
+        child = self._make_stale_execution()
+        child.status = ExecutionStatus.PENDING
+        child.execution_metadata = {
+            "parent_execution_id": str(uuid4()),
+            "parent_node_id": "invoke_child",
+        }
+        parent_execution = Mock(spec=Execution)
+        parent_execution.status = ExecutionStatus.COMPLETED
+        parent_execution.completed_at = datetime.now(UTC)
+        mock_result = Mock()
+        mock_result.one_or_none.return_value = child
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.get = AsyncMock(return_value=parent_execution)
+        mock_handle = AsyncMock()
+        mock_handle.describe = AsyncMock(side_effect=RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b""))
+        mock_client.get_workflow_handle = Mock(return_value=mock_handle)
+
+        with (
+            patch.object(service, "_dispatch_subworkflow_invocation_telemetry", new_callable=AsyncMock) as telemetry,
+            patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+        ):
+            outcome = await service._reconcile_single_execution(child)
+
+        assert outcome == "reconciled"
+        assert child.status in {ExecutionStatus.FAILED, ExecutionStatus.CANCELLED}
+        telemetry.assert_awaited_once()
+        # recovery telemetry carries a terminal status (expected event + execution context)
+        assert telemetry.await_args is not None
+        assert any(arg in {ExecutionStatus.FAILED, ExecutionStatus.CANCELLED} for arg in telemetry.await_args.args)
+
+    @pytest.mark.asyncio
     async def test_missing_temporal_scheduled_root_remains_pending(self) -> None:
         """The scheduler owns pending records that have not yet been started in Temporal."""
         service, mock_session, mock_client = self._make_service()

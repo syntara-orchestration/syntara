@@ -664,6 +664,20 @@ class ActivitySyncService(
             )
             await session.commit()
 
+            # Recovered child: emit the same invocation-completed telemetry the normal
+            # reconciliation path emits, so a child recovered without a Temporal workflow
+            # is not a blind spot in adoption/invocation metrics. Idempotent -- this path
+            # only runs while the execution is non-terminal (it early-returns "skipped"
+            # once terminalized), so it fires at most once per child.
+            if parent_context.is_subworkflow_child:
+                await self._dispatch_subworkflow_invocation_telemetry(
+                    session,
+                    fresh_execution,
+                    terminal_status,
+                    completed_at,
+                    request_id=None,
+                )
+
         await self._publish_snapshot(fresh_execution.id, "final_snapshot")
         logger.warning(
             "Terminalized execution without a Temporal workflow during recovery",
