@@ -162,6 +162,17 @@ async def _build_workflow_with_version_response(
 ) -> PublishWorkflowVersionResponse: ...
 
 
+@overload
+async def _build_workflow_with_version_response(
+    workflow: Workflow,
+    version: WorkflowVersion,
+    service: WorkflowService,
+    *,
+    warning: str,
+    validation_result: "ValidationResult | None",
+) -> PublishWorkflowVersionResponse: ...
+
+
 async def _build_workflow_with_version_response(
     workflow: Workflow,
     version: WorkflowVersion,
