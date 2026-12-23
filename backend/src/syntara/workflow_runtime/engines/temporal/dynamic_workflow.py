@@ -267,6 +267,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         self.activity_output_history: dict[str, list[dict[str, Any]]] = {}
         self.node_control_data: dict[str, dict[str, Any]] = {}
         self.skipped_nodes: set[str] = set()
+        self._deferred_skip_successors: set[str] = set()
         self.failed_nodes: dict[str, str] = {}
         self.failed_node_temporal_ids: dict[str, str] = {}
         self.loop_state: dict[str, LoopState] = {}
@@ -625,6 +626,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
 
         self._check_converge_successors(node_id, graph, pending_tasks)
+        if pending_tasks is not None:
+            self._reevaluate_deferred_skips(graph, pending_tasks)
         if not continue_on_failure:
             self._propagate_loop_body_failure(node_id, graph, pending_tasks)
 
@@ -1060,7 +1063,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Handle branch skipping for control-flow nodes
         if from_port and completed_node.type in BRANCH_SKIPPING_NODE_TYPES:
-            self._skip_non_taken_branches(completed_node_id, from_port, graph)
+            self._skip_non_taken_branches(completed_node_id, from_port, graph, pending_tasks)
 
         # Stop after nodes: return after branch-skipping but before scheduling successors
         if completed_node_id in self.stop_after_nodes:
@@ -1097,12 +1100,35 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Check if a loop body just completed and needs re-iteration
         self._check_loop_body_completion(completed_node_id, graph, pending_tasks)
+        self._reevaluate_deferred_skips(graph, pending_tasks)
+
+    def _successor_has_live_path_from_other_predecessors(
+        self,
+        successor_id: str,
+        condition_node_id: str,
+        graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+    ) -> bool:
+        """Return True when a non-taken-port successor must stay reachable.
+
+        Besides predecessors that are still pending, a completed predecessor may
+        already have scheduled (or finished) this successor on a parallel path.
+        """
+        if successor_id in pending_tasks:
+            return True
+        if self.resolver.has_namespace(successor_id) and not self._is_loop_still_iterating(successor_id):
+            return True
+        other_preds = [pred_id for pred_id in graph.get_predecessors(successor_id) if pred_id != condition_node_id]
+        if not other_preds:
+            return False
+        return not self._all_predecessors_terminal(other_preds)
 
     def _skip_non_taken_branches(
         self,
         condition_node_id: str,
         taken_port: str,
         graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
     ) -> None:
         """Mark successors on non-taken condition branches as skipped."""
         workflow.logger.info(f"Condition node {condition_node_id} routing via port: {taken_port}")
@@ -1115,12 +1141,91 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 skipped_successor = edge["to"]
                 if skipped_successor in taken_successors:
                     continue
-                if skipped_successor not in self.skipped_nodes:
-                    self.skipped_nodes.add(skipped_successor)
-                    workflow.logger.info(
-                        f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')"
-                    )
-                    self._mark_downstream_as_skipped(skipped_successor, graph)
+                if skipped_successor in self.skipped_nodes:
+                    continue
+                if self._successor_has_live_path_from_other_predecessors(
+                    skipped_successor, condition_node_id, graph, pending_tasks
+                ):
+                    self._deferred_skip_successors.add(skipped_successor)
+                    continue
+                self._deferred_skip_successors.discard(skipped_successor)
+                self.skipped_nodes.add(skipped_successor)
+                workflow.logger.info(f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')")
+                self._mark_downstream_as_skipped(skipped_successor, graph, pending_tasks=pending_tasks)
+
+    def _completed_predecessor_can_reach_successor(self, pred_id: str, succ_id: str, graph: WorkflowGraph) -> bool:
+        """Return whether a completed predecessor can still reach a successor on its taken route."""
+        pred_node = graph.get_node(pred_id)
+        blocked = self.skipped_nodes | set(self.failed_nodes.keys())
+        if pred_node.type in BRANCH_SKIPPING_NODE_TYPES:
+            taken_port = self.node_control_data.get(pred_id, {}).get("next_port")
+            if taken_port is None:
+                return True
+            for edge in graph.get_outgoing_edges(pred_id):
+                if edge.get("from_port") != taken_port:
+                    continue
+                start = edge["to"]
+                if start == succ_id or graph.has_forward_path(start, succ_id, blocked):
+                    return True
+            return False
+        return graph.has_forward_path(pred_id, succ_id, blocked)
+
+    def _predecessor_can_still_deliver_successor(
+        self,
+        pred_id: str,
+        succ_id: str,
+        graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+    ) -> bool:
+        """Return True when a predecessor may still schedule or reach the successor."""
+        if pred_id in self.skipped_nodes or pred_id in self.failed_nodes:
+            return False
+        if pred_id in pending_tasks:
+            return True
+        if not self.resolver.has_namespace(pred_id) or self._is_loop_still_iterating(pred_id):
+            return True
+        return self._completed_predecessor_can_reach_successor(pred_id, succ_id, graph)
+
+    def _successor_has_live_incoming_path(
+        self,
+        successor_id: str,
+        graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+    ) -> bool:
+        """Return True when any predecessor can still deliver work to this successor."""
+        if successor_id in pending_tasks:
+            return True
+        if self.resolver.has_namespace(successor_id) and not self._is_loop_still_iterating(successor_id):
+            return False
+        return any(
+            self._predecessor_can_still_deliver_successor(pred_id, successor_id, graph, pending_tasks)
+            for pred_id in graph.get_predecessors(successor_id)
+        )
+
+    def _reevaluate_deferred_skips(
+        self,
+        graph: WorkflowGraph,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+    ) -> None:
+        """Apply skip marks deferred while a co-predecessor was still non-terminal."""
+        while self._deferred_skip_successors:
+            still_deferred: set[str] = set()
+            marked_any = False
+            for successor_id in self._deferred_skip_successors:
+                if successor_id in self.skipped_nodes:
+                    continue
+                if self._successor_has_live_incoming_path(successor_id, graph, pending_tasks):
+                    still_deferred.add(successor_id)
+                    continue
+                self.skipped_nodes.add(successor_id)
+                workflow.logger.info(
+                    f"Node {successor_id} marked as skipped (deferred non-taken branch — no live incoming paths)"
+                )
+                self._mark_downstream_as_skipped(successor_id, graph, pending_tasks=pending_tasks)
+                marked_any = True
+            self._deferred_skip_successors = still_deferred
+            if not marked_any:
+                break
 
     def _setup_loop_namespace(self, loop_node_id: str) -> None:
         """Set up the loop namespace with current iteration data."""
@@ -1356,7 +1461,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return True
 
     def _mark_downstream_as_skipped(
-        self, start_node_id: str, graph: WorkflowGraph, boundary: set[str] | None = None
+        self,
+        start_node_id: str,
+        graph: WorkflowGraph,
+        boundary: set[str] | None = None,
+        *,
+        pending_tasks: dict[str, asyncio.Task[Any]] | None = None,
     ) -> None:
         """Eagerly mark downstream nodes as skipped via BFS propagation.
 
@@ -1376,6 +1486,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             start_node_id: Node that was just marked as skipped
             graph: Workflow graph
             boundary: Optional set of node IDs to restrict propagation to
+            pending_tasks: When provided, deferred non-taken branch skips are
+                re-evaluated after propagation finishes
 
         """
         queue = collections.deque([start_node_id])
@@ -1417,6 +1529,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     self.skipped_nodes.add(succ_id)
                     workflow.logger.info(f"Node {succ_id} marked as skipped (all predecessors skipped)")
                     queue.append(succ_id)  # Propagate further
+
+        if pending_tasks is not None:
+            self._reevaluate_deferred_skips(graph, pending_tasks)
 
     def _mark_remaining_unreachable_nodes(self, graph: WorkflowGraph) -> None:
         """Mark any remaining unreachable nodes as skipped.
