@@ -22,8 +22,8 @@ class CanIResponse:
         denial_reason (str): Reason for denial (empty if allowed)
         denied_by (str): Name of the deny policy (empty if allowed)
         denied_scope (str | Unset): Scope of the denying policy statement Default: ''.
-        denied_project (str | Unset): Project of the denying statement, when the caller can read that project Default:
-            ''.
+        denied_project (str | Unset): Project of the denying statement, when the caller can read that project; empty
+            when no deny fired or the caller cannot read the project Default: ''.
         is_project_scoped (bool | None | Unset): Whether every matching step-type write deny is scoped to the evaluated
             project.
     """
