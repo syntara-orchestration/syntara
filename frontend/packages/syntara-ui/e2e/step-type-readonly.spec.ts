@@ -23,6 +23,17 @@ function waitWorkflowDefinition(name: string, duration = 1) {
   }
 }
 
+/** A draft with no Wait step, saved after publishing a version that has one. */
+function cleanWorkflowDefinition(name: string) {
+  return {
+    schema_version: '2.0.0',
+    name,
+    triggers: [{ id: 'trigger', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
+    nodes: [],
+    edges: [],
+  }
+}
+
 async function createWaitWorkflow(app: Page, name: string, projectId?: string) {
   const token = await getAuthToken(app)
   const project = projectId ? { id: projectId } : await ensureProject(app)
@@ -328,6 +339,78 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       if (allowedWorkflowId) await deleteWorkflowViaApi(app, allowedWorkflowId)
       if (deniedProjectId) await deleteProjectViaApi(app, deniedProjectId)
       if (allowedProjectId) await deleteProjectViaApi(app, allowedProjectId)
+    }
+  })
+
+  test('Duplicate stays enabled when only the published version contains the denied step type', async ({ app }) => {
+    const workflowName = buildUniqueName('step-type-duplicate-clean-draft')
+    let workflowId: string | undefined
+
+    try {
+      // Draft 1 has the Wait step; publish it under a name, then save a clean draft 2
+      // without it, so the summary step_types count only the published Wait step.
+      const workflow = await createWaitWorkflow(app, workflowName)
+      workflowId = workflow.id
+      const token = await getAuthToken(app)
+      if (!token) throw new Error('Workflow setup requires an auth token')
+      const publish = await apiRequest(
+        app,
+        'post',
+        `/workflows/${workflow.id}/versions/${workflow.versionNumber}/publish`,
+        {
+          token,
+          data: { name: 'Published with Wait' },
+        }
+      )
+      expect(publish.ok()).toBeTruthy()
+      const update = await apiRequest(app, 'patch', `/workflows/${workflow.id}`, {
+        token,
+        data: { workflow_definition: cleanWorkflowDefinition(workflowName) },
+      })
+      expect(update.ok()).toBeTruthy()
+      await denyWaitSteps(app)
+
+      // The workflow list gates Duplicate on the draft it copies: the summary keeps Edit
+      // locked, while Duplicate stays enabled because the clean draft is what is copied.
+      await app.goto(toAppUrl('/workflows'))
+      await app.getByPlaceholder('Filter by name').fill(workflowName)
+      await app.getByRole('button', { name: 'Apply filter' }).click()
+      const row = app.getByRole('row').filter({ hasText: workflowName })
+      await expect(row).toBeVisible()
+      await row.getByRole('button', { name: `Actions for ${workflowName}` }).click()
+      await expect(app.getByRole('menuitem', { name: 'Edit workflow' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(app.getByRole('menuitem', { name: 'Duplicate workflow' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+
+      // The builder stays read-only on the summary, but its actions menu duplicates the
+      // clean canvas, so Duplicate stays enabled there too.
+      await openWorkflowInBuilder(app, workflowName, workflow.id)
+      await expect(app.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
+      await app.getByRole('button', { name: 'Workflow actions' }).click()
+      await expect(app.getByRole('menuitem', { name: 'Duplicate workflow' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+      await expect(app.getByRole('menuitem', { name: 'Unpublish workflow' })).toHaveAttribute('aria-disabled', 'true')
+
+      // Each version-history row copies its own version: the published version with the
+      // Wait step stays locked, the clean draft stays enabled.
+      await app.getByRole('menuitem', { name: 'Version history' }).click()
+      await app.getByRole('button', { name: 'Actions for version 1', exact: true }).click()
+      await expect(app.getByRole('menuitem', { name: 'Duplicate as new workflow' })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+      await app.keyboard.press('Escape')
+      await app.getByRole('button', { name: 'Actions for version 2', exact: true }).click()
+      await expect(app.getByRole('menuitem', { name: 'Duplicate as new workflow' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    } finally {
+      if (workflowId) await deleteWorkflowViaApi(app, workflowId)
     }
   })
 })
