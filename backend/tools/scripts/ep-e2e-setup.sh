@@ -12,7 +12,7 @@
 #      ExecutionPlanePlugin registry (quay.io/aap/.../ao-{python,bash}-rhel9:devel)
 #      and nothing publishes those images, so without this every script node pod
 #      dies on ErrImagePull.
-#   2. Register the kind cluster as an execution target through Syntara(see
+#   2. Register the kind cluster as an execution target through Syntara (see
 #      tools/deploy_kind_execution_target.py: EP resolves cluster credentials
 #      through Syntara, so the Cluster has to be a Syntara integration).
 #   3. Report the EP_* variables the pytest run needs, on stdout as `export`
