@@ -11,6 +11,7 @@
  */
 
 import { type Page, test, expect, toAppUrl } from '../fixtures'
+import { denyStepType } from '../helpers/stepTypePermissions'
 import { createWorkflowViaApi, updateWorkflowViaApi, deleteWorkflowViaApi } from '../helpers/workflow-versions'
 import { buildUniqueName } from '../helpers/workflows'
 import { publishWorkflowViaApi } from '../utils/api'
@@ -134,14 +135,7 @@ test.describe('Version History Panel @pr-check', () => {
       const unsavedName = `${name}-draft`
       await workflowName.fill(unsavedName)
 
-      await app.route('**/api/v1/authz/can_i', async (route) => {
-        const body = route.request().postDataJSON() as { resource_type?: string; resource_labels?: { kind?: string } }
-        if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'script_python') {
-          await route.fulfill({ json: { allowed: false, is_project_scoped: true } })
-        } else {
-          await route.continue()
-        }
-      })
+      await denyStepType(app, { kind: 'script_python', label: 'Python Script' })
 
       await openVersionHistory(app)
       const versionActions = app.getByRole('button', { name: 'Actions for version 1', exact: true })
