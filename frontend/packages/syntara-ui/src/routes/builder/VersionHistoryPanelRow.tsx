@@ -91,8 +91,9 @@ function duplicateActionTooltip(
   createTooltip: string | undefined,
   disabledTooltip: { content: string } | undefined
 ): { content: string } | undefined {
-  if (!canCreate && createTooltip) return { content: createTooltip }
-  return disabledTooltip
+  // An enabled Duplicate carries no tooltip: the tooltip only explains why it is disabled.
+  if (canCreate) return undefined
+  return createTooltip ? { content: createTooltip } : disabledTooltip
 }
 
 type VersionDefinitionPermissions = ReturnType<typeof useVersionDefinitionPermissions>

@@ -326,6 +326,31 @@ describe('VersionHistoryPanel', () => {
       )
     })
 
+    it('shows no tooltip on an enabled Duplicate while authoring is locked', async () => {
+      mockScriptPythonDenied()
+      const user = userEvent.setup()
+      render(
+        <VersionHistoryPanel
+          {...defaultProps}
+          projectId="project-1"
+          canEdit={false}
+          editTooltip="This workflow contains step types that your assigned policies don't allow you to edit."
+          canCreate
+          createTooltip="You need workflow:create."
+          versions={[versionWithNodes(2, ['http_request'])]}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions for version 2' }))
+      const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate as new workflow/i })
+      expect(duplicateItem).not.toHaveAttribute('aria-disabled', 'true')
+
+      // The enabled item explains nothing: hovering it must not surface the edit-denial
+      // tooltip that the locked authoring actions carry.
+      await user.hover(duplicateItem)
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    })
+
     it('retries the failed version step-type check from the row menu', async () => {
       const erroredPermissions = {
         canAuthor: false,
