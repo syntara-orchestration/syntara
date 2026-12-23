@@ -34,6 +34,8 @@ Read the component docs when working in that area — they contain detailed stan
 | Frontend React/TypeScript | [frontend/AGENTS.md](frontend/AGENTS.md) — PatternFly patterns, PR checklist, architecture guides |
 | Both (E2E, contracts, infra) | This file |
 
+Read the [release upgrade policy](AGENTS.md#release-upgrades) when developing or reviewing changes that affect release upgrades or migrations.
+
 ### Skills
 
 Upstream AI agent policy (no executable hooks; private local settings; who may
