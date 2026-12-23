@@ -238,9 +238,14 @@ describe('VersionHistorySidePanel', () => {
       blockedStepTypes: ['Script'],
       isProjectScoped: true,
     }
+    const Router = createTestRouter()
 
     render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />, {
-      wrapper: createTestRouter(),
+      wrapper: ({ children }) => (
+        <FeatureFlagsProvider>
+          <Router>{children}</Router>
+        </FeatureFlagsProvider>
+      ),
     })
 
     expect(await screen.findByRole('heading', { name: /Cannot restore this version/ })).toBeInTheDocument()
