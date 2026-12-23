@@ -1,5 +1,6 @@
 import { Button, FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
-import { useFormContext } from 'react-hook-form'
+import { useCallback } from 'react'
+import { useFormContext, useWatch } from 'react-hook-form'
 
 import { SynFormField } from '../../../components/forms/SynFormField'
 import type { useAAPBrowser } from '../../../hooks/useAAPBrowser'
@@ -7,16 +8,19 @@ import { isValidAAPTemplateURL } from '../../../utils/urlValidation'
 
 import { clearJobTemplatePromptOverrides } from './aapFormHelpers'
 import type { AAPJobTemplateFormData } from './aapJobTemplateSchema'
+import { AAPOrganizationSelectField } from './AAPOrganizationSelectField'
 import { AAPTypeaheadSelect } from './AAPTypeaheadSelect'
 import { AAPErrorAlert } from './shared/AAPErrorAlert'
 import { stepHelp } from './shared/stepFieldHelp'
+import { AAP_CREDENTIAL_REQUIRED_HINT } from './shared/stepFieldHelpText'
+import { useAAPSelectionReconciliation } from './useAAPSelectionReconciliation'
 
 type AAPResourcePickersProps = {
   readonly browser: ReturnType<typeof useAAPBrowser>
 }
 
 export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
-  const { setValue, reset, getValues } = useFormContext<AAPJobTemplateFormData>()
+  const { setValue, reset, getValues, control } = useFormContext<AAPJobTemplateFormData>()
 
   const {
     organizations,
@@ -27,11 +31,11 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
     searchJobTemplates,
     loadingOrgs,
     loadingTemplates,
+    isActive,
     error: browserError,
     retryAll,
   } = browser
 
-  const orgOptions = organizations.map((org) => ({ value: org.name, label: org.name }))
   const templateOptions = jobTemplates.map((t) => ({
     value: t.name,
     label: t.name,
@@ -43,42 +47,60 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
    * Called when organization or template changes to reset user-provided values.
    * Uses reset() to batch updates and avoid unnecessary re-renders.
    */
-  const clearPromptOverrides = () => {
+  const clearPromptOverrides = useCallback(() => {
     clearJobTemplatePromptOverrides(getValues, reset)
-  }
+  }, [getValues, reset])
+
+  const organizationName = useWatch({ control, name: 'organization_name' })
+  const templateName = useWatch({ control, name: 'job_template_name' })
+
+  /**
+   * Clear a stale organization selection. Also resets the browser's internal
+   * scope so the template list stops filtering by the cleared organization
+   * and the template detail query stops tracking the cleared template id
+   * under the new credential.
+   */
+  const clearStaleOrganization = useCallback(() => {
+    setValue('organization_name', '')
+    setValue('job_template_name', '')
+    setValue('job_template_id', undefined)
+    selectOrganization('')
+    clearPromptOverrides()
+  }, [setValue, selectOrganization, clearPromptOverrides])
+
+  /** Clear a stale template selection and the browser's tracked template id. */
+  const clearStaleTemplate = useCallback(() => {
+    setValue('job_template_name', '')
+    setValue('job_template_id', undefined)
+    selectJobTemplate(undefined)
+    clearPromptOverrides()
+  }, [setValue, selectJobTemplate, clearPromptOverrides])
+
+  // Drop selections the new credential binding no longer offers (in the read-only
+  // version view, never). The binding is reconciled once; list refreshes under
+  // the same binding never wipe a selection.
+  useAAPSelectionReconciliation(browser, {
+    selectedOrganization: organizationName || undefined,
+    selectedTemplateName: templateName || undefined,
+    onStaleOrganization: clearStaleOrganization,
+    onStaleTemplate: clearStaleTemplate,
+  })
 
   return (
     <>
-      <StackItem>
-        <SynFormField<AAPJobTemplateFormData, 'organization_name'>
-          name="organization_name"
-          label="Organization"
-          labelHelp={stepHelp.aapOrganization}
-          isRequired
-          fieldId="aap-organization"
-          hint="AAP organization to browse resources from"
-        >
-          {({ field, fieldState }) => (
-            <AAPTypeaheadSelect
-              id="aap-organization"
-              ariaLabel="Organization"
-              options={orgOptions}
-              selected={field.value ?? ''}
-              onChange={(value) => {
-                field.onChange(value)
-                selectOrganization(value)
-                setValue('job_template_name', '')
-                setValue('job_template_id', undefined)
-                clearPromptOverrides()
-              }}
-              onSearchChange={searchOrganizations}
-              placeholder="Select an organization"
-              isLoading={loadingOrgs}
-              hasError={!!fieldState.error}
-            />
-          )}
-        </SynFormField>
-      </StackItem>
+      <AAPOrganizationSelectField
+        fieldId="aap-organization"
+        organizations={organizations}
+        isLoading={loadingOrgs}
+        isActive={isActive}
+        onSearch={searchOrganizations}
+        onOrganizationChange={(value) => {
+          selectOrganization(value)
+          setValue('job_template_name', '')
+          setValue('job_template_id', undefined)
+          clearPromptOverrides()
+        }}
+      />
 
       <StackItem>
         <SynFormField<AAPJobTemplateFormData, 'job_template_name'>
@@ -87,9 +109,9 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
           labelHelp={stepHelp.aapJobTemplate}
           isRequired
           fieldId="aap-jobTemplate"
-          hint="AAP job template to launch"
+          hint={isActive ? 'AAP job template to launch' : AAP_CREDENTIAL_REQUIRED_HINT}
         >
-          {({ field, fieldState }) => (
+          {({ field, fieldState, describedBy }) => (
             <AAPTypeaheadSelect
               id="aap-jobTemplate"
               ariaLabel="Job template"
@@ -105,6 +127,8 @@ export function AAPResourcePickers({ browser }: AAPResourcePickersProps) {
               onSearchChange={searchJobTemplates}
               placeholder="Select a job template"
               isLoading={loadingTemplates}
+              isDisabled={!isActive}
+              describedBy={describedBy}
               hasError={!!fieldState.error}
             />
           )}

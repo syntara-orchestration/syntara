@@ -440,6 +440,27 @@ describe('getEffectiveOutputSchema', () => {
       expect(getEffectiveOutputSchema({ id: 'mystery', type: 'unknown_type' })).toBeNull()
     })
 
+    it('prefers configured trigger input_schema over static NODE_OUTPUT_SCHEMAS', () => {
+      const triggers = [
+        {
+          id: 'scheduled-1',
+          parameters: {
+            input_schema: {
+              type: 'object',
+              properties: {
+                custom_field: { type: 'string' },
+                priority: { type: 'integer' },
+              },
+            },
+          },
+        },
+      ]
+
+      const fields = getEffectiveOutputSchema({ id: 'scheduled-1', type: 'scheduled_trigger' }, triggers)
+
+      expect(fields?.map((field) => field.name)).toStrictEqual(['custom_field', 'priority'])
+    })
+
     describe('manual trigger input_schema fallback', () => {
       const triggers = [
         {
