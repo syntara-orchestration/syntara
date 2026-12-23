@@ -145,18 +145,20 @@ function RestrictedStepsSwitch({ showRestricted, restrictedCount, onChange }: Re
     >
       <Stack>
         <StackItem>
-          <Switch
-            id="add-step-show-restricted"
-            label={SHOW_RESTRICTED_STEPS_LABEL}
-            isChecked={showRestricted}
-            onChange={(_event, checked) => {
-              onChange(checked)
-              setAnnouncement(checked ? shownRestrictedStepsText(restrictedCount) : '')
-            }}
-          />
-          <span role="status" aria-atomic="true" className="pf-v6-u-screen-reader">
-            {announcement}
-          </span>
+          <div role="group" aria-label="Restricted steps">
+            <Switch
+              id="add-step-show-restricted"
+              label={SHOW_RESTRICTED_STEPS_LABEL}
+              isChecked={showRestricted}
+              onChange={(_event, checked) => {
+                onChange(checked)
+                setAnnouncement(checked ? shownRestrictedStepsText(restrictedCount) : '')
+              }}
+            />
+            <span role="status" aria-atomic="true" className="pf-v6-u-screen-reader">
+              {announcement}
+            </span>
+          </div>
         </StackItem>
         {!showRestricted && (
           <StackItem>

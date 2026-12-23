@@ -19,8 +19,9 @@ vi.mock('./registry/StepRegistry', () => ({
   },
 }))
 
-// Step-type gating is covered by AddStepPanel.stepTypeGating.test.tsx; keep the
-// registry empty here so every palette entry stays ungated.
+// Step-type gating is covered by AddStepPanel.stepTypeGating.test.tsx. The verdict
+// map stays empty so unreported kinds stay allowed. Renders pass a project id so a
+// missing project does not fail the palette closed.
 vi.mock('../../hooks/useStepTypesQuery', () => ({
   useStepTypesQuery: () => ({
     query: { isPending: false },
@@ -320,7 +321,9 @@ describe('AddStepPanel Component', () => {
 
   it('keeps the trigger selection heading while searching on a blank workflow', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} hasNoWorkflowSteps />)
+    render(
+      <AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" hasNoWorkflowSteps />
+    )
 
     await typeSearch(user, 'schedule', 'Search trigger steps')
 
@@ -367,7 +370,7 @@ describe('AddStepPanel Component', () => {
 
   it('finds nested steps from the root search without drilling in', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'python')
 
@@ -380,7 +383,7 @@ describe('AddStepPanel Component', () => {
 
   it('matches step type names case-insensitively', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'ACTION')
 
@@ -390,7 +393,7 @@ describe('AddStepPanel Component', () => {
 
   it('returns matches after typing a single letter', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'p')
 
@@ -399,7 +402,7 @@ describe('AddStepPanel Component', () => {
 
   it('tolerates minor typos in search', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'pythn')
 
@@ -409,7 +412,7 @@ describe('AddStepPanel Component', () => {
 
   it('matches aliases and category-plus-name queries', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'http')
     expect(screen.getByRole('button', { name: 'REST API' })).toBeInTheDocument()
@@ -421,7 +424,7 @@ describe('AddStepPanel Component', () => {
 
   it('keeps short queries like api from matching unrelated steps', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'api')
 
@@ -431,7 +434,7 @@ describe('AddStepPanel Component', () => {
 
   it('groups category matches as a heading with indented step cards', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'aap')
 
@@ -443,7 +446,7 @@ describe('AddStepPanel Component', () => {
 
   it('announces the number of matching steps for screen readers after typing settles', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'python')
     await waitFor(() => {
@@ -463,7 +466,7 @@ describe('AddStepPanel Component', () => {
 
   it('clears the live region immediately when search is cleared', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'python')
     await waitFor(() => {
@@ -476,7 +479,7 @@ describe('AddStepPanel Component', () => {
 
   it('associates result descriptions with the result button', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'python')
     const result = screen.getByRole('button', { name: 'Python Script' })
@@ -486,7 +489,7 @@ describe('AddStepPanel Component', () => {
 
   it('expands category-wide aliases into a static heading with step cards', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'begin')
 
@@ -498,17 +501,17 @@ describe('AddStepPanel Component', () => {
 
   it('selects expanded category children from a category-wide alias', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'begin')
     await user.click(screen.getByRole('button', { name: 'Manual' }))
 
-    expect(mockOnSelectStep).toHaveBeenCalledWith('trigger', 'trigger-manual')
+    expect(mockOnSelectStep).toHaveBeenCalledWith('trigger', RegistryStepId.TRIGGER_MANUAL)
   })
 
   it('selects an expanded category child with Enter', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'begin')
     screen.getByRole('button', { name: 'Schedule trigger' }).focus()
@@ -519,17 +522,26 @@ describe('AddStepPanel Component', () => {
 
   it('selects expanded trigger cards on a blank workflow', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} hasNoWorkflowSteps />)
+    render(
+      <AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" hasNoWorkflowSteps />
+    )
 
     await typeSearch(user, 'begin', 'Search trigger steps')
     await user.click(screen.getByRole('button', { name: 'Manual' }))
 
-    expect(mockOnSelectStep).toHaveBeenCalledWith('trigger', 'trigger-manual')
+    expect(mockOnSelectStep).toHaveBeenCalledWith('trigger', RegistryStepId.TRIGGER_MANUAL)
   })
 
   it('excludes triggers from connected add even for category-wide aliases', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} sourceNodeId="node-123" />)
+    render(
+      <AddStepPanel
+        onClose={mockOnClose}
+        onSelectStep={mockOnSelectStep}
+        projectId="project-1"
+        sourceNodeId="node-123"
+      />
+    )
 
     await typeSearch(user, 'begin')
 
@@ -539,7 +551,7 @@ describe('AddStepPanel Component', () => {
 
   it('does not match unsupported javascript alias', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'javascript')
 
@@ -549,7 +561,7 @@ describe('AddStepPanel Component', () => {
 
   it('adds a leaf action directly from search results', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'python')
     await user.click(screen.getByRole('button', { name: 'Python Script' }))
@@ -560,7 +572,7 @@ describe('AddStepPanel Component', () => {
 
   it('adds a search result when Enter is pressed on a match', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'python')
     screen.getByRole('button', { name: 'Python Script' }).focus()
@@ -572,7 +584,7 @@ describe('AddStepPanel Component', () => {
 
   it('adds a leaf step directly when a standalone search result is selected', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'agent')
     await user.click(screen.getByRole('button', { name: 'Task Agent' }))
@@ -582,7 +594,7 @@ describe('AddStepPanel Component', () => {
 
   it('moves focus to the subtype heading and restores it to search on Back', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await user.click(screen.getByRole('button', { name: 'Action' }))
     expect(screen.getByTestId('add-step-panel-title')).toHaveFocus()
@@ -594,7 +606,7 @@ describe('AddStepPanel Component', () => {
 
   it('restores the current panel level after clearing search', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await user.click(screen.getByRole('button', { name: 'Action' }))
     expect(screen.getByRole('button', { name: 'Python Script' })).toBeInTheDocument()
@@ -611,7 +623,7 @@ describe('AddStepPanel Component', () => {
 
   it('shows an empty state with a clear action when nothing matches', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'qxv9m2plk')
 
@@ -626,7 +638,7 @@ describe('AddStepPanel Component', () => {
 
   it('returns focus to search when Clear search is activated with the keyboard', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />)
 
     await typeSearch(user, 'qxv9m2plk')
     screen.getByRole('button', { name: 'Clear search' }).focus()
@@ -637,7 +649,14 @@ describe('AddStepPanel Component', () => {
 
   it('keeps edge-add trigger filtering while searching', async () => {
     const user = userEvent.setup()
-    render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} sourceNodeId="node-123" />)
+    render(
+      <AddStepPanel
+        onClose={mockOnClose}
+        onSelectStep={mockOnSelectStep}
+        projectId="project-1"
+        sourceNodeId="node-123"
+      />
+    )
 
     await typeSearch(user, 'manual')
 
@@ -647,7 +666,9 @@ describe('AddStepPanel Component', () => {
 
   it('has no accessibility violations in the default and search states', async () => {
     const user = userEvent.setup()
-    const { container } = render(<AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} />)
+    const { container } = render(
+      <AddStepPanel onClose={mockOnClose} onSelectStep={mockOnSelectStep} projectId="project-1" />
+    )
 
     expect(await axe(container)).toHaveNoViolations()
 

@@ -505,7 +505,14 @@ describe('BuilderEditorToolbar', () => {
       render(
         <BuilderEditorToolbar
           {...multiTriggerProps}
-          builderPermissions={{ ...defaultProps.builderPermissions, canRun: false }}
+          builderPermissions={{
+            ...defaultProps.builderPermissions,
+            canRun: false,
+            tooltips: {
+              ...defaultProps.builderPermissions.tooltips,
+              run: 'To run this workflow, you need a role with the execution:run policy. Contact your Admin to request access.',
+            },
+          }}
         />
       )
 

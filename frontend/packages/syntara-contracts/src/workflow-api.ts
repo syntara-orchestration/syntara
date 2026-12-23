@@ -1465,6 +1465,45 @@ export interface components {
       [key: string]: unknown
     }
     /**
+     * FormPromptNode
+     * @description Form prompt node — pauses execution to collect structured user input.
+     */
+    FormPromptNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'form_prompt'
+      parameters: components['schemas']['FormPromptNodeParameters']
+      settings?: components['schemas']['NodeSettingsCofDisabled'] | null
+    } & {
+      [key: string]: unknown
+    }
+    /**
      * ConditionNode
      * @description Binary conditional branching node.
      */
@@ -2115,6 +2154,128 @@ export interface components {
       decision_window?: number | null
     }
     /**
+     * FormPromptNodeParameters
+     * @description Parameters for form prompt nodes.
+     */
+    FormPromptNodeParameters: {
+      /**
+       * Message
+       * @description Message shown above the form. Supports ${...} template expressions.
+       */
+      message?: string | null
+      /** @description Form definition describing the fields shown to responders. */
+      form_definition: components['schemas']['FormPromptDefinition']
+      /**
+       * Response Schema
+       * @description Backend-generated JSON Schema for normalized response_data values.
+       */
+      response_schema?: {
+        [key: string]: unknown
+      } | null
+      /**
+       * Responder Users
+       * @description Usernames allowed to respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no users, the form-prompt node fails before creating a prompt.
+       */
+      responder_users?: string[] | null
+      /**
+       * Responder Groups
+       * @description Group names whose members may respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no groups, the form-prompt node fails before creating a prompt.
+       */
+      responder_groups?: string[] | null
+      /**
+       * Response Window
+       * @description Seconds the responder has before the prompt expires. Falls back to workflow_engine.form_prompt_response_window_seconds.
+       */
+      response_window?: number | null
+      /**
+       * Fallback Decision
+       * @description Decision when form prompt times out with continue_on_failure enabled
+       */
+      fallback_decision?: ('submit' | 'fallback') | null
+      /**
+       * Submit Label
+       * @description Submit button label.
+       */
+      submit_label?: string | null
+      /**
+       * Success Message
+       * @description Shown after submission.
+       */
+      success_message?: string | null
+    }
+    /**
+     * FormPromptDefinition
+     * @description Authored form definition for a form prompt; resolved snapshots are engine-only.
+     */
+    FormPromptDefinition: {
+      /** Fields */
+      fields: (
+        | components['schemas']['TextField']
+        | components['schemas']['EmailField']
+        | components['schemas']['NumberField']
+        | components['schemas']['CheckboxField']
+        | components['schemas']['DateField']
+        | components['schemas']['FormPromptDropdownField']
+        | components['schemas']['FormPromptMultiSelectField']
+      )[]
+    }
+    /**
+     * FormPromptDropdownField
+     * @description Dropdown field on a form prompt. Static or dynamic options; not engine-resolved.
+     */
+    FormPromptDropdownField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'dropdown'
+      /** Options */
+      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
+      /** Default */
+      default?: string | number | boolean | null
+    }
+    /**
+     * FormPromptMultiSelectField
+     * @description Multi-select field on a form prompt. Static or dynamic options; not engine-resolved.
+     */
+    FormPromptMultiSelectField: {
+      /** Value Name */
+      value_name: string
+      /** Label */
+      label: string
+      /** Placeholder */
+      placeholder?: string | null
+      /** Help Text */
+      help_text?: string | null
+      /**
+       * Required
+       * @default false
+       */
+      required?: boolean
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'multi_select'
+      /** Options */
+      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
+      /** Default */
+      default?: (string | number | boolean)[] | null
+    }
+    /**
      * ConditionNodeParameters
      * @description Parameters for condition (if/then/else) control nodes.
      */
@@ -2402,6 +2563,8 @@ export interface components {
       | 'orphaned_node'
       | 'converge_configuration'
       | 'approval_configuration'
+      | 'form_prompt_configuration'
+      | 'form_trigger_configuration'
       | 'definition_limits'
     /**
      * ValidationFinding
@@ -2789,167 +2952,6 @@ export interface components {
        * @description Required object key containing the option label.
        */
       label_key: string
-    }
-    /**
-     * FormPromptDropdownField
-     * @description Dropdown field on a form prompt. Static or dynamic options; not engine-resolved.
-     */
-    FormPromptDropdownField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'dropdown'
-      /** Options */
-      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
-      /** Default */
-      default?: string | number | boolean | null
-    }
-    /**
-     * FormPromptMultiSelectField
-     * @description Multi-select field on a form prompt. Static or dynamic options; not engine-resolved.
-     */
-    FormPromptMultiSelectField: {
-      /** Value Name */
-      value_name: string
-      /** Label */
-      label: string
-      /** Placeholder */
-      placeholder?: string | null
-      /** Help Text */
-      help_text?: string | null
-      /**
-       * Required
-       * @default false
-       */
-      required?: boolean
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'multi_select'
-      /** Options */
-      options: components['schemas']['StaticOptions'] | components['schemas']['DynamicOptions']
-      /** Default */
-      default?: (string | number | boolean)[] | null
-    }
-    /**
-     * FormPromptDefinition
-     * @description Authored form definition for a form prompt; resolved snapshots are engine-only.
-     */
-    FormPromptDefinition: {
-      /** Fields */
-      fields: (
-        | components['schemas']['TextField']
-        | components['schemas']['EmailField']
-        | components['schemas']['NumberField']
-        | components['schemas']['CheckboxField']
-        | components['schemas']['DateField']
-        | components['schemas']['FormPromptDropdownField']
-        | components['schemas']['FormPromptMultiSelectField']
-      )[]
-    }
-    /**
-     * FormPromptNodeParameters
-     * @description Parameters for form prompt nodes.
-     */
-    FormPromptNodeParameters: {
-      /**
-       * Message
-       * @description Message shown above the form. Supports ${...} template expressions.
-       */
-      message?: string | null
-      /** @description Form definition describing the fields shown to responders. */
-      form_definition: components['schemas']['FormPromptDefinition']
-      /**
-       * Response Schema
-       * @description Backend-generated JSON Schema for normalized response_data values.
-       */
-      response_schema?: {
-        [key: string]: unknown
-      } | null
-      /**
-       * Responder Users
-       * @description Usernames allowed to respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no users, the form-prompt node fails before creating a prompt.
-       */
-      responder_users?: string[] | null
-      /**
-       * Responder Groups
-       * @description Group names whose members may respond. Empty/omitted = any user with form_prompt:submit. If a configured list resolves to no groups, the form-prompt node fails before creating a prompt.
-       */
-      responder_groups?: string[] | null
-      /**
-       * Response Window
-       * @description Seconds the responder has before the prompt expires. Falls back to workflow_engine.form_prompt_response_window_seconds.
-       */
-      response_window?: number | null
-      /**
-       * Fallback Decision
-       * @description Decision when form prompt times out with continue_on_failure enabled
-       */
-      fallback_decision?: ('submit' | 'fallback') | null
-      /**
-       * Submit Label
-       * @description Submit button label.
-       */
-      submit_label?: string | null
-      /**
-       * Success Message
-       * @description Shown after submission.
-       */
-      success_message?: string | null
-    }
-    /**
-     * FormPromptNode
-     * @description Form prompt node — pauses execution to collect structured user input.
-     */
-    FormPromptNode: {
-      /**
-       * Id
-       * @description Unique identifier for the node within the workflow
-       */
-      id: string
-      /**
-       * Name
-       * @description Human-readable name for the node
-       */
-      name?: string | null
-      /**
-       * Description
-       * @description Human-readable description of the node purpose
-       */
-      description?: string | null
-      /**
-       * Outputs
-       * @description Output extraction mapping
-       */
-      outputs?: {
-        [key: string]: string
-      } | null
-      /** @description Optional UI position hint */
-      position?: components['schemas']['NodePosition'] | null
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'form_prompt'
-      parameters: components['schemas']['FormPromptNodeParameters']
-      settings?: components['schemas']['NodeSettingsCofDisabled'] | null
-    } & {
-      [key: string]: unknown
     }
     /**
      * ExecutionStatus

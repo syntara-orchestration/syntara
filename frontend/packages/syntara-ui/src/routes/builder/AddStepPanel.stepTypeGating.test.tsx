@@ -47,6 +47,11 @@ function setNodeKinds(...kinds: NodeKind[]) {
   mockNodeKindByKind.current = new Map(kinds.map((entry) => [entry.kind, entry]))
 }
 
+/** The search field has its own status live region; this is the switch announcement. */
+function restrictedStepsStatus() {
+  return within(screen.getByRole('group', { name: 'Restricted steps' })).getByRole('status')
+}
+
 const scriptDeny = {
   kind: 'script_bash',
   label: 'Script',
@@ -130,9 +135,11 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
     const toggle = screen.getByRole('switch', { name: 'Show restricted steps' })
-    const status = screen.getByRole('status')
+    const status = restrictedStepsStatus()
     expect(status).toBeEmptyDOMElement()
 
+    // Close, search, then the restricted-steps switch.
+    await user.tab()
     await user.tab()
     await user.tab()
     expect(toggle).toHaveFocus()
@@ -363,7 +370,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(restrictedStepsStatus()).toBeEmptyDOMElement()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'AAP Execution' }))
@@ -401,7 +408,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }))
 
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
-    expect(screen.getByRole('status')).toHaveTextContent('3 restricted step types are now shown.')
+    expect(restrictedStepsStatus()).toHaveTextContent('3 restricted step types are now shown.')
     const aap = screen.getByRole('button', { name: 'AAP Execution' })
     expect(aap).not.toHaveAttribute('aria-disabled')
     expect(within(aap).getByTestId('step-type-lock-icon')).toBeInTheDocument()
@@ -411,7 +418,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
 
     const toggle = screen.getByRole('switch', { name: 'Show restricted steps' })
     expect(toggle).toBeChecked()
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(restrictedStepsStatus()).toBeEmptyDOMElement()
     for (const { label } of aapEntry.subtypes) {
       const template = screen.getByRole('button', { name: label })
       expect(template).toHaveAttribute('aria-disabled', 'true')

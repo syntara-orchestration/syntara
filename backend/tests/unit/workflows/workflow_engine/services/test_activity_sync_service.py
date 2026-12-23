@@ -7223,7 +7223,6 @@ class TestFormPromptResumeDispatchMetric:
                 self.metadata,
                 AsyncMock(),
                 self.queue,
-                [],
             )
 
         assert result is True
@@ -7268,7 +7267,6 @@ class TestFormPromptResumeDispatchMetric:
                     self.metadata,
                     AsyncMock(),
                     self.queue,
-                    [],
                 )
 
         records = list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH}))
@@ -7292,7 +7290,7 @@ class TestFormPromptResumeDispatchMetric:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
             return_value=self.recorder,
         ):
-            await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue, [])
+            await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue)
 
         assert list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH})) == []
         assert self.metadata.pending_form_prompt_completed_at == []
@@ -7314,7 +7312,7 @@ class TestFormPromptResumeDispatchMetric:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
             return_value=self.recorder,
         ):
-            await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue, [])
+            await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue)
 
         assert list(self.recorder.query(metric_types={MetricType.FORM_PROMPT_RESUME_DISPATCH})) == []
         assert self.metadata.pending_form_prompt_completed_at == []
@@ -7338,7 +7336,7 @@ class TestFormPromptResumeDispatchMetric:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor.get_metrics_recorder",
             return_value=failing_recorder,
         ):
-            result = await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue, [])
+            result = await self.service._process_history_event(resume_event, self.metadata, AsyncMock(), self.queue)
 
         assert result is True
         failing_recorder.record.assert_called_once()
