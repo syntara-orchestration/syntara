@@ -175,9 +175,20 @@ def poll_for_pending_approval(
         result = response.assert_and_get()
         if result.resources:
             return cast("ApprovalRequestRead", result.resources[0])
+    message = f"No PENDING approval for execution {execution_id} within {timeout}s."
+    try:
+        execution_response = _retry_api_call(
+            lambda: api.executions.get(execution_id=execution_id, include="activities")
+        )
+        execution = execution_response.assert_and_get()
+    except Exception:
+        pytest.fail(f"{message} Check that Temporal is running: make temporal-run")
     pytest.fail(
-        f"No PENDING approval for execution {execution_id} within {timeout}s. "
-        "Check that Temporal is running: make temporal-run"
+        f"{message} "
+        f"Execution state: {_bounded_repr(_execution_diagnostics(execution))}. "
+        "If status is still running, ensure the Temporal worker is up and loaded this "
+        "branch's code (restart `make dev` or use `make -C backend test-e2e` so "
+        "e2e-run.sh starts a fresh stack)."
     )
 
 
