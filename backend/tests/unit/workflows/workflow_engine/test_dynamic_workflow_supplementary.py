@@ -1091,6 +1091,45 @@ class TestLoopBranchRejectThenComplete:
 
         assert "done_job" not in wf.skipped_nodes
 
+    def test_reject_clears_transitively_skipped_multi_node_approved_branch(self) -> None:
+        """Multi-step approved branch: downstream skips must clear on next iteration."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node(
+            "loop_node",
+            {"id": "loop_node", "type": "loop", "parameters": {"type": "do_while", "condition": "false"}},
+        )
+        backend.add_node("branch", {"id": "branch", "type": "approval", "parameters": {}})
+        backend.add_node("approved_step1", {"id": "approved_step1", "type": "script_bash", "parameters": {}})
+        backend.add_node("approved_step2", {"id": "approved_step2", "type": "script_bash", "parameters": {}})
+        backend.add_node("rejected_path", {"id": "rejected_path", "type": "script_bash", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("loop_node", "branch", {"from_port": "iterate"})
+        backend.add_edge("branch", "approved_step1", {"from_port": "approved"})
+        backend.add_edge("approved_step1", "approved_step2", None)
+        backend.add_edge("approved_step2", "loop_node", {"to_port": "iterate"})
+        backend.add_edge("branch", "rejected_path", {"from_port": "rejected"})
+        backend.add_edge("rejected_path", "loop_node", {"to_port": "iterate"})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.loop_body_map["branch"] = "loop_node"
+        wf.node_control_data["branch"] = {"next_port": "rejected"}
+        wf._skip_non_taken_branches("branch", "rejected", graph)
+
+        assert wf.skipped_nodes >= {"approved_step1", "approved_step2"}
+        assert wf.loop_body_map.get("approved_step2") == "loop_node"
+
+        wf._clear_loop_body("loop_node")
+        assert "approved_step1" not in wf.skipped_nodes
+        assert "approved_step2" not in wf.skipped_nodes
+
+        wf.node_control_data["loop_node"] = {"next_port": "iterate"}
+        pending: dict[str, asyncio.Task[Any]] = {}
+        run_schedule_successors(wf, "loop_node", graph, pending, mock_execute_node=True)
+
+        assert "branch" in pending
+
     def test_reject_then_clear_body_then_complete_schedules_done(self) -> None:
         """Reject → end iteration → loop exit, matching reject-then-approve iteration count."""
         wf = _make_workflow()

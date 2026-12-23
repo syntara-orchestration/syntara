@@ -1174,7 +1174,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             # Branch-skipped in-body nodes may never execute, but they must be
             # tracked so _clear_loop_body can discard stale skip flags next iteration.
             self.loop_body_map[skipped_successor] = parent_loop_id
-        self._mark_downstream_as_skipped(skipped_successor, graph)
+        self._mark_downstream_as_skipped(skipped_successor, graph, loop_parent_id=parent_loop_id)
 
     @staticmethod
     def _is_loop_complete_successor(loop_id: str, node_id: str, graph: WorkflowGraph) -> bool:
@@ -1481,7 +1481,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     queue.append(succ_id)
 
     def _mark_downstream_as_skipped(
-        self, start_node_id: str, graph: WorkflowGraph, boundary: set[str] | None = None
+        self,
+        start_node_id: str,
+        graph: WorkflowGraph,
+        boundary: set[str] | None = None,
+        *,
+        loop_parent_id: str | None = None,
     ) -> None:
         """Eagerly mark downstream nodes as skipped via BFS propagation.
 
@@ -1501,6 +1506,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             start_node_id: Node that was just marked as skipped
             graph: Workflow graph
             boundary: Optional set of node IDs to restrict propagation to
+            loop_parent_id: When set, transitively skipped nodes are tracked in
+                ``loop_body_map`` so ``_clear_loop_body`` can reset them next iteration
 
         """
         queue = collections.deque([start_node_id])
@@ -1541,6 +1548,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 if all_skipped:
                     self.skipped_nodes.add(succ_id)
                     workflow.logger.info(f"Node {succ_id} marked as skipped (all predecessors skipped)")
+                    if (
+                        loop_parent_id is not None
+                        and succ_id != loop_parent_id
+                        and not self._is_loop_complete_successor(loop_parent_id, succ_id, graph)
+                    ):
+                        self.loop_body_map[succ_id] = loop_parent_id
                     queue.append(succ_id)  # Propagate further
 
     def _mark_remaining_unreachable_nodes(self, graph: WorkflowGraph) -> None:
