@@ -587,6 +587,51 @@ class TestOidcCallback:
         assert "Max-Age=0" in response.headers["set-cookie"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("flow_type", "redirect_builder"),
+        [
+            ("login", "_build_login_session_redirect"),
+            ("link", "_build_link_redirect"),
+        ],
+    )
+    async def test_redirect_builder_exception_clears_flow_cookie(self, flow_type: str, redirect_builder: str) -> None:
+        """Unexpected failures while building the callback response clear the flow cookie."""
+        request = _make_request()
+        request.state.oidc_flow_id = _TEST_OIDC_FLOW_ID
+        state_data = {"flow_id": str(_TEST_OIDC_FLOW_ID)}
+        if flow_type == "link":
+            state_data["flow_type"] = "link"
+
+        provider = _make_provider()
+        user = _make_user()
+        identity = _make_identity()
+        processed = AsyncMock(return_value=(user, provider, state_data, identity, {}, "id-token", False))
+        mock_settings = MagicMock()
+        mock_settings.jwt_issuer = "http://localhost:3000"
+        mock_settings.cors_allow_origins = ["http://localhost:3000"]
+
+        with (
+            patch("syntara.auth.router._process_oidc_callback", processed),
+            patch(
+                f"syntara.auth.router.{redirect_builder}",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("unexpected"),
+            ),
+            patch("syntara.auth.router.get_settings", return_value=mock_settings),
+        ):
+            response = await oidc_callback(
+                state="valid-state",
+                request=request,
+                db=AsyncMock(),
+                code="auth-code",
+            )
+
+        assert response.status_code == 302
+        assert "auth_error=auth_failed" in response.headers["location"]
+        assert f'{get_oidc_flow_cookie_name(_TEST_OIDC_FLOW_ID)}=""' in response.headers["set-cookie"]
+        assert "Max-Age=0" in response.headers["set-cookie"]
+
+    @pytest.mark.asyncio
     async def test_handles_error_parameter_from_idp(self) -> None:
         """Should redirect to login with error when IDP returns error."""
         request = _make_request()

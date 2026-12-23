@@ -1728,6 +1728,38 @@ async def oidc_callback(
                     provider_id=provider.id, stage=OIDCStage.CALLBACK, user_id=user.id, username=user.username
                 )
             )
+
+        flow_type = state_data.get("flow_type")
+
+        # Handle test-signin flow — return raw claims to the popup window
+        if flow_type == "test_signin":
+            response = _build_test_signin_response(raw_merged_claims, state_data.get("origin"))
+            clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+            return response
+
+        # For link flow: if a local user was converted to federated, identity is non-None
+        # and we must create a new session (the old password session was revoked).
+        # Otherwise, just redirect back — the existing session is still valid.
+        if flow_type == "link":
+            response = await _build_link_redirect(user, provider, identity, state_data, request, db, id_token_raw)
+            clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+            add_identity_linking_deprecation_notice(response)
+            return response
+
+        # Login flow: user and identity are guaranteed non-None here
+        if user is None or identity is None:  # pragma: no cover - defensive guard for type narrowing
+            base_url = _get_frontend_base_url(None)
+            response = RedirectResponse(
+                url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302
+            )
+            clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+            return response
+
+        response = await _build_login_session_redirect(
+            user, provider, identity, state_data, request, db, id_token_raw, is_first_login=is_first_login
+        )
+        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
+        return response
     except OIDCCallbackError as e:
         AuditEventDispatcher.dispatch(
             OIDCFlowEvent(provider_id=None, stage=OIDCStage.CALLBACK, error_type=type(e).__name__)
@@ -1752,36 +1784,6 @@ async def oidc_callback(
         base_url = _get_frontend_base_url(None)
         response = RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
         return _clear_oidc_flow_cookie_for_request(response, request)
-
-    flow_type = state_data.get("flow_type")
-
-    # Handle test-signin flow — return raw claims to the popup window
-    if flow_type == "test_signin":
-        response = _build_test_signin_response(raw_merged_claims, state_data.get("origin"))
-        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
-        return response
-
-    # For link flow: if a local user was converted to federated, identity is non-None
-    # and we must create a new session (the old password session was revoked).
-    # Otherwise, just redirect back — the existing session is still valid.
-    if flow_type == "link":
-        response = await _build_link_redirect(user, provider, identity, state_data, request, db, id_token_raw)
-        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
-        add_identity_linking_deprecation_notice(response)
-        return response
-
-    # Login flow: user and identity are guaranteed non-None here
-    if user is None or identity is None:  # pragma: no cover - defensive guard for type narrowing
-        base_url = _get_frontend_base_url(None)
-        response = RedirectResponse(url=f"{base_url}?auth_error={quote(OIDCErrorCode.AUTH_FAILED)}", status_code=302)
-        clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
-        return response
-
-    response = await _build_login_session_redirect(
-        user, provider, identity, state_data, request, db, id_token_raw, is_first_login=is_first_login
-    )
-    clear_oidc_flow_cookie(response, UUID(state_data["flow_id"]))
-    return response
 
 
 def _build_authorize_error_redirect(
