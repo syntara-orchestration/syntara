@@ -642,6 +642,25 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
         validation_schema={"min": 1},
     ),
     SettingDefinition(
+        key="agentic.max_prompt_length",
+        name="Max prompt length",
+        category=SettingCategory.AI_LLM,
+        value_type=SettingValueType.INTEGER,
+        default_value=100000,
+        description=(
+            "Maximum character length accepted for a prompt submitted to the "
+            "invocation API (chat requests and workflow task agents). Prompts "
+            "exceeding this limit are rejected with a validation error before "
+            "the agent is invoked."
+        ),
+        helper_text=(
+            "Minimum 1. Default: 100000. Keep this greater than or equal to "
+            "workflow_engine.max_prompt_length so workflow task-agent prompts "
+            "are not rejected by the API after passing the engine check."
+        ),
+        validation_schema={"min": 1},
+    ),
+    SettingDefinition(
         key="agentic.task_agent_system_prompt",
         name="Task agent system prompt",
         category=SettingCategory.AI_LLM,

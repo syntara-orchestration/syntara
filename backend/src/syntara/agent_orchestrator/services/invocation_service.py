@@ -50,6 +50,7 @@ from syntara.files.file_manager import FileManager, get_file_manager
 from syntara.files.models import FileMetadata
 from syntara.invocations.audit.invocation_cancelled import InvocationCancellationResult, InvocationCancelledEvent
 from syntara.invocations.audit.invocation_created import InvocationCreatedEvent
+from syntara.settings.cache.settings_cache import get_runtime_settings
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -232,9 +233,23 @@ class InvocationService(BaseService):
         Raises:
             ValidationError: If file validation fails (count, size, MIME type)
             ValueError: If file_ids reference non-existent files
+            SafeValueError: If the prompt exceeds the configured max length
             OSError: If file storage fails (disk full, permission denied, I/O error)
 
         """
+        # Enforce the configurable prompt length limit (AAP-85840). The
+        # static Pydantic max_length was removed so administrators can raise
+        # the limit at runtime via the agentic.max_prompt_length setting.
+        max_prompt_length = await get_runtime_settings().get_int("agentic.max_prompt_length", default=100000)
+        prompt_length = len(prompt)
+        if prompt_length > max_prompt_length:
+            msg = (
+                f"The prompt is {prompt_length} characters, which exceeds the "
+                f"limit of {max_prompt_length}. Shorten the prompt or ask an "
+                f"administrator to raise the agentic.max_prompt_length setting."
+            )
+            raise SafeValueError(msg)
+
         # Generate invocation ID upfront
         invocation_id = uuid4()
 

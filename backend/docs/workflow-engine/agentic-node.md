@@ -36,7 +36,7 @@ sequenceDiagram
 
 1. The activity validates the prompt (non-empty, under `workflow_engine.max_prompt_length` — 100,000 chars by default) and validates config via `AgenticExecutorParameters.model_validate()`
 2. A callback URL is generated (`POST /executions/{execution_id}/activities/{activity_id}/signal`) via `generate_activity_signal_url()` (`utils/url.py`); see [S2S Certificate Authentication](../s2s-cert-authentication.md) for how internal service calls are authenticated
-3. Metadata is assembled (workflow_id, activity_id, credential_id, tool selections, response_schema, integration_connections) and the Agent Orchestrator is invoked via `AgentOrchestratorClient.invoke_agent_async()`, which POSTs to `/invocations`
+3. Metadata is assembled (workflow_id, activity_id, credential_id, tool selections, response_schema, integration_connections) and the Agent Orchestrator is invoked via `AgentOrchestratorClient.invoke_agent_async()`, which POSTs to `/invocations` (the invocation API independently enforces the `agentic.max_prompt_length` setting — 100,000 chars by default)
 4. `activity.raise_complete_async()` is called — the Temporal activity remains in STARTED state and the worker slot is released
 5. The orchestrator loads the invocation, resolves LLM credentials, and runs the **Retrieve → Assemble** context pipeline (see [Context Window Management](#context-window-management) below). The assembled context is appended to the prompt with `--- CONTEXT ---` delimiters
 6. The `GenericAgent` sends the enhanced prompt to the LLM. If tools are available, a LangGraph tool-call loop runs until the LLM stops requesting tools

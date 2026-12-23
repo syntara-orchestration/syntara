@@ -390,6 +390,18 @@ export const settings: RuntimeSetting[] = [
     value_type: 'integer',
     default_value: 0,
   }),
+  makeSetting({
+    key: 'agentic.max_prompt_length',
+    name: 'Max prompt length',
+    description:
+      'Maximum character length accepted for a prompt submitted to the invocation API (chat requests and workflow task agents). Prompts exceeding this limit are rejected with a validation error before the agent is invoked.',
+    helper_text:
+      'Minimum 1. Default: 100000. Keep this greater than or equal to workflow_engine.max_prompt_length so workflow task-agent prompts are not rejected by the API after passing the engine check.',
+    category: 'ai_llm',
+    value_type: 'integer',
+    default_value: 100000,
+    validation_schema: { min: 1 } as unknown as Record<string, never>,
+  }),
 
   // ── Workflow Execution ─────────────────────────────────────────────────
   makeSetting({
