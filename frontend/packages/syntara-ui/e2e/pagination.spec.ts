@@ -270,12 +270,10 @@ test.describe('Project Selector — Workflows', () => {
     await app.getByPlaceholder('All projects').click()
     await app.getByRole('option', { name: 'All projects' }).waitFor({ state: 'visible', timeout: 10_000 })
 
-    const realProjectOptions = app.getByRole('option').filter({ hasNotText: /All projects|Create project|View more/ })
-    await expect(async () => {
-      expect(await realProjectOptions.count()).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
-    const [projectOption] = await realProjectOptions.all()
-    await projectOption.click()
+    const projectListbox = app.getByRole('listbox')
+    const defaultProjectOption = projectListbox.getByRole('option', { name: /^default(\s|$)/i })
+    await expect(defaultProjectOption).toBeVisible({ timeout: 30_000 })
+    await defaultProjectOption.click()
 
     const request = await requestPromise
     const rawUrl = request.url()
