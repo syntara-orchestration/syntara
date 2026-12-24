@@ -14,6 +14,11 @@ class AuditContextData(SQLModel):
     """
 
     data_type: str = Field(description="Discriminator identifying the audit event type")
+    cluster_id: str | None = Field(
+        default=None,
+        max_length=255,
+        description="Stable opaque identifier for the runtime cluster that emitted this audit record",
+    )
     error_type: str | None = Field(default=None, description="Type of error if an error occurred")
     error_message: str | None = Field(default=None, description="Detailed error message if an error occurred")
 

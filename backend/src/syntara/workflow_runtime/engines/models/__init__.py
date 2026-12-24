@@ -15,6 +15,7 @@ from syntara.workflow_core.models import (
     FormPromptOutput,
     IntegrationConnectionConfig,
     NodeType,
+    SubWorkflowExecutorParameters,
     WorkflowTerminalStatus,
 )
 
@@ -33,6 +34,7 @@ __all__ = [
     "FormPromptOutput",
     "IntegrationConnectionConfig",
     "NodeType",
+    "SubWorkflowExecutorParameters",
     "WorkflowResultResponse",
     "WorkflowStartResponse",
     "WorkflowStatusResponse",

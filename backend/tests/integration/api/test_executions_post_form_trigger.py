@@ -169,6 +169,7 @@ async def test_form_trigger_submission_emits_metadata_only_audit_event(
     assert audit_metadata.pop("submitted_at") is not None
     assert audit_metadata == {
         "data_type": "form-trigger-submitted",
+        "cluster_id": None,
         "error_type": None,
         "error_message": None,
         "field_count": 5,

@@ -359,4 +359,20 @@ describe('useWorkflowImportExport', () => {
 
     expect(mockUseWorkflowVerification).toHaveBeenCalledWith(expect.objectContaining({ beforeVerify }))
   })
+
+  it('forwards the current workflow id to the verification hook (explicit Verify path)', () => {
+    renderHook(() =>
+      useWorkflowImportExport({
+        dispatch: mockDispatch,
+        markDirty: mockMarkDirty,
+        isNew: false,
+        workflowName: 'Test',
+        workflowDescription: 'desc',
+        onPendingImport: mockOnPendingImport,
+        currentWorkflowId: 'wf-123',
+      })
+    )
+
+    expect(mockUseWorkflowVerification).toHaveBeenCalledWith(expect.objectContaining({ currentWorkflowId: 'wf-123' }))
+  })
 })

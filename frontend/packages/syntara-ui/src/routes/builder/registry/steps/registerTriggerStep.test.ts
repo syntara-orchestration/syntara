@@ -7,6 +7,7 @@ import {
   createEdaTrigger,
   createFormTrigger,
   createScheduledTrigger,
+  createSubworkflowTrigger,
   createWebhookTrigger,
 } from '../../../../stores/workflowFactories'
 import { StepRegistry } from '../StepRegistry'
@@ -38,6 +39,10 @@ vi.mock('../../../../stores/workflowFactories', () => ({
   createEdaTrigger: vi.fn(({ id }: { id: string }) => ({
     id,
     type: TriggerTypeEnum.EDA_TRIGGER,
+  })),
+  createSubworkflowTrigger: vi.fn((id: string) => ({
+    id,
+    type: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
   })),
   createFormTrigger: vi.fn(({ id, name }: { id: string; name?: string }) => ({
     id,
@@ -85,11 +90,11 @@ describe('registerTriggerStep', () => {
     expect(registration?.keywords).toEqual(expect.arrayContaining(['start', 'manual', 'schedule', 'event', 'webhook']))
   })
 
-  it('includes five subtypes: manual, scheduled, webhook, EDA, and form', () => {
+  it('includes six subtypes: manual, scheduled, webhook, EDA, sub-workflow, and form', () => {
     registerTriggerStep()
 
     const registration = StepRegistry.get(RegistryStepId.TRIGGER)
-    expect(registration?.subtypes).toHaveLength(5)
+    expect(registration?.subtypes).toHaveLength(6)
 
     const manual = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_MANUAL)
     expect(manual).toBeDefined()
@@ -110,10 +115,47 @@ describe('registerTriggerStep', () => {
     expect(eda?.label).toBe('Event-Driven Ansible trigger')
     expect(eda?.initialData).toEqual({ triggerType: TriggerTypeEnum.EDA_TRIGGER })
 
+    const subworkflow = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_SUBWORKFLOW)
+    expect(subworkflow).toBeDefined()
+    expect(subworkflow?.label).toBe('Workflow trigger')
+    expect(subworkflow?.description).toBe('Workflow will start when invoked by another workflow.')
+    expect(subworkflow?.initialData).toEqual({ triggerType: TriggerTypeEnum.SUBWORKFLOW_TRIGGER })
+
     const form = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_FORM)
     expect(form).toBeDefined()
     expect(form?.label).toBe('Form trigger')
     expect(form?.initialData).toEqual({ triggerType: TriggerTypeEnum.FORM_TRIGGER })
+  })
+
+  it('onSubmit creates a sub-workflow trigger with its input schema and calls onSuccess', () => {
+    const mockAddTrigger = vi.fn()
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      addTrigger: mockAddTrigger,
+    } as never)
+
+    registerTriggerStep()
+    const registration = StepRegistry.get(RegistryStepId.TRIGGER)
+    const onSuccess = vi.fn()
+    const onError = vi.fn()
+
+    registration?.onSubmit(
+      {
+        name: 'Child entry',
+        triggerType: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
+        inputSchema: '{"type":"object"}',
+      },
+      onSuccess,
+      onError
+    )
+
+    expect(vi.mocked(createSubworkflowTrigger)).toHaveBeenCalledWith(
+      expect.any(String),
+      { type: 'object' },
+      expect.any(String)
+    )
+    expect(mockAddTrigger).toHaveBeenCalled()
+    expect(onSuccess).toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
   })
 
   it('onSubmit creates a form trigger with default id and calls onSuccess', () => {

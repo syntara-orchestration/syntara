@@ -15,6 +15,7 @@ from temporalio.client import Client
 from temporalio.converter import DataConverter
 from temporalio.worker import Worker
 
+from syntara.authz.evaluator import RegoEvaluator
 from syntara.core.config.base import get_encryption_key, get_settings, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal
 from syntara.core.lib.encryption import key_from_string
@@ -45,6 +46,22 @@ if TYPE_CHECKING:
     from syntara.core.workers.periodic import PeriodicWorker
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+async def _start_worker_authz_evaluator() -> RegoEvaluator:
+    """Load the worker process's own Rego policy, failing closed if unhealthy.
+
+    The Temporal worker runs separately from the API, so it initializes its own
+    authorization evaluator. A failed healthcheck raises, preventing the worker
+    from accepting authorization-dependent activities without a working policy
+    engine.
+    """
+    evaluator = RegoEvaluator()
+    evaluator.start()
+    if not await evaluator.health():
+        msg = "Authorization evaluator failed startup healthcheck"
+        raise RuntimeError(msg)
+    return evaluator
 
 
 class TemporalWorkerService:
@@ -100,6 +117,7 @@ class TemporalWorkerService:
         self._cluster_reconciliation_worker: PeriodicWorker | None = None
         self._cancellation_reconciliation_worker: PeriodicWorker | None = None
         self.activity_sync_service: ActivitySyncService | None = None
+        self._authz_evaluator: RegoEvaluator | None = None
 
     def _build_concurrency_config(self) -> dict[str, int]:
         config: dict[str, int] = {}
@@ -157,20 +175,40 @@ class TemporalWorkerService:
             # Register in global registry for access by internal activities
             set_activity_sync_service(self.activity_sync_service)
 
+            # Recovered child completions emit telemetry during reconciliation, so initialize the
+            # worker's Segment registry before processing stale executions.
+            await initialize_telemetry()
+
             # Reconcile any executions stuck in non-terminal state from a previous worker crash
             try:
                 await self.activity_sync_service.reconcile_stale_executions()
             except Exception:
                 logger.exception("Startup reconciliation failed (non-fatal), worker continues")
 
-            # Initialize telemetry (reads installation ID from database)
-            await initialize_telemetry()
-
             scheduled_launcher = ScheduledExecutionLauncher(
                 session_factory=AsyncSessionLocal,
                 task_queue=self.task_queue,
             )
-            activities: list[Callable[..., Any]] = [*self._activity_registry.values(), scheduled_launcher.run]
+            from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (  # noqa: PLC0415
+                SubWorkflowSetupActivity,
+            )
+
+            # The worker runs as a separate process from the API, so it loads
+            # its own Rego policy (fails closed on an unhealthy evaluator).
+            authz_evaluator = await _start_worker_authz_evaluator()
+            self._authz_evaluator = authz_evaluator
+            logger.info("Authorization evaluator ready for worker")
+
+            sub_workflow_setup = SubWorkflowSetupActivity(
+                session_factory=AsyncSessionLocal,
+                task_queue=self.task_queue,
+                evaluator=authz_evaluator,
+            )
+            activities: list[Callable[..., Any]] = [
+                *self._activity_registry.values(),
+                scheduled_launcher.run,
+                sub_workflow_setup.run,
+            ]
 
             # Create worker with workflows, activities, and interceptors
             logger.debug("creating_temporal_worker", task_queue=self.task_queue)
@@ -241,6 +279,11 @@ class TemporalWorkerService:
 
         # Flush pending telemetry events after worker has fully stopped
         flush_telemetry()
+
+        # Release the authorization evaluator's Rego interpreter
+        if self._authz_evaluator is not None:
+            await self._authz_evaluator.stop()
+            self._authz_evaluator = None
 
         # Client cleanup is handled automatically by Temporal SDK
         self.client = None

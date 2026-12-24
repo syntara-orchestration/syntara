@@ -91,6 +91,22 @@ class TestTelemetryClientRegistry:
             context=expected_context,
         )
 
+    @patch("syntara.telemetry.client.segment_analytics")
+    def test_send_event_includes_configured_cluster_id(self, mock_segment):
+        mock_client = MagicMock()
+        mock_segment.Client.return_value = mock_client
+        registry = TelemetryClientRegistry()
+        registry.initialize(write_key="test-key", cluster_id="cluster-eu-1")
+        event = WorkflowExecutionStartEvent(
+            workflow_execution_id=VALID_WORKFLOW_EXECUTION_ID,
+            entitlement_id="test-installation",
+        )
+
+        registry.send_event(event)
+
+        properties = mock_client.track.call_args.kwargs["properties"]
+        assert properties["cluster_id"] == "cluster-eu-1"
+
     @patch("syntara.telemetry.client.logger")
     @patch("syntara.telemetry.client.segment_analytics")
     def test_send_event_fire_and_forget(self, mock_segment, mock_logger):

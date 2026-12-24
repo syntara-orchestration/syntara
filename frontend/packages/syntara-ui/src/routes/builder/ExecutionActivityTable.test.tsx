@@ -1,8 +1,10 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../test/createTestRouter'
 import type { ActivityState } from '../workflows/execution/types'
 
 import { ExecutionActivityTable, type ActivityOrderItem } from './ExecutionActivityTable'
@@ -16,6 +18,20 @@ vi.mock('./ExecutionStatus', () => ({
   ),
 }))
 
+const mockNavigate = vi.fn()
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    Link: ({ to, children, ...rest }: { to: string; children?: ReactNode } & Record<string, unknown>) => (
+      <a href={to} {...rest}>
+        {children}
+      </a>
+    ),
+    useNavigate: () => mockNavigate,
+  }
+})
+
 const T0 = '2024-01-01T00:00:00Z'
 const T2 = '2024-01-01T00:01:00Z'
 const NOW = Date.parse('2024-01-01T00:02:00Z')
@@ -24,18 +40,20 @@ function state(id: string, overrides: Partial<ActivityState> = {}): [string, Act
   return [id, { activityId: id, status: 'pending', ...overrides }]
 }
 
-function renderTable({
-  states = new Map<string, ActivityState>(),
-  order = [],
-  selectedNodeId,
-  replayBaselineAt,
-}: {
+type RenderTableArgs = {
   states?: Map<string, ActivityState>
   order?: ActivityOrderItem[]
   selectedNodeId?: string | null
   replayBaselineAt?: string | null
-} = {}) {
-  return render(
+}
+
+function executionActivityTableElement({
+  states = new Map<string, ActivityState>(),
+  order = [],
+  selectedNodeId,
+  replayBaselineAt,
+}: RenderTableArgs = {}) {
+  return (
     <ExecutionActivityTable
       activityStates={states}
       activityOrder={order}
@@ -44,6 +62,18 @@ function renderTable({
       replayBaselineAt={replayBaselineAt}
     />
   )
+}
+
+function renderTable(args: RenderTableArgs = {}) {
+  return render(executionActivityTableElement(args))
+}
+
+// Sub-workflow run links render SynLink (a TanStack Router createLink component),
+// which calls useLinkProps and therefore needs a router context. Render those
+// cases inside a test router so the link resolves and its href can be asserted.
+function renderTableWithRouter(args: RenderTableArgs = {}, path = '/') {
+  const Wrapper = createTestRouter(path)
+  return render(<Wrapper>{executionActivityTableElement(args)}</Wrapper>)
 }
 
 describe('ExecutionActivityTable', () => {
@@ -281,6 +311,101 @@ describe('ExecutionActivityTable', () => {
 
       const results = await axe(container)
       expect(results).toHaveNoViolations()
+    })
+  })
+
+  describe('sub-workflow run link', () => {
+    it('shows a "View sub-workflow run" link for sub_workflow rows with a child', async () => {
+      renderTableWithRouter({
+        states: new Map([
+          state('run_child', {
+            status: 'completed',
+            outputData: { child_execution_id: 'child-123', workflow_name: 'Notify Child' },
+          }),
+        ]),
+        order: [{ id: 'run_child', name: 'Run Child', type: 'sub_workflow' }],
+      })
+
+      expect(await screen.findByRole('link', { name: /View sub-workflow run: Notify Child/i })).toHaveAttribute(
+        'href',
+        '/executions/child-123'
+      )
+    })
+
+    it('links to the child execution', async () => {
+      renderTableWithRouter({
+        states: new Map([
+          state('run_child', {
+            status: 'completed',
+            outputData: { child_execution_id: 'child-123', workflow_name: 'Notify Child' },
+          }),
+        ]),
+        order: [{ id: 'run_child', name: 'Run Child', type: 'sub_workflow' }],
+      })
+
+      expect(await screen.findByRole('link', { name: /View sub-workflow run/i })).toHaveAttribute(
+        'href',
+        '/executions/child-123'
+      )
+    })
+
+    it('links to the running child from runtimeMetadata before outputData is populated', async () => {
+      renderTableWithRouter({
+        states: new Map([
+          state('run_child', {
+            status: 'running',
+            outputData: null,
+            runtimeMetadata: { child_execution_id: 'child-live', child_workflow_name: 'Live Child' },
+          }),
+        ]),
+        order: [{ id: 'run_child', name: 'Run Child', type: 'sub_workflow' }],
+      })
+
+      expect(await screen.findByRole('link', { name: /View sub-workflow run: Live Child/i })).toHaveAttribute(
+        'href',
+        '/executions/child-live'
+      )
+    })
+
+    it('prefers runtimeMetadata over outputData when both carry a child reference', async () => {
+      renderTableWithRouter({
+        states: new Map([
+          state('run_child', {
+            status: 'completed',
+            runtimeMetadata: { child_execution_id: 'child-live', child_workflow_name: 'Live Child' },
+            outputData: { child_execution_id: 'child-done', workflow_name: 'Done Child' },
+          }),
+        ]),
+        order: [{ id: 'run_child', name: 'Run Child', type: 'sub_workflow' }],
+      })
+
+      expect(await screen.findByRole('link', { name: /View sub-workflow run: Live Child/i })).toHaveAttribute(
+        'href',
+        '/executions/child-live'
+      )
+    })
+
+    it('shows no link for a sub_workflow row without a child execution id', () => {
+      renderTable({
+        states: new Map([state('run_child', { status: 'running', outputData: null })]),
+        order: [{ id: 'run_child', name: 'Run Child', type: 'sub_workflow' }],
+      })
+
+      expect(screen.queryByRole('link', { name: /View sub-workflow run/i })).not.toBeInTheDocument()
+    })
+
+    it('shows no sub-workflow link for non sub_workflow rows', () => {
+      renderTable({
+        states: new Map([
+          state('task-1', {
+            status: 'completed',
+            outputData: { child_execution_id: 'child-123', workflow_name: 'Notify Child' },
+          }),
+        ]),
+        order: [{ id: 'task-1', name: 'A Script', type: 'script' }],
+      })
+
+      expect(screen.queryByRole('link', { name: /View sub-workflow run/i })).not.toBeInTheDocument()
     })
   })
 })

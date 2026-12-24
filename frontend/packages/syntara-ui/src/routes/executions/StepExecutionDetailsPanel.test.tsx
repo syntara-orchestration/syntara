@@ -1126,4 +1126,118 @@ describe('StepExecutionDetailsPanel', () => {
       expect(screen.getByText('search (2), fetch (1)')).toBeInTheDocument()
     })
   })
+
+  describe('sub-workflow node', () => {
+    const subWorkflowProps = {
+      stepId: 'run_child',
+      stepName: 'Run Child',
+      executionId: 'exec-parent-1',
+      stepState: {
+        activityId: 'run_child',
+        status: 'completed' as const,
+        startedAt: '2024-01-01T10:00:00Z',
+        completedAt: '2024-01-01T10:00:02Z',
+      },
+      stepType: ActivityTypeEnum.SUB_WORKFLOW,
+    }
+
+    beforeEach(() => {
+      mockUseQuery.mockReturnValue({
+        data: {
+          resources: [
+            {
+              activity_name: 'run_child',
+              node_type: 'sub_workflow',
+              status: 'completed',
+              output_data: {
+                workflow_id: 'wf-1',
+                workflow_name: 'Child WF',
+                child_execution_id: 'child-1',
+                child_workflow_version: 1,
+              },
+              input_data: { input_parameters: { username: 'rohit' } },
+            },
+          ],
+        },
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+    })
+
+    it('shows Input/Output content with a contextual child-run link and no Child activities tab', () => {
+      render(<StepExecutionDetailsPanel {...subWorkflowProps} />, { wrapper })
+      expect(screen.getByText('Parameters')).toBeInTheDocument()
+      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Child activities' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /View sub-workflow run: Child WF/i })).toBeInTheDocument()
+    })
+
+    it('does not render any inline child-activity inspection UI', () => {
+      render(<StepExecutionDetailsPanel {...subWorkflowProps} />, { wrapper })
+      expect(screen.queryByText('Output view:')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'With child data' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Saved output' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'About output views' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /View child execution/i })).not.toBeInTheDocument()
+    })
+
+    it('shows the persisted (saved) output without injecting child-step data', () => {
+      render(<StepExecutionDetailsPanel {...subWorkflowProps} />, { wrapper })
+      expect(screen.getAllByText(/child_execution_id/).length).toBeGreaterThan(0)
+      expect(screen.queryAllByText(/child_activities/)).toHaveLength(0)
+    })
+
+    it('links to the child execution by its id', () => {
+      render(<StepExecutionDetailsPanel {...subWorkflowProps} />, { wrapper })
+      expect(screen.getByRole('link', { name: /View sub-workflow run: Child WF/i })).toHaveAttribute(
+        'href',
+        '/executions/child-1'
+      )
+    })
+
+    it('links to the running child from live runtimeMetadata while the node stays RUNNING', () => {
+      mockUseQuery.mockReturnValue({
+        data: {
+          resources: [
+            {
+              activity_name: 'run_child',
+              node_type: 'sub_workflow',
+              status: 'running',
+              output_data: null,
+              input_data: { input_parameters: { username: 'rohit' } },
+            },
+          ],
+        },
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(
+        <StepExecutionDetailsPanel
+          {...subWorkflowProps}
+          stepState={{
+            activityId: 'run_child',
+            status: 'running',
+            startedAt: '2024-01-01T10:00:00Z',
+            runtimeMetadata: { child_execution_id: 'child-live', child_workflow_name: 'Live Child' },
+          }}
+        />,
+        { wrapper }
+      )
+
+      expect(screen.getByRole('link', { name: /View sub-workflow run: Live Child/i })).toHaveAttribute(
+        'href',
+        '/executions/child-live'
+      )
+    })
+
+    it('does not render a Child activities tab or header link for non sub-workflow steps', () => {
+      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script_bash" />, { wrapper })
+      expect(screen.queryByRole('tab', { name: 'Child activities' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /View sub-workflow run/i })).not.toBeInTheDocument()
+    })
+  })
 })

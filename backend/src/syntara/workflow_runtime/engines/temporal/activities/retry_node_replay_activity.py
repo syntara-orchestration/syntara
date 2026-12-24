@@ -50,6 +50,7 @@ RETRY_TRIGGER_NODE_TYPES: tuple[NodeType, ...] = (
     NodeType.WEBHOOK_TRIGGER,
     NodeType.EDA_TRIGGER,
     NodeType.FORM_TRIGGER,
+    NodeType.SUBWORKFLOW_TRIGGER,
 )
 
 

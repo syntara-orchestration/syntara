@@ -61,3 +61,15 @@ class TestBackgroundActivityRegistry:
         assert ActivityName.FORM_TRIGGER not in BACKGROUND_ACTIVITY_REGISTRY
         assert NodeType.FORM_TRIGGER not in _NODE_SETTINGS_CLASS
         assert NodeType.FORM_TRIGGER not in NODE_OUTPUT_MODELS
+
+
+class TestSubworkflowTriggerRegistration:
+    """The child-side subworkflow trigger activity belongs to the main worker only."""
+
+    def test_in_main_registry(self) -> None:
+        assert "subworkflow_trigger" in ACTIVITY_REGISTRY
+
+    def test_not_in_background_registry(self) -> None:
+        # subworkflow_trigger is user-authored workflow ingress on the main queue,
+        # not a built-in system workflow, so it must stay out of the background set.
+        assert "subworkflow_trigger" not in BACKGROUND_ACTIVITY_REGISTRY

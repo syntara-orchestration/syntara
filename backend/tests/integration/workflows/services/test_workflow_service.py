@@ -118,6 +118,14 @@ class TestWorkflowServiceBase:
     def _inject_project_id(self, test_project_id: UUID) -> None:
         self._test_project_id = test_project_id
 
+    @pytest.fixture(autouse=True)
+    def _initialize_runtime_settings(
+        self, override_runtime_settings: Callable[..., AbstractContextManager[object]]
+    ) -> Iterator[None]:
+        """Service-level tests never start the app, which normally initialises the settings cache."""
+        with override_runtime_settings():
+            yield
+
     def _create_test_workflow(
         self,
         workflow_id: UUID | None = None,

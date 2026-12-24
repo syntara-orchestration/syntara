@@ -23,7 +23,9 @@ const REGISTRY_SUBTYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [RegistryStepId.TRIGGER_SCHEDULED]: 'scheduleTrigger',
   [RegistryStepId.TRIGGER_WEBHOOK]: 'webhookTrigger',
   [RegistryStepId.TRIGGER_EDA]: 'eventDrivenAnsibleTrigger',
+  [RegistryStepId.TRIGGER_SUBWORKFLOW]: 'subworkflowTrigger',
   [RegistryStepId.ACTION_API]: 'restApi',
+  [RegistryStepId.SUB_WORKFLOW]: 'subworkflowStep',
   [RegistryStepId.AGENT]: 'taskAgent',
   [RegistryStepId.APPROVAL]: 'approval',
   [RegistryStepId.LOGIC_CONDITION]: 'conditional',
@@ -44,6 +46,7 @@ const TRIGGER_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [TriggerTypeEnum.WEBHOOK_TRIGGER]: 'webhookTrigger',
   [TriggerTypeEnum.EDA_TRIGGER]: 'eventDrivenAnsibleTrigger',
   [TriggerTypeEnum.FORM_TRIGGER]: 'formsAndSteps',
+  [TriggerTypeEnum.SUBWORKFLOW_TRIGGER]: 'subworkflowTrigger',
 }
 
 const EXECUTOR_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -52,6 +55,7 @@ const EXECUTOR_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [ExecutorTypeEnum.AAP_JOB_TEMPLATE]: 'launchAapJobTemplate',
   [ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE]: 'launchAapWorkflowTemplate',
   [ExecutorTypeEnum.APPROVAL]: 'approval',
+  [ExecutorTypeEnum.SUB_WORKFLOW]: 'subworkflowStep',
 }
 
 const FLOW_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
