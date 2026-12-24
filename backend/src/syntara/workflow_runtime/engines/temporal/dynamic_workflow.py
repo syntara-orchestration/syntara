@@ -963,15 +963,25 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not active_node_ids:
             return
 
+        # Execution Plane work items are keyed by the node's *dispatched* Temporal
+        # activity ID, which inside a loop body carries a loop-index suffix (see
+        # loop_body_temporal_activity_id / _execute_executor_node). Cancelling by
+        # the bare canvas ID would target a work item EP never received, silently
+        # leaving the real job running untouched.
+        dispatched_activity_ids = [
+            loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data)
+            for node_id in active_node_ids
+        ]
+
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
-                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
+                f"cancel-execution-plane:{','.join(sorted(dispatched_activity_ids))}",
             )
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, active_node_ids, reason],
+                    args=[self.execution_id, dispatched_activity_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
@@ -1200,10 +1210,26 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
 
         parent_loop_id = self.loop_body_map[completed_node_id]
+        if parent_loop_id == completed_node_id:
+            return
         if parent_loop_id in self.failed_nodes:
             return
+        # Don't re-iterate a loop that has already decided to complete — its
+        # last execution returned next_port=complete and scheduled the
+        # after-loop successors. Re-executing it would clear its state and
+        # restart from index 0, infinitely looping.
+        if self.node_control_data.get(parent_loop_id, {}).get("next_port") == "complete":
+            return
         if self._loop_body_complete(parent_loop_id) and not self._loop_has_pending_nodes(parent_loop_id, pending_tasks):
+            # The feedback edge (post -> loop) may have already scheduled the
+            # controller via _schedule_successors. In that case we only need to
+            # clear the old iteration's tracking so the next iteration starts
+            # fresh; scheduling a second task would overwrite and orphan the first.
+            already_scheduled = parent_loop_id in pending_tasks
             self._clear_loop_body(parent_loop_id)
+            if already_scheduled:
+                workflow.logger.info(f"Cleared loop body for {parent_loop_id} (controller already scheduled)")
+                return
             loop_node = graph.get_node(parent_loop_id)
             workflow.logger.info(f"Re-executing loop node: {parent_loop_id}")
             task = asyncio.create_task(self._execute_node(node=loop_node, graph=graph))
@@ -1462,7 +1488,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         """
         # Find all loop body nodes (those mapped to this loop)
-        loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
+        # Exclude the controller's own self-entry created by the feedback edge
+        # (post -> loop). That entry exists only to preserve retry ancestry and
+        # to guard the pending controller task in older logic; treating it as a
+        # body node would make the loop think its body is still iterating
+        # (next_port == "iterate") and block re-iteration forever.
+        loop_body_nodes = [
+            node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id and node_id != loop_id
+        ]
 
         if not loop_body_nodes:
             # No body nodes tracked — either the body was already cleared for
@@ -1473,6 +1506,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Check if all have completed
         for node_id in loop_body_nodes:
+            # A node an ANY converge detached (still in flight when the gate fired)
+            # or that was skipped (e.g. downstream of a continue-on-failure step)
+            # has already reached a final, successful-for-the-loop outcome even
+            # though it will never get a resolver namespace entry here — don't
+            # let it block re-iteration forever.
+            if node_id in self._detached_nodes or node_id in self.skipped_nodes:
+                continue
+
             if not self.resolver.has_namespace(node_id):
                 return False
 
@@ -1496,13 +1537,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             True if any loop body nodes are pending
 
         """
-        # Find all loop body nodes
-        loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
+        # Find all loop body nodes, excluding the controller's self-entry from
+        # the feedback edge. The feedback edge schedules the controller before
+        # body completion is checked; counting that just-scheduled controller as
+        # pending would prevent the previous iteration from ever clearing.
+        loop_body_nodes = [
+            node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id and node_id != loop_id
+        ]
 
-        # The feedback edge schedules the controller itself. For a nested loop,
-        # its parent mapping must remain intact, so it is not necessarily present
-        # among its own body nodes while that task is pending.
-        return loop_id in pending_tasks or any(node_id in pending_tasks for node_id in loop_body_nodes)
+        return any(node_id in pending_tasks for node_id in loop_body_nodes)
 
     def _clear_loop_body(self, loop_id: str) -> None:
         """Clear loop body nodes from tracking to allow re-execution.
@@ -1520,11 +1563,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Find all loop body nodes
         loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
+        # Do not aggregate the controller's own output as a body result; its
+        # self-entry exists only for retry ancestry and must not pollute the
+        # iteration result map.
+        body_nodes_for_results = [nid for nid in loop_body_nodes if nid != loop_id]
 
         # Collect iteration results for aggregation
         loop_results = self.loop_iteration_results[loop_id]
 
-        for node_id in loop_body_nodes:
+        for node_id in body_nodes_for_results:
             if not self.resolver.has_namespace(node_id):
                 continue  # Skip nodes that didn't execute (e.g., skipped by condition)
             node_result = self.resolver.get_namespace(node_id)
@@ -1541,8 +1588,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # advances to the next iteration.
         for node_id in loop_body_nodes:
             del self.loop_body_map[node_id]
-            self.loop_state.pop(node_id, None)
-            self.loop_iteration_results.pop(node_id, None)
+            if node_id != loop_id:
+                self.loop_state.pop(node_id, None)
+                self.loop_iteration_results.pop(node_id, None)
+            # A node detached by an ANY converge, or skipped (e.g. via
+            # continue-on-failure), in this iteration must not be treated as
+            # already resolved in the next one — node IDs are reused across
+            # iterations, and a fresh occurrence deserves its own race/schedule
+            # instead of being silently dropped by `_should_skip_successor`'s
+            # global `skipped_nodes` membership check.
+            self._detached_nodes.discard(node_id)
+            self.skipped_nodes.discard(node_id)
 
         workflow.logger.info(f"Cleared {len(loop_body_nodes)} loop body nodes from tracking for loop {loop_id}")
 
