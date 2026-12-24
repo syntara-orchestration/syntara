@@ -300,6 +300,29 @@ describe('ValidationBanner', () => {
     expect(screen.getByText('is disconnected')).toBeInTheDocument()
   })
 
+  it('renders a self-reference finding with the offending step as a navigable link', async () => {
+    const onNavigateToStep = vi.fn()
+    const errors: ValidationError[] = [
+      {
+        message:
+          'Sub-workflow step "Call myself" references the workflow it belongs to, which would make the workflow call itself. Point it at a different published workflow before publishing.',
+        nodeId: 'call_self',
+        nodeName: 'Call myself',
+        severity: 'error',
+      },
+    ]
+
+    render(
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
+    )
+    const user = await expandAlert()
+
+    const stepLink = screen.getByRole('button', { name: 'Call myself' })
+    expect(stepLink).toBeInTheDocument()
+    await user.click(stepLink)
+    expect(onNavigateToStep).toHaveBeenCalledWith('call_self')
+  })
+
   it('links unprefixed webhook errors to nodeId when nodeName is missing', async () => {
     const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
@@ -354,6 +377,35 @@ describe('ValidationBanner', () => {
     await user.click(screen.getByRole('button', { name: 'MyNode' }))
 
     expect(onNavigateToStep).toHaveBeenCalledWith('node-1')
+  })
+
+  it('links stale child-output findings to both the Sub-workflow call and consuming step', async () => {
+    const onNavigateToStep = vi.fn()
+    const errors: ValidationError[] = [
+      {
+        message:
+          "Parent references child output 'release_tag' which is not declared by the selected Subworkflow Trigger",
+        nodeId: 'call_child',
+        nodeName: 'Invoke child',
+      },
+      {
+        message:
+          'Step "Deploy" uses child output "release_tag", which is not declared by the selected Subworkflow Trigger.',
+        nodeId: 'deploy',
+        nodeName: 'Deploy',
+      },
+    ]
+
+    render(
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
+    )
+    const user = await expandAlert()
+
+    await user.click(screen.getByRole('button', { name: 'Deploy' }))
+    await user.click(screen.getByRole('button', { name: 'Invoke child' }))
+
+    expect(onNavigateToStep).toHaveBeenNthCalledWith(1, 'deploy')
+    expect(onNavigateToStep).toHaveBeenNthCalledWith(2, 'call_child')
   })
 
   it('groups plain errors under Workflow without a link', async () => {

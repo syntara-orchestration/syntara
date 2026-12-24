@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from syntara.workflows.models.workflow import WorkflowRead
+from syntara.workflows.models.workflow import WorkflowRead, WorkflowUsedByRow
 from syntara.workflows.models.workflow_publish_event import PublishAction
 from syntara.workflows.services.workflow_service import WorkflowService
 
@@ -53,6 +53,26 @@ def _make_workflow_read(**overrides: object) -> WorkflowRead:
     }
     defaults.update(overrides)
     return WorkflowRead(**defaults)
+
+
+def _make_used_by_row(**overrides: object) -> WorkflowUsedByRow:
+    """Build a WorkflowUsedByRow (Used-By table row) with sensible defaults, overridable by keyword."""
+    defaults: dict[str, object] = {
+        "id": uuid4(),
+        "name": "wf",
+        "labels": {},
+        "current_version": 1,
+        "is_builtin": False,
+        "is_enabled": True,
+        "has_validation_issues": False,
+        "published_version_id": None,
+        "created_by": uuid4(),
+        "project_id": uuid4(),
+        "created_at": "2024-01-01T00:00:00Z",
+        "updated_at": "2024-01-01T00:00:00Z",
+    }
+    defaults.update(overrides)
+    return WorkflowUsedByRow(**defaults)
 
 
 async def _capture_callbacks(
@@ -306,3 +326,50 @@ class TestPopulatePublishedVersionNumbers:
 
         assert w_pub.published_version_number == 5
         assert w_unpub.published_version_number is None
+
+
+class TestPopulatePublishedVersionNames:
+    """Tests for batch-populating published_version_name on Used-By rows (Used-By path only)."""
+
+    @pytest.mark.asyncio
+    async def test_no_published_versions_returns_early(self, mock_service: WorkflowService) -> None:
+        """Rows with no published_version_id should not query the DB."""
+        r1 = _make_used_by_row(published_version_id=None)
+        mock_exec = AsyncMock()
+        with patch.object(mock_service.session, "exec", mock_exec):
+            await mock_service._populate_published_version_names([r1])
+        mock_exec.assert_not_called()
+        assert r1.published_version_name is None
+
+    @pytest.mark.asyncio
+    async def test_sets_names_from_query(self, mock_service: WorkflowService) -> None:
+        """Names are populated from DB results; a null saved name stays None."""
+        pub_id_a = uuid4()
+        pub_id_b = uuid4()
+        r1 = _make_used_by_row(name="w1", published_version_id=pub_id_a)
+        r2 = _make_used_by_row(name="w2", published_version_id=pub_id_b)
+
+        mock_result = MagicMock()
+        mock_result.__iter__ = MagicMock(return_value=iter([(pub_id_a, "rel-a"), (pub_id_b, None)]))
+        mock_exec = AsyncMock(return_value=mock_result)
+
+        with patch.object(mock_service.session, "exec", mock_exec):
+            await mock_service._populate_published_version_names([r1, r2])
+
+        assert r1.published_version_name == "rel-a"
+        assert r2.published_version_name is None
+
+    @pytest.mark.asyncio
+    async def test_handles_missing_version_ids(self, mock_service: WorkflowService) -> None:
+        """published_version_name stays None when the version id is absent from results."""
+        pub_id = uuid4()
+        r = _make_used_by_row(published_version_id=pub_id)
+
+        mock_result = MagicMock()
+        mock_result.__iter__ = MagicMock(return_value=iter([]))
+        mock_exec = AsyncMock(return_value=mock_result)
+
+        with patch.object(mock_service.session, "exec", mock_exec):
+            await mock_service._populate_published_version_names([r])
+
+        assert r.published_version_name is None

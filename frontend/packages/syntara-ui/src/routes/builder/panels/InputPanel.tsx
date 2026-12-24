@@ -63,7 +63,9 @@ function computeEffectiveUpstream(params: {
   if (!sourceNodeId) return []
 
   const activity = activities?.find((a) => a.id === sourceNodeId)
-  if (activity) return [toSourceStepInfo(activity), ...sourceAncestors]
+  if (activity) {
+    return [toUpstreamStepInfo(activity), ...sourceAncestors]
+  }
 
   const trigger = triggers?.find((t) => t.id === sourceNodeId)
   if (trigger) return [toSourceStepInfo(trigger), ...sourceAncestors]

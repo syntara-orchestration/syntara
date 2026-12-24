@@ -1,10 +1,12 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { executionsClient } from '../../client'
+import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
 import { ExecutionDetailsPanel, type WorkflowDefShape } from './ExecutionDetailsPanel'
 
@@ -94,18 +96,26 @@ vi.mock('./ExecutionStatus', () => ({
   ActivityStatusLabel: ({ status }: { status: string }) => <div data-testid="activity-status-label">{status}</div>,
 }))
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
 function renderPanel(workflowDefinition?: WorkflowDefShape | null) {
-  return render(<ExecutionDetailsPanel executionId="exec-123" workflowDefinition={workflowDefinition} />)
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ExecutionDetailsPanel executionId="exec-123" workflowDefinition={workflowDefinition} />
+    </QueryClientProvider>
+  )
 }
 
 function renderPanelWithClose(onClosePanel: () => void, headerLabel?: string) {
   return render(
-    <ExecutionDetailsPanel
-      executionId="exec-123"
-      workflowDefinition={WORKFLOW_DEF}
-      headerLabel={headerLabel}
-      onClosePanel={onClosePanel}
-    />
+    <QueryClientProvider client={queryClient}>
+      <ExecutionDetailsPanel
+        executionId="exec-123"
+        workflowDefinition={WORKFLOW_DEF}
+        headerLabel={headerLabel}
+        onClosePanel={onClosePanel}
+      />
+    </QueryClientProvider>
   )
 }
 
@@ -124,7 +134,10 @@ async function selectViewMode(user: ReturnType<typeof userEvent.setup>, mode: 'O
 }
 
 describe('ExecutionDetailsPanel', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useExecutionStore.getState().reset()
+  })
 
   describe('header', () => {
     it('renders title and execution status', () => {
@@ -206,6 +219,149 @@ describe('ExecutionDetailsPanel', () => {
     await user.click(within(activityList).getByRole('listitem', { name: /Intake form/ }))
 
     expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
+  })
+
+  describe('trigger rows (executable-only activity list)', () => {
+    const WORKFLOW_DEF_WITH_TRIGGER: WorkflowDefShape = {
+      nodes: [
+        { id: 'task-1', name: 'Process data' },
+        { id: 'task-2', name: 'Send notification' },
+      ],
+      // Triggers live in a separate top-level array in v2 definitions.
+      triggers: [{ id: 'start', type: 'manual_trigger', name: 'start' }],
+    }
+
+    const EXECUTION_WITH_TRIGGER = {
+      ...EXECUTION,
+      data: {
+        ...EXECUTION.data,
+        activities: [
+          {
+            activity_id: 'start',
+            status: 'completed',
+            started_at: '2024-01-01T00:00:00Z',
+            completed_at: '2024-01-01T00:00:00Z',
+          },
+          {
+            activity_id: 'task-1',
+            status: 'completed',
+            started_at: '2024-01-01T00:00:00Z',
+            completed_at: '2024-01-01T00:01:00Z',
+          },
+          { activity_id: 'task-2', status: 'running', started_at: '2024-01-01T00:01:00Z', completed_at: null },
+        ],
+      },
+    }
+
+    it('excludes the manual trigger row while keeping executable activities', () => {
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_TRIGGER)
+
+      // Executable nodes still render...
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.getByText('Send notification')).toBeInTheDocument()
+      // ...but the trigger row (persisted, not deleted) is filtered out of the list.
+      expect(screen.queryByText('start')).not.toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(2)
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
+
+    it('keeps the form trigger row and exposes its submitted form data', async () => {
+      const user = userEvent.setup()
+      const WORKFLOW_DEF_WITH_FORM_TRIGGER: WorkflowDefShape = {
+        nodes: [{ id: 'task-1', name: 'Process data' }],
+        triggers: [
+          {
+            id: 'intake',
+            type: 'form_trigger',
+            name: 'Request intake',
+            parameters: {
+              form_definition: {
+                fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
+              },
+            },
+          },
+        ],
+      }
+      const EXECUTION_WITH_FORM_TRIGGER = {
+        ...EXECUTION,
+        data: {
+          ...EXECUTION.data,
+          activities: [
+            {
+              activity_id: 'intake',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:00Z',
+              completed_at: '2024-01-01T00:00:00Z',
+            },
+            {
+              activity_id: 'task-1',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:30Z',
+              completed_at: '2024-01-01T00:01:00Z',
+            },
+          ],
+        },
+      }
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_FORM_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_FORM_TRIGGER)
+
+      // Unlike other triggers, the form trigger stays in the list: it carries the
+      // submitted form inputs that execution details must keep inspectable.
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(2)
+
+      await user.click(screen.getByRole('link', { name: 'Details' }))
+      const activityList = screen.getByRole('list', { name: 'Activity list' })
+      await user.click(within(activityList).getByRole('listitem', { name: /Request intake/ }))
+
+      // Selecting the form trigger surfaces its submitted data in the configured field order.
+      expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
+
+    it('excludes the subworkflow trigger row while keeping executable activities', () => {
+      const WORKFLOW_DEF_WITH_SUBWORKFLOW_TRIGGER: WorkflowDefShape = {
+        nodes: [{ id: 'task-1', name: 'Process data' }],
+        triggers: [{ id: 'child-start', type: 'subworkflow_trigger', name: 'Child invocation' }],
+      }
+      const EXECUTION_WITH_SUBWORKFLOW_TRIGGER = {
+        ...EXECUTION,
+        data: {
+          ...EXECUTION.data,
+          activities: [
+            {
+              activity_id: 'child-start',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:00Z',
+              completed_at: '2024-01-01T00:00:00Z',
+            },
+            {
+              activity_id: 'task-1',
+              status: 'completed',
+              started_at: '2024-01-01T00:00:30Z',
+              completed_at: '2024-01-01T00:01:00Z',
+            },
+          ],
+        },
+      }
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue({ ...EXECUTION_WITH_SUBWORKFLOW_TRIGGER, refetch: vi.fn() })
+
+      renderPanel(WORKFLOW_DEF_WITH_SUBWORKFLOW_TRIGGER)
+
+      // Non-form triggers (here subworkflow_trigger) stay filtered out of the list.
+      expect(screen.getByText('Process data')).toBeInTheDocument()
+      expect(screen.queryByText('Child invocation')).not.toBeInTheDocument()
+      expect(screen.getAllByTestId('activity-status-label')).toHaveLength(1)
+
+      vi.mocked(executionsClient.useQuery).mockReturnValue(EXECUTION)
+    })
   })
 
   describe('activity table columns', () => {

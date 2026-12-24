@@ -3,6 +3,7 @@ import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@synt
 
 import EdaIcon from '../../../../assets/eda.svg?react'
 import { createEmptyFormDefinition } from '../../../../components/forms/formFieldBuilder/createDefaultField'
+import { WorkflowBuilderIcon } from '../../../../components/WorkflowBuilderIcon'
 import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import {
@@ -11,6 +12,7 @@ import {
   createManualTrigger,
   createScheduledTrigger,
   createWebhookTrigger,
+  createSubworkflowTrigger,
 } from '../../../../stores/workflowFactories'
 import { parseJsonSchema } from '../../../../utils/jsonSafeParse'
 import { normalizeWebhookPath } from '../../../../utils/webhookPath'
@@ -33,7 +35,21 @@ export default function registerTriggerStep() {
         icon: RhUiPlayIcon,
         category: 'trigger',
         description: 'Start workflow execution with manual, scheduled, or event triggers',
-        keywords: ['start', 'begin', 'manual', 'schedule', 'event', 'webhook', 'api', 'http', 'eda', 'form'],
+        keywords: [
+          'start',
+          'begin',
+          'manual',
+          'schedule',
+          'event',
+          'webhook',
+          'api',
+          'http',
+          'eda',
+          'form',
+          'sub-workflow',
+          'child',
+          'invoke',
+        ],
         order: 100,
         selectionTitle: 'Select a trigger step type',
         subtypes: [
@@ -72,6 +88,14 @@ export default function registerTriggerStep() {
             formTitle: 'Configure EDA Trigger',
             keywords: ['eda', 'ansible', 'event', 'rulebook'],
             initialData: { triggerType: TriggerTypeEnum.EDA_TRIGGER },
+          },
+          {
+            id: RegistryStepId.TRIGGER_SUBWORKFLOW,
+            label: 'Workflow trigger',
+            icon: WorkflowBuilderIcon,
+            description: 'Workflow will start when invoked by another workflow.',
+            formTitle: 'Configure Workflow Trigger',
+            initialData: { triggerType: TriggerTypeEnum.SUBWORKFLOW_TRIGGER },
           },
           {
             id: RegistryStepId.TRIGGER_FORM,
@@ -120,6 +144,10 @@ export default function registerTriggerStep() {
                 },
                 name
               )
+            }
+            if (data.triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER) {
+              const inputSchema = parseJsonSchema(data.inputSchema)
+              return createSubworkflowTrigger(triggerId, inputSchema, name)
             }
             if (WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
               const inputSchema = parseJsonSchema(data.inputSchema)

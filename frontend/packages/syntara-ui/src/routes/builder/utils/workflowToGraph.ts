@@ -64,6 +64,7 @@ export function extractTaskActivities(activities: Activity[]): Activity[] {
       activity.type === ActivityTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE ||
       activity.type === ActivityTypeEnum.APPROVAL ||
       activity.type === ActivityTypeEnum.FORM_PROMPT ||
+      activity.type === ActivityTypeEnum.SUB_WORKFLOW ||
       activity.type === ActivityTypeEnum.INTERNAL_ACTIVITY ||
       activity.type === 'generic'
     ) {
@@ -121,6 +122,10 @@ export function getTriggerDisplayData(trigger: Trigger): { name: string; details
       break
     case TriggerTypeEnum.FORM_TRIGGER:
       details = 'Form'
+      break
+    case TriggerTypeEnum.SUBWORKFLOW_TRIGGER:
+      // No secondary detail line; the node renders the "Workflow trigger" type label itself.
+      details = null
       break
   }
 

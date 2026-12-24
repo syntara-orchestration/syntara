@@ -251,6 +251,23 @@
               }
             }
           ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/node_base"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "subworkflow_trigger"
+                },
+                "parameters": {
+                  "$ref": "triggers/subworkflow.schema.json#/parameterSchema"
+                }
+              }
+            }
+          ]
         }
       ]
     },
@@ -411,6 +428,26 @@
                 },
                 "settings": {
                   "$ref": "common-definitions.schema.json#/$defs/nodeSettingsCofDisabled"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/node_base"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "sub_workflow"
+                },
+                "parameters": {
+                  "$ref": "executors/sub_workflow.schema.json#/parameterSchema"
+                },
+                "settings": {
+                  "$ref": "common-definitions.schema.json#/$defs/nodeSettingsNoRetry"
                 }
               }
             }

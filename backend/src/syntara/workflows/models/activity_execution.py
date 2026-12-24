@@ -170,6 +170,11 @@ class ActivityExecution(BaseResource, table=True):
         description="Internal activity routing data",
         exclude=True,
     )
+    runtime_metadata: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSONB),
+        description="Intermediate, UI-relevant execution metadata available before the final output",
+    )
     error_details: str | None = Field(
         None,
         sa_type=Text(),  # type: ignore[call-overload]

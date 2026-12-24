@@ -9,11 +9,18 @@ export interface OutputFieldDef {
   name: string
   type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'unknown'
   description: string
+  additionalProperties?: unknown
+  children?: OutputFieldDef[]
 }
 
 export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
   form_trigger: [
-    { name: 'response_data', type: 'object', description: 'Submitted form values keyed by field value_name.' },
+    {
+      name: 'response_data',
+      type: 'object',
+      description: 'Submitted form values keyed by field value_name.',
+      additionalProperties: true,
+    },
   ],
   scheduled_trigger: [
     {
@@ -49,7 +56,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     { name: 'started', type: 'string', description: 'Job start timestamp (ISO 8601)' },
     { name: 'finished', type: 'string', description: 'Job finish timestamp (ISO 8601)' },
     { name: 'job_url', type: 'string', description: 'URL to view job in Ansible Automation Platform UI' },
-    { name: 'artifacts', type: 'object', description: 'Job artifacts/facts' },
+    { name: 'artifacts', type: 'object', description: 'Job artifacts/facts', additionalProperties: true },
   ],
   aap_workflow_job_template: [
     { name: 'status', type: 'string', description: 'Execution succeeded' },
@@ -63,13 +70,13 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       description: 'URL to view workflow job in Ansible Automation Platform UI',
     },
     { name: 'workflow_job_status', type: 'string', description: 'Workflow job status (successful, failed, etc.)' },
-    { name: 'artifacts', type: 'object', description: 'Workflow job artifacts' },
+    { name: 'artifacts', type: 'object', description: 'Workflow job artifacts', additionalProperties: true },
   ],
   http_request: [
     { name: 'status', type: 'string', description: 'Execution succeeded' },
     { name: 'status_code', type: 'number', description: 'HTTP status code' },
     { name: 'body', type: 'unknown', description: 'Response body (parsed JSON or raw string)' },
-    { name: 'headers', type: 'object', description: 'Response headers' },
+    { name: 'headers', type: 'object', description: 'Response headers', additionalProperties: { type: 'string' } },
     { name: 'elapsed', type: 'number', description: 'Request duration in seconds' },
   ],
   agentic: [
@@ -86,10 +93,19 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       name: 'structured_output_metadata',
       type: 'object',
       description: 'Metadata about structured output generation when response_schema is defined',
+      additionalProperties: false,
+      children: [
+        {
+          name: 'fallback_strategy_used',
+          type: 'string',
+          description:
+            "Which strategy was used for structured output generation. 'native': LLM provider's native structured output. 'pydantic': Pydantic validation/coercion fallback. 'structured_parser': output parsed with structured parser fallback. 'none': response_schema was not defined.",
+        },
+      ],
     },
     {
       name: 'integration_ids',
-      type: 'unknown',
+      type: 'array',
       description: 'UUIDs of integrations used during execution (captured at runtime from integration_connections)',
     },
   ],
@@ -119,6 +135,33 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     { name: 'responded_at', type: 'string', description: 'When the response occurred (ISO 8601)' },
     { name: 'response_data', type: 'object', description: 'Submitted form field values' },
   ],
+  sub_workflow: [
+    {
+      name: 'child_execution_id',
+      type: 'string',
+      description: 'UUID of the child workflow execution instance (null if invocation failed)',
+    },
+    { name: 'child_workflow_id', type: 'string', description: 'UUID of the invoked child workflow definition' },
+    { name: 'child_workflow_name', type: 'string', description: 'Human-readable name of the child workflow' },
+    {
+      name: 'child_workflow_version',
+      type: 'number',
+      description: 'Version number of the child workflow that was invoked',
+    },
+    {
+      name: 'child_status',
+      type: 'string',
+      description:
+        'Terminal execution status of the child workflow (reference mode: parent blocks until child completes, so only terminal statuses are returned)',
+    },
+    {
+      name: 'outputs',
+      type: 'object',
+      description:
+        "Values mapped to the selected SubWorkflow Trigger's declared public output contract. Internal child step names are not exposed.",
+      additionalProperties: { $ref: '#/$defs/JSONValue' },
+    },
+  ],
   internal_activity: [{ name: 'status', type: 'string', description: 'Operation result status' }],
   condition: [
     { name: 'status', type: 'string', description: 'Condition evaluated successfully' },
@@ -132,6 +175,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       type: 'object',
       description:
         'Aggregated variables from loop body iterations. Key = variable name with namespace (node_id.output_field), Value = list of values from each iteration.',
+      additionalProperties: { type: 'array', description: 'List of values from each iteration for this variable' },
     },
   ],
   converge: [

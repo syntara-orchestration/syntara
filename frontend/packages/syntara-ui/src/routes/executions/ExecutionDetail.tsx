@@ -13,8 +13,16 @@ import { ExecutionDetailErrorStates } from './components/ExecutionDetailErrorSta
 import { CopyToEditorDialog } from './CopyToEditorDialog'
 import { ExecutionDetailContent } from './ExecutionDetailContent'
 import { resolveWaitingNodeHighlightId } from './executionDetailHighlight'
-import { ExecutionDetailHeaderToolbar, ExecutionDetailTitleRowAddons } from './ExecutionDetailPageHeaderParts'
-import { executionDetailHasTitleRowExtras, executionDetailPageHeading } from './executionDetailPageHeaderTitle'
+import {
+  ExecutionDetailHeaderToolbar,
+  ExecutionDetailParentRunLink,
+  ExecutionDetailTitleRowAddons,
+} from './ExecutionDetailPageHeaderParts'
+import {
+  executionDetailHasTitleRowExtras,
+  executionDetailPageHeading,
+  executionHasParentRun,
+} from './executionDetailPageHeaderTitle'
 import { ExecutionDetailSidePanel } from './ExecutionDetailSidePanel'
 import { useExecutionDetailPageModel, useResetOnExecutionChange } from './hooks/useExecutionDetailPageModel'
 
@@ -62,6 +70,9 @@ export default function ExecutionDetail() {
             executionDetailHasTitleRowExtras(execution) ? (
               <ExecutionDetailTitleRowAddons execution={execution} />
             ) : undefined
+          }
+          titleSubRow={
+            executionHasParentRun(execution) ? <ExecutionDetailParentRunLink execution={execution} /> : undefined
           }
           toolbar={
             <ExecutionDetailHeaderToolbar

@@ -416,7 +416,7 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
                 ),
                 # AuditEventDispatcher is typed for sync Session; the transactional outbox only calls
                 # add(), which AsyncSession also supports synchronously.
-                session=self.session,  # type: ignore[arg-type]
+                session=self.session,
             )
 
             await self.session.commit()

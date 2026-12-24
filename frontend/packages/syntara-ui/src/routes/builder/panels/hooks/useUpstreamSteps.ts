@@ -10,6 +10,8 @@ export type UpstreamStepInfo = {
   id: string
   name?: string
   type: string
+  childWorkflowId?: string
+  childTriggerNodeId?: string
   parameters?: Record<string, unknown>
   icon?: ComponentType<{ className?: string }>
   iconId?: string
