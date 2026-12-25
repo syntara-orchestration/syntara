@@ -63,7 +63,7 @@ Each page area has a dedicated `use*Permissions` hook that aggregates multiple `
 | `useRolePermissions`             | `routes/access/useRolePermissions.ts`                                       | `role:create`, `role:update`, `role:delete`                                                                                                                                                                                           |
 | `useAssignmentPermissions`       | `routes/access/useAssignmentPermissions.ts`                                 | `role-assignment:assign`, `role-assignment:revoke`                                                                                                                                                                                    |
 | `useIdentityProviderPermissions` | `routes/access-management/authentication/useIdentityProviderPermissions.ts` | `identity-provider:create/update/delete/test`, `admin:revocation:execute`                                                                                                                                                             |
-| `useUserIdentityPermissions`     | `routes/access-management/users/useUserIdentityPermissions.ts`              | `user_identity:attach`, `user_identity:detach`                                                                                                                                                                                        |
+| `useUserIdentityPermissions`     | `routes/access-management/users/useUserIdentityPermissions.ts`              | `user_identity:detach`                                                                                                                                                                                                                |
 | `useUserDetailPermissions`       | `routes/access-management/users/useUserDetailPermissions.ts`                | `user:read`, `group:read`, `user_identity:read`, `role-assignment:read`                                                                                                                                                               |
 | `useGroupDetailPermissions`      | `routes/access-management/groups/useGroupDetailPermissions.ts`              | `group:read`, `role-assignment:read`                                                                                                                                                                                                  |
 | `useProjectDetailPermissions`    | `routes/access-management/projects/useProjectDetailPermissions.ts`          | `workflow:read`, `role-assignment:read` (project-scoped)                                                                                                                                                                              |
@@ -287,10 +287,6 @@ Execution target permission gating uses `useExecutionTargetPermissions` checking
 ### Settings — minor UX gap
 
 Settings gating is functionally complete. Minor gap: no loading spinner during initial `useCanI` resolution — authorized users may briefly flash the access-denied state. Consider using `isChecking` to show a spinner.
-
-### Transfer Identity wizard
-
-No `routePermission` on route. When gated, add `routePermission` with `user_identity:attach`.
 
 <!-- merged from feature branch -->
 

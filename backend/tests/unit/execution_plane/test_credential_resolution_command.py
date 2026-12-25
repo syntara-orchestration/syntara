@@ -357,6 +357,46 @@ async def test_cluster_credential_resolver_returns_full_document(monkeypatch: py
 
 
 @pytest.mark.asyncio
+async def test_cluster_credential_resolver_omits_unsupplied_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = AsyncMock()
+    credential_ref = uuid4()
+    credential = SimpleNamespace(enabled=True, secret_id=uuid4())
+    credential_type = SimpleNamespace(
+        injectors={
+            "extra_vars": {
+                "auth_type": "aap",
+                "aap_username": "{{username}}",
+                "aap_password": "{{password}}",
+                "aap_oauth_token": "{{oauth_token}}",
+            }
+        }
+    )
+    secret_service = SimpleNamespace(
+        retrieve_secret=AsyncMock(return_value={"username": "service-account", "password": "resolved-password"})
+    )
+
+    async def fetch_credential_with_type(
+        _session: AsyncMock,
+        _credential_ref: object,
+    ) -> tuple[SimpleNamespace, SimpleNamespace]:
+        return credential, credential_type
+
+    monkeypatch.setattr(command_credentials, "fetch_credential_with_type", fetch_credential_with_type)
+    monkeypatch.setattr(command_credentials, "create_secret_service", lambda _session: secret_service)
+
+    resolved = await command_credentials.CredentialResolveClusterCommandHandler()._resolve_credential_document(
+        session,
+        credential_ref,
+    )
+
+    assert resolved == {
+        "auth_type": "aap",
+        "aap_username": "service-account",
+        "aap_password": "resolved-password",
+    }
+
+
+@pytest.mark.asyncio
 async def test_cluster_credential_resolver_rejects_disabled_credentials(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

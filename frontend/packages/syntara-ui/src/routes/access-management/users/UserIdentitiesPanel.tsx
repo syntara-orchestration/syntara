@@ -1,16 +1,13 @@
-import { Button, EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
-import { RhUiConnectedIcon, RhUiDisconnectedIcon, RhUiKeyIcon, RhUiLinkIcon } from '@patternfly/react-icons'
+import { EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
+import { RhUiConnectedIcon, RhUiKeyIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
-import type { IdentityProvidersAPI } from '@syntara/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { resolveLinkError } from '../../../app/authErrorMessages'
 import { flexCenteredBothAxes } from '../../../app/flexCenteredBothAxes'
-import type { AuthProvider } from '../../../app/useAuthProviders'
 import { useAuthProviders } from '../../../app/useAuthProviders'
-import { OIDC_AUTHORIZE_PATH, identityProvidersClient, usersClient } from '../../../client'
-import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
+import { usersClient } from '../../../client'
 import { FilterBar } from '../../../components/filters/FilterBar'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPanelContentStack } from '../../../components/layout/SynPanelContentStack'
@@ -29,28 +26,13 @@ import type { FilterConfig, FilterFieldDefinition } from '../../../types/filters
 import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
 import { detachPromise } from '../../../utils/detachPromise'
 
-import { IdentityActionsKebab, IdentityDialogs, type ConvertProviderInfo } from './IdentityDialogs'
+import { IdentityActionsKebab, IdentityDialogs } from './IdentityDialogs'
 import type { UserIdentity } from './identityUtils'
 import { applyLocalFilters, useLocalFilterState } from './identityUtils'
 import { useUserIdentityPermissions } from './useUserIdentityPermissions'
 
-type IdentityProvider = IdentityProvidersAPI.components['schemas']['IdentityProviderRead']
-
-type IdentityTableRow =
-  { kind: 'connected'; identity: UserIdentity } | { kind: 'disconnected'; provider: AuthProvider; issuerUrl: string }
-
-function getIdentitySortKey(sortIndex: number, row: IdentityTableRow): string {
-  if (row.kind === 'connected') {
-    const keys = [
-      row.identity.provider_name ?? '',
-      '0',
-      row.identity.issuer,
-      row.identity.created_at,
-      row.identity.last_used_at ?? '',
-    ]
-    return keys[sortIndex] ?? ''
-  }
-  const keys = [row.provider.name, '1', row.issuerUrl, '', '']
+function getIdentitySortKey(sortIndex: number, identity: UserIdentity): string {
+  const keys = [identity.provider_name ?? '', '0', identity.issuer, identity.created_at, identity.last_used_at ?? '']
   return keys[sortIndex] ?? ''
 }
 
@@ -98,29 +80,10 @@ function ProviderLink({ name, providerId }: { name: string; providerId: string }
   )
 }
 
-type IdentityConnectionStatus = 'connected' | 'not_connected'
-
-const identityConnectionStatusMap: Record<IdentityConnectionStatus, 'success' | undefined> = {
-  connected: 'success',
-  not_connected: undefined,
-}
-
-const identityConnectionStatusIcons: Record<IdentityConnectionStatus, React.ComponentType<{ className?: string }>> = {
-  connected: RhUiConnectedIcon,
-  not_connected: RhUiDisconnectedIcon,
-}
-
-const identityConnectionStatusLabels: Record<IdentityConnectionStatus, string> = {
-  connected: 'Connected',
-  not_connected: 'Not connected',
-}
-
-function IdentityConnectionStatusLabel({ status }: Readonly<{ status: IdentityConnectionStatus }>) {
-  const Icon = identityConnectionStatusIcons[status]
-  const labelStatus = identityConnectionStatusMap[status]
+function ConnectedIdentityStatusLabel() {
   return (
-    <SynLabel variant="outline" status={labelStatus} icon={<Icon />}>
-      {identityConnectionStatusLabels[status]}
+    <SynLabel variant="outline" status="success" icon={<RhUiConnectedIcon />}>
+      Connected
     </SynLabel>
   )
 }
@@ -146,7 +109,7 @@ function ConnectedIdentityRow({
         <ProviderLink name={identity.provider_name ?? ''} providerId={identity.identity_provider_id} />
       </Td>
       <Td dataLabel="Status">
-        <IdentityConnectionStatusLabel status="connected" />
+        <ConnectedIdentityStatusLabel />
       </Td>
       <Td dataLabel="Issuer URL">
         <Truncate content={identity.issuer} />
@@ -171,61 +134,16 @@ function ConnectedIdentityRow({
   )
 }
 
-function DisconnectedIdentityRow({
-  provider,
-  issuerUrl,
-  isSelf,
-  isLocalUser,
-  onConvert,
-}: {
-  provider: AuthProvider
-  issuerUrl: string
-  isSelf: boolean
-  isLocalUser: boolean
-  onConvert: (info: ConvertProviderInfo) => void
-}) {
-  const authorizeUrl = `${OIDC_AUTHORIZE_PATH}?provider_id=${encodeURIComponent(provider.id)}&flow=link&redirect_to=${encodeURIComponent(globalThis.location.pathname)}`
-  return (
-    <Tr>
-      <Td dataLabel="Provider">
-        <ProviderLink name={provider.name} providerId={provider.id} />
-      </Td>
-      <Td dataLabel="Status">
-        <IdentityConnectionStatusLabel status="not_connected" />
-      </Td>
-      <Td dataLabel="Issuer URL">
-        <Truncate content={issuerUrl} />
-      </Td>
-      <Td dataLabel="Linked">-</Td>
-      <Td dataLabel="Last authenticated">-</Td>
-      <Td isActionCell>
-        <IdentityActionsKebab
-          kind="disconnected"
-          isSelf={isSelf}
-          isLocalUser={isLocalUser}
-          providerName={provider.name}
-          authorizeUrl={authorizeUrl}
-          onConvert={onConvert}
-        />
-      </Td>
-    </Tr>
-  )
-}
-
 function IdentityDialogsWrapper({
   identityToDetach,
   isDetaching,
   confirmDetach,
   onCancelDetach,
-  convertProvider,
-  onCloseConvert,
 }: {
   identityToDetach: UserIdentity | null
   isDetaching: boolean
   confirmDetach: () => void
   onCancelDetach: () => void
-  convertProvider: ConvertProviderInfo | null
-  onCloseConvert: () => void
 }) {
   return (
     <IdentityDialogs
@@ -233,44 +151,19 @@ function IdentityDialogsWrapper({
       isDetaching={isDetaching}
       onConfirmDetach={confirmDetach}
       onCancelDetach={onCancelDetach}
-      convertProvider={convertProvider}
-      onCloseConvert={onCloseConvert}
-      onConfirmConvert={() => {
-        if (convertProvider) {
-          globalThis.location.href = convertProvider.authorizeUrl
-        }
-      }}
     />
   )
 }
 
-function buildIdentityRows(
-  identities: UserIdentity[],
-  unlinkedProviders: AuthProvider[],
-  fullProviders: IdentityProvider[]
-): IdentityTableRow[] {
-  const connected: IdentityTableRow[] = identities.map((identity) => ({ kind: 'connected', identity }))
-  const disconnected: IdentityTableRow[] = unlinkedProviders.map((provider) => {
-    const fullProvider = fullProviders.find((p) => p.id === provider.id)
-    return { kind: 'disconnected', provider, issuerUrl: fullProvider?.configuration?.issuer_url ?? '' }
-  })
-  return [...connected, ...disconnected]
-}
-
-function getIdentityFilterValue(row: IdentityTableRow, key: string): string {
-  if (key === 'provider_name') {
-    return row.kind === 'connected' ? (row.identity.provider_name ?? '') : row.provider.name
-  }
+function getIdentityFilterValue(identity: UserIdentity, key: string): string {
+  if (key === 'provider_name') return identity.provider_name ?? ''
   return ''
 }
 
 type UserIdentitiesPanelProps = {
   userId: string
-  currentUserId?: string
-  /** Built-in users (e.g. admin) can never link identity providers. */
+  /** Built-in users (e.g. admin) cannot have federated identities attached. */
   isBuiltinUser?: boolean
-  /** Local users see a conversion warning before linking an identity provider. */
-  isLocalUser?: boolean
   /**
    * Whether this user can sign in with a local password (not inferred here — callers must supply).
    * Used so the last linked federated identity cannot be removed when no password fallback exists.
@@ -280,16 +173,13 @@ type UserIdentitiesPanelProps = {
 
 export function UserIdentitiesPanel({
   userId,
-  currentUserId,
   isBuiltinUser = false,
-  isLocalUser = false,
   hasPassword,
 }: Readonly<UserIdentitiesPanelProps>) {
   const identityPermissions = useUserIdentityPermissions()
   const { showAlert } = useAlerts()
   const handleMutationError = useMutationErrorHandler()
   const [identityToDetach, setIdentityToDetach] = useState<UserIdentity | null>(null)
-  const [convertProvider, setConvertProvider] = useState<ConvertProviderInfo | null>(null)
   const identitiesFilter = useLocalFilterState()
   const { setAllFilters } = identitiesFilter
   const { paginate, getFooterProps, resetPage } = useClientPagination()
@@ -301,7 +191,6 @@ export function UserIdentitiesPanel({
     [setAllFilters, resetPage]
   )
   const { providers, isLoading: isProvidersLoading } = useAuthProviders()
-  const isSelf = userId === currentUserId
   useLinkError(showAlert)
 
   const query = usersClient.useQuery(
@@ -311,28 +200,13 @@ export function UserIdentitiesPanel({
     { refetchOnWindowFocus: 'always' }
   )
 
-  const identitiesQuery = identityProvidersClient.useQuery('get', '/identity_providers', {})
-
   const identities = useMemo(() => query.data?.resources ?? [], [query.data])
-  const fullProviders = useMemo<IdentityProvider[]>(() => identitiesQuery.data?.resources ?? [], [identitiesQuery.data])
-
   const { mutate: detachIdentity, isPending: isDetaching } = usersClient.useMutation(
     'delete',
     '/users/{user_id}/identities/{identity_id}'
   )
 
-  const linkedProviderIds = useMemo(() => new Set(identities.map((i) => i.identity_provider_id)), [identities])
-  const unlinkedProviders = useMemo(
-    () => providers.filter((p) => !linkedProviderIds.has(p.id)),
-    [providers, linkedProviderIds]
-  )
-
-  const allRows = useMemo(
-    () => buildIdentityRows(identities, unlinkedProviders, fullProviders),
-    [identities, unlinkedProviders, fullProviders]
-  )
-
-  const filteredRows = applyLocalFilters(allRows, identitiesFilter.filters, getIdentityFilterValue)
+  const filteredRows = applyLocalFilters(identities, identitiesFilter.filters, getIdentityFilterValue)
 
   const { activeSortIndex, getSortParams, sortData } = useTableSort({
     initialSortIndex: 1,
@@ -363,9 +237,7 @@ export function UserIdentitiesPanel({
   }
 
   const hasActiveFilters = identitiesFilter.filters.length > 0
-  const showTable = identities.length > 0 || (!isBuiltinUser && unlinkedProviders.length > 0) || hasActiveFilters
-
-  const transferIdentityTo = AppRoute.AccessManagement.TransferIdentity.replace(':userId', userId)
+  const showTable = identities.length > 0 || hasActiveFilters
 
   const dialogs = (
     <IdentityDialogsWrapper
@@ -373,8 +245,6 @@ export function UserIdentitiesPanel({
       isDetaching={isDetaching}
       confirmDetach={confirmDetach}
       onCancelDetach={() => setIdentityToDetach(null)}
-      convertProvider={convertProvider}
-      onCloseConvert={() => setConvertProvider(null)}
     />
   )
 
@@ -392,12 +262,18 @@ export function UserIdentitiesPanel({
   if (isProvidersLoading && identities.length === 0) return <SynLoadingState />
 
   if (!showTable) {
+    const noProvidersConfigured = providers.length === 0
     return (
       <>
-        <EmptyState headingLevel="h3" titleText="No identity providers configured yet" icon={RhUiKeyIcon}>
+        <EmptyState
+          headingLevel="h3"
+          titleText={noProvidersConfigured ? 'No identity providers configured yet' : 'No linked identities'}
+          icon={RhUiKeyIcon}
+        >
           <EmptyStateBody>
-            There are no identity providers configured. Configure an identity provider to enable federated
-            authentication.
+            {noProvidersConfigured
+              ? 'There are no identity providers configured. Configure an identity provider to enable federated authentication.'
+              : 'No external identities are linked to this user. Identity links can no longer be added or transferred through the UI.'}
           </EmptyStateBody>
         </EmptyState>
         {dialogs}
@@ -417,24 +293,6 @@ export function UserIdentitiesPanel({
               showClearAll
             />
           </FlexItem>
-          {!isBuiltinUser && (
-            <FlexItem>
-              <DisabledWithTooltip
-                isDisabled={!identityPermissions.canAttach}
-                content={identityPermissions.tooltips.attach}
-              >
-                {identityPermissions.canAttach ? (
-                  <SynLink to={transferIdentityTo} variant="primary" icon={<RhUiLinkIcon />}>
-                    Transfer identity
-                  </SynLink>
-                ) : (
-                  <Button variant="primary" icon={<RhUiLinkIcon />} isAriaDisabled>
-                    Transfer identity
-                  </Button>
-                )}
-              </DisabledWithTooltip>
-            </FlexItem>
-          )}
         </Flex>
       </StackItem>
       {sortedRows.length === 0 ? (
@@ -454,31 +312,17 @@ export function UserIdentitiesPanel({
             </Tr>
           </Thead>
           <Tbody>
-            {paginate(sortedRows).map((row) => {
-              if (row.kind === 'connected') {
-                return (
-                  <ConnectedIdentityRow
-                    key={row.identity.id}
-                    identity={row.identity}
-                    isLastIdentity={identities.length === 1 && !hasPassword}
-                    isDetaching={isDetaching}
-                    onDisconnect={() => setIdentityToDetach(row.identity)}
-                    canDetach={identityPermissions.canDetach}
-                    detachTooltip={identityPermissions.tooltips.detach}
-                  />
-                )
-              }
-              return (
-                <DisconnectedIdentityRow
-                  key={`unlinked-${row.provider.id}`}
-                  provider={row.provider}
-                  issuerUrl={row.issuerUrl}
-                  isSelf={isSelf}
-                  isLocalUser={isLocalUser}
-                  onConvert={setConvertProvider}
-                />
-              )
-            })}
+            {paginate(sortedRows).map((identity) => (
+              <ConnectedIdentityRow
+                key={identity.id}
+                identity={identity}
+                isLastIdentity={identities.length === 1 && !hasPassword}
+                isDetaching={isDetaching}
+                onDisconnect={() => setIdentityToDetach(identity)}
+                canDetach={identityPermissions.canDetach}
+                detachTooltip={identityPermissions.tooltips.detach}
+              />
+            ))}
           </Tbody>
         </SynScrollableTableContainer>
       )}
