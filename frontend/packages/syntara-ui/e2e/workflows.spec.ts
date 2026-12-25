@@ -1,6 +1,8 @@
-import { test, expect, toAppUrl } from './fixtures'
+import { test, expect, toAppUrl, type Page } from './fixtures'
 import { APP_TITLE } from './helpers/appTitle'
+import { filterChipGroup } from './helpers/patternfly'
 import { buildUniqueName, createBasicWorkflowViaApi, deleteWorkflow, openWorkflowInBuilder } from './helpers/workflows'
+import { createWorkflowViaApi, deleteWorkflowViaApi } from './seeds/resources'
 
 test('workflows page toolbar shows Import workflow before Create workflow', async ({ app }) => {
   await app.goto(toAppUrl('/workflows'))
@@ -35,6 +37,65 @@ test('workflows table renders data rows', async ({ app }) => {
   // stronger than not.toHaveCount(0) which only checks DOM presence.
   await expect(workflowsTable.getByLabel(/^Actions for /).locator(':visible')).not.toHaveCount(0)
 })
+
+for (const term of ['9e9248', 'Infinity']) {
+  test(`workflow name filter preserves ${term} across reloads and shared URLs`, async ({ app, context }) => {
+    const prefix = buildUniqueName('e2e-workflow').replaceAll(term, '')
+    const workflowName = `${prefix}-${term}`
+    const controlName = `${prefix}-control`
+    const workflowIds: string[] = []
+
+    const workflowLink = (page: Page, name: string) =>
+      page.getByRole('grid', { name: 'Workflows table' }).getByRole('link', { name, exact: true })
+
+    async function expectFilteredWorkflows(page: Page) {
+      await expect(filterChipGroup(page, 'Name').getByText(term, { exact: true })).toBeVisible()
+      await expect(workflowLink(page, workflowName)).toBeVisible()
+      await expect(workflowLink(page, controlName)).toHaveCount(0)
+    }
+
+    try {
+      for (const name of [workflowName, controlName]) {
+        const { id } = await createWorkflowViaApi(app, { name })
+        workflowIds.push(id)
+      }
+
+      await app.goto(toAppUrl('/workflows'))
+      const nameInput = app.getByPlaceholder('Filter by name')
+      const applyFilter = app.getByRole('button', { name: 'Apply filter' })
+
+      // Narrow to the fixtures first so both rows are visible on a populated backend.
+      await nameInput.fill(prefix)
+      await applyFilter.click()
+      await expect(workflowLink(app, workflowName)).toBeVisible()
+      await expect(workflowLink(app, controlName)).toBeVisible()
+
+      await nameInput.fill(term)
+      await applyFilter.click()
+      await expectFilteredWorkflows(app)
+
+      const sharedUrl = app.url()
+      expect(new URL(sharedUrl).searchParams.get('name[contains]')).toBe(term)
+
+      await app.reload()
+      await expect(app).toHaveURL(sharedUrl)
+      await expectFilteredWorkflows(app)
+
+      const recipient = await context.newPage()
+      try {
+        await recipient.goto(sharedUrl)
+        await expect(recipient).toHaveURL(sharedUrl)
+        await expectFilteredWorkflows(recipient)
+      } finally {
+        await recipient.close()
+      }
+    } finally {
+      for (const id of workflowIds) {
+        await deleteWorkflowViaApi(app, id)
+      }
+    }
+  })
+}
 
 test('user searches, views, and deletes a workflow', async ({ app }) => {
   test.setTimeout(90_000)
