@@ -4,11 +4,12 @@ from typing import Any
 
 from google.protobuf.message import DecodeError
 
-from syntara.eventstreams.core.filter_input import EventFilterInput
+from syntara.eventstreams.core.filter_input import EventFilterInput, filter_data
 from syntara.eventstreams.models.filter_configuration import FilterConfiguration
 from syntara.filtering.ast import CheckedExpression
 from syntara.filtering.evaluator import PreparedFilter
 from syntara.filtering.models.result import FilterOutcome, FilterResult
+from syntara.filtering.projection import FilterProjection, apply_projection, projection_from_root
 
 _INDEX_ARGUMENT_COUNT = 2
 
@@ -69,16 +70,19 @@ class PreparedSubscriptionFilter:
     __hash__ = None  # type: ignore[assignment]
 
     def __init__(self, configuration: FilterConfiguration) -> None:
-        """Derive early checks from the checked AST without changing the full program."""
+        """Derive early checks and a read projection from the checked AST."""
         self.expression = configuration.expression
         self._combined = configuration.prepared
         self._early: list[PreparedFilter] = []
         self._entirely_early = False
+        self._projection = FilterProjection.everything()
         serialized = self._combined.serialized
         if serialized is None:
             return
+        projection = FilterProjection.everything()
         try:
             checked = CheckedExpression(serialized)
+            projection = projection_from_root(checked.root)
             entirely_early = _key_header_only(checked.root)
             early = (
                 []
@@ -93,6 +97,7 @@ class PreparedSubscriptionFilter:
             # Introspection is an optimization. Unsupported/deep native ASTs
             # retain their valid full program and require ordinary decoding.
             return
+        self._projection = projection
         self._entirely_early = entirely_early
         self._early = early
 
@@ -104,7 +109,7 @@ class PreparedSubscriptionFilter:
 
     def precheck(self, value: EventFilterInput) -> FilterResult:
         """Only a proven rejection or a complete key/header-only result can finish early."""
-        data = value.model_dump(mode="json", exclude_unset=True)
+        data = apply_projection(filter_data(value), self._projection)
         if self._entirely_early:
             return self._combined.evaluate(data)
         if any(program.is_definitely_false(data) for program in self._early):
@@ -112,5 +117,10 @@ class PreparedSubscriptionFilter:
         return FilterResult(outcome=FilterOutcome.MATCH)
 
     def evaluate(self, value: EventFilterInput) -> FilterResult:
-        """Evaluate the original complete expression after payload validation."""
-        return self._combined.evaluate(value.model_dump(mode="json", exclude_unset=True))
+        """Evaluate the original complete expression after payload validation.
+
+        Validation walks the projected input rather than the full payload, so the
+        recursive JSON-domain check stays proportional to what CEL actually reads.
+        """
+        data = apply_projection(filter_data(value), self._projection)
+        return self._combined.evaluate(data)
