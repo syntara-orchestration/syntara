@@ -63,3 +63,11 @@ class InternalMetricsApi:
     async def async_reset_store(self, **kwargs: Any) -> Response[Any]:
         endpoint_module = self._load_endpoint_module("reset_internal_metrics_store")
         return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
+
+    def get_kafka_records(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("get_internal_metrics_kafka_records")
+        return endpoint_module.sync_detailed(client=self._client, **kwargs)
+
+    async def async_get_kafka_records(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("get_internal_metrics_kafka_records")
+        return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)

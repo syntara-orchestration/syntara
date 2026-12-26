@@ -307,7 +307,7 @@ describe('Kafka Publish builder', () => {
     expect(await axe(container)).toHaveNoViolations()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'JSON payload' })).not.toBeInTheDocument())
-    expect(help).toHaveFocus()
+    await waitFor(() => expect(help).toHaveFocus())
   })
 
   it('shows compact credential setup after an integration is selected', async () => {

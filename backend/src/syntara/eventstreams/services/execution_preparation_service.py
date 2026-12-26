@@ -48,7 +48,12 @@ class EventExecutionPreparationService:
         self._resources = resources
 
     async def prepare_delivery(
-        self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, envelope: WorkflowEventEnvelope
+        self,
+        snapshot: SubscriptionSnapshot,
+        identity: DeliveryIdentity,
+        envelope: WorkflowEventEnvelope,
+        *,
+        payload_validated: bool = False,
     ) -> PreparationResult:
         """Return detached start arguments; acceptance and persistence happen later."""
         async with self._resources.preparation if self._resources is not None else nullcontext():
@@ -59,7 +64,7 @@ class EventExecutionPreparationService:
                     not self._resources.accepting or not self._resources.scheduling_open
                 ):
                     return PreparationBlocked()
-                return await self._prepare(session, snapshot, identity, envelope)
+                return await self._prepare(session, snapshot, identity, envelope, payload_validated=payload_validated)
 
     async def _prepare(
         self,
@@ -67,11 +72,13 @@ class EventExecutionPreparationService:
         snapshot: SubscriptionSnapshot,
         identity: DeliveryIdentity,
         envelope: WorkflowEventEnvelope,
+        *,
+        payload_validated: bool,
     ) -> PreparationResult:
         lifecycle = await lock_source_lifecycle(session, identity.source_id)
         if lifecycle is None:
             return RevisionChanged()
-        current = SubscriptionSnapshot.from_models(*lifecycle, prepare_filter=False)
+        current = SubscriptionSnapshot.from_models(*lifecycle, prepare_processing=False)
         workflow = await session.get(Workflow, identity.workflow_id)
         version = await session.get(WorkflowVersion, snapshot.published_version_id)
         if (
@@ -96,7 +103,7 @@ class EventExecutionPreparationService:
         ):
             return RevisionChanged()
         snapshot = current
-        failure = self._validate_content(snapshot, identity, envelope, version)
+        failure = self._validate_content(snapshot, identity, envelope, version, payload_validated=payload_validated)
         if failure is not None:
             return failure
         try:
@@ -115,6 +122,8 @@ class EventExecutionPreparationService:
         identity: DeliveryIdentity,
         envelope: WorkflowEventEnvelope,
         version: WorkflowVersion,
+        *,
+        payload_validated: bool,
     ) -> RevisionChanged | EventDecodeFailure | None:
         metadata = envelope.source_metadata
         if (
@@ -128,7 +137,8 @@ class EventExecutionPreparationService:
         _, trigger = resolve_trigger_node(version.workflow_definition, snapshot.trigger_node_id)
         if trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
             return RevisionChanged()
-        return validate_payload(envelope, snapshot.model_dump(mode="json")["input_schema"])
+        # The lifecycle check ensures the decoder used this published schema.
+        return None if payload_validated else validate_payload(envelope, snapshot.prepare_payload_schema())
 
     @staticmethod
     async def _arguments(

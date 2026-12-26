@@ -381,13 +381,15 @@ const MOCK_CAN_I_LEGACY_USERNAMES = new Set([
   'project-user',
 ])
 
-function collectPolicyActionsForUserId(userId: string): Set<string> {
+function collectPolicyActionsForUserId(userId: string, projectId?: string | null): Set<string> {
   const actions = new Set<string>()
   for (const assignment of mockUserRoleAssignments.filter((a) => a.user_id === userId)) {
-    const role = mockRoles.find((r) => r.name === assignment.role_name)
-    if (!role) continue
+    const role = mockRoles.find((r) => r.id === assignment.role_id)
+    if (!role || (projectId !== undefined && role.project_id && role.project_id !== projectId)) continue
     for (const policyName of role.policies) {
-      const policy = mockPolicies.find((p) => p.name === policyName)
+      const policy = mockPolicies.find(
+        (p) => p.name === policyName && (projectId === undefined || !p.project_id || p.project_id === projectId)
+      )
       if (!policy) continue
       for (const stmt of policy.statements) {
         if (stmt.effect !== 'allow') continue
@@ -398,6 +400,19 @@ function collectPolicyActionsForUserId(userId: string): Set<string> {
     }
   }
   return actions
+}
+
+/** Check workflow:update for the mock's built-in personas and explicit role assignments. */
+function canUpdateWorkflow(username: string, projectId?: string, checkAnyProject = false): boolean {
+  if (username === 'admin' || username === 'demo') return true
+  if (['padmin', 'project-admin', 'puser', 'project-user'].includes(username)) {
+    // The built-in project personas are assigned to the default mock project.
+    return projectId ? projectId === 'p-001' : checkAnyProject
+  }
+  if (MOCK_CAN_I_LEGACY_USERNAMES.has(username)) return false
+  const user = users.find((item) => item.username === username)
+  const scope = projectId || (checkAnyProject ? undefined : null)
+  return Boolean(user && collectPolicyActionsForUserId(user.id, scope).has('workflow:update'))
 }
 
 /** Matches can_i: admin/demo (and other default-allow personas) may write; auditor is read-only. */
@@ -1482,6 +1497,7 @@ export const handlers = [
             type: 'https://api.example.com/errors/not-found',
             title: 'Not Found',
             detail: `Integration ${params.integration_id as string} not found`,
+            status: 404,
             code: 'NOT_FOUND',
             retryable: false,
           },
@@ -1704,19 +1720,21 @@ export const handlers = [
     })
   ),
 
-  http.post('/api/v1/integrations/:integration_id/validate', ({ params }) => {
-    const integration = integrations.find((i) => i.id === params.integration_id)
-    if (!integration) {
-      return HttpResponse.json(
-        { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
-        { status: 404 }
-      )
-    }
-    integration.validation_status = IntegrationStatusEnum.AVAILABLE
-    integration.last_validated_at = mockDate.now
-    integration.validation_error = null
-    return HttpResponse.json({ success: true, checked_at: mockDate.now, error: null })
-  }),
+  ...['integrations', 'kafka_integrations'].map((collection) =>
+    http.post(`/api/v1/${collection}/:integration_id/validate`, ({ params }) => {
+      const integration = integrations.find((i) => i.id === params.integration_id)
+      if (!integration || (collection === 'kafka_integrations' && integration.integration_type !== 'kafka')) {
+        return HttpResponse.json(
+          { type: 'https://api.example.com/errors/not-found', title: 'Not Found', code: 'NOT_FOUND', retryable: false },
+          { status: 404 }
+        )
+      }
+      integration.validation_status = IntegrationStatusEnum.AVAILABLE
+      integration.last_validated_at = mockDate.now
+      integration.validation_error = null
+      return HttpResponse.json({ success: true, checked_at: mockDate.now, error: null })
+    })
+  ),
 
   http.post('/api/v1/integrations/:integration_id/refresh', ({ params }) => {
     const integration = integrations.find((i) => i.id === params.integration_id)
@@ -2235,13 +2253,13 @@ export const handlers = [
 
   http.post('/api/v1/workflows/:workflowId/event_subscriptions/test', async ({ request, params }) => {
     const username = getUsernameFromRequest(request)
-    if (username === 'viewer' || username === 'auditor') {
+    const workflow = workflows.find((item) => item.id === params.workflowId)
+    if (!canUpdateWorkflow(username, workflow?.project_id)) {
       return HttpResponse.json(
         { title: 'Permission denied', detail: 'Workflow update permission is required.' },
         { status: 403 }
       )
     }
-    const workflow = workflows.find((item) => item.id === params.workflowId)
     if (!workflow) return HttpResponse.json({ title: 'Workflow not found' }, { status: 404 })
     const body: unknown = await request.json()
     if (
@@ -2254,7 +2272,11 @@ export const handlers = [
       return HttpResponse.json({ title: 'Invalid subscription parameters' }, { status: 422 })
     }
     const integration = integrations.find(
-      (item) => item.id === body.integration_id && item.integration_type === IntegrationTypeEnum.KAFKA && item.enabled
+      (item) =>
+        item.id === body.integration_id &&
+        item.integration_type === IntegrationTypeEnum.KAFKA &&
+        item.enabled &&
+        (item.scope === 'global' || item.project_ids?.includes(workflow.project_id))
     )
     const credential = credentials.find(
       (item) => item.id === body.credential_id && item.enabled && item.project_id === workflow.project_id
@@ -3241,33 +3263,40 @@ export const handlers = [
     return HttpResponse.json(newExecution, { status: 201 })
   }),
 
-  http.get('/api/v1/executions/:executionId/activities', ({ request, params }) => {
-    const executionId = params.executionId as string
-    const execution = executions.find((e) => e.id === executionId)
-    if (!execution) {
-      return createExecutionNotFoundResponse(executionId, 'activities')
-    }
+  ...['activities', 'kafka_compatible_activities'].map((route) =>
+    http.get(`/api/v1/executions/:executionId/${route}`, ({ request, params }) => {
+      const executionId = params.executionId as string
+      const execution = executions.find((e) => e.id === executionId)
+      if (!execution) {
+        return createExecutionNotFoundResponse(executionId, 'activities')
+      }
 
-    const url = new URL(request.url)
-    const activityName = url.searchParams.get('activity_name')
-    const limitParam = url.searchParams.get('limit')
-    const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : null
-    const limit = parsedLimit != null && Number.isFinite(parsedLimit) ? parsedLimit : null
+      const url = new URL(request.url)
+      const activityName = url.searchParams.get('activity_name')
+      const limitParam = url.searchParams.get('limit')
+      const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : null
+      const limit = parsedLimit != null && Number.isFinite(parsedLimit) ? parsedLimit : null
 
-    let activities = activityExecutions[executionId] ?? []
-    if (activityName) {
-      activities = activities.filter((activity) => activity.activity_name === activityName)
-    }
-    if (limit != null && limit > 0) {
-      activities = activities.slice(0, limit)
-    }
+      let activities = activityExecutions[executionId] ?? []
+      if (route === 'activities') {
+        activities = activities.filter(
+          ({ node_type }) => node_type !== 'kafka_publish' && node_type !== 'event_subscribe_trigger'
+        )
+      }
+      if (activityName) {
+        activities = activities.filter((activity) => activity.activity_name === activityName)
+      }
+      if (limit != null && limit > 0) {
+        activities = activities.slice(0, limit)
+      }
 
-    return HttpResponse.json({
-      resources: activities,
-      next: null,
-      prev: null,
+      return HttpResponse.json({
+        resources: activities,
+        next: null,
+        prev: null,
+      })
     })
-  }),
+  ),
 
   http.get('/api/v1/approvals', ({ request }) => {
     const url = new URL(request.url)
@@ -6982,6 +7011,17 @@ export const handlers = [
         matched_policy: '',
         denial_reason: 'Missing required parameters: action and resource_type',
         denied_by: 'authorization-service',
+      })
+    }
+
+    if (resourceType === 'workflow' && action === 'update') {
+      const allowed = canUpdateWorkflow(username, body?.resource_project, checkAnyProject)
+      return HttpResponse.json({
+        allowed,
+        denied: !allowed,
+        matched_policy: allowed ? 'default-policy' : '',
+        denial_reason: allowed ? '' : 'Insufficient permissions for workflow:update',
+        denied_by: allowed ? '' : 'authorization-service',
       })
     }
 

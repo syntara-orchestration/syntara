@@ -58,6 +58,17 @@ def test_supported_generic_inputs(expression: str, value: object) -> None:
     assert result.error_code is None
 
 
+def test_filter_rejects_work_above_the_estimated_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    prepared = PreparedFilter("input.values.all(item, item > 0)")
+    value = {"values": [1, 2, 3]}
+    assert prepared.evaluate(value).outcome == FilterOutcome.MATCH
+
+    monkeypatch.setattr(module, "_MAX_ESTIMATED_STEPS", 1)
+    result = prepared.evaluate(value)
+    assert result.outcome == FilterOutcome.EVALUATION_ERROR
+    assert result.error_code == FilterErrorCode.EVALUATION_FAILED
+
+
 @pytest.mark.parametrize(
     ("expression", "value"),
     [

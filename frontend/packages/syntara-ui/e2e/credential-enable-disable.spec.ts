@@ -7,6 +7,7 @@ import {
   disableCredentialFromRow,
   filterCredentialByName,
   goToCredentialsList,
+  isCredentialPatchResponse,
   navigateToCredentialDetail,
   openDisableDialogFromRow,
   waitForDisableDialogReady,
@@ -86,14 +87,27 @@ test.describe('Credential Enable/Disable State Management', () => {
     const { name } = await createTestCredential(app, { prefix: 'e2e-toggle-reenable', enabled: false })
     try {
       await goToCredentialsList(app)
-      await filterCredentialByName(app, name)
+      const [filteredList] = await Promise.all([
+        app.waitForResponse((response) => {
+          const url = new URL(response.url())
+          return (
+            response.request().method() === 'GET' &&
+            url.pathname.endsWith('/credentials') &&
+            url.searchParams.get('name[contains]') === name
+          )
+        }),
+        filterCredentialByName(app, name),
+      ])
+      expect(filteredList.ok()).toBe(true)
       const row = app.getByRole('row', { name: new RegExp(name) })
+      const toggle = listRowToggle(row)
+      await expect(toggle).toBeEnabled()
+      await expect(toggle).not.toBeChecked()
 
-      await expect(listRowToggle(row)).not.toBeChecked()
-
-      await listRowToggle(row).click({ force: true })
-
-      await expect(listRowToggle(row)).toBeChecked()
+      const [response] = await Promise.all([app.waitForResponse(isCredentialPatchResponse), toggle.press('Space')])
+      expect(response.ok(), `PATCH /credentials returned ${response.status()}`).toBe(true)
+      await expect(toggle).toBeChecked()
+      await expect(app.getByRole('dialog')).toHaveCount(0)
     } finally {
       await deleteCredentialByName(app, name)
     }

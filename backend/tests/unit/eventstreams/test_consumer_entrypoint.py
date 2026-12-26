@@ -454,7 +454,7 @@ async def test_entrypoint_closes_probe_readiness_before_signal_drain(entrypoint_
     try:
         async with asyncio.timeout(2):
             await entered.wait()
-            assert context.registrations.count(sig) == 2
+            assert context.registrations.count(sig) == 1
             assert await asyncio.to_thread(probe, "live", port=health.port)
             assert not await asyncio.to_thread(probe, "ready", port=health.port)
             release.set()

@@ -115,7 +115,7 @@ describe('useStepExecutionDetails', () => {
       // The fourth argument to useQuery carries the { enabled } option
       expect(mockUseQuery).toHaveBeenCalledWith(
         'get',
-        '/executions/{execution_id}/activities',
+        '/executions/{execution_id}/kafka_compatible_activities',
         expect.anything(),
         expect.objectContaining({ enabled: false })
       )
@@ -126,7 +126,7 @@ describe('useStepExecutionDetails', () => {
 
       expect(mockUseQuery).toHaveBeenCalledWith(
         'get',
-        '/executions/{execution_id}/activities',
+        '/executions/{execution_id}/kafka_compatible_activities',
         expect.anything(),
         expect.objectContaining({ enabled: false })
       )
@@ -137,7 +137,7 @@ describe('useStepExecutionDetails', () => {
 
       expect(mockUseQuery).toHaveBeenCalledWith(
         'get',
-        '/executions/{execution_id}/activities',
+        '/executions/{execution_id}/kafka_compatible_activities',
         expect.anything(),
         expect.objectContaining({ enabled: true })
       )
@@ -195,7 +195,7 @@ describe('useStepExecutionDetails', () => {
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      '/executions/{execution_id}/activities',
+      '/executions/{execution_id}/kafka_compatible_activities',
       expect.objectContaining({
         params: {
           path: { execution_id: 'exec-1' },
@@ -214,7 +214,7 @@ describe('useStepExecutionDetails', () => {
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      '/executions/{execution_id}/activities',
+      '/executions/{execution_id}/kafka_compatible_activities',
       expect.objectContaining({
         params: {
           path: { execution_id: 'exec-1' },

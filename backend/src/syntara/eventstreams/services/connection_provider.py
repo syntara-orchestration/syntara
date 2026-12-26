@@ -1,4 +1,6 @@
-"""Session-bound runtime availability and non-secret connection revision producer."""
+"""Session-bound resolution of runtime Kafka connections and their revisions."""
+
+from collections.abc import Mapping
 
 import structlog
 from sqlmodel import select
@@ -14,12 +16,15 @@ from syntara.credentials.lib.injector_resolver import InjectorResolver
 from syntara.credentials.lib.kafka_connection import KAFKA_CONNECTION_TYPE_NAME, kafka_credential_required
 from syntara.credentials.lib.mtls_identity import mtls_identity_vars
 from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
-from syntara.eventstreams.adapters.connection_credentials import validate_connection_credentials
+from syntara.eventstreams.adapters.connection_credentials import resolve_connection_authentication
+from syntara.eventstreams.core.connection import ResolvedKafkaConnection
 from syntara.eventstreams.core.connection_revision import ConnectionRevision
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
+from syntara.integrations.adapters.kafka import KafkaAdapter
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
 from syntara.integrations.models.integration import Integration, IntegrationProjectAssignment, IntegrationScope
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
+from syntara.metrics.kafka import kafka_transport
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -38,6 +43,33 @@ class EventConnectionProvider:
 
     async def resolve_revision(self, snapshot: SubscriptionSnapshot) -> ConnectionRevision:
         """Validate current availability and return only non-secret change metadata."""
+        revision, _, _, _, _ = await self._resolve_binding(snapshot)
+        return revision
+
+    async def resolve_connection(
+        self, snapshot: SubscriptionSnapshot
+    ) -> tuple[ConnectionRevision, ResolvedKafkaConnection]:
+        """Build a connection and its revision from the same authorized binding."""
+        revision, config, extra_vars, login, uses_mtls = await self._resolve_binding(snapshot)
+        username, password = login or (None, None)
+        return revision, ResolvedKafkaConnection(
+            bootstrap_servers=list(config.bootstrap_servers),
+            security_protocol=config.security_protocol,
+            metric_transport=kafka_transport(
+                config.security_protocol,
+                config.sasl_mechanism,
+                custom_ca=bool(config.ca_certificate),
+                mtls=uses_mtls,
+            ),
+            sasl_mechanism=config.sasl_mechanism if username is not None else None,
+            sasl_plain_username=username,
+            sasl_plain_password=password,
+            ssl_context=KafkaAdapter(config).connection_ssl_context(extra_vars),
+        )
+
+    async def _resolve_binding(
+        self, snapshot: SubscriptionSnapshot
+    ) -> tuple[ConnectionRevision, KafkaConfiguration, Mapping[str, object], tuple[str, str] | None, bool]:
         integration = await self.session.get(Integration, snapshot.integration_id)
         if (
             integration is None
@@ -80,6 +112,8 @@ class EventConnectionProvider:
             msg = "Event Subscribe runtime credential is unavailable"
             raise SafeValueError(msg)
         secret_updated_at = None
+        extra_vars: Mapping[str, object] = {}
+        login = None
         if requires_sasl or uses_mtls:
             secret_updated_at = (
                 await self.session.exec(
@@ -97,7 +131,7 @@ class EventConnectionProvider:
                 decrypted = await secret_service.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
                 resolved = InjectorResolver.resolve(credential_type.injectors or {}, decrypted)
                 extra_vars = mtls_identity_vars(resolved.extra_vars) if uses_mtls else resolved.extra_vars
-                validate_connection_credentials(
+                login = resolve_connection_authentication(
                     snapshot.transport,
                     extra_vars,
                     security_protocol=config.security_protocol,
@@ -119,7 +153,7 @@ class EventConnectionProvider:
                 )
                 msg = "Event Subscribe runtime credential cannot be resolved"
                 raise SafeValueError(msg) from None
-        return ConnectionRevision(
+        revision = ConnectionRevision(
             integration_id=integration.id,
             integration_updated_at=integration.updated_at,
             credential_id=credential.id,
@@ -129,3 +163,4 @@ class EventConnectionProvider:
             secret_id=credential.secret_id,
             secret_updated_at=secret_updated_at,
         )
+        return revision, config, extra_vars, login, uses_mtls

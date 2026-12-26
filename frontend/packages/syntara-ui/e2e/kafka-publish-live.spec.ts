@@ -187,7 +187,7 @@ test('runs a Kafka Publish action with a saved payload template and ordered bina
       ['same', 'AAEC'],
     ])
     expect(record.topic).toBe(topic)
-    const activities = await apiRequest(app, 'get', `/executions/${executionId}/activities`, { token })
+    const activities = await apiRequest(app, 'get', `/executions/${executionId}/kafka_compatible_activities`, { token })
     const output = z
       .object({ resources: z.array(z.object({ output_data: z.unknown() })) })
       .parse(await activities.json()).resources

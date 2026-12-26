@@ -1,7 +1,7 @@
 """Project service for business logic."""
 
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import structlog
@@ -17,6 +17,9 @@ from syntara.core.services import BaseService
 from syntara.execution_plane.deletion import delete_execution_plane_work_items
 from syntara.forms.models.form_prompt import FormPrompt
 from syntara.projects.schemas import ProjectListResponse
+
+if TYPE_CHECKING:
+    from syntara.workflows.models.workflow import Workflow
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -335,6 +338,7 @@ class ProjectService(BaseService):
             if non_terminal_count:
                 raise ProjectHasActiveExecutionsError(project_id, non_terminal_count)
 
+        await self._release_event_subscription_bindings(project_id, locked_workflows)
         await delete_execution_plane_work_items(owner_field="project_id", owner_id=project_id)
 
         # --- External cleanup (best-effort, must run BEFORE DB deletes) ---
@@ -437,6 +441,23 @@ class ProjectService(BaseService):
         )
 
         logger.info("Cascade-deleted project resources", project_id=str(project_id))
+
+    async def _release_event_subscription_bindings(self, project_id: UUID, workflows: list["Workflow"]) -> None:
+        """Apply the same retirement checks as individual resource deletes."""
+        from syntara.credentials.models.credential import Credential  # noqa: PLC0415
+        from syntara.eventstreams.services.subscription_service import EventSubscriptionService  # noqa: PLC0415
+
+        subscriptions = EventSubscriptionService(self.session, self.user)
+        for workflow in workflows:
+            await subscriptions.assert_workflow_not_bound(workflow.id, workflow.name)
+        credentials = await self.session.exec(
+            select(Credential)
+            .where(col(Credential.project_id) == project_id)
+            .order_by(col(Credential.id))
+            .with_for_update()
+        )
+        for credential in credentials.all():
+            await subscriptions.assert_credential_not_bound(credential.id, credential.name)
 
     async def _cleanup_temporal_schedules(self, project_id: UUID) -> None:
         """Best-effort cleanup of Temporal scheduled triggers for all project workflows."""

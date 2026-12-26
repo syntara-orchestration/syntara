@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
+from syntara.core.constants import EventStreamLimits
 from syntara.eventstreams.core.envelope import RawEvent, RawEventHeader
 from syntara.eventstreams.core.handler import ResolvedDelivery
 from syntara.eventstreams.core.preparation import PreparedExecution
@@ -84,6 +85,23 @@ async def test_preliminary_false_skips_invalid_payload_without_decoding(monkeypa
     logs.warning.assert_not_called()
     admission.lookup_execution.assert_not_awaited()
     admission.recover_accepted.assert_not_awaited()
+    admission.schedule.assert_not_awaited()
+
+
+async def test_filter_view_size_limit_skips_before_admission(monkeypatch) -> None:
+    context, service, admission, event, _logs = filtered_context(
+        monkeypatch, {"expression": "input.payload.value.padding.size() > 0"}
+    )
+    payload = {"count": 2, "padding": ""}
+    payload["padding"] = "x" * (EventStreamLimits.DEFAULT_MAX_VALUE_BYTES - len(json.dumps(payload)))
+    encoded_payload = json.dumps(payload).encode()
+
+    result = await service.process(
+        context.snapshot, context.identity, event.model_copy(update={"value": encoded_payload})
+    )
+
+    assert isinstance(result, SkippedRecord)
+    assert result.error_code == "filter_invalid_input"
     admission.schedule.assert_not_awaited()
 
 

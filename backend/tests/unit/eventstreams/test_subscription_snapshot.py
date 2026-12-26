@@ -70,7 +70,7 @@ def test_filter_is_frozen_prepared_and_round_trips_without_changing_snapshot_equ
 
 def test_resource_check_snapshot_cannot_silently_skip_an_unprepared_filter() -> None:
     subscription = _subscription(filter={"expression": "false"})
-    snapshot = SubscriptionSnapshot.from_models(subscription, _source(subscription), prepare_filter=False)
+    snapshot = SubscriptionSnapshot.from_models(subscription, _source(subscription), prepare_processing=False)
     assert snapshot.model_dump(mode="json")["filter"] == {"expression": "false"}
     with pytest.raises(ValueError, match="not prepared"):
         _ = snapshot.prepared_filter
