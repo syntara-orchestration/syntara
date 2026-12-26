@@ -11,7 +11,6 @@ llm:
   - changed-files:
       - any-glob-to-any-file:
           - '**/.claude/**'
-          - '**/CLAUDE.md'
           - '**/AGENTS.md'
           - '**/.cursor/**'
 ci:

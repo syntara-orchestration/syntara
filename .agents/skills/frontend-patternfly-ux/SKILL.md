@@ -6,7 +6,7 @@ user-invocable: false
 
 <!--
   SYNC NOTE: A condensed version of this file exists at frontend/.cursor/rules/patternfly-ux-design-system.mdc
-  (the Cursor rule). Both files must stay in sync — when updating one, update the other.
+  (the Cursor rule). Both files are tracked in this repository — when updating one, update the other.
   This file is the comprehensive source of truth. The Cursor rule is the lightweight version.
 -->
 
@@ -1374,7 +1374,7 @@ For create/edit forms accessible via direct URL:
 
 **Note:** List/detail pages use in-page empty states or tab filtering -- not route guards. Route guards target mutation form routes only.
 
-See [`frontend/docs/permissions-rbac.md`](../../../frontend/docs/permissions-rbac.md) for the full permission gating architecture.
+See `frontend/docs/permissions-rbac.md` for the full permission gating architecture.
 
 ### Empty-State Actions Must Be Permission-Gated
 
