@@ -202,10 +202,10 @@ def test_evaluation_validates_only_the_projected_subtree(monkeypatch: pytest.Mon
     seen: list[object] = []
     real = evaluator_module._validate_input
 
-    def spy(value: object) -> None:
+    def spy(value: object) -> int:
         if not seen:
             seen.append(value)
-        real(value)
+        return real(value)
 
     monkeypatch.setattr(evaluator_module, "_validate_input", spy)
     event = raw_event(value=b'{"status":"ready","unread":[1,2,3]}')
