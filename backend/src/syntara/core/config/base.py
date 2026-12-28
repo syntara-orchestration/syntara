@@ -1563,6 +1563,25 @@ class WorkflowEngineSettings(BaseSettings):
         description="Verify SSL certificates for AAP connections (set to False for self-signed certs in dev/test)",
     )
 
+    aap_api_prefix: str = Field(
+        default="/api/controller/v2",
+        description=(
+            "Path prefix for the AAP controller API. The default matches an AAP 2.5 "
+            "deployment, where the platform gateway serves the controller under "
+            "/api/controller/v2. A standalone AWX serves the same API at /api/v2, so "
+            "set this to '/api/v2' when the integration points at AWX."
+        ),
+    )
+
+    aap_identity_endpoint: str = Field(
+        default="/api/gateway/v1/me/",
+        description=(
+            "Authenticated endpoint used to validate an AAP integration. The default "
+            "is the AAP 2.5 gateway identity endpoint. A standalone AWX has no gateway; "
+            "set this to '/api/v2/me/' when the integration points at AWX."
+        ),
+    )
+
 
 # =============================================================================
 # Tool Manager Configuration

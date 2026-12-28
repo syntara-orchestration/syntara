@@ -38,6 +38,7 @@ from syntara.aap.models.responses import (
     AAPWorkflowJobTemplate,
     AAPWorkflowJobTemplateDetail,
 )
+from syntara.core.config.base import get_settings
 from syntara.core.lib.tls_utils import build_integration_httpx_verify
 from syntara.integrations.lib.url_validation import validate_integration_configuration_no_ssrf
 from syntara.integrations.models.integration import Integration, IntegrationType
@@ -57,8 +58,16 @@ if TYPE_CHECKING:
 
 logger = structlog.stdlib.get_logger(__name__)
 
-# AAP Controller API v2 base path
-_AAP_API_PREFIX = "/api/controller/v2"
+
+def _aap_api_prefix() -> str:
+    """Return the path prefix for the AAP controller API.
+
+    Defaults to the AAP 2.5 gateway layout (``/api/controller/v2``). A
+    standalone AWX serves the same API at ``/api/v2``; point
+    ``APP_AAP_API_PREFIX`` at it in that case.
+    """
+    return get_settings().aap_api_prefix.rstrip("/")
+
 
 # HTTP status code thresholds
 _HTTP_STATUS_CLIENT_ERROR = 400
@@ -156,7 +165,7 @@ class AAPProxyService:
                 return AAPListResponse(count=0, results=[])
             params["organization"] = str(org_id)
 
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/{resource_path}/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/{resource_path}/", params)
         results = _safe_map(data, mapper)
         return AAPListResponse(count=data.get("count", len(results)), results=results)
 
@@ -174,7 +183,7 @@ class AAPProxyService:
         Reduces code duplication between get_job_template and get_workflow_job_template.
         """
         connection = await self._resolve_connection(credential_id=credential_id, integration_id=integration_id)
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/{resource_path}/{template_id}/", {})
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/{resource_path}/{template_id}/", {})
         detail = model_class.model_validate(data)
         # Only set detail.url if aap_public_url is explicitly configured (avoid leaking internal addresses)
         # Type ignore: T is bound to BaseModel but url attribute exists on both AAPJobTemplateDetail
@@ -196,7 +205,7 @@ class AAPProxyService:
             credential_id=query.credential_id, integration_id=query.integration_id
         )
         params = self._build_params(search=query.search, page_size=query.page_size)
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/organizations/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/organizations/", params)
         results = _safe_map(data, lambda r: AAPOrganization(id=r["id"], name=r["name"]))
         return AAPListResponse(count=data.get("count", len(results)), results=results)
 
@@ -263,7 +272,7 @@ class AAPProxyService:
                 return AAPListResponse(count=0, results=[])
             params["organization"] = str(org_id)
 
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/inventories/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/inventories/", params)
         results = _safe_map(data, lambda r: AAPInventory(id=r["id"], name=r["name"], description=r.get("description")))
         return AAPListResponse(count=data.get("count", len(results)), results=results)
 
@@ -283,7 +292,7 @@ class AAPProxyService:
             params["or__organization__id"] = str(org_id)
             params["or__organization__isnull"] = "True"
 
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/execution_environments/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/execution_environments/", params)
         results = _safe_map(
             data, lambda r: AAPExecutionEnvironment(id=r["id"], name=r["name"], description=r.get("description"))
         )
@@ -295,7 +304,7 @@ class AAPProxyService:
             credential_id=query.credential_id, integration_id=query.integration_id
         )
         params = self._build_params(search=query.search, page_size=query.page_size)
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/credentials/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/credentials/", params)
         results = _safe_map(data, lambda r: AAPCredential(id=r["id"], name=r["name"]))
         return AAPListResponse(count=data.get("count", len(results)), results=results)
 
@@ -305,7 +314,7 @@ class AAPProxyService:
             credential_id=query.credential_id, integration_id=query.integration_id
         )
         params = self._build_params(search=query.search, page_size=query.page_size)
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/instance_groups/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/instance_groups/", params)
         results = _safe_map(data, lambda r: AAPInstanceGroup(id=r["id"], name=r["name"]))
         return AAPListResponse(count=data.get("count", len(results)), results=results)
 
@@ -315,7 +324,7 @@ class AAPProxyService:
             credential_id=query.credential_id, integration_id=query.integration_id
         )
         params = self._build_params(search=query.search, page_size=query.page_size)
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/labels/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/labels/", params)
         results = _safe_map(
             data,
             lambda r: AAPLabel(id=r["id"], name=r["name"], organization=r.get("organization")),
@@ -523,7 +532,7 @@ class AAPProxyService:
             char for char in org_name if ord(char) >= _MIN_PRINTABLE_CHAR and ord(char) != _DEL_CHAR
         )
         params: dict[str, str] = {"name": sanitized_name, "page_size": "1"}
-        data = await self._proxy_get(connection, f"{_AAP_API_PREFIX}/organizations/", params)
+        data = await self._proxy_get(connection, f"{_aap_api_prefix()}/organizations/", params)
         results = data.get("results", [])
         if results:
             try:

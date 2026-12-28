@@ -1,7 +1,8 @@
 """Ansible Automation Platform adapter implementing validate() and discover().
 
-validate(): Hits GET /api/gateway/v1/me/ to confirm both endpoint
-  reachability and credential validity in a single call.
+validate(): Hits the configured identity endpoint (APP_AAP_IDENTITY_ENDPOINT,
+  default GET /api/gateway/v1/me/) to confirm both endpoint reachability and
+  credential validity in a single call.
 
   Auth precedence: oauth_token (Bearer) → username+password (Basic).
   Longer-term, the Credential backend will make these mutually exclusive.
@@ -22,6 +23,7 @@ import httpx
 import structlog
 from httpx import HTTPStatusError
 
+from syntara.core.config.base import get_settings
 from syntara.core.lib.tls_utils import build_integration_httpx_verify
 from syntara.core.utils.exceptions import extract_all_exceptions
 from syntara.integrations.adapters.factory import register_health_check_adapter
@@ -39,13 +41,22 @@ logger = structlog.stdlib.get_logger(__name__)
 _AAP_OAUTH_TOKEN_KEY = "aap_oauth_token"  # noqa: S105
 _AAP_USERNAME_KEY = "aap_username"
 _AAP_PASSWORD_KEY = "aap_password"  # noqa: S105
-_AAP_HEALTH_ENDPOINT = "/api/gateway/v1/me/"
+
+
+def _aap_health_endpoint() -> str:
+    """Return the authenticated endpoint used to validate an Ansible Automation Platform integration.
+
+    Defaults to the AAP 2.5 gateway identity endpoint. Deployments without a
+    gateway — a standalone AWX, for instance — serve the equivalent endpoint
+    elsewhere and set ``APP_AAP_IDENTITY_ENDPOINT`` accordingly.
+    """
+    return get_settings().aap_identity_endpoint
 
 
 class AAPAdapter:
     """Adapter for Ansible Automation Platform integrations implementing validate() and discover().
 
-    Uses a single authenticated endpoint (GET /api/gateway/v1/me/) to verify
+    Uses a single authenticated endpoint (GET APP_AAP_IDENTITY_ENDPOINT) to verify
     both connectivity and credential validity. The Ansible Automation Platform does not expose
     discoverable resources at the integration level, so discover() delegates
     to validate() and returns an empty DiscoverResult.
@@ -87,7 +98,7 @@ class AAPAdapter:
     ) -> ValidateResult:
         """Validate connectivity and credential against the Ansible Automation Platform.
 
-        Hits GET {base_url}/api/gateway/v1/me/ with authenticated request.
+        Hits GET {base_url}{APP_AAP_IDENTITY_ENDPOINT} with authenticated request.
         A 200 response confirms both reachability and credential validity.
 
         Auth precedence: oauth_token (Bearer) → username+password (Basic).
@@ -113,7 +124,7 @@ class AAPAdapter:
             )
 
         headers, basic_auth, auth_method = auth
-        url = f"{self._config.base_url.rstrip('/')}{_AAP_HEALTH_ENDPOINT}"
+        url = f"{self._config.base_url.rstrip('/')}{_aap_health_endpoint()}"
 
         if self._config.insecure_skip_tls_verify:
             logger.warning(

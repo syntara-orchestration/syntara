@@ -32,6 +32,7 @@ from syntara.workflows.audit.aap_job_execution import (
 
 from .aap_common import (
     AAPActivityExecutionError,
+    aap_api_prefix,
     build_aap_job_url,
     lookup_resource_by_name,
     poll_until_complete,
@@ -276,7 +277,7 @@ async def _launch_aap_workflow_job(
         "Launching workflow job template with body", workflow_job_template_id=workflow_job_template_id, launch_body=body
     )
 
-    launch_url = f"{base_url}/api/controller/v2/workflow_job_templates/{workflow_job_template_id}/launch/"
+    launch_url = f"{base_url}{aap_api_prefix()}/workflow_job_templates/{workflow_job_template_id}/launch/"
     auth_param = basic_auth or httpx.USE_CLIENT_DEFAULT
 
     try:

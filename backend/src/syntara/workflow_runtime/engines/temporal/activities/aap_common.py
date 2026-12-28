@@ -17,6 +17,7 @@ import structlog
 from temporalio import activity
 from temporalio.exceptions import ApplicationError, CancelledError
 
+from syntara.core.config.base import get_settings
 from syntara.core.exceptions import SafeValueError
 from syntara.workflow_core.utils.credential_scrubber import ensure_resolved_credentials_dict
 
@@ -35,6 +36,17 @@ if TYPE_CHECKING:
     from syntara.workflow_core.aap_types import AAPResourceType
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+def aap_api_prefix() -> str:
+    """Path prefix for the AAP controller API.
+
+    Defaults to the AAP 2.5 gateway layout (``/api/controller/v2``). A
+    standalone AWX serves the same API at ``/api/v2``; point
+    ``APP_AAP_API_PREFIX`` at it in that case.
+    """
+    return get_settings().aap_api_prefix.rstrip("/")
+
 
 # ============================================================================
 # SECURITY: AAP Label Creation
@@ -149,7 +161,7 @@ async def lookup_resource_by_name(
     auth_param = basic_auth or httpx.USE_CLIENT_DEFAULT
 
     # Query AAP API for resources by name and organization
-    lookup_url = f"{base_url}/api/controller/v2/{resource_type.value}/"
+    lookup_url = f"{base_url}{aap_api_prefix()}/{resource_type.value}/"
     params = {
         "name": resource_name,
         "organization__name": organization_name,
@@ -262,7 +274,7 @@ async def lookup_organization_id(
         error_class: If organization lookup fails or not found
 
     """
-    org_lookup_url = f"{base_url}/api/controller/v2/organizations/"
+    org_lookup_url = f"{base_url}{aap_api_prefix()}/organizations/"
     org_params = {"name": organization_name}
     try:
         org_response = await client.get(org_lookup_url, params=org_params, headers=auth_headers, auth=auth_param)
@@ -322,7 +334,7 @@ async def resolve_single_label(
         SafeValueError: If label name fails validation (see validate_label_name)
 
     """
-    lookup_url = f"{base_url}/api/controller/v2/labels/"
+    lookup_url = f"{base_url}{aap_api_prefix()}/labels/"
     params = {"name": name, "page_size": "200"}
 
     try:
@@ -351,7 +363,7 @@ async def resolve_single_label(
             return label_id
 
         # Label doesn't exist in this organization - create it
-        create_url = f"{base_url}/api/controller/v2/labels/"
+        create_url = f"{base_url}{aap_api_prefix()}/labels/"
         create_body = {"name": name, "organization": organization_id}
 
         create_response = await client.post(create_url, json=create_body, headers=auth_headers, auth=auth_param)
@@ -639,7 +651,7 @@ async def handle_cancellation(
     """
     if activity.is_cancelled():
         logger.warning("Activity cancelled, cancelling AAP %s", job_type, job_id=job_id)
-        cancel_url = f"{base_url}/api/controller/v2/{job_type}/{job_id}/cancel/"
+        cancel_url = f"{base_url}{aap_api_prefix()}/{job_type}/{job_id}/cancel/"
         try:
             await client.post(cancel_url, headers=auth_headers, auth=auth_param)
         except httpx.HTTPError:
@@ -778,7 +790,7 @@ async def poll_until_complete(
 
     """
     poll_interval = settings.aap_poll_interval_seconds
-    status_url = f"{base_url}/api/controller/v2/{job_type}/{job_id}/"
+    status_url = f"{base_url}{aap_api_prefix()}/{job_type}/{job_id}/"
     auth_param = basic_auth or httpx.USE_CLIENT_DEFAULT
 
     # Margin accounts for one final sleep after the last passing check.

@@ -5,19 +5,23 @@ from __future__ import annotations
 import logging
 import ssl
 import unittest.mock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import pytest
 import respx
 from httpx import Response
 
+from syntara.core.config.base import get_settings
 from syntara.integrations.adapters.aap import AAPAdapter
 from syntara.integrations.adapters.protocol import (
     HealthCheckErrorType,
     IntegrationAdapter,
 )
 from syntara.integrations.models.integration_configuration import AAPConfiguration
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 _GATEWAY_URL = "https://aap.example.com"
 _HEALTH_URL = f"{_GATEWAY_URL}/api/gateway/v1/me/"
@@ -521,3 +525,53 @@ class TestAAPDiscover:
         assert result.error_type == HealthCheckErrorType.AUTH_FAILURE
         assert result.discovered_tools is None
         assert result.discovered_models is None
+
+
+class TestAAPIdentityEndpointIsConfigurable:
+    """The identity endpoint validate() probes can be pointed elsewhere.
+
+    The default is the path a platform gateway serves. A deployment that
+    exposes the controller API directly, with no gateway in front of it,
+    serves the equivalent endpoint under its own prefix.
+    """
+
+    @pytest.fixture(autouse=True)
+    def clear_settings_cache(self) -> Generator[None, None, None]:
+        """Settings are cached, so an env change must not leak between tests."""
+        get_settings.cache_clear()
+        yield
+        get_settings.cache_clear()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_default_endpoint_is_the_gateway_path(
+        self, aap_config: AAPConfiguration, resolved_credential: dict[str, Any]
+    ) -> None:
+        """With nothing configured, validate() keeps probing /api/gateway/v1/me/."""
+        route = respx.get(f"{_GATEWAY_URL}/api/gateway/v1/me/").mock(return_value=Response(200, json={}))
+
+        adapter = AAPAdapter(aap_config)
+        result = await adapter.validate(resolved_credential, timeout_seconds=10)
+
+        assert route.called
+        assert result.success is True
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_configured_endpoint_is_used(
+        self,
+        aap_config: AAPConfiguration,
+        resolved_credential: dict[str, Any],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """APP_AAP_IDENTITY_ENDPOINT redirects the probe."""
+        monkeypatch.setenv("APP_AAP_IDENTITY_ENDPOINT", "/api/v2/me/")
+        get_settings.cache_clear()
+
+        route = respx.get(f"{_GATEWAY_URL}/api/v2/me/").mock(return_value=Response(200, json={}))
+
+        adapter = AAPAdapter(aap_config)
+        result = await adapter.validate(resolved_credential, timeout_seconds=10)
+
+        assert route.called
+        assert result.success is True
