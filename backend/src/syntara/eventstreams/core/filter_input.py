@@ -74,3 +74,30 @@ class EventFilterInput(SQLModel):
             payload=payload,
             cloudevents=decoded.filter_cloudevents if isinstance(decoded, EventDecodeSuccess) else None,
         )
+
+
+def filter_data(view: EventFilterInput) -> dict[str, Any]:
+    """Build the CEL input without copying the decoded payload or CloudEvents data.
+
+    ``payload.value`` and ``cloudevents.data`` are passed by reference. The
+    result is equivalent to ``view.model_dump(mode="json", exclude_unset=True)``
+    for a view built from a decoded event, but avoids serializing the large
+    payload a second time before every filter evaluation.
+    """
+    payload = view.payload.model_dump(mode="json", exclude_unset=True, exclude={"value"})
+    if "value" in view.payload.model_fields_set:
+        payload["value"] = view.payload.value
+    cloudevents: dict[str, Any] | None = None
+    if view.cloudevents is not None:
+        cloudevents = view.cloudevents.model_dump(mode="json", exclude_unset=True, exclude={"data"})
+        cloudevents["data"] = view.cloudevents.data
+    return {
+        "headers": {
+            name: [value.model_dump(mode="json", exclude_unset=True) for value in values]
+            for name, values in view.headers.items()
+        },
+        "key": view.key.model_dump(mode="json", exclude_unset=True),
+        "metadata": view.source_metadata,
+        "payload": payload,
+        "cloudevents": cloudevents,
+    }
