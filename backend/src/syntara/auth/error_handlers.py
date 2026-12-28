@@ -7,10 +7,12 @@ exceptions, returning responses in RFC 9457 Problem Details format.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 import structlog
 from fastapi import Request, status
 
+from syntara.auth.cookies import clear_oidc_flow_cookie
 from syntara.core.error_handlers import PROBLEM_TYPES, create_problem_details_response
 
 if TYPE_CHECKING:
@@ -61,7 +63,7 @@ def session_store_unavailable_handler(
         method=request.method,
     )
 
-    return create_problem_details_response(
+    response = create_problem_details_response(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         problem_type=PROBLEM_TYPES["service_unavailable"],
         title="Service Unavailable",
@@ -70,6 +72,10 @@ def session_store_unavailable_handler(
         retryable=True,
         instance=safe_url,
     )
+    flow_id = getattr(request.state, "oidc_flow_id", None)
+    if isinstance(flow_id, UUID):
+        clear_oidc_flow_cookie(response, flow_id)
+    return response
 
 
 def csrf_validation_error_handler(

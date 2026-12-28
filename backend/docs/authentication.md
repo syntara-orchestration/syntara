@@ -652,10 +652,12 @@ The built-in administrator account remains a local account for emergency recover
 ```
 User clicks "Log in with Azure"
   -> Frontend redirects to: GET /api/v1/auth/oidc/authorize?provider_id=X
+  -> Backend creates an HttpOnly SameSite=Lax browser-binding cookie
   -> Backend generates auth URL with state/nonce/PKCE encrypted in the OAuth2 state parameter
   -> Backend 302 redirects to provider's authorization endpoint
   -> User authenticates at the provider
   -> Provider redirects to: GET /api/v1/auth/oidc/callback?code=X&state=Y
+  -> Backend verifies the browser-binding cookie
   -> Backend exchanges code for tokens, validates ID token
   -> Backend looks up UserIdentity by (issuer, sub)
      -> Found + user active: load linked user
@@ -675,6 +677,8 @@ User clicks "Log in with Azure"
 | `GET /api/v1/auth/providers` | List enabled identity providers for the login page (no auth required) |
 | `GET /api/v1/auth/oidc/authorize` | Initiate OIDC login (redirects to provider) |
 | `GET /api/v1/auth/oidc/callback` | Handle OIDC callback (exchanges code, creates session) |
+
+Use a coordinated cutover so OIDC authorize and callback requests are handled only by the new version. An old authorize request sent to a new callback can fail, while a new authorize request sent to an old callback will not receive the browser-binding check. Users whose login is in flight during the cutover should restart it.
 
 ### Identity Provider Management
 
