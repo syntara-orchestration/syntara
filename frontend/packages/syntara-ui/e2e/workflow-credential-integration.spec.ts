@@ -107,23 +107,22 @@ test.describe('Credential Selector', () => {
   })
 
   test('credential selector filters by compatible type', async ({ app }) => {
-    const incompatibleName = buildUniqueName('e2e-llm-incompat')
+    const incompatibleName = buildUniqueName('e2e-aap-incompat')
 
     try {
       await goToCredentialsList(app, { ensureCreateEnabled: true })
       await app.getByRole('button', { name: 'Create credential' }).click()
       const createModal = app.getByRole('dialog')
       await createModal.getByRole('textbox', { name: 'Credential name' }).fill(incompatibleName)
-      await selectCredentialType(createModal, 'LLM Provider')
-      await createModal.getByRole('textbox', { name: 'API Key' }).fill('test-llm-key')
+      await selectCredentialType(createModal, 'Ansible Automation Platform')
+      await createModal.getByRole('textbox', { name: 'OAuth Token' }).fill('test-oauth-token')
       await createModal.getByRole('button', { name: 'Create credential' }).click()
       await expect(app.getByText('Credential created')).toBeVisible()
 
-      // Act - Navigate to API action form (only shows HTTP Bearer Token and HTTP Basic Auth)
       await navigateToApiActionForm(app)
       await app.getByRole('button', { name: 'Authentication credential', exact: true }).click()
 
-      // Assert - Incompatible LLM credential is NOT in the list
+      await expect(app.getByRole('option', { name: /Create new credential/ })).toBeVisible()
       await expect(app.getByRole('option', { name: incompatibleName, exact: true })).not.toBeVisible()
     } finally {
       await deleteCredentialByName(app, incompatibleName)
@@ -185,10 +184,10 @@ test.describe('Inline Credential Creation', () => {
     await app.getByRole('button', { name: 'Authentication credential', exact: true }).click()
     await app.getByRole('option', { name: /Create new credential/ }).click()
 
-    // Assert - REST API has two compatible types (HTTP Bearer Token, HTTP Basic Auth),
-    // so the credential type dropdown remains enabled for selection
     const modal = app.getByRole('dialog', { name: 'Create credential' })
     await expect(modal.getByRole('button', { name: 'Credential type', exact: true })).toBeEnabled()
+    await selectCredentialType(modal, 'LLM Provider')
+    await expect(modal.getByRole('textbox', { name: 'API Key' })).toBeVisible()
   })
 
   test.skip('create credential inline and auto-select', async ({ app }) => {
