@@ -21,8 +21,11 @@ vi.mock('../../../client', () => ({
     useQuery: (...args: unknown[]) => mockAapUseQuery(...args) as unknown,
   },
   credentialsClient: {
-    useQuery: vi.fn(() => ({
-      data: undefined,
+    useQuery: vi.fn((_method: string, path: string) => ({
+      data:
+        path === '/credential_types'
+          ? { resources: [{ id: 'type-aap', name: 'Ansible Automation Platform' }] }
+          : undefined,
       isPending: false,
       isError: false,
       refetch: vi.fn(),
