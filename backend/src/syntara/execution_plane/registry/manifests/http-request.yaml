@@ -56,7 +56,7 @@ spec:
           default: false
   output:
     kind: inline
-    value: &http_response
+    value:
       $schema: https://json-schema.org/draft/2020-12/schema
       type: object
       required: [status_code, body, headers, elapsed]
@@ -82,4 +82,18 @@ spec:
       type: object
       additionalProperties: true
       properties:
-        output: *http_response
+        output:
+          type: object
+          required: [status_code, body, headers, elapsed]
+          additionalProperties: false
+          properties:
+            status_code:
+              type: integer
+              minimum: 400
+            body: {}
+            headers:
+              type: object
+              additionalProperties:
+                type: string
+            elapsed:
+              type: number
