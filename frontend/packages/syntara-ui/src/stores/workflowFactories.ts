@@ -8,7 +8,7 @@ import {
 } from '@syntara/contracts'
 
 import { buildScriptExecutionProfile, type ScriptAffinity } from '../routes/builder/utils/scriptExecutionProfile'
-import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../utils/jsonSafeParse'
+import { parseHttpRequestBody, PROTOTYPE_POLLUTION_KEYS } from '../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../utils/parseJsonEnvironment'
 
 import type { ActivityWithMetadata } from './workflowStoreTypes'
@@ -122,12 +122,7 @@ export function createApiActivity(options: CreateApiActivityOptions): Activity {
   }
 
   if (body) {
-    try {
-      // SECURITY: Use reviver to strip prototype pollution keys
-      config.body = JSON.parse(body, safeJSONReviver) as unknown
-    } catch {
-      config.body = body
-    }
+    config.body = parseHttpRequestBody(body)
   }
 
   return {

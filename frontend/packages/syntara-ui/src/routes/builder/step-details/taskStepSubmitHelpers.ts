@@ -1,7 +1,7 @@
 import { ExecutorTypeEnum, type Activity, type TaskActivity } from '@syntara/contracts'
 
 import { generateUUID } from '../../../utils/generateUUID'
-import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../../../utils/jsonSafeParse'
+import { parseHttpRequestBody, PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../../../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../../../utils/parseJsonEnvironment'
 import type { ActionFormData as RegistryActionFormData } from '../stepFormTypes'
 import { buildScriptExecutionProfile, parseScriptExecutionFormFields } from '../utils/scriptExecutionProfile'
@@ -22,7 +22,6 @@ function genericHttpCredentialId(bindings: unknown): string | undefined {
     return binding.credential_ref
   return undefined
 }
-
 /**
  * Convert key-value entries from the form into a flat headers object.
  * Skips entries with empty keys and prototype pollution keys.
@@ -113,7 +112,7 @@ function buildHttpRequestParameters(
   }
 
   if (data.body) {
-    parameters.body = parseHttpBodyField(data.body)
+    parameters.body = parseHttpRequestBody(data.body)
   } else {
     delete parameters.body
   }
@@ -168,18 +167,5 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
     type: data.executor,
     settings: data.settings,
     parameters: isScript ? scriptParameters : httpParameters,
-  }
-}
-
-function parseHttpBodyField(body: string): unknown {
-  try {
-    const parsed: unknown = JSON.parse(body, safeJSONReviver)
-    // The HTTP Action accepts JSON objects or raw request text.
-    if (parsed === null || typeof parsed === 'string' || (typeof parsed === 'object' && !Array.isArray(parsed))) {
-      return parsed
-    }
-    return body
-  } catch {
-    return body
   }
 }

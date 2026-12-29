@@ -44,13 +44,13 @@ def _optional_env(*names: str) -> str | None:
 class AoClient:
     """Talk to a live Automation Orchestrator API with a self-signed cert."""
 
-    def __init__(self, base_url: str, password: str) -> None:
+    def __init__(self, base_url: str, password: str, *, username: str | None = None) -> None:
         """Authenticate against AO and keep a shared HTTP client."""
         self.base_url = base_url.rstrip("/")
         self.api = f"{self.base_url}/api/v1"
         # Kind/Konflux AO serves a self-signed ingress certificate.
         self._client = httpx.Client(verify=False, timeout=30.0)  # noqa: S501
-        self._token = self._login(password)
+        self._token = self._login(username or os.environ.get("ADMIN_USERNAME", "admin"), password)
 
     def close(self) -> None:
         self._client.close()
@@ -65,8 +65,7 @@ class AoClient:
             return None
         return response.json()
 
-    def _login(self, password: str) -> str:
-        username = os.environ.get("ADMIN_USERNAME", "admin")
+    def _login(self, username: str, password: str) -> str:
         response = self._client.post(
             f"{self.api}/auth/login",
             json={"username": username, "password": password},
@@ -290,6 +289,20 @@ def ao_admin_password() -> str:
 @pytest.fixture(scope="session")
 def ao_client(ao_base_url: str, ao_admin_password: str) -> Iterator[AoClient]:
     client = AoClient(ao_base_url, ao_admin_password)
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture(scope="session")
+def http_author_client(ao_base_url: str) -> Iterator[AoClient]:
+    username = _optional_env("E2E_HTTP_AUTHOR_USERNAME")
+    password_path = _optional_env("E2E_HTTP_AUTHOR_PASSWORD_PATH")
+    if not username or not password_path or not Path(password_path).is_file():
+        _missing_live_configuration("Set E2E_HTTP_AUTHOR_USERNAME and E2E_HTTP_AUTHOR_PASSWORD_PATH")
+    assert username != os.environ.get("ADMIN_USERNAME", "admin")
+    client = AoClient(ao_base_url, Path(password_path).read_text(encoding="utf-8").strip(), username=username)
     try:
         yield client
     finally:

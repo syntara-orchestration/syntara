@@ -14,6 +14,18 @@ export function safeJSONReviver(key: string, value: unknown): unknown {
   return value
 }
 
+/** HTTP accepts JSON objects, text, or null. Keep other JSON literals as request text. */
+export function parseHttpRequestBody(body: string): Record<string, unknown> | string | null {
+  try {
+    const parsed: unknown = JSON.parse(body, safeJSONReviver)
+    if (parsed === null || typeof parsed === 'string') return parsed
+    if (typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>
+  } catch {
+    // The request body can also be plain text.
+  }
+  return body
+}
+
 /**
  * Parse a JSON string into an object using the safe reviver.
  * Returns undefined for empty, whitespace-only, or invalid JSON input.

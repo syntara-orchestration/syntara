@@ -405,6 +405,12 @@ describe('workflowFactories', () => {
         expect(activity.parameters.body).toBe('plain text body')
       })
 
+      it.each(['[1,2]', '123', 'true'])('keeps %s as raw HTTP request text', (body) => {
+        const activity = createApiActivity({ id: 'api-1', name: 'API Call', method: 'POST', body })
+
+        expect(activity.parameters.body).toBe(body)
+      })
+
       it('skips header entries with empty keys', () => {
         const activity = createApiActivity({
           id: 'api-1',

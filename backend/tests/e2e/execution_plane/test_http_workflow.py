@@ -69,7 +69,7 @@ def _start(
     max_retries: int = 0,
     loop: bool = False,
     binding: str | None = None,
-    second_url: str | None = None,
+    second_request: tuple[str, str] | None = None,
 ) -> tuple[str, str]:
     base, target = fixture
     marker = uuid4().hex
@@ -94,14 +94,15 @@ def _start(
         ],
         "edges": [{"from": "trigger", "to": _NODE_ID}],
     }
-    if second_url:
+    if second_request:
+        second_url, second_target_id = second_request
         second_node = {
             **definition["nodes"][0],
             "id": "second_request",
             "parameters": {
                 **parameters,
                 "url": second_url,
-                "execution_profile": {"type": "execution_target", "execution_target_id": target},
+                "execution_profile": {"type": "execution_target", "execution_target_id": second_target_id},
             },
         }
         definition["nodes"].append(second_node)
@@ -280,36 +281,41 @@ def test_http_ep_bearer_callback_reaches_authorized_fixture(
         assert body.get("args", {}).get("marker") == marker
 
 
-def test_http_project_credential_serves_two_origins(ao_client, ep_client, http_fixture, http_workflows):
+def test_http_project_credential_serves_two_origins(
+    ao_client, http_author_client, ep_client, http_fixture, http_workflows
+):
     second = os.environ.get("E2E_HTTP_SECOND_BASE_URL")
     credential = os.environ.get("E2E_HTTP_CREDENTIAL_ID")
-    if not second or not credential:
-        message = "Set E2E_HTTP_SECOND_BASE_URL and E2E_HTTP_CREDENTIAL_ID to test two authenticated fixtures"
+    explicit_target = os.environ.get("E2E_HTTP_SECOND_TARGET_ID")
+    if not second or not credential or not explicit_target:
+        message = "Set E2E_HTTP_SECOND_BASE_URL, E2E_HTTP_CREDENTIAL_ID and E2E_HTTP_SECOND_TARGET_ID"
         if os.environ.get("E2E_HTTP_REQUIRED") == "1":
             pytest.fail(message)
         pytest.skip(message)
     assert urlsplit(second).scheme == "https"
     assert urlsplit(second).hostname != urlsplit(http_fixture[0]).hostname
-    project_id = ao_client.default_project_id()
+    explicit_target = str(UUID(explicit_target))
+    assert explicit_target != http_fixture[1], "Use a different target to verify explicit placement"
+    project_id = http_author_client.default_project_id()
     starting_integrations = ao_client.project_integration_count(project_id)
     execution_id, marker = _start(
-        ao_client,
+        http_author_client,
         http_workflows,
         http_fixture,
         "/bearer-check",
         binding=str(UUID(credential)),
-        second_url=second.rstrip("/") + "/bearer-check",
+        second_request=(second.rstrip("/") + "/bearer-check", explicit_target),
     )
-    execution = _wait_terminal(ao_client, execution_id)
+    execution = _wait_terminal(http_author_client, execution_id)
     assert execution["status"] == "completed"
     item_ids = set()
-    for node_id in (_NODE_ID, "second_request"):
+    for node_id, target_id in ((_NODE_ID, http_fixture[1]), ("second_request", explicit_target)):
         item = _work(ep_client, execution_id, node_id)
         assert item is not None
         assert item["status"] == "completed"
         assert item["runtime_context"]["canvas_node_id"] == node_id
         item_ids.add(item["id"])
-        placed = ep_client.list_work_items(work_item_id=str(item["id"]), execution_target_id=http_fixture[1])
+        placed = ep_client.list_work_items(work_item_id=str(item["id"]), execution_target_id=target_id)
         assert [str(row["id"]) for row in placed] == [str(item["id"])]
         body = item["result"]["output"]["body"]
         assert body.get("authenticated") is True

@@ -27,7 +27,8 @@ from syntara.core.models import User
 from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
-from syntara.credentials.lib.auth_types import AUTH_TYPE_URL
+from syntara.credentials.lib.auth_types import AUTH_TYPE_API_KEY, AUTH_TYPE_BASIC, AUTH_TYPE_BEARER, AUTH_TYPE_URL
+from syntara.credentials.lib.injector_resolver import TEMPLATE_PATTERN as INJECTOR_TEMPLATE_PATTERN
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
 from syntara.execution_plane.deletion import delete_execution_plane_work_items
@@ -589,8 +590,15 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         result = await self.session.exec(stmt)
         for cred_id, injectors in result.all():
-            supplies_url = (injectors or {}).get("extra_vars", {}).get("auth_type") == AUTH_TYPE_URL
+            auth_type = ((injectors or {}).get("extra_vars") or {}).get("auth_type")
+            supplies_url = auth_type == AUTH_TYPE_URL
+            supported = auth_type in (AUTH_TYPE_BEARER, AUTH_TYPE_BASIC, AUTH_TYPE_API_KEY, AUTH_TYPE_URL)
+            # A custom injector may determine its authentication type at resolution time.
+            templated = isinstance(auth_type, str) and INJECTOR_TEMPLATE_PATTERN.search(auth_type) is not None
             for node_name, has_url in destinations.get(str(cred_id), []):
+                if not (supported or templated):
+                    msg = f"Node '{node_name}' needs a credential type supported by HTTP Request."
+                    raise SafeValueError(msg)
                 if supplies_url and has_url:
                     msg = (
                         f"Node '{node_name}' has both an explicit URL and a Secret URL credential. "
