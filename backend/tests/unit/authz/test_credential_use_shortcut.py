@@ -176,7 +176,7 @@ class TestExtractCredentialIds:
         )
         assert WorkflowService._extract_credential_ids(wf) == {"direct-cred", "conn-cred"}
 
-    def test_script_credential_bindings(self) -> None:
+    def test_credential_bindings(self) -> None:
         wf = self._wf(
             [
                 {

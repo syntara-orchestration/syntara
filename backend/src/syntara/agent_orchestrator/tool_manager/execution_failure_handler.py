@@ -19,6 +19,7 @@ from langgraph.types import Command
 
 from syntara.agent_orchestrator.audit.tool_management import ToolInvocationEvent, ToolInvocationStatus
 from syntara.agent_orchestrator.exceptions import InvocationCancelledError
+from syntara.agent_orchestrator.tool_manager.tool_result_normalizer import normalize_tool_result
 from syntara.agent_orchestrator.tool_manager.tool_services import _get_tool_manager_client
 from syntara.agent_orchestrator.utils import retry_with_backoff
 from syntara.agent_orchestrator.utils.cancellation import raise_if_invocation_cancelled
@@ -226,6 +227,9 @@ def _emit_success_audit(
     result: ToolMessage | Command[Any],
 ) -> None:
     """Emit COMPLETED audit event for a successful tool invocation."""
+    # tool_output size is bounded downstream by enforce_payload_limit() in the
+    # audit emitter (DEFAULT_MAX_PAYLOAD_BYTES), so even large MCP resource text
+    # surfaced into the content is truncated before it is persisted.
     tool_output = str(result.content) if hasattr(result, "content") else str(result)
     _emit_tool_invocation_audit(
         tool_name=tool_name,
@@ -397,6 +401,7 @@ def create_tool_awrapper(
             # cannot be classified as a retryable tool TimeoutError.
             await raise_if_invocation_cancelled(ctx.invocation_id, "tool_execution")
             result = await _execute(request, execute)
+            result = normalize_tool_result(result)
             _emit_success_audit(ctx, tool_name, result)
             return result
         except InvocationCancelledError as error:
@@ -512,6 +517,7 @@ def create_tool_wrapper(
 
         try:
             result = _execute_sync(request, execute)
+            result = normalize_tool_result(result)
             _emit_success_audit(ctx, tool_name, result)
             return result
         except Exception as error:  # noqa: BLE001 - logged inside _handle_tool_execution_error

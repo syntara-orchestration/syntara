@@ -1,0 +1,43 @@
+.searchField {
+  padding-inline: var(--pf-t--global--spacer--md);
+  padding-block-end: var(--pf-t--global--spacer--sm);
+}
+
+.listScroll {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--pf-t--global--spacer--md);
+  padding-block-end: var(--pf-t--global--spacer--md);
+}
+
+.listScrollViewport {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.panelStack {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.searchResultGroup {
+  /* Extra space after a category group so the next standalone card does not look nested. */
+  margin-block-end: var(--pf-t--global--spacer--md);
+}
+
+.searchResultGroupHeading {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}
+
+.searchResultGroupItems {
+  padding-inline-start: var(--pf-t--global--spacer--md);
+  border-inline-start: var(--pf-t--global--border--width--box--default) solid
+    var(--pf-t--global--border--color--default);
+}

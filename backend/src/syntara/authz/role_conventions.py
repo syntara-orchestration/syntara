@@ -202,7 +202,7 @@ BUILTIN_POLICIES: list[PolicyInfo] = [
     PolicyInfo("credential", "delete", scope="project", roles=("project-admin",)),
     PolicyInfo("credential", "use", scope="project", roles=("project-admin", "project-user")),
     PolicyInfo("approval", "read", scope="project", roles=("project-admin", "project-user", "project-auditor")),
-    PolicyInfo("approval", "decide", scope="project", roles=("project-admin", "project-user")),
+    PolicyInfo("approval", "decide", scope="project", roles=("project-admin",)),
     PolicyInfo("approval", "delete", scope="project", roles=("project-admin",)),
     PolicyInfo("form_prompt", "read", scope="project", roles=("project-admin", "project-user", "project-auditor")),
     PolicyInfo("form_prompt", "submit", scope="project", roles=("project-admin",)),

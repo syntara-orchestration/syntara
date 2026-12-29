@@ -124,13 +124,21 @@ describe('ActionStepForm', () => {
     expect(screen.queryByRole('button', { name: 'HTTP Method' })).not.toBeInTheDocument()
   })
 
-  it('requires code for script nodes', async () => {
+  it('submits form even with empty script (permissive schema)', async () => {
+    const user = userEvent.setup()
     renderWithHeader(<ActionStepForm onSubmit={mockOnSubmit} />)
 
+    await user.type(screen.getByPlaceholderText(/Enter activity name/i), 'Test Script')
     fireEvent.submit(screen.getByTestId('action-step-form'))
 
-    expect(await screen.findByText('Script code is required')).toBeInTheDocument()
-    expect(mockOnSubmit).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Test Script',
+          executor: ExecutorTypeEnum.SCRIPT_PYTHON,
+        })
+      )
+    })
   })
 
   it('renders API fields when initialData sets executor to api', () => {
@@ -141,6 +149,14 @@ describe('ActionStepForm', () => {
     expect(screen.getByRole('button', { name: 'HTTP Method' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Language' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Script code editor/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a single Authentication credential label on the HTTP executor credential field', () => {
+    renderWithHeader(<ActionStepForm onSubmit={mockOnSubmit} initialData={{ executor: 'http_request' }} />)
+
+    expect(screen.getAllByText('Authentication credential', { exact: true })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Authentication credential' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More info for Authentication credential' })).toBeInTheDocument()
   })
 
   it('populates form with initial data for script executor', () => {

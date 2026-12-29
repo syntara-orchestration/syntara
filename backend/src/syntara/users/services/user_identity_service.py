@@ -13,6 +13,7 @@ from syntara.auth.exceptions import (
     UserIdentityNotFoundError,
     UserNotFoundError,
 )
+from syntara.auth.services.idp_group_sync import clear_provider_idp_groups
 from syntara.auth.session import create_session_store
 from syntara.core.models import User, UserIdentity
 from syntara.core.models.user import AuthType
@@ -137,15 +138,16 @@ class UserIdentityService:
         if expected_user_id is not None and identity.user_id != expected_user_id:
             raise UserIdentityNotFoundError(identity_id)
 
-        # Prevent deleting the last sign-in method (unless force is set for admin cleanup).
-        # With mutual exclusivity, federated users never have passwords, so the only
-        # sign-in method check is whether this is the user's last identity.
-        if not force:
-            remaining = await self.session.exec(
-                select(UserIdentity).where(col(UserIdentity.user_id) == identity.user_id)
-            )
-            if len(remaining.all()) <= 1:
-                raise LastSignInMethodError
+        # Keep the last-sign-in guard and determine whether this is the user's
+        # last identity for the provider, since only then are its group grants stale.
+        remaining = await self.session.exec(select(UserIdentity).where(col(UserIdentity.user_id) == identity.user_id))
+        remaining_identities = remaining.all()
+        if not force and len(remaining_identities) <= 1:
+            raise LastSignInMethodError
+        has_other_identity_for_provider = any(
+            other.id != identity.id and other.identity_provider_id == identity.identity_provider_id
+            for other in remaining_identities
+        )
 
         # Revoke ALL sessions for user before deleting identity
         user_id = identity.user_id
@@ -161,6 +163,8 @@ class UserIdentityService:
         await self.session.delete(identity)
         await self.session.flush()
         await store.increment_token_version(user_id)
+        if not has_other_identity_for_provider:
+            await clear_provider_idp_groups(self.session, user_id, identity.identity_provider_id)
         logger.info("Deleted user identity", identity_id=str(identity_id), force=force)
 
     async def attach_identity(self, identity_id: UUID, target_user_id: UUID) -> UserIdentityRead:
@@ -191,6 +195,15 @@ class UserIdentityService:
             raise UserIdentityNotFoundError(identity_id)
 
         identity, provider_name = row
+
+        source_identities_result = await self.session.exec(
+            select(UserIdentity).where(col(UserIdentity.user_id) == identity.user_id)
+        )
+        source_identities = source_identities_result.all()
+        has_other_source_identity_for_provider = any(
+            other.id != identity.id and other.identity_provider_id == identity.identity_provider_id
+            for other in source_identities
+        )
 
         # Verify target user exists
         target_result = await self.session.exec(
@@ -237,6 +250,9 @@ class UserIdentityService:
             )
 
         await self.session.flush()
+
+        if not has_other_source_identity_for_provider:
+            await clear_provider_idp_groups(self.session, source_user_id, identity.identity_provider_id)
 
         await store.increment_token_version(source_user_id)
 

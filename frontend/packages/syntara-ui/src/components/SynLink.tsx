@@ -15,6 +15,13 @@ type SynLinkHostCommonProps = Omit<HTMLAttributes<HTMLElement>, 'type'> &
 type SynLinkButtonProps = SynLinkHostCommonProps & {
   /** PatternFly visual style; defaults to the inline link variant. */
   variant?: ButtonVariant
+  /**
+   * Render with PatternFly's inline link styling (dotted underline, text baseline).
+   * Defaults to true for the link variant. Pass false for link buttons placed
+   * alongside other buttons (for example a form footer Cancel next to Save),
+   * which should use PatternFly's default link-button style instead.
+   */
+  isInline?: boolean
   /** Optional icon; only used when rendering the styled link. */
   icon?: ButtonIcon
   /** Keeps the styled link focusable while preventing activation. */
@@ -31,13 +38,14 @@ type SynLinkMenuProps = SynLinkHostCommonProps & {
   variant?: never
   icon?: never
   isAriaDisabled?: never
+  isInline?: never
 }
 
 type SynLinkHostProps = SynLinkButtonProps | SynLinkMenuProps
 
 /** PatternFly host element used by TanStack Router's custom-link adapter. */
 function SynLinkHost(props: SynLinkHostProps) {
-  const { asMenuItem, children, ref, type, variant, icon, isAriaDisabled, ...anchorProps } = props
+  const { asMenuItem, children, ref, type, variant, icon, isAriaDisabled, isInline, ...anchorProps } = props
 
   if (asMenuItem) {
     return (
@@ -54,7 +62,7 @@ function SynLinkHost(props: SynLinkHostProps) {
       ref={ref}
       component="a"
       variant={buttonVariant}
-      isInline={buttonVariant === 'link'}
+      isInline={isInline ?? buttonVariant === 'link'}
       icon={icon}
       isAriaDisabled={isAriaDisabled}
     >
@@ -68,7 +76,7 @@ const RouterSynLink = createLink(SynLinkHost)
 /** TanStack link props accepted by menu-link adapters whose target comes from context. */
 export type SynLinkMenuItemProps = Omit<
   LinkComponentProps<typeof SynLinkHost>,
-  'to' | 'children' | 'asMenuItem' | 'variant' | 'icon' | 'isAriaDisabled' | 'type'
+  'to' | 'children' | 'asMenuItem' | 'variant' | 'icon' | 'isAriaDisabled' | 'isInline' | 'type'
 > & {
   children: ReactNode
 }

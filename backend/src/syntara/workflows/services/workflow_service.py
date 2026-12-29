@@ -7,6 +7,7 @@ HTTP/API concerns in the FastAPI endpoints.
 import asyncio
 import threading
 from collections.abc import Iterable
+from copy import deepcopy
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
@@ -47,6 +48,7 @@ from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
 )
+from syntara.execution_plane.target_validation import validate_execution_targets_for_authoring
 from syntara.integrations.lib.infrastructure_credentials import (
     INFRASTRUCTURE_CREDENTIAL_MESSAGE,
     find_infrastructure_credential_ids,
@@ -94,7 +96,9 @@ from syntara.workflows.services.scheduled_trigger_service import ScheduledTrigge
 from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_TYPES, WebhookTriggerService
 from syntara.workflows.services.workflow_diff import generate_change_summary
 from syntara.workflows.validators import (
+    canonicalize_empty_tool_selections,
     get_system_continue_on_failure,
+    has_empty_tool_selection,
     validate_workflow_references,
     validate_workflow_service_accounts,
     workflow_validator,
@@ -790,6 +794,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
                     raise SafeValueError(msg)
 
+    async def _validate_execution_target_references(self, workflow_definition: dict[str, Any]) -> None:
+        """Reject Execution Target references that Execution Plane cannot resolve."""
+        await validate_execution_targets_for_authoring(workflow_definition)
+
     async def _check_credential_use_permission(
         self,
         credential_ids: set[str],
@@ -917,7 +925,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 raise WorkflowNameConflictError(workflow_name) from e
             raise
 
-    async def create_workflow(
+    async def create_workflow(  # noqa: PLR0915
         self,
         name: str,
         description: str | None,
@@ -949,6 +957,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         recorder = get_metrics_recorder()
         component = ComponentLabel.WORKFLOW_ENGINE
         system_cof = await get_system_continue_on_failure()
+
+        canonicalize_empty_tool_selections(workflow_definition)
 
         with recorder.time(
             MetricType.WORKFLOW_VALIDATION_DURATION,
@@ -986,6 +996,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
+        target_findings = (
+            await workflow_validator.collect_execution_target_findings(workflow_definition) if result.is_valid else []
+        )
         ref_findings = await validate_workflow_references(
             self.session,
             workflow_definition,
@@ -995,8 +1008,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             user=self.user,
             evaluator=self.opa_client,
         )
-        if ref_findings:
-            result = ValidationResult.from_findings([*result.findings, *ref_findings])
+        if ref_findings or target_findings:
+            result = ValidationResult.from_findings([*result.findings, *target_findings, *ref_findings])
             has_validation_issues = True
 
         schema_version = workflow_definition.get("schema_version")
@@ -1541,6 +1554,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         previous_definition = previous_version.workflow_definition if previous_version else None
         system_cof = await get_system_continue_on_failure()
 
+        canonicalize_empty_tool_selections(workflow_definition)
+
         with recorder.time(
             MetricType.WORKFLOW_VALIDATION_DURATION,
             labels={"component": ComponentLabel.WORKFLOW_ENGINE.value, "operation": "version_update"},
@@ -1578,6 +1593,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
+            target_findings = (
+                await workflow_validator.collect_execution_target_findings(workflow_definition)
+                if result.is_valid
+                else []
+            )
             ref_findings = await validate_workflow_references(
                 self.session,
                 workflow_definition,
@@ -1587,8 +1607,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 evaluator=self.opa_client,
                 previous_definition=previous_definition,
             )
-            if ref_findings:
-                result = ValidationResult.from_findings([*result.findings, *ref_findings])
+            if ref_findings or target_findings:
+                result = ValidationResult.from_findings([*result.findings, *target_findings, *ref_findings])
                 workflow.has_validation_issues = True
 
         version = await self._create_version_record(workflow, workflow_definition, change_description)
@@ -1817,6 +1837,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             current_version = await self._get_version_or_none(workflow_id, workflow.current_version)
             previous_definition = current_version.workflow_definition if current_version else None
             workflow_definition = prepare_workflow_definition_for_persistence(workflow_definition, previous_definition)
+            canonicalize_empty_tool_selections(workflow_definition)
             target_version = await self._create_and_flush_version(
                 workflow,
                 target_version,
@@ -1824,6 +1845,22 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 change_description,
                 current_version=current_version,
             )
+        else:
+            # Publishing a version saved before the empty-SELECTED healing existed:
+            # rewrite the broken shape into a new version instead of failing with
+            # a misleading schema finding. The non-mutating detector keeps healthy
+            # publishes copy-free; the deepcopy protects the stored version, which
+            # is an immutable snapshot.
+            stored_definition = target_version.workflow_definition
+            if isinstance(stored_definition, dict) and has_empty_tool_selection(stored_definition):
+                healed_definition = deepcopy(stored_definition)
+                canonicalize_empty_tool_selections(healed_definition)
+                target_version = await self._create_and_flush_version(
+                    workflow,
+                    target_version,
+                    healed_definition,
+                    "Heal empty tool selection strategy",
+                )
 
         definition = target_version.workflow_definition
         system_cof = await get_system_continue_on_failure()
@@ -1838,6 +1875,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         stale_tool_findings = await self._validate_publication_access(
             workflow, definition, saved_version=workflow_definition is None
         )
+
+        await self._validate_execution_target_references(definition)
 
         await self._validate_publish_account_bindings(workflow, target_version)
 

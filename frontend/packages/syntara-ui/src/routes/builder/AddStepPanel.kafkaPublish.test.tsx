@@ -62,6 +62,17 @@ describe('Kafka Publish action selection', () => {
     expect(screen.queryByRole('button', { name: 'Kafka Publish' })).not.toBeInTheDocument()
   })
 
+  it('selects the registered Kafka Publish step from a keyword search', async () => {
+    const user = userEvent.setup()
+    const onSelectStep = vi.fn()
+    render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} />)
+
+    await user.type(screen.getByRole('textbox', { name: 'Search steps' }), 'message')
+    await user.click(screen.getByRole('button', { name: 'Kafka Publish' }))
+
+    expect(onSelectStep).toHaveBeenCalledExactlyOnceWith(ActivityTypeEnum.KAFKA_PUBLISH, null)
+  })
+
   it('keeps the REST API and Script forms routed through Action', async () => {
     const user = userEvent.setup()
     const onSelectStep = vi.fn()

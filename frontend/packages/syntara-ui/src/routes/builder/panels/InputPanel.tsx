@@ -34,6 +34,7 @@ import { getEffectiveOutputSchema } from './utils/effectiveOutputSchema'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { toUpstreamStepInfo } from './utils/toUpstreamStepInfo'
+import { findWorkflowTrigger, getTriggerInputSchema } from './utils/triggerSchemaUtils'
 import { ViewToggle } from './ViewToggle'
 
 type InputPanelProps = {
@@ -138,6 +139,8 @@ function InputPanelMockEditor({
   onClose,
 }: Readonly<InputPanelMockEditorProps>) {
   const editingNode = effectiveUpstream.find((n) => n.id === editingPredecessorId)
+  const editingTrigger = findWorkflowTrigger(editingPredecessorId, triggers)
+  const editingTriggerInputSchema = getTriggerInputSchema(editingPredecessorId, triggers)
   const existingMock = nodeInputMocks?.[editingPredecessorId]
   const executionOrUpstreamData = executionData?.[editingPredecessorId] ?? upstreamOutputMocks[editingPredecessorId]
   const dataToStringify = existingMock ?? executionOrUpstreamData
@@ -154,6 +157,12 @@ function InputPanelMockEditor({
         onClose()
       }}
       onCancel={onClose}
+      validationSchema={editingTriggerInputSchema}
+      helperText={
+        editingTrigger
+          ? 'Upstream trigger output is the event payload received when the trigger fires. Mock data must match the trigger input schema when one is configured.'
+          : undefined
+      }
     />
   )
 }

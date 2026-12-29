@@ -1,10 +1,9 @@
 """Tests for PythonScriptExecutorParameters."""
 
-from uuid import uuid4
-
 import pytest
 
 from syntara.workflow_core.models import (
+    BashScriptExecutorParameters,
     PythonScriptExecutorParameters,
 )
 
@@ -68,35 +67,23 @@ class TestPythonScriptExecutorParametersEnvironmentCoercion:
         assert params.environment == {"A": "str", "B": "1", "C": "true", "D": "2.5"}
 
 
-class TestPythonScriptExecutorParametersCredentialBindings:
-    """Test script recipe-to-credential bindings."""
+class TestScriptExecutorParametersCredentialBindings:
+    """Test that script executors do not accept credential bindings."""
 
-    def test_accepts_multiple_bindings(self) -> None:
-        first = uuid4()
-        second = uuid4()
-        params = PythonScriptExecutorParameters.model_validate(
-            {
-                "code": "pass",
-                "credential_bindings": [
-                    {"credential_recipe_id": "acme.echo.api-token", "credential_ref": first},
-                    {"credential_recipe_id": "acme.echo.workspace-token", "credential_ref": second},
-                ],
-            }
-        )
-        assert [(binding.credential_recipe_id, binding.credential_ref) for binding in params.credential_bindings] == [
-            ("acme.echo.api-token", first),
-            ("acme.echo.workspace-token", second),
-        ]
-
-    def test_rejects_duplicate_recipe_ids(self) -> None:
-        credential_ref = uuid4()
-        with pytest.raises(ValueError, match="unique credential recipe IDs"):
+    def test_python_rejects_credential_bindings(self) -> None:
+        with pytest.raises(ValueError, match="credential_bindings"):
             PythonScriptExecutorParameters.model_validate(
                 {
                     "code": "pass",
-                    "credential_bindings": [
-                        {"credential_recipe_id": "acme.echo.api-token", "credential_ref": credential_ref},
-                        {"credential_recipe_id": "acme.echo.api-token", "credential_ref": uuid4()},
-                    ],
+                    "credential_bindings": [],
+                }
+            )
+
+    def test_bash_rejects_credential_bindings(self) -> None:
+        with pytest.raises(ValueError, match="credential_bindings"):
+            BashScriptExecutorParameters.model_validate(
+                {
+                    "code": ":",
+                    "credential_bindings": [],
                 }
             )

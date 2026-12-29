@@ -52,23 +52,19 @@ async function mockAllGroups(app: Page, response: unknown): Promise<void> {
 test.describe('User Detail — Local User Controls and Group Assignment (UI-27)', () => {
   /**
    * UI-27 Steps 1–3: Admin views a local user's Identities tab.
-   * Self-service Connect button must not appear (isSelf=false); Transfer identity
-   * (admin-level action) is the only control available.
+   * Identity-linking controls must not be available to administrators.
    */
-  test('admin views local user identities tab — Transfer identity available, Connect hidden', async ({ app }) => {
+  test('admin views local user identities tab — identity-linking controls hidden', async ({ app }) => {
     await mockUserIdentities(app, NON_BUILTIN_USER_ID)
     await mockUser(app, NON_BUILTIN_USER_ID, nonBuiltinUserResponse)
-    // auth/me returns the admin — different id from the page user, so isSelf=false
-    // and ConnectAction renders a dash instead of the Connect button.
     await mockAuthMe(app, builtinUserResponse)
     await mockAuthProviders(app, oneProviderResponse)
 
     await app.goto(toAppUrl(`${ACCESS_URL}/${NON_BUILTIN_USER_ID}/identities`))
 
-    await expect(app.getByRole('link', { name: 'Transfer identity' })).toBeVisible({ timeout: 15_000 })
-    // ConnectAction returns <span>—</span> when !isSelf — the button is never mounted.
-    // not.toBeAttached() asserts DOM non-presence, stronger than not.toBeVisible().
+    await expect(app.getByRole('link', { name: 'Transfer identity' })).not.toBeAttached()
     await expect(app.getByRole('button', { name: 'Connect' })).not.toBeAttached()
+    await expect(app.getByRole('button', { name: 'Identity actions' })).not.toBeAttached()
   })
 
   /**

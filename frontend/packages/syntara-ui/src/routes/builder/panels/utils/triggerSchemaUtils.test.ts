@@ -1,12 +1,28 @@
+import { TriggerTypeEnum } from '@syntara/contracts'
 import { describe, expect, it, vi } from 'vitest'
 
-import { getTriggerInputSchemaFields } from './triggerSchemaUtils'
+import { validateAgainstSchema } from '../../../../utils/simpleJsonSchemaValidation'
+
+import { getTriggerInputSchema, getTriggerInputSchemaFields } from './triggerSchemaUtils'
 
 const mockParseTriggerIndex = vi.fn<(nodeId: string) => number | undefined>()
 
 vi.mock('../../../../utils/triggerNodeIds', () => ({
   parseTriggerIndex: (nodeId: string) => mockParseTriggerIndex(nodeId),
 }))
+
+describe('getTriggerInputSchema', () => {
+  it('applies the Kafka input schema to the mock envelope payload', () => {
+    const inputSchema = { type: 'object', properties: { order_id: { type: 'string' } }, required: ['order_id'] }
+    const schema = getTriggerInputSchema('subscribe', [
+      { id: 'subscribe', type: TriggerTypeEnum.EVENT_SUBSCRIBE, parameters: { input_schema: inputSchema } },
+    ])
+
+    expect(schema).toMatchObject({ properties: { payload: inputSchema } })
+    expect(validateAgainstSchema({ payload: { order_id: '42' } }, schema ?? {})).toEqual([])
+    expect(validateAgainstSchema({ order_id: '42' }, schema ?? {})).toEqual(['Missing required field: "payload"'])
+  })
+})
 
 describe('getTriggerInputSchemaFields', () => {
   it('exposes the Kafka envelope instead of flattening payload properties into the trigger namespace', () => {

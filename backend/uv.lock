@@ -1039,14 +1039,14 @@ wheels = [
 
 [[package]]
 name = "execution-plane-client"
-version = "0.1.33"
+version = "0.1.35"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/2b/ad9ce051dfbb9cb8d2776eefb109b6a73b351ec5bffaa9c60a2d3b167764/execution_plane_client-0.1.33.tar.gz", hash = "sha256:8d36ba33b35da0c906406fe83dc0deb04cf04a564b3710a73c861a94364c6b37", size = 21779, upload-time = "2026-12-11T16:20:30.862Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3c/04/3c148ca68014e950f9c38fe8eca479d2b0b0c1eccf1e183166e46994ba33/execution_plane_client-0.1.35.tar.gz", hash = "sha256:bfaea94b962c4d734aaff6ae471fb155c050f4555bc5bb31747ff4e7d96f9719", size = 21892, upload-time = "2026-12-22T11:23:26.945Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/d8/1469da7fc26889533e858b5625ddb89682687849e3c5bba02462018fd2be/execution_plane_client-0.1.33-py3-none-any.whl", hash = "sha256:8c0a8b55719ed7ae344304f61313eb9c943af3028e53e42e79d681bc02ea2bfe", size = 34165, upload-time = "2026-12-11T16:20:29.89Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/0e/0141cac4ad38f3466af48c1f4e9eeb6d8a5aaeee8dc1d02ac2584923ed9f/execution_plane_client-0.1.35-py3-none-any.whl", hash = "sha256:eb685d18ca30808b1fa48304059ee7e579a80bc667010ea1c2e3ba2060735f26", size = 34355, upload-time = "2026-12-22T11:23:25.985Z" },
 ]
 
 [[package]]
@@ -4535,7 +4535,7 @@ requires-dist = [
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cel-expr-python", specifier = ">=0.1.4,<0.2.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
-    { name = "execution-plane-client", specifier = ">=0.1.33,<0.2.0" },
+    { name = "execution-plane-client", specifier = ">=0.1.35,<0.2.0" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },

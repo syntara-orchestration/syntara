@@ -14,6 +14,8 @@ if TYPE_CHECKING:
         ExecutionPlaneDeletionInvalidResponseError,
         ExecutionPlaneDeletionRejectedError,
         ExecutionPlaneDeletionUnavailableError,
+        ExecutionPlaneInvalidResponseError,
+        ExecutionPlaneUnavailableError,
     )
 
 
@@ -42,6 +44,40 @@ def execution_plane_deletion_error_handler(
         detail=exc.message,
         code="EXECUTION_PLANE_DELETION_UNAVAILABLE",
         retryable=True,
+        instance=str(request.url),
+    )
+
+
+def execution_plane_unavailable_handler(
+    request: Request,
+    exc: "ExecutionPlaneUnavailableError",
+) -> JSONResponse:
+    """Report a retryable failure to reach Execution Plane."""
+    logger.warning("Execution Plane unavailable", detail=str(exc))
+    return create_problem_details_response(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        problem_type=PROBLEM_TYPES["service_unavailable"],
+        title="Execution Plane Unavailable",
+        detail="Execution Plane is unavailable",
+        code="EXECUTION_PLANE_UNAVAILABLE",
+        retryable=True,
+        instance=str(request.url),
+    )
+
+
+def execution_plane_invalid_response_handler(
+    request: Request,
+    exc: "ExecutionPlaneInvalidResponseError",
+) -> JSONResponse:
+    """Report a deterministic Execution Plane protocol violation."""
+    logger.warning("Execution Plane returned an invalid response", detail=str(exc))
+    return create_problem_details_response(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        problem_type=PROBLEM_TYPES["provider_error"],
+        title="Execution Plane Invalid Response",
+        detail="Execution Plane returned an invalid response",
+        code="EXECUTION_PLANE_INVALID_RESPONSE",
+        retryable=False,
         instance=str(request.url),
     )
 

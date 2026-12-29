@@ -480,6 +480,12 @@ export interface components {
      */
     ServiceAccountCredentialRotateRequest: {
       /**
+       * Expires At
+       * Format: date-time
+       * @description Optional new expiry timestamp (must include timezone). If omitted, the existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.
+       */
+      expires_at?: string
+      /**
        * Grace Period Seconds
        * @description Override grace period for this rotation (uses credential default if omitted)
        */

@@ -1,11 +1,11 @@
 /**
- * Self-Service Identity E2E Tests (UI-20, UI-21, UI-22, UI-23)
+ * Identity E2E Tests (UI-21, UI-22, UI-23)
  *
  * Critical paths covered:
- * - Connect Flow (UI-20): federated user sees linked/unlinked providers, Connect link
+ * - Identity list (UI-20): federated user sees linked identities only, without linking controls
  * - Disconnect Flow (UI-21): federated user disconnects one of multiple identities
  * - Last Identity Block (UI-22): cannot disconnect sole sign-in identity
- * - Duplicate Identity Error (UI-23): error when linking an already-linked identity
+ * - Deprecated Link Error (UI-23): displays an error returned by the legacy linking flow
  *
  * Uses Playwright route interception to mock API responses. No backend data is
  * created or modified; route intercepts are cleared automatically after each test.
@@ -27,8 +27,8 @@ import {
   mockAuthProviders,
 } from './utils/mockData'
 
-test.describe('Connect Flow (UI-20)', () => {
-  test('federated user sees linked identity and Connect for unlinked provider', async ({ app }) => {
+test.describe('Identity list (UI-20)', () => {
+  test('federated user sees linked identities only without linking controls', async ({ app }) => {
     await mockUserIdentities(app, FEDERATED_USER_ID, {
       resources: [federatedUserIdentity],
     })
@@ -46,17 +46,12 @@ test.describe('Connect Flow (UI-20)', () => {
     const lastAuthCell = linkedRow.locator('td[data-label="Last authenticated"]')
     await expect(lastAuthCell).not.toHaveText('-')
 
-    // Unlinked provider (Provider B) shows "Not connected"
+    // Unlinked providers are not listed.
     const unlinkedRow = app.getByRole('row').filter({ hasText: 'Keycloak' })
-    await expect(unlinkedRow).toBeVisible()
-    await expect(unlinkedRow.getByText('Not connected')).toBeVisible()
+    await expect(unlinkedRow).not.toBeAttached()
 
-    // Connect action is available in the kebab menu for the unlinked provider
-    const kebabButton = unlinkedRow.getByRole('button', { name: 'Identity actions' })
-    await kebabButton.click()
-    const connectItem = app.getByRole('menuitem', { name: 'Connect identity' })
-    await expect(connectItem).toBeVisible()
-    await expect(connectItem).not.toHaveAttribute('aria-disabled', 'true')
+    // Identity transfer is no longer available in the UI.
+    await expect(app.getByRole('button', { name: 'Transfer identity' })).not.toBeAttached()
   })
 })
 
@@ -108,8 +103,8 @@ test.describe('Disconnect Flow (UI-21)', () => {
     await expect(app.getByText('Identity disconnected')).toBeVisible({ timeout: 10_000 })
     await expect(app.getByRole('row').filter({ hasText: 'Corporate SSO' })).toBeVisible()
 
-    // Keycloak reverts to unlinked state
-    await expect(app.getByRole('row').filter({ hasText: 'Keycloak' }).getByText('Not connected')).toBeVisible()
+    // The disconnected Keycloak identity is no longer listed.
+    await expect(app.getByRole('row').filter({ hasText: 'Keycloak' })).not.toBeAttached()
   })
 })
 
@@ -140,8 +135,8 @@ test.describe('Last Identity Block (UI-22)', () => {
   })
 })
 
-test.describe('Duplicate Identity Error (UI-23)', () => {
-  test('displays error when linking an identity already linked to another user', async ({ app }) => {
+test.describe('Deprecated Link Error (UI-23)', () => {
+  test('displays the error from a deprecated identity-linking redirect', async ({ app }) => {
     await mockUserIdentities(app, FEDERATED_USER_ID, {
       resources: [federatedUserIdentity],
     })
@@ -160,8 +155,8 @@ test.describe('Duplicate Identity Error (UI-23)', () => {
     // Identities remain unchanged — only the original identity is linked
     await expect(app.getByRole('row').filter({ hasText: 'Corporate SSO' })).toBeVisible()
 
-    // Unlinked provider still shows "Not connected" (no new link was created)
-    await expect(app.getByRole('row').filter({ hasText: 'Keycloak' }).getByText('Not connected')).toBeVisible()
+    // No unlinked provider row is shown after the legacy link flow reports an error.
+    await expect(app.getByRole('row').filter({ hasText: 'Keycloak' })).not.toBeAttached()
 
     // link_error param is removed from the URL
     await expect(app).not.toHaveURL(/link_error/)

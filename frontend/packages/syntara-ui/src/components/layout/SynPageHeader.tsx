@@ -57,7 +57,7 @@ export type SynPageHeaderProps = Readonly<{
   titleProps?: Readonly<Pick<TitleProps, 'size' | 'className'>>
 }>
 
-export function DocLinkButton({ href }: Readonly<{ href: string }>) {
+function DocLinkButton({ href }: Readonly<{ href: string }>) {
   return (
     <Tooltip content="View documentation">
       <Button

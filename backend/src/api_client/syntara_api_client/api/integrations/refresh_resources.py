@@ -98,9 +98,9 @@ def sync_detailed(
 
      Sync resources (tools) for a saved integration from the external service.
 
-    Connects to the MCP server, fetches the current tool list, and upserts
-    Tool records in the database. Updates refresh_status and last_refreshed_at
-    on the integration. Only supported for mcp_server integration types.
+    Connects to the external service and upserts the discovered resources:
+    tools for mcp_server integrations, models for llm_provider integrations.
+    Updates refresh_status and last_refreshed_at on the integration.
 
     Args:
         integration_id (UUID):
@@ -133,9 +133,9 @@ def sync(
 
      Sync resources (tools) for a saved integration from the external service.
 
-    Connects to the MCP server, fetches the current tool list, and upserts
-    Tool records in the database. Updates refresh_status and last_refreshed_at
-    on the integration. Only supported for mcp_server integration types.
+    Connects to the external service and upserts the discovered resources:
+    tools for mcp_server integrations, models for llm_provider integrations.
+    Updates refresh_status and last_refreshed_at on the integration.
 
     Args:
         integration_id (UUID):
@@ -163,9 +163,9 @@ async def asyncio_detailed(
 
      Sync resources (tools) for a saved integration from the external service.
 
-    Connects to the MCP server, fetches the current tool list, and upserts
-    Tool records in the database. Updates refresh_status and last_refreshed_at
-    on the integration. Only supported for mcp_server integration types.
+    Connects to the external service and upserts the discovered resources:
+    tools for mcp_server integrations, models for llm_provider integrations.
+    Updates refresh_status and last_refreshed_at on the integration.
 
     Args:
         integration_id (UUID):
@@ -196,9 +196,9 @@ async def asyncio(
 
      Sync resources (tools) for a saved integration from the external service.
 
-    Connects to the MCP server, fetches the current tool list, and upserts
-    Tool records in the database. Updates refresh_status and last_refreshed_at
-    on the integration. Only supported for mcp_server integration types.
+    Connects to the external service and upserts the discovered resources:
+    tools for mcp_server integrations, models for llm_provider integrations.
+    Updates refresh_status and last_refreshed_at on the integration.
 
     Args:
         integration_id (UUID):

@@ -499,6 +499,54 @@ describe('workflowFactories', () => {
         expect(activity.parameters.tool_selections).toBeUndefined()
       })
 
+      it('passes a null strategy through unchanged', () => {
+        // Mirrors the backend: a null strategy stays schema-invalid rather than guessed at.
+        const activity = createAgenticActivity({
+          id: 'agent-1',
+          name: 'Task Agent',
+          toolSelectionStrategy: null as unknown as 'ALL' | 'NONE' | 'SELECTED',
+        })
+
+        expect(activity.parameters.tool_selection_strategy).toBeNull()
+        expect(activity.parameters).not.toHaveProperty('tool_selections')
+      })
+
+      it('rewrites SELECTED strategy with empty tool selections to NONE', () => {
+        const activity = createAgenticActivity({
+          id: 'agent-1',
+          name: 'Task Agent',
+          toolSelectionStrategy: 'SELECTED',
+          toolSelections: [],
+        })
+
+        expect(activity.parameters.tool_selection_strategy).toBe('NONE')
+        expect(activity.parameters).not.toHaveProperty('tool_selections')
+      })
+
+      it('rewrites SELECTED strategy with missing tool selections to NONE', () => {
+        const activity = createAgenticActivity({
+          id: 'agent-1',
+          name: 'Task Agent',
+          toolSelectionStrategy: 'SELECTED',
+        })
+
+        expect(activity.parameters.tool_selection_strategy).toBe('NONE')
+        expect(activity.parameters).not.toHaveProperty('tool_selections')
+      })
+
+      it('rewrites SELECTED strategy with null tool selections to NONE', () => {
+        // Raw API payloads can carry null; the runtime mirror must treat it as empty.
+        const activity = createAgenticActivity({
+          id: 'agent-1',
+          name: 'Task Agent',
+          toolSelectionStrategy: 'SELECTED',
+          toolSelections: null as unknown as string[],
+        })
+
+        expect(activity.parameters.tool_selection_strategy).toBe('NONE')
+        expect(activity.parameters).not.toHaveProperty('tool_selections')
+      })
+
       it('creates an agentic activity with prompt', () => {
         const activity = createAgenticActivity({
           id: 'agent-1',

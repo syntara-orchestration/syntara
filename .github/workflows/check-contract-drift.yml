@@ -4,7 +4,7 @@ name: Check Contract Drift
 on:
   pull_request:
   push:
-    branches: [devel, early-access, 'fix/week-of-*', foundations]
+    branches: [devel, early-access, foundations]
   workflow_dispatch:
 
 permissions:

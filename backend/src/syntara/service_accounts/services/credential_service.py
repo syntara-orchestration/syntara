@@ -168,14 +168,24 @@ class ServiceAccountCredentialService(UserReferenceResolverMixin, BaseService):
         *,
         service_account_id: UUID,
         grace_period_seconds: int | None = None,
+        expires_at: datetime | None = None,
     ) -> tuple[ServiceAccountCredential, str]:
         """Rotate a credential's secret.
+
+        Rotation refreshes the secret only: the existing ``expires_at`` is
+        preserved by default, so a short-lived credential does not silently
+        gain maximum lifetime on every rotation. Pass ``expires_at`` to set a
+        new expiry explicitly (validated against the configured maximum).
 
         Returns:
             Tuple of (updated credential, new plaintext secret/key).
 
         """
         credential = await self.get_credential(credential_id, service_account_id=service_account_id)
+
+        if expires_at is None and credential.expires_at is not None and credential.expires_at <= datetime.now(tz=UTC):
+            msg = f"Credential {credential_id} has already expired; pass expires_at to set a new expiry when rotating"
+            raise CredentialExpirationInPastError(msg)
 
         grace = grace_period_seconds if grace_period_seconds is not None else credential.grace_period_seconds
 
@@ -184,7 +194,12 @@ class ServiceAccountCredentialService(UserReferenceResolverMixin, BaseService):
 
         _, plaintext_secret, hashed = self._generate_credential(credential.credential_type)
         credential.hashed_secret = hashed
-        credential.expires_at = await self._resolve_expires_at(None)
+        # Preserve the existing expiry unless the caller explicitly sets a new
+        # one: rotation is a secret-refresh operation, not a validity extension.
+        # An existing expiry beyond the current maximum is still preserved: it
+        # was valid when issued (the maximum may have been reduced since).
+        if expires_at is not None:
+            credential.expires_at = await self._resolve_expires_at(expires_at)
 
         credential.update_by_user(self.user.id)
 

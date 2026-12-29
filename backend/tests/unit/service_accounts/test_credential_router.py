@@ -155,6 +155,7 @@ class TestRotateCredentialEndpoint:
             cred.id,
             service_account_id=sa_id,
             grace_period_seconds=request.grace_period_seconds,
+            expires_at=request.expires_at,
         )
 
 

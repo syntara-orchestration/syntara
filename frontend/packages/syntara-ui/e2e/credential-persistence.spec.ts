@@ -84,7 +84,7 @@ test.describe('Credential Persistence', () => {
       // (credentials are fetched when "Set up connection" is clicked after model selection)
       await selectLlmCredential(app, credName)
 
-      await app.getByRole('button', { name: 'Create' }).click()
+      await app.getByRole('button', { name: 'Create', exact: true }).click()
       await closeStepEditorPanel(app)
       await saveWorkflow(app, workflowName)
 
@@ -126,7 +126,7 @@ test.describe('Credential Persistence', () => {
 
       await selectCredential(app, 'Authentication credential', credName)
 
-      await app.getByRole('button', { name: 'Create' }).click()
+      await app.getByRole('button', { name: 'Create', exact: true }).click()
       await closeStepEditorPanel(app)
       await saveWorkflow(app, workflowName)
 
@@ -179,7 +179,7 @@ test.describe('Credential Persistence', () => {
         await app.getByLabel('Job template', { exact: true }).fill('${trigger.template}')
       }
 
-      await app.getByRole('button', { name: 'Create' }).click()
+      await app.getByRole('button', { name: 'Create', exact: true }).click()
       await closeStepEditorPanel(app)
       await saveWorkflow(app, workflowName)
 

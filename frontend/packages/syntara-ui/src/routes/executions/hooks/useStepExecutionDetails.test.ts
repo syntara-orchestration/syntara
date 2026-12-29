@@ -106,6 +106,31 @@ describe('useStepExecutionDetails', () => {
       expect(result.current.inputData).toEqual({ host: '10.0.0.1', port: 8080 })
       expect(result.current.outputData).toEqual({ status: 'ok', result: 42 })
     })
+
+    it('uses fallbackOutputData when the query returns no activity records', () => {
+      const fallback = { skipped: true, mock: { count: 3 } }
+      mockUseQuery.mockReturnValue({ data: { resources: [] }, isLoading: false, error: null, refetch: mockRefetch })
+
+      const { result } = renderHook(
+        () => useStepExecutionDetails('my_activity', 'exec-1', { fallbackOutputData: fallback }),
+        { wrapper: makeWrapper(queryClient) }
+      )
+
+      expect(result.current.inputData).toBeNull()
+      expect(result.current.outputData).toEqual(fallback)
+    })
+
+    it('prefers activity output_data over fallbackOutputData when a record exists', () => {
+      const fallback = { skipped: true, mock: { count: 3 } }
+      mockUseQuery.mockReturnValue({ data: mockActivityResponse, isLoading: false, error: null, refetch: mockRefetch })
+
+      const { result } = renderHook(
+        () => useStepExecutionDetails('my_activity', 'exec-1', { fallbackOutputData: fallback }),
+        { wrapper: makeWrapper(queryClient) }
+      )
+
+      expect(result.current.outputData).toEqual({ status: 'ok', result: 42 })
+    })
   })
 
   describe('enabled flag', () => {

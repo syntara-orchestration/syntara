@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import datetime
 from collections.abc import Mapping
 from typing import Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
+from dateutil.parser import isoparse
 
 from ..types import UNSET, Unset
 
@@ -16,14 +18,22 @@ class ServiceAccountCredentialRotateRequest:
     """Schema for rotating a credential's secret.
 
     Attributes:
+        expires_at (datetime.datetime | Unset): Optional new expiry timestamp (must include timezone). If omitted, the
+            existing expiry is preserved; rotation never extends credential lifetime on its own. Rejected if it exceeds the
+            configured limit. Explicitly passing null is rejected: rotation cannot clear an expiry.
         grace_period_seconds (int | None | Unset): Override grace period for this rotation (uses credential default if
             omitted)
     """
 
+    expires_at: datetime.datetime | Unset = UNSET
     grace_period_seconds: int | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        expires_at: str | Unset = UNSET
+        if not isinstance(self.expires_at, Unset):
+            expires_at = self.expires_at.isoformat()
+
         grace_period_seconds: int | None | Unset
         if isinstance(self.grace_period_seconds, Unset):
             grace_period_seconds = UNSET
@@ -33,6 +43,8 @@ class ServiceAccountCredentialRotateRequest:
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
+        if expires_at is not UNSET:
+            field_dict["expires_at"] = expires_at
         if grace_period_seconds is not UNSET:
             field_dict["grace_period_seconds"] = grace_period_seconds
 
@@ -41,6 +53,12 @@ class ServiceAccountCredentialRotateRequest:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         d = dict(src_dict)
+        _expires_at = d.pop("expires_at", UNSET)
+        expires_at: datetime.datetime | Unset
+        if isinstance(_expires_at, Unset):
+            expires_at = UNSET
+        else:
+            expires_at = isoparse(_expires_at)
 
         def _parse_grace_period_seconds(data: object) -> int | None | Unset:
             if data is None:
@@ -52,6 +70,7 @@ class ServiceAccountCredentialRotateRequest:
         grace_period_seconds = _parse_grace_period_seconds(d.pop("grace_period_seconds", UNSET))
 
         service_account_credential_rotate_request = cls(
+            expires_at=expires_at,
             grace_period_seconds=grace_period_seconds,
         )
 

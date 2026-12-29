@@ -372,4 +372,45 @@ describe('useWorkflowInitialization', () => {
     expect(mockOnLayout).not.toHaveBeenCalled()
     expect(mockOnAfterInitialLayout).toHaveBeenCalledTimes(1)
   })
+
+  // Trigger positions are stored under definition IDs while the canvas uses
+  // display IDs (trigger-0); with triggers present but the trigger position
+  // missing, coverage is incomplete and auto-layout must still run.
+  it('runs layout when the trigger position is missing even if other nodes are positioned', async () => {
+    workflowStoreState = {
+      nodePositions: { 'task-1': { x: 100, y: 200 } },
+      currentWorkflow: {
+        triggers: [{ id: 'manual_trigger_0', type: 'manual_trigger' }],
+        workflow: { activities: [] },
+      },
+    }
+    const measuredNodes = [
+      {
+        id: 'trigger-0',
+        type: FlowNodeType.TRIGGER,
+        position: { x: 0, y: 0 },
+        measured: { width: 120, height: 40 },
+        data: { name: 'Manual' },
+      },
+      measuredTaskNode('task-1', { width: 100, height: 50 }),
+    ] as NodeType[]
+
+    renderHook(() =>
+      useWorkflowInitialization({
+        nodes: measuredNodes,
+        workflowVersion: 1,
+        onLayout: mockOnLayout,
+      })
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).toHaveBeenCalled()
+  })
 })

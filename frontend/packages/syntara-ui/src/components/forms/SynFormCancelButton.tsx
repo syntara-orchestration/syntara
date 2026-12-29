@@ -23,7 +23,11 @@ export function SynFormCancelButton({ to, onClick, isDisabled }: Readonly<SynFor
         </Button>
       )
     }
-    return <SynLink to={to}>Cancel</SynLink>
+    return (
+      <SynLink to={to} isInline={false}>
+        Cancel
+      </SynLink>
+    )
   }
 
   return (
