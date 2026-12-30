@@ -14,6 +14,7 @@ from syntara.telemetry.events.workflow_emitters import emit_activities
 from syntara.telemetry.events.workflow_error import TimedOutComponent
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_core.utils.credential_scrubber import scrub_credentials
+from syntara.workflow_core.utils.http_activity_ids import parse_http_occurrence_id
 from syntara.workflow_runtime.engines.temporal.constants import RESTORABLE_SOURCE_STATUSES
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
@@ -626,7 +627,9 @@ class ActivityExecutionSyncMixin:
         activity_id = activity_data["activity_id"]
 
         # Skip internal activities (defense in depth)
-        if activity_id.startswith("__internal__"):
+        if activity_id.startswith("__internal__") and not parse_http_occurrence_id(
+            activity_data["temporal_activity_id"]
+        ):
             return None
 
         # Classify loop flags once — used by multiple guards below

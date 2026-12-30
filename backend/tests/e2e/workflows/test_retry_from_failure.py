@@ -6,6 +6,7 @@ They assert observable execution state and outputs rather than workflow-engine i
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
@@ -82,6 +83,8 @@ def _skip_if_http_unreachable(execution: ExecutionRead, activity_id: str) -> Non
         msg = f"HTTP request SSRF-blocked; allowlist missing httpbin: {error}"
         raise AssertionError(msg)
     if execution.status == ExecutionStatus.FAILED and not output.get("status_code"):
+        if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+            pytest.fail(f"Required HTTP execution {execution.id}, node {activity_id}, did not return a status code")
         pytest.skip("Backend could not reach httpbin — network connectivity issue in this environment")
 
 

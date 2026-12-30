@@ -241,7 +241,7 @@ def test_http_ep_loop_correlates_each_occurrence(ao_client, ep_client, http_fixt
     assert execution["status"] == "completed", execution.get("error_details")
     work_ids = set()
     for index in range(2):
-        activity_id = f"{_NODE_ID}_iter_{index}"
+        activity_id = f"http:{_NODE_ID}:{index}"
         item = _work(ep_client, execution_id, activity_id)
         assert item is not None, f"Missing loop occurrence {index}"
         assert item["status"] == "completed"
@@ -267,7 +267,7 @@ def test_http_ep_bearer_callback_reaches_authorized_fixture(
     execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/bearer-check", loop=loop, binding=binding)
     execution = _wait_terminal(ao_client, execution_id)
     assert execution["status"] == "completed", "Credentialed HTTP execution did not complete"
-    activity_ids = [f"{_NODE_ID}_iter_{i}" for i in range(2)] if loop else [_NODE_ID]
+    activity_ids = [f"http:{_NODE_ID}:{i}" for i in range(2)] if loop else [_NODE_ID]
     for activity_id in activity_ids:
         item = _work(ep_client, execution_id, activity_id)
         assert item is not None

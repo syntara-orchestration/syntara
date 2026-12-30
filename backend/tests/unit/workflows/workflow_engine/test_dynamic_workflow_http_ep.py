@@ -188,3 +188,97 @@ async def test_http_retries_stop_at_limit_and_cap_backoff() -> None:
             "__internal__http_retry_4::http",
         ]
         assert all(call.kwargs["retry_policy"].maximum_attempts == 1 for call in execute.await_args_list)
+
+
+@pytest.mark.asyncio
+async def test_detached_http_occurrence_does_not_dispatch_after_backoff() -> None:
+    from temporalio.common import RetryPolicy
+    from temporalio.exceptions import ActivityError, ApplicationError
+
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+    wf.loop_body_map = {}
+    wf.node_control_data = {}
+    wf._active_ep_nodes = set()
+    wf._detached_nodes = set()
+    wf.skipped_nodes = set()
+    transient = ActivityError(
+        "upstream failed",
+        scheduled_event_id=1,
+        started_event_id=2,
+        identity="worker",
+        activity_type="http",
+        activity_id="request",
+        retry_state=None,
+    )
+    transient.__cause__ = ApplicationError("HTTP 503", type="HttpRequestTransientError")
+
+    async def detach(_delay: float) -> None:
+        assert not wf._active_ep_nodes
+        assert not wf._active_ep_activity_ids
+        wf._detached_nodes.add("request")
+
+    with (
+        patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=transient),
+        ) as execute,
+        patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.sleep", detach),
+        pytest.raises(ActivityError),
+    ):
+        await wf._execute_http_ep_attempts(
+            cast("Any", SimpleNamespace(id="request")),
+            "execute_http_request_activity",
+            [{}],
+            30,
+            RetryPolicy(maximum_attempts=2),
+            callback_only=True,
+        )
+    execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_http_timeout_cancels_only_the_unresolved_occurrence() -> None:
+    from temporalio.common import RetryPolicy
+    from temporalio.exceptions import ActivityError
+    from temporalio.exceptions import TimeoutError as TemporalTimeoutError
+
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+    wf.execution_id = str(uuid4())
+    wf.loop_body_map = {"request": "loop"}
+    wf.node_control_data = {"loop": {"current_index": 2}}
+    wf.skipped_nodes = set()
+    wf._active_ep_nodes = {"request"}
+    wf._active_ep_activity_ids = {"request": {"http:request:1"}}
+    wf._detached_nodes = set()
+    timed_out = ActivityError(
+        "activity timed out",
+        scheduled_event_id=1,
+        started_event_id=2,
+        identity="worker",
+        activity_type="http",
+        activity_id="http:request:2",
+        retry_state=None,
+    )
+    timed_out.__cause__ = TemporalTimeoutError("work still starting", type=None, last_heartbeat_details=())
+    with (
+        patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=[timed_out, {}]),
+        ) as execute,
+        pytest.raises(ActivityError),
+    ):
+        await wf._execute_http_ep_attempts(
+            cast("Any", SimpleNamespace(id="request")),
+            "execute_http_request_activity",
+            [{}],
+            30,
+            RetryPolicy(maximum_attempts=2),
+            callback_only=True,
+        )
+    assert execute.await_count == 2
+    assert execute.await_args_list[1].kwargs["args"] == [
+        wf.execution_id,
+        ["http:request:2"],
+        "HTTP work outcome unknown",
+    ]
+    assert wf._active_ep_activity_ids == {"request": {"http:request:1"}}

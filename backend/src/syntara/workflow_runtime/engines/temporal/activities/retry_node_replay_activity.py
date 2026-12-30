@@ -32,6 +32,7 @@ with workflow.unsafe.imports_passed_through():
     from syntara.core.database.session import get_db
     from syntara.core.exceptions import SafeValueError
     from syntara.workflow_core.models import NodeType
+    from syntara.workflow_core.utils.http_activity_ids import http_occurrence_id
     from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
         canonical_loop_iteration_id,
         join_loop_iteration_id,
@@ -111,6 +112,12 @@ async def fetch_retry_converge_metadata_activity(
             for temporal_id, status, input_data, output_data, control_data in rows
             if temporal_id
         }
+        for temporal_id in requested_temporal_ids:
+            if temporal_id not in rows_by_temporal_id:
+                for alias in loop_iteration_id_aliases(temporal_id):
+                    if (record := rows_by_temporal_id.get(canonical_loop_iteration_id(alias))) is not None:
+                        rows_by_temporal_id[temporal_id] = record
+                        break
 
     source_converge = rows_by_temporal_id.get(converge_temporal_activity_id)
     if source_converge is None:
@@ -229,6 +236,7 @@ async def replay_retry_node_activity(
         if wanted_activity_id is not None:
             query = query.where(
                 _occurrence_matches(list(loop_iteration_id_aliases(wanted_activity_id))),
+                col(ActivityExecution.activity_name) == node_id,
                 col(ActivityExecution.status).in_(RESTORABLE_SOURCE_STATUSES),
             ).order_by(col(ActivityExecution.retry_count).desc(), col(ActivityExecution.created_at).desc())
         else:
@@ -419,7 +427,10 @@ async def probe_retry_loop_iteration(
         dict.fromkeys(
             alias
             for node_id in iterate_entry_node_ids
-            for alias in loop_iteration_id_aliases(join_loop_iteration_id(node_id, iteration_path))
+            for alias in (
+                *loop_iteration_id_aliases(join_loop_iteration_id(node_id, iteration_path)),
+                http_occurrence_id(node_id, iteration_path),
+            )
         )
     )
     child_loop_prefixes = list(

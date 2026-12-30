@@ -30,11 +30,16 @@ from typing import TYPE_CHECKING, Any
 
 from temporalio import workflow
 
-from syntara.workflow_core.utils.http_activity_ids import split_http_retry_id
+from syntara.workflow_core.utils.http_activity_ids import (
+    http_occurrence_id,
+    parse_http_occurrence_id,
+    split_http_retry_id,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+HTTP_EP_CALLBACK_PATCH = "http-ep-callback-v1"
 LOOP_ITERATION_UNIQUE_IDS_PATCH = "loop-iteration-unique-ids"
 RETRY_LOOP_RECORD_ACTIVITY_PREFIX = "__retry_loop_record__:"
 
@@ -70,22 +75,31 @@ _LOOP_ITER_CAPTURE_RE = re.compile(r"(?:_iter_|#iter-)(\d+)$")
 
 def strip_loop_iteration_suffixes(activity_id: str) -> str:
     """Return the canvas node ID, removing trailing canonical or legacy suffixes."""
+    if occurrence := parse_http_occurrence_id(activity_id):
+        return occurrence[0]
     return _LOOP_ITER_CHAIN_RE.sub("", split_http_retry_id(activity_id)[0])
 
 
 def innermost_iteration_index(activity_id: str) -> int | None:
     """Return the last iteration index, or None if the ID has no iteration suffix."""
+    if occurrence := parse_http_occurrence_id(activity_id):
+        return occurrence[1][-1] if occurrence[1] else None
     match = _LOOP_ITER_CAPTURE_RE.search(split_http_retry_id(activity_id)[0])
     return int(match.group(1)) if match else None
 
 
 def iteration_indices(activity_id: str) -> list[int]:
     """Return every loop index in a canonical or legacy activity ID, outermost first."""
+    if occurrence := parse_http_occurrence_id(activity_id):
+        return occurrence[1]
     return [int(value) for value in re.findall(r"(?:_iter_|#iter-)(\d+)", split_http_retry_id(activity_id)[0])]
 
 
 def loop_iteration_path(activity_id: str) -> list[int]:
     """Return trailing loop indices from a canonical or legacy activity ID."""
+    if occurrence := parse_http_occurrence_id(activity_id):
+        return occurrence[1]
+    activity_id = split_http_retry_id(activity_id)[0]
     base = strip_loop_iteration_suffixes(activity_id)
     suffix = activity_id[len(base) :]
     return [int(index) for index in re.findall(r"(?:_iter_|#iter-)(\d+)", suffix)]
@@ -100,6 +114,8 @@ def join_loop_iteration_id(node_id: str, indices: Sequence[int]) -> str:
 
 def canonical_loop_iteration_id(activity_id: str) -> str:
     """Normalize a legacy ``#iter-N`` ID to the canonical ``_iter_N`` form."""
+    if parse_http_occurrence_id(activity_id):
+        return split_http_retry_id(activity_id)[0]
     return join_loop_iteration_id(strip_loop_iteration_suffixes(activity_id), loop_iteration_path(activity_id))
 
 
@@ -113,7 +129,13 @@ def loop_iteration_id_aliases(activity_id: str) -> tuple[str, ...]:
     """Return exact canonical and legacy IDs for the same loop occurrence."""
     canonical_id = canonical_loop_iteration_id(activity_id)
     legacy_id = legacy_loop_iteration_id(canonical_id)
-    return (canonical_id,) if canonical_id == legacy_id else (canonical_id, legacy_id)
+    if occurrence := parse_http_occurrence_id(canonical_id):
+        node_id, path = occurrence
+        # Legacy IDs cannot identify occurrences of an authored suffix reliably.
+        if strip_loop_iteration_suffixes(node_id) == node_id and not node_id.startswith("__internal__"):
+            return tuple(dict.fromkeys((canonical_id, join_loop_iteration_id(node_id, path), legacy_id)))
+        return (canonical_id,)
+    return (canonical_id, legacy_id) if canonical_id != legacy_id else (canonical_id,)
 
 
 def loop_index_chain(
@@ -192,6 +214,15 @@ def _is_iteration_suffix(remainder: str) -> bool:
     return _LOOP_ITER_CHAIN_RE.fullmatch(remainder) is not None
 
 
+def http_temporal_activity_id(
+    node_id: str,
+    loop_body_map: Mapping[str, str],
+    node_control_data: Mapping[str, Mapping[str, Any]],
+) -> str:
+    """Build the HTTP ID used for dispatch and restoration of its occurrence."""
+    return http_occurrence_id(node_id, loop_index_chain(node_id, loop_body_map, node_control_data))
+
+
 def matches_loop_iteration_id(stored_id: str, canvas_or_activity_id: str) -> bool:
     """Return True if ``stored_id`` is this canvas node or a loop-iteration ID for it.
 
@@ -202,6 +233,10 @@ def matches_loop_iteration_id(stored_id: str, canvas_or_activity_id: str) -> boo
     canvas_or_activity_id = split_http_retry_id(canvas_or_activity_id)[0]
     if stored_id == canvas_or_activity_id:
         return True
+    if occurrence := parse_http_occurrence_id(stored_id):
+        return canvas_or_activity_id == occurrence[0]
+    if occurrence := parse_http_occurrence_id(canvas_or_activity_id):
+        return stored_id == occurrence[0]
     if stored_id.startswith(canvas_or_activity_id) and _is_iteration_suffix(stored_id[len(canvas_or_activity_id) :]):
         return True
     return canvas_or_activity_id.startswith(stored_id) and _is_iteration_suffix(canvas_or_activity_id[len(stored_id) :])

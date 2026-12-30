@@ -7,7 +7,7 @@ from temporalio.api.history.v1 import HistoryEvent
 
 from syntara.telemetry.events.workflow_error import RETRY_REASON_MAX_LENGTH
 from syntara.workflow_core.models import ActivityName, NodeType
-from syntara.workflow_core.utils.http_activity_ids import split_http_retry_id
+from syntara.workflow_core.utils.http_activity_ids import parse_http_occurrence_id, split_http_retry_id
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
@@ -34,6 +34,7 @@ class ActivitySyncEventProcessorMixin:
             logical_id, http_attempt = attrs.activity_id, 1
         if attrs.activity_id.startswith("__internal__") and http_attempt == 1:
             return
+        http_occurrence = parse_http_occurrence_id(logical_id)
         is_retry_node_replay = attrs.activity_type.name == ActivityName.RETRY_NODE_REPLAY.value
         retry_loop_record_node_id_value = retry_loop_record_node_id(attrs.activity_id)
         if retry_loop_record_node_id_value is not None:
@@ -51,7 +52,7 @@ class ActivitySyncEventProcessorMixin:
                 base_activity_id = strip_loop_iteration_suffixes(attrs.activity_id)
                 has_iter_suffix = True
             else:
-                base_activity_id = logical_id
+                base_activity_id = http_occurrence[0] if http_occurrence else logical_id
                 has_iter_suffix = False
             is_loop_iteration = (
                 has_iter_suffix
@@ -106,7 +107,7 @@ class ActivitySyncEventProcessorMixin:
             "retry_count": http_attempt - 1,
             "_http_request_attempt": http_attempt,
             "iteration": iteration_number,
-            "_history_activity_id": logical_id if iteration_indices(logical_id) else None,
+            "_history_activity_id": logical_id if http_occurrence or iteration_indices(logical_id) else None,
             "scheduled_at": ensure_timezone_aware(event.event_time),
             "configured_timeout_seconds": configured_timeout_seconds,
         }

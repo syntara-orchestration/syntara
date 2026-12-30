@@ -217,3 +217,50 @@ async def test_failed_http_output_is_suppressed_before_temporal_failure() -> Non
                 inputs, {}, str(uuid4()), APIExecutorParameters.model_validate(inputs)
             )
     assert raised.value.details == ({"output": {}},)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matching_work", [True, False])
+async def test_callback_only_submission_verifies_conflict_before_accepting(*, matching_work: bool) -> None:
+    execution_id = uuid4()
+    work_item_id = uuid5(execution_id, "http-node")
+    inputs = _inputs() | {"method": "POST", "_http_ep_callback_v1": True}
+    plugin = ExecutionPlanePlugin(
+        name="http-request",
+        node_type=NodeType.HTTP_REQUEST,
+        image_reference="registry.example/http:fixture",
+        step_identity="syntara.http-request.http-request",
+        manifest=_load_manifest("http-request.yaml", "http-request"),
+    )
+    client = AsyncMock()
+    client.submit_command.side_effect = [
+        ExecutionPlaneUnavailableError("submission response lost"),
+        ExecutionPlaneRejectedError("conflicting submission", status_code=HTTPStatus.CONFLICT),
+    ]
+    client.get_work_item.return_value = {
+        "id": str(work_item_id),
+        "runtime_context": {"httpCallbackCompletion": matching_work},
+        "status": "completed",
+    }
+    with (
+        patch("temporalio.activity.heartbeat"),
+        patch("temporalio.activity.raise_complete_async", side_effect=RuntimeError("handed off")) as complete,
+        patch.object(ep_dispatch_activity, "get_execution_plane_plugin", AsyncMock(return_value=plugin)),
+        patch.object(ep_dispatch_activity, "execution_plane_plugin_credential_recipe_ids", AsyncMock(return_value=())),
+        patch.object(ep_dispatch_activity, "_work_runtime_context", AsyncMock(return_value={})),
+        patch.object(ep_dispatch_activity, "ExecutionPlaneHttpClient") as transport,
+        patch.object(asyncio, "sleep", AsyncMock()),
+    ):
+        transport.return_value.__aenter__.return_value = client
+        if matching_work:
+            with pytest.raises(RuntimeError, match="handed off"):
+                await execute_http_request_activity(inputs, None, str(execution_id), "http-node")
+            complete.assert_called_once()
+        else:
+            with pytest.raises(ApplicationError, match="conflicting submission"):
+                await execute_http_request_activity(inputs, None, str(execution_id), "http-node")
+            complete.assert_not_called()
+
+    first, retry = client.submit_command.await_args_list
+    assert first == retry
+    client.get_work_item.assert_awaited_once_with(work_item_id=work_item_id)

@@ -169,6 +169,28 @@ describe('taskStepSubmitHelpers', () => {
   })
 
   describe('buildRegistryActivityUpdate', () => {
+    it.each([undefined, null, '', 'null', '{"x":1}', '[1,2]', { x: 1 }])(
+      'preserves an untouched HTTP body when renaming the step (%j)',
+      (body) => {
+        const task: TaskActivity = {
+          ...baseTask,
+          type: ExecutorTypeEnum.HTTP_REQUEST,
+          parameters: {
+            method: 'POST',
+            url: 'https://example.com',
+            ...(body !== undefined && { body }),
+          },
+        }
+        const initial = buildRegistryActionInitialData(task.type, task.parameters, task)
+        const updated = buildRegistryActivityUpdate(task, {
+          ...initial,
+          name: 'Renamed request',
+          executor: ExecutorTypeEnum.HTTP_REQUEST,
+        })
+        expect(updated.parameters).toStrictEqual(task.parameters)
+      }
+    )
+
     it('builds script activity config', () => {
       const data: ActionFormData = {
         name: 'S',

@@ -70,6 +70,8 @@ from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApp
 from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
 from syntara.workflow_runtime.engines.temporal.retry_mixin import WorkflowRetryMixin
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+    HTTP_EP_CALLBACK_PATCH,
+    http_temporal_activity_id,
     join_loop_iteration_id,
     loop_body_temporal_activity_id,
     loop_control_activity_id,
@@ -464,7 +466,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             history_activity_id = self._approval_activity_id(completed_node_id)
             if history_activity_id != completed_node_id:
                 self.activity_output_history.setdefault(history_activity_id, []).append(copy.deepcopy(completed_output))
-        self._record_occurrence_aliases(completed_node_id, output=completed_output)
+        self._record_occurrence_aliases(
+            completed_node_id,
+            self._source_temporal_activity_id(completed_node) if completed_node.type == NodeType.HTTP_REQUEST else None,
+            output=completed_output,
+        )
         workflow.logger.info(f"Node {completed_node_id} completed, pending: {list(pending_tasks.keys())}")
         await self._schedule_successors(completed_node_id=completed_node_id, graph=graph, pending_tasks=pending_tasks)
         await self._cancel_skipped_pending_tasks(pending_tasks)
@@ -629,7 +635,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         self.resolver.set_namespace(node_id, namespace_entry)
         self._record_failure_history(node_id, namespace_entry, graph)
-        self._record_occurrence_aliases(node_id, output=namespace_entry)
+        self._record_occurrence_aliases(
+            node_id,
+            self._source_temporal_activity_id(failed_node) if failed_node.type == NodeType.HTTP_REQUEST else None,
+            output=namespace_entry,
+        )
         self._route_failure_after_recording(
             node_id, graph, is_cancellation=is_cancellation, continue_on_failure=continue_on_failure
         )
@@ -692,7 +702,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 self.activity_input_history.setdefault(history_activity_id, []).append(
                     copy.deepcopy(resolved_parameters)
                 )
-        self._record_occurrence_aliases(node.id, inputs=self.node_inputs[node.id])
+        self._record_occurrence_aliases(
+            node.id,
+            self._source_temporal_activity_id(node) if node.type == NodeType.HTTP_REQUEST else None,
+            inputs=self.node_inputs[node.id],
+        )
 
     def _inputs_recorded_for_current_occurrence(self, node: ActivityNode) -> bool:
         """Return True if this loop occurrence already published inputs.
@@ -940,7 +954,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             del pending_tasks[nid]
             workflow.logger.info(f"Detached in-flight node {nid} from main loop (converge fired)")
 
-    async def _cancel_execution_plane_work_nodes(self, node_ids: list[str], *, reason: str) -> None:
+    async def _cancel_execution_plane_work_nodes(
+        self, node_ids: list[str], *, reason: str, attempt_id: str | None = None
+    ) -> None:
         """Best-effort cancel Execution Plane work for active EP-capable nodes."""
         active_node_ids = [node_id for node_id in node_ids if node_id in self._active_ep_nodes]
         if not active_node_ids:
@@ -951,8 +967,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 activity_id
                 for node_id in active_node_ids
                 for activity_id in getattr(self, "_active_ep_activity_ids", {}).get(node_id, {node_id})
+                if attempt_id is None or activity_id == attempt_id
             }
         )
+        if not activity_ids:
+            return
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
@@ -974,7 +993,13 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             )
         finally:
             for node_id in active_node_ids:
-                self._active_ep_nodes.discard(node_id)
+                if attempt_id is not None:
+                    self._retire_http_attempt(node_id, attempt_id)
+                else:
+                    self._active_ep_nodes.discard(node_id)
+                    tracked = getattr(self, "_active_ep_activity_ids", {})
+                    if node_id in tracked and workflow.in_workflow() and workflow.patched(HTTP_EP_CALLBACK_PATCH):
+                        tracked.pop(node_id, None)
 
     def _cleanup_timeout_tasks(self) -> None:
         """Cancel any remaining converge timeout background tasks."""
@@ -1609,7 +1634,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 and workflow.patched("http-ep-request-retries-v1")
             )
         ):
+            callback_only = workflow.patched("http-ep-dispatch-v2") and workflow.patched(HTTP_EP_CALLBACK_PATCH)
             args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
+            if callback_only:
+                args[0]["_http_ep_callback_v1"] = True
             return await self._execute_http_ep_attempts(
                 node,
                 resolved_activity_name,
@@ -1617,6 +1645,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 timeout_seconds,
                 retry_policy,
                 total_deadline=workflow.patched("http-ep-total-deadline-v1"),
+                callback_only=callback_only,
             )
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the
@@ -1650,10 +1679,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         policy: RetryPolicy | None,
         *,
         total_deadline: bool = False,
+        callback_only: bool = False,
     ) -> dict[str, Any]:
         """Schedule classified HTTP retries with distinct callback and work-item identities."""
+        if callback_only and (node.id in self._detached_nodes or node.id in self.skipped_nodes):
+            message = "HTTP request abandoned before dispatch"
+            raise ApplicationError(message, type="HttpRequestAbandoned", non_retryable=True)
         policy = policy or RetryPolicy(maximum_attempts=1)
-        base_id = loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data)
+        occurrence_id = http_temporal_activity_id if callback_only else loop_body_temporal_activity_id
+        base_id = occurrence_id(node.id, self.loop_body_map, self.node_control_data)
         delay = policy.initial_interval.total_seconds()
         maximum_delay = (policy.maximum_interval or policy.initial_interval * 100).total_seconds()
         remaining = timeout_seconds
@@ -1661,21 +1695,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         attempt = 1
         while True:
             activity_id = base_id if attempt == 1 else f"__internal__http_retry_{attempt}::{base_id}"
-            activity_ids = getattr(self, "_active_ep_activity_ids", {})
-            self._active_ep_activity_ids = activity_ids
-            activity_ids.setdefault(node.id, set()).add(activity_id)
             try:
-                return cast(
-                    "dict[str, Any]",
-                    await workflow.execute_activity(
-                        activity_name,
-                        args=args,
-                        activity_id=activity_id,
-                        start_to_close_timeout=timedelta(seconds=remaining),
-                        schedule_to_close_timeout=timedelta(seconds=remaining) if total_deadline else None,
-                        heartbeat_timeout=None,
-                        retry_policy=RetryPolicy(maximum_attempts=1),
-                    ),
+                return await self._execute_http_ep_attempt(
+                    node.id,
+                    activity_name,
+                    activity_id,
+                    args,
+                    remaining,
+                    total_deadline=total_deadline,
+                    callback_only=callback_only,
                 )
             except ActivityError as error:
                 if self._http_retry_exhausted(error.cause, attempt, policy):
@@ -1683,6 +1711,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 if deadline is not None and deadline - workflow.time() < delay + self._TEMPORAL_MARGIN + 1:
                     raise
                 await workflow.sleep(delay)
+                if callback_only and (node.id in self._detached_nodes or node.id in self.skipped_nodes):
+                    raise
                 if deadline is not None:
                     remaining = int(deadline - workflow.time())
                     if remaining <= self._TEMPORAL_MARGIN:
@@ -1690,6 +1720,59 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     args = [{**args[0], ENGINE_TIMEOUT_SECONDS_KEY: remaining - self._TEMPORAL_MARGIN}, *args[1:]]
             delay = min(delay * policy.backoff_coefficient, maximum_delay)
             attempt += 1
+
+    async def _execute_http_ep_attempt(
+        self,
+        node_id: str,
+        activity_name: str,
+        activity_id: str,
+        args: list[Any],
+        remaining: int,
+        *,
+        total_deadline: bool,
+        callback_only: bool,
+    ) -> dict[str, Any]:
+        """Track one dispatch until a terminal outcome or targeted cancellation."""
+        activity_ids = getattr(self, "_active_ep_activity_ids", {})
+        self._active_ep_activity_ids = activity_ids
+        activity_ids.setdefault(node_id, set()).add(activity_id)
+        if callback_only:
+            self._active_ep_nodes.add(node_id)
+        try:
+            result = await workflow.execute_activity(
+                activity_name,
+                args=args,
+                activity_id=activity_id,
+                start_to_close_timeout=timedelta(seconds=remaining),
+                schedule_to_close_timeout=timedelta(seconds=remaining) if total_deadline else None,
+                heartbeat_timeout=None,
+                retry_policy=RetryPolicy(maximum_attempts=1),
+            )
+        except ActivityError as error:
+            if callback_only:
+                cause = error.cause
+                if isinstance(cause, TemporalTimeoutError) or (
+                    isinstance(cause, ApplicationError)
+                    and cause.type in {"ExecutionPlaneUnavailable", "ExecutionPlaneInvalidResponse"}
+                ):
+                    await self._cancel_execution_plane_work_nodes(
+                        [node_id], reason="HTTP work outcome unknown", attempt_id=activity_id
+                    )
+                else:
+                    self._retire_http_attempt(node_id, activity_id)
+            raise
+        if callback_only:
+            self._retire_http_attempt(node_id, activity_id)
+        return cast("dict[str, Any]", result)
+
+    def _retire_http_attempt(self, node_id: str, activity_id: str) -> None:
+        """Release a terminal attempt without losing another active occurrence."""
+        ids = getattr(self, "_active_ep_activity_ids", {}).get(node_id)
+        if ids is not None:
+            ids.discard(activity_id)
+            if not ids:
+                del self._active_ep_activity_ids[node_id]
+                self._active_ep_nodes.discard(node_id)
 
     @staticmethod
     def _http_retry_exhausted(cause: BaseException | None, attempt: int, policy: RetryPolicy) -> bool:
@@ -2548,15 +2631,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             extra_args = [self.execution_id]
             if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-runtime-context-v1"):
                 extra_args.append(node_id)
-            self._active_ep_nodes.add(node_id)
-            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-cancellation-identity-v1"):
-                activity_ids = getattr(self, "_active_ep_activity_ids", {})
-                self._active_ep_activity_ids = activity_ids
-                activity_ids.setdefault(node_id, set()).add(
-                    loop_body_temporal_activity_id(
-                        node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
+            if not (workflow.patched("http-ep-dispatch-v2") and workflow.patched(HTTP_EP_CALLBACK_PATCH)):
+                self._active_ep_nodes.add(node_id)
+                if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-cancellation-identity-v1"):
+                    activity_ids = getattr(self, "_active_ep_activity_ids", {})
+                    self._active_ep_activity_ids = activity_ids
+                    activity_ids.setdefault(node_id, set()).add(
+                        loop_body_temporal_activity_id(
+                            node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
+                        )
                     )
-                )
             return extra_args
         if node_type in self._AAP_NODE_TYPES:
             return [self.execution_id, self._created_by_user_id]

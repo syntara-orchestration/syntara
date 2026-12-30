@@ -228,6 +228,7 @@ async def _submit_work(
     work_item_id: uuid.UUID,
     *,
     read_work_state: bool,
+    verify_duplicate: bool = False,
 ) -> dict[str, Any] | None:
     """Submit work and optionally read its state for AAP terminal auditing."""
     try:
@@ -237,6 +238,14 @@ async def _submit_work(
             raise
         # A prior POST may have committed before its response was lost.
         # The ActivityExecution UUID identifies the same work on every retry.
+        if verify_duplicate:
+            existing = await client.get_work_item(work_item_id=work_item_id)
+            if (
+                existing.get("id") != str(work_item_id)
+                or existing.get("runtime_context") != message.command.payload["runtime_context"]
+            ):
+                raise
+            return None
         if not read_work_state:
             return None
     else:
@@ -327,6 +336,7 @@ async def _submit_until_accepted(
     timeout_seconds: float,
     *,
     read_work_state: bool,
+    verify_duplicate: bool = False,
 ) -> dict[str, Any] | None:
     """Retry one identical submission until EP accepts it or reports a terminal state.
 
@@ -351,6 +361,7 @@ async def _submit_until_accepted(
                     message,
                     work_item_id,
                     read_work_state=read_work_state,
+                    verify_duplicate=verify_duplicate,
                 )
         except ExecutionPlaneInvalidResponseError as exc:
             raise ApplicationError(str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True) from exc
@@ -380,6 +391,7 @@ async def _dispatch_to_ep(
     runtime_context_additions: dict[str, object] | None = None,
     *,
     read_work_state: bool = True,
+    verify_duplicate: bool = False,
 ) -> dict[str, Any] | None:
     """Submit a stable work command and recover existing work after an ambiguous retry.
 
@@ -448,6 +460,7 @@ async def _dispatch_to_ep(
         work_item_id,
         timeout_seconds,
         read_work_state=read_work_state,
+        verify_duplicate=verify_duplicate,
     )
     if result is not None and plugin_name == "http-request":
         validation_error = output_validation_error(plugin, result)

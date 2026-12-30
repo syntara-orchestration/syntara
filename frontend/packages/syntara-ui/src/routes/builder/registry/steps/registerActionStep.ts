@@ -80,7 +80,6 @@ export default function registerActionStep() {
                 url: data.url,
                 headers: data.headers,
                 body: data.body,
-                inputs: data.parameters,
                 credentialId: data.credential_id,
                 affinity: data.affinity,
                 executionTargetId: data.execution_target_id,

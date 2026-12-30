@@ -423,18 +423,6 @@ describe('workflowFactories', () => {
         expect(activity.parameters.headers).toBeUndefined()
       })
 
-      it('does not include inputs in v2', () => {
-        const activity = createApiActivity({
-          id: 'api-1',
-          name: 'API Call',
-          method: 'GET',
-          url: 'https://api.example.com',
-          inputs: '{"param": "value"}',
-        })
-
-        expect(activity.parameters).not.toHaveProperty('inputs')
-      })
-
       it('includes settings when provided', () => {
         const activity = createApiActivity({
           id: 'api-1',

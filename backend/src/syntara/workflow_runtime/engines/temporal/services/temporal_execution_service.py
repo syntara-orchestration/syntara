@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import structlog
 from temporalio.client import Client
-from temporalio.service import RPCError
+from temporalio.service import RPCError, RPCStatusCode
 
 from syntara.core.config.base import TEMPORAL_DEFAULT_BACKGROUND_TASK_QUEUE, get_settings
 from syntara.core.exceptions import SafeValueError
@@ -316,11 +316,39 @@ class TemporalExecutionService:
             )
             raise
 
+    async def _is_terminal_activity_delivery(
+        self, temporal_workflow_id: str, activity_id: str, error: RPCError
+    ) -> bool:
+        """Confirm that a callback addressed an activity that already reached a terminal state."""
+        if error.status != RPCStatusCode.NOT_FOUND:
+            return False
+        history = await self.temporal_client.get_workflow_handle(temporal_workflow_id).fetch_history()
+        scheduled_event_id: int | None = None
+        terminal = False
+        for event in history.events:
+            scheduled = event.activity_task_scheduled_event_attributes
+            if scheduled is not None and scheduled.activity_id == activity_id:
+                scheduled_event_id = event.event_id
+                terminal = False
+            if scheduled_event_id is not None and any(
+                attrs is not None and attrs.scheduled_event_id == scheduled_event_id
+                for attrs in (
+                    event.activity_task_completed_event_attributes,
+                    event.activity_task_failed_event_attributes,
+                    event.activity_task_timed_out_event_attributes,
+                    event.activity_task_canceled_event_attributes,
+                )
+            ):
+                terminal = True
+        return terminal
+
     async def complete_async_activity(
         self,
         temporal_workflow_id: str,
         activity_id: str,
         result: Any,  # noqa: ANN401
+        *,
+        verify_terminal: bool = False,
     ) -> None:
         """Complete an async activity that called raise_complete_async().
 
@@ -328,6 +356,7 @@ class TemporalExecutionService:
             temporal_workflow_id: Temporal workflow ID
             activity_id: Activity ID from workflow definition
             result: Result value to return to the workflow
+            verify_terminal: Confirm the occurrence is terminal before acknowledging a missing activity.
 
         """
         try:
@@ -345,7 +374,12 @@ class TemporalExecutionService:
             )
 
         except RPCError as e:
-            if _is_async_activity_already_closed(e):
+            already_closed = (
+                await self._is_terminal_activity_delivery(temporal_workflow_id, activity_id, e)
+                if verify_terminal
+                else _is_async_activity_already_closed(e)
+            )
+            if already_closed:
                 logger.warning(
                     "Async activity already completed or timed out (idempotent no-op)",
                     activity_id=activity_id,
@@ -364,6 +398,8 @@ class TemporalExecutionService:
         temporal_workflow_id: str,
         activity_id: str,
         error: Exception,
+        *,
+        verify_terminal: bool = False,
     ) -> None:
         """Fail an async activity that called raise_complete_async().
 
@@ -371,6 +407,7 @@ class TemporalExecutionService:
             temporal_workflow_id: Temporal workflow ID
             activity_id: Activity ID from workflow definition
             error: Error to report as the activity failure
+            verify_terminal: Confirm the occurrence is terminal before acknowledging a missing activity.
 
         """
         try:
@@ -388,7 +425,12 @@ class TemporalExecutionService:
             )
 
         except RPCError as e:
-            if _is_async_activity_already_closed(e):
+            already_closed = (
+                await self._is_terminal_activity_delivery(temporal_workflow_id, activity_id, e)
+                if verify_terminal
+                else _is_async_activity_already_closed(e)
+            )
+            if already_closed:
                 logger.warning(
                     "Async activity already completed or timed out (idempotent no-op)",
                     activity_id=activity_id,
@@ -406,12 +448,15 @@ class TemporalExecutionService:
         self,
         temporal_workflow_id: str,
         activity_id: str,
+        *,
+        verify_terminal: bool = False,
     ) -> None:
         """Report cancellation for an async-completion activity.
 
         Args:
             temporal_workflow_id: Temporal workflow ID.
             activity_id: Activity ID from workflow definition.
+            verify_terminal: Confirm the occurrence is terminal before acknowledging a missing activity.
 
         """
         try:
@@ -429,7 +474,12 @@ class TemporalExecutionService:
             )
 
         except RPCError as e:
-            if _is_async_activity_already_closed(e):
+            already_closed = (
+                await self._is_terminal_activity_delivery(temporal_workflow_id, activity_id, e)
+                if verify_terminal
+                else _is_async_activity_already_closed(e)
+            )
+            if already_closed:
                 logger.warning(
                     "Async activity already closed; cancellation report is a no-op",
                     activity_id=activity_id,

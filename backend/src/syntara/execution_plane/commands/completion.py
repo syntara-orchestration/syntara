@@ -275,6 +275,12 @@ class CompletionCommandHandler:
         runtime_context: Mapping[str, object] | None,
     ) -> None:
         """Deliver a non-AAP completion through the generic Temporal activity signaling."""
+        delivery_options = (
+            {"verify_terminal": True}
+            if isinstance(parameters, APIExecutorParameters)
+            and (runtime_context or {}).get("httpCallbackCompletion") is True
+            else {}
+        )
         validation_error = output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
         if (
             status is CompletionStatus.COMPLETED
@@ -290,17 +296,20 @@ class CompletionCommandHandler:
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
                 error=validation_error,
+                **delivery_options,
             )
         elif status is CompletionStatus.COMPLETED:
             await temporal_service.complete_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
                 result=result,
+                **delivery_options,
             )
         elif status is CompletionStatus.CANCELLED:
             await temporal_service.report_cancellation_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
+                **delivery_options,
             )
         else:
             failure = self._failure_error(status, result)
@@ -317,6 +326,7 @@ class CompletionCommandHandler:
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
                 error=failure,
+                **delivery_options,
             )
 
     async def _deliver_aap_completion(

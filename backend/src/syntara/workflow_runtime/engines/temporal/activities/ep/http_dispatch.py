@@ -14,11 +14,11 @@ from syntara.workflow_core.models import (
     HTTP_MAX_TIMEOUT_SECONDS,
     HTTP_RESERVED_HEADERS,
     APIExecutorParameters,
-    ExecutionTargetProfile,
 )
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
     ExecutionPlaneWorkTerminalError,
     _dispatch_to_ep,
+    _execution_target_id,
 )
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
 
@@ -59,21 +59,21 @@ def _http_query_params(values: object) -> dict[str, str]:
     return query_params
 
 
-def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+def _bound_http_inputs(inputs: dict[str, Any], config: APIExecutorParameters) -> dict[str, Any]:
     """Copy only fields declared by the HTTP Action's public input schema."""
     try:
-        if urlsplit(str(inputs.get("url", ""))).username is not None:
+        if urlsplit(config.url or "").username is not None:
             message = "HTTP EP does not accept credentials embedded in the request URL"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
     except ValueError:
         message = "HTTP EP request URL is invalid"
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
-    result = {
-        key: inputs[key]
-        for key in ("url", "method", "body", "follow_redirects")
-        if key in inputs and inputs[key] is not None
-    }
+    result: dict[str, Any] = {"method": config.method.value, "body": config.body}
+    if config.url:
+        result["url"] = config.url
+    if "_http_ep_callback_v1" not in inputs and inputs.get("follow_redirects") is not None:
+        result["follow_redirects"] = inputs["follow_redirects"]
     result["headers"] = _http_headers(inputs.get("headers") or {})
     result["query_params"] = _http_query_params(inputs.get("query_params") or {})
     timeout = inputs.get(ENGINE_TIMEOUT_SECONDS_KEY, 30)
@@ -83,35 +83,17 @@ def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     result["timeout_seconds"] = timeout
     # Let the workload classify the HTTP timeout before the SDK cancels the invocation.
     result[ENGINE_TIMEOUT_SECONDS_KEY] = timeout + 5
-    return result
-
-
-def _http_target_id(config: APIExecutorParameters) -> UUID | None:
-    """Return an explicitly selected target, or None to use EP default routing."""
-    if not config.url and not (config.credential_bindings or config.credential_id):
-        message = "HTTP EP requires a URL or a Secret URL credential"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    if isinstance(config.execution_profile, ExecutionTargetProfile):
-        return config.execution_profile.execution_target_id
-    return None
-
-
-def _bound_http_inputs(inputs: dict[str, Any], config: APIExecutorParameters) -> dict[str, Any]:
-    """Add HTTP executor values and standard credential bindings to Action inputs."""
-    workload_inputs = http_workload_inputs(inputs)
-    if config.url:
-        workload_inputs["url"] = config.url
-    else:
-        workload_inputs.pop("url", None)
-    workload_inputs.update(method=config.method.value, body=config.body)
     try:
         credential_ref = config.http_credential_ref()
     except ValueError as error:
         raise ApplicationError(str(error), type="ConfigError", non_retryable=True) from error
     if credential_ref:
-        workload_inputs["credential_id"] = credential_ref
-        workload_inputs["credential_name"] = HTTP_CREDENTIAL_RECIPE
-    return workload_inputs
+        result["credential_id"] = credential_ref
+        result["credential_name"] = HTTP_CREDENTIAL_RECIPE
+    if not config.url and not credential_ref:
+        message = "HTTP EP requires a URL or a Secret URL credential"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    return result
 
 
 async def dispatch_http_to_ep(
@@ -122,7 +104,7 @@ async def dispatch_http_to_ep(
     canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute the registered HTTP Action through EP using selected or default routing."""
-    target_id = _http_target_id(config)
+    target_id = _execution_target_id(config.execution_profile)
     try:
         execution_uuid = UUID(execution_id)
     except ValueError:
@@ -139,6 +121,19 @@ async def dispatch_http_to_ep(
         runtime_context[_HTTP_ALLOWED_HOSTS_CONTEXT_KEY] = list(allowed_hosts)
     if inputs.get("_http_request_retries_v1") is True:
         runtime_context["httpRequestRetries"] = True
+    if inputs.get("_http_ep_callback_v1") is True:
+        await _dispatch_to_ep(
+            workload_inputs,
+            None,
+            execution_uuid,
+            canvas_node_id or activity.info().activity_id,
+            target_id,
+            "http-request",
+            runtime_context_additions={**runtime_context, "httpCallbackCompletion": True},
+            read_work_state=False,
+            verify_duplicate=True,
+        )
+        activity.raise_complete_async()
     try:
         result = await _dispatch_to_ep(
             workload_inputs,
