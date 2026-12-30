@@ -58,6 +58,7 @@ async def create_approval_request_activity(
     loop_iteration_path: list[int] | None = None,
     temporal_activity_id: str | None = None,
     prompt: str | None = None,
+    approvers_configured: bool = False,  # noqa: FBT001, FBT002 — Temporal activity args are positional
 ) -> NoReturn:
     """Create an approval request via the Approvals API.
 
@@ -73,13 +74,16 @@ async def create_approval_request_activity(
         workflow_context: Context dict (workflow_version_id, workflow_name, inputs, previous_step).
         timeout_at: ISO datetime string when the request expires, or None.
         next_step_rejected: First activity if rejected (id, name, type), or None.
-        approver_user_ids: List of user UUIDs who can approve (None = any user with permission).
+        approver_user_ids: List of user UUIDs who can approve (None = any user with permission
+            only when ``approvers_configured`` is false).
         approver_group_ids: List of group UUIDs whose members can approve.
         project_id: Project ID for the approval request (from parent execution).
         loop_iteration_path: Enclosing-loop indices, outermost first (empty if none).
         temporal_activity_id: Temporal activity ID to signal on decide. Defaults to
             ``approval_node_id`` for callers that predate this field.
         prompt: Resolved guidance message from the approval node, or None.
+        approvers_configured: Whether the workflow author supplied any approver users or
+            groups. Defaults to false for histories that predate this field.
 
     Raises:
         ApprovalActivityError: If approval request creation fails.
@@ -113,6 +117,7 @@ async def create_approval_request_activity(
         "loop_iteration_path": loop_iteration_path or [],
         "temporal_activity_id": temporal_activity_id or approval_node_id,
         "prompt": prompt,
+        "approvers_configured": approvers_configured,
     }
 
     try:

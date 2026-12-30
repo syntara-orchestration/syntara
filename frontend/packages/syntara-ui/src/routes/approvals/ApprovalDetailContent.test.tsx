@@ -84,6 +84,7 @@ const mockApproval: Approval = {
   project_id: 'project-1',
   name: 'Test Approval',
   status: 'pending',
+  approvers_configured: false,
   execution_id: 'exec-1',
   approval_node_id: 'node-1',
   workflow_context: {
@@ -236,6 +237,7 @@ describe('ApprovalDetailContent', () => {
       expect.objectContaining({
         params: { path: { approval_id: 'approval-1' } },
         body: { status: 'approved', notes: null },
+        approvers_configured: false,
       }),
       expect.objectContaining({
         onSuccess: expect.any(Function) as unknown,
@@ -262,6 +264,7 @@ describe('ApprovalDetailContent', () => {
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({
         body: { status: 'rejected', notes: 'Not ready yet' },
+        approvers_configured: false,
       }),
       expect.anything()
     )
@@ -401,6 +404,7 @@ describe('ApprovalDetailContent', () => {
     const expiredApproval = {
       ...mockApproval,
       status: 'expired' as unknown as Approval['status'],
+      approvers_configured: false,
       decision_notes: 'Timed out',
     }
     render(<ApprovalDetailContent approval={expiredApproval} />, { wrapper })

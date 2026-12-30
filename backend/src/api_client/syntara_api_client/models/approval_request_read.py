@@ -46,6 +46,8 @@ class ApprovalRequestRead:
                 Essential context for approvers to make a decision.
                 Contains workflow identification, inputs, and the output from the immediately
                 preceding activity.
+            approvers_configured (bool): Whether the workflow author supplied any approver users or groups. True with no
+                resolved approver entries means nobody can decide.
             id (UUID | Unset): Unique identifier for the resource Example: 550e8400-e29b-41d4-a716-446655440000.
             created_at (datetime.datetime | Unset): Timestamp when resource was created Example: 2025-10-09T12:00:00Z.
             updated_at (datetime.datetime | Unset): Timestamp when resource was last updated Example: 2025-10-09T12:30:00Z.
@@ -56,9 +58,10 @@ class ApprovalRequestRead:
             status (ApprovalRequestStatus | Unset): Approval request status enumeration.
             timeout_at (datetime.datetime | None | Unset): When this request expires
             next_step_rejected (ActivitySummary | None | Unset): First activity that executes if rejected
-            approver_users (list[ApproverUserSummary] | Unset): Users who can approve this request (empty = any user with
-                permission)
-            approver_groups (list[ApproverGroupSummary] | Unset): Groups whose members can approve this request
+            approver_users (list[ApproverUserSummary] | Unset): Resolved users who can approve. Empty lists allow any user
+                with decide permission only when approvers_configured is false.
+            approver_groups (list[ApproverGroupSummary] | Unset): Resolved groups whose members can approve. Empty lists
+                allow any user with decide permission only when approvers_configured is false.
             decided_by (None | Unset | UserReference): User who made the decision
             decided_at (datetime.datetime | None | Unset): When decision was made
             decision_notes (None | str | Unset): Notes provided with decision
@@ -72,6 +75,7 @@ class ApprovalRequestRead:
     name: str
     next_step_approved: ActivitySummary
     workflow_context: WorkflowContext
+    approvers_configured: bool
     id: UUID | Unset = UNSET
     created_at: datetime.datetime | Unset = UNSET
     updated_at: datetime.datetime | Unset = UNSET
@@ -103,6 +107,8 @@ class ApprovalRequestRead:
         next_step_approved = self.next_step_approved.to_dict()
 
         workflow_context = self.workflow_context.to_dict()
+
+        approvers_configured = self.approvers_configured
 
         id: str | Unset = UNSET
         if not isinstance(self.id, Unset):
@@ -202,6 +208,7 @@ class ApprovalRequestRead:
                 "name": name,
                 "next_step_approved": next_step_approved,
                 "workflow_context": workflow_context,
+                "approvers_configured": approvers_configured,
             }
         )
         if id is not UNSET:
@@ -258,6 +265,8 @@ class ApprovalRequestRead:
         next_step_approved = ActivitySummary.from_dict(d.pop("next_step_approved"))
 
         workflow_context = WorkflowContext.from_dict(d.pop("workflow_context"))
+
+        approvers_configured = d.pop("approvers_configured")
 
         _id = d.pop("id", UNSET)
         id: UUID | Unset
@@ -416,6 +425,7 @@ class ApprovalRequestRead:
             name=name,
             next_step_approved=next_step_approved,
             workflow_context=workflow_context,
+            approvers_configured=approvers_configured,
             id=id,
             created_at=created_at,
             updated_at=updated_at,

@@ -26,6 +26,7 @@ const mockApproval: Approval = {
   approval_node_id: 'node-1',
   name: 'Test Approval',
   status: 'pending',
+  approvers_configured: false,
   execution_id: 'exec-1',
   created_at: '2026-01-01T00:00:00Z',
   next_step_approved: { id: 'step-a', name: 'Approved Step', type: 'task' },

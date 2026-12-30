@@ -17,6 +17,7 @@ describe('computeCanDecideOnApproval', () => {
     const approval = mockApproval({
       approver_users: [],
       approver_groups: [],
+      approvers_configured: false,
     })
 
     expect(computeCanDecideOnApproval(approval, 'alice', [])).toBe(true)
@@ -26,9 +27,20 @@ describe('computeCanDecideOnApproval', () => {
     const approval = mockApproval({
       approver_users: undefined,
       approver_groups: undefined,
+      approvers_configured: false,
     })
 
     expect(computeCanDecideOnApproval(approval, 'alice', [])).toBe(true)
+  })
+
+  it('returns false when approvers were authored but every resolved row is gone', () => {
+    const approval = mockApproval({
+      approver_users: [],
+      approver_groups: [],
+      approvers_configured: true,
+    })
+
+    expect(computeCanDecideOnApproval(approval, 'alice', [])).toBe(false)
   })
 
   it('returns true when current user is in approver_users', () => {

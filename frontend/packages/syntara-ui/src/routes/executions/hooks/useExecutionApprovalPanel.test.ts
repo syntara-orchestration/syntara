@@ -53,6 +53,7 @@ const mockApproval: Approval = {
   project_id: 'project-1',
   name: 'Test Approval',
   status: 'pending',
+  approvers_configured: false,
   execution_id: 'exec-1',
   approval_node_id: 'node-1',
   created_at: '2026-01-01T00:00:00Z',

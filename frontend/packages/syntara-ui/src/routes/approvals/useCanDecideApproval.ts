@@ -12,15 +12,15 @@ import { useAuthStore } from '../../stores/useAuthStore'
  * See syntara/approvals/services/approval_service.py:_is_user_authorized_approver()
  *
  * Authorization logic:
- * 1. If no approvers configured (both lists empty), any user with approval:decide permission can approve
- * 2. If approver_users configured, checks if current username is in the list
- * 3. If approver_groups configured, fetches user's groups and checks membership
+ * 1. If resolved approver rows exist, user must match a user or group entry
+ * 2. If approvers were authored but every resolved row is gone, deny (fail closed)
+ * 3. If no approvers were authored, any user with approval:decide may decide (AC5)
  *
  * @param approval - The approval to check authorization for (or undefined while loading)
  * @returns object - {canDecide: boolean, isLoading: boolean}
  */
 export function useCanDecideApproval(
-  approval: Partial<Pick<Approval, 'approver_users' | 'approver_groups'>> | undefined
+  approval: Partial<Pick<Approval, 'approver_users' | 'approver_groups' | 'approvers_configured'>> | undefined
 ): { canDecide: boolean; isLoading: boolean } {
   const currentUsername = useAuthStore((state) => state.username)
   const currentUserId = useAuthStore((state) => state.userId)
@@ -54,9 +54,9 @@ export function useCanDecideApproval(
       return { canDecide: false, isLoading: false }
     }
 
-    // If no approvers configured at all, allow (permission check happens elsewhere)
+    // Empty resolved lists: only unrestricted when approvers were never authored.
     if (!hasApprovers) {
-      return { canDecide: true, isLoading: false }
+      return { canDecide: !approval.approvers_configured, isLoading: false }
     }
 
     // If current user is in approver_users list, allow

@@ -45,8 +45,8 @@ class ApproverResolutionService:
         logger.warning(
             "Approver resolution filtered out non-existent %s: "
             "%d/%d %s resolved. "
-            "If all approvers are filtered, approval will fall back to "
-            "AC5 (any user with approval:decide permission).",
+            "Partial resolution keeps remaining approvers; if every configured "
+            "approver is filtered, the approval step fails closed.",
             resource_type,
             resolved_count,
             requested_count,
@@ -67,11 +67,11 @@ class ApproverResolutionService:
             - Usernames are case-sensitive
             - Non-existent usernames are filtered out (no error raised)
 
-        SECURITY: Silent filtering is intentional and safe. Workflow definitions store
-        usernames (portable across environments), which may become stale if users are
-        deleted. Filtering ensures workflows remain executable even with stale references.
-        When all approvers filtered out, approval falls back to AC5 (any user with
-        approval:decide permission), which is validated at the endpoint level.
+        SECURITY: Workflow definitions store usernames (portable across environments),
+        which may become stale if users are deleted. This helper filters missing names
+        so partial resolution can keep the remaining approvers. Callers that authored a
+        non-empty approver list must fail closed when every name filters out — they must
+        not treat an empty result as the unrestricted AC5 fallback.
 
         """
         if not usernames:
@@ -104,11 +104,11 @@ class ApproverResolutionService:
             - Non-existent groups are filtered out (no error raised)
             - Only returns IDs for non-deleted groups
 
-        SECURITY: Silent filtering is intentional and safe. Workflow definitions store
-        group names (portable across environments), which may become stale if groups are
-        deleted or renamed. Filtering ensures workflows remain executable even with stale
-        references. When all approvers filtered out, approval falls back to AC5 (any user
-        with approval:decide permission), which is validated at the endpoint level.
+        SECURITY: Workflow definitions store group names (portable across environments),
+        which may become stale if groups are deleted or renamed. This helper filters
+        missing names so partial resolution can keep the remaining approvers. Callers
+        that authored a non-empty approver list must fail closed when every name filters
+        out — they must not treat an empty result as the unrestricted AC5 fallback.
 
         """
         if not group_names:

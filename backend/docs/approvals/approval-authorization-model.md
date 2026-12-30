@@ -27,19 +27,23 @@ The service constructs an `AuthzRequest` with the user's identity, the `decide` 
 
 ### Layer 2: Approver List Check
 
-After passing the RBAC check, the system validates whether the user is in the approval's designated approver list. There are three cases:
+After passing the RBAC check, the system validates whether the user is in the approval's designated approver list. There are four cases:
 
-**Case 1: No approvers configured** (empty lists)
+**Case 1: Resolved approver users or groups**
 
-When both `approver_user_records` and `approver_group_records` are empty, any user with `approval:decide` permission can approve. This is the pure RBAC fallback.
+When `approver_user_records` or `approver_group_records` are non-empty, the user must match a direct user entry or belong to a designated group. Authorization succeeds if the user is in the user list OR is a member of any designated group.
 
-**Case 2: Approver users configured**
+**Case 2: Approvers were authored but every resolved row is gone**
 
-The service checks whether the user's UUID appears in the approval's `approver_user_records` junction table.
+When `approvers_configured` is true and both junction tables are empty (for example after cascade-deleting every configured user or group), authorization fails. This fails closed so a restriction that resolved to nobody never falls back to any user with `approval:decide`.
 
-**Case 3: Approver groups configured**
+**Case 3: No approvers authored** (empty lists and `approvers_configured` is false)
 
-The service queries the group membership service to determine if the user belongs to any group in the `approver_group_records` junction table. Authorization succeeds if the user is in the user list OR is a member of any designated group.
+When the workflow author did not supply approver users or groups, any user with `approval:decide` permission can approve. This is the pure RBAC fallback (AC5).
+
+**Case 4: Creation-time backstop**
+
+If the workflow author supplied approvers but none resolved to live users or groups, approval creation is rejected and the approval step fails instead of persisting an unrestricted request.
 
 ---
 

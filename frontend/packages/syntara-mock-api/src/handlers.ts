@@ -2727,6 +2727,7 @@ export const handlers = [
           status: 'pending',
           prompt: null,
           timeout_at: null,
+          approvers_configured: false,
           approver_users: [],
           approver_groups: [],
           next_step_approved: { id: 'script_1', name: 'Approved action', type: 'script_python' },

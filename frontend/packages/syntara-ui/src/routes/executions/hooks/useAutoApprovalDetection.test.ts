@@ -52,6 +52,7 @@ const mockApproval: Approval = {
   project_id: 'project-1',
   name: 'Test Approval',
   status: 'pending',
+  approvers_configured: false,
   execution_id: 'exec-1',
   approval_node_id: 'approval-node-1',
   workflow_context: {

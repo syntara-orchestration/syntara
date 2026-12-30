@@ -46,9 +46,12 @@ class ApprovalCreateRequest:
                 approval_node_id)
             timeout_at (datetime.datetime | None | Unset): When this request expires (null = no timeout)
             next_step_rejected (ActivitySummary | None | Unset): First activity that executes if rejected
-            approver_user_ids (list[UUID] | None | Unset): User IDs who can approve (null = any user with approval:decide
-                permission)
-            approver_group_ids (list[UUID] | None | Unset): Group IDs whose members can approve
+            approver_user_ids (list[UUID] | None | Unset): Resolved user IDs who can approve. Empty or null allows any user
+                with approval:decide permission only when approvers_configured is false.
+            approver_group_ids (list[UUID] | None | Unset): Resolved group IDs whose members can approve. Empty or null
+                allows any user with approval:decide permission only when approvers_configured is false.
+            approvers_configured (bool | Unset): Whether the workflow author supplied any approver users or groups. True
+                with no resolved approver IDs rejects approval creation. Default: False.
     """
 
     execution_id: UUID
@@ -64,6 +67,7 @@ class ApprovalCreateRequest:
     next_step_rejected: ActivitySummary | None | Unset = UNSET
     approver_user_ids: list[UUID] | None | Unset = UNSET
     approver_group_ids: list[UUID] | None | Unset = UNSET
+    approvers_configured: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -137,6 +141,8 @@ class ApprovalCreateRequest:
         else:
             approver_group_ids = self.approver_group_ids
 
+        approvers_configured = self.approvers_configured
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -163,6 +169,8 @@ class ApprovalCreateRequest:
             field_dict["approver_user_ids"] = approver_user_ids
         if approver_group_ids is not UNSET:
             field_dict["approver_group_ids"] = approver_group_ids
+        if approvers_configured is not UNSET:
+            field_dict["approvers_configured"] = approvers_configured
 
         return field_dict
 
@@ -282,6 +290,8 @@ class ApprovalCreateRequest:
 
         approver_group_ids = _parse_approver_group_ids(d.pop("approver_group_ids", UNSET))
 
+        approvers_configured = d.pop("approvers_configured", UNSET)
+
         approval_create_request = cls(
             execution_id=execution_id,
             project_id=project_id,
@@ -296,6 +306,7 @@ class ApprovalCreateRequest:
             next_step_rejected=next_step_rejected,
             approver_user_ids=approver_user_ids,
             approver_group_ids=approver_group_ids,
+            approvers_configured=approvers_configured,
         )
 
         approval_create_request.additional_properties = d

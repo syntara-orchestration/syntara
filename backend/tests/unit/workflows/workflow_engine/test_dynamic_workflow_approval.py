@@ -33,7 +33,8 @@ _LEAK_PROBE = "abcd"
 _LOOP_PATH_ARG = 10
 _TEMPORAL_ID_ARG = 11
 _PROMPT_ARG = 12
-_NEW_APPROVAL_ARG_COUNT = 13
+_APPROVERS_CONFIGURED_ARG = 13
+_NEW_APPROVAL_ARG_COUNT = 14
 
 
 @pytest.fixture(autouse=True)
@@ -205,7 +206,7 @@ class TestPrepareApprovalArgs:
 
     @pytest.mark.asyncio
     async def test_basic_approval_args(self) -> None:
-        """Returns a 13-element arg list: loop path, Temporal id, then prompt."""
+        """Returns a 14-element arg list: loop path, Temporal id, prompt, then flag."""
         resolver = NamespaceResolver()
         resolver.set_namespace("trigger", {"env": "production"})
         wf = _make_workflow(execution_id="exec-456", resolver=resolver)
@@ -227,6 +228,7 @@ class TestPrepareApprovalArgs:
         assert args[_LOOP_PATH_ARG] == []  # loop_iteration_path
         assert args[_TEMPORAL_ID_ARG] == "approval"  # temporal_activity_id
         assert args[_PROMPT_ARG] is None  # prompt (absent from node parameters)
+        assert args[_APPROVERS_CONFIGURED_ARG] is False
 
     @pytest.mark.asyncio
     async def test_approval_args_inside_loop_keeps_canvas_id(self) -> None:
@@ -314,11 +316,80 @@ class TestPrepareApprovalArgs:
         assert len(args) == _NEW_APPROVAL_ARG_COUNT
         assert args[7] == [alice_id, bob_id]  # approver_user_ids
         assert args[8] == [security_team_id, admins_id]  # approver_group_ids
+        assert args[_APPROVERS_CONFIGURED_ARG] is True
 
         # Verify the resolution activity was called with the correct arguments
         mock_execute.assert_called_once()
         call_kwargs = mock_execute.call_args.kwargs
         assert call_kwargs["args"] == [["alice", "bob"], ["security-team", "admins"]]
+
+    @pytest.mark.asyncio
+    async def test_raises_when_configured_approvers_do_not_resolve(self) -> None:
+        """Authored approvers that all fail to resolve fail the step closed."""
+        from syntara.approvals.exceptions import APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE
+        from syntara.core.exceptions import SafeValueError
+
+        wf = _make_workflow()
+        graph = _build_approval_graph()
+        config = {"approver_users": ["deleted-user"], "approver_groups": []}
+        node = ActivityNode("approval", "approval", config, name="Security Review")
+
+        mock_execute = AsyncMock(return_value={"user_ids": [], "group_ids": []})
+        with (
+            patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.execute_activity", mock_execute),
+            pytest.raises(SafeValueError, match=APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE),
+        ):
+            await wf._prepare_approval_args(node, graph, config)
+
+    @pytest.mark.asyncio
+    async def test_legacy_histories_do_not_raise_when_configured_approvers_do_not_resolve(self) -> None:
+        """Pre-patch replay keeps the old fail-open command sequence."""
+        wf = _make_workflow()
+        graph = _build_approval_graph()
+        config = {"approver_users": ["deleted-user"], "approver_groups": []}
+        node = ActivityNode("approval", "approval", config, name="Security Review")
+
+        mock_execute = AsyncMock(return_value={"user_ids": [], "group_ids": []})
+        with (
+            patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.execute_activity", mock_execute),
+            patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.patched", return_value=False),
+        ):
+            args = await wf._prepare_approval_args(node, graph, config)
+
+        assert len(args) == 12
+        assert args[7] is None
+        assert args[8] is None
+
+    @pytest.mark.asyncio
+    async def test_raises_when_resolved_approver_names_are_not_a_string_list(self) -> None:
+        """Template substitution that yields non-string entries fails closed."""
+        from syntara.core.exceptions import SafeValueError
+
+        wf = _make_workflow()
+        graph = _build_approval_graph()
+        node = ActivityNode("approval", "approval", {"approver_users": ["alice"]}, name="Security Review")
+
+        with pytest.raises(SafeValueError, match="approver_users' entries must be strings"):
+            await wf._prepare_approval_args(node, graph, {"approver_users": ["alice", 1]})
+
+    @pytest.mark.asyncio
+    async def test_partial_resolution_keeps_approvers_configured_true(self) -> None:
+        """One resolved name among several still records authored restriction."""
+        from uuid import uuid4
+
+        wf = _make_workflow()
+        graph = _build_approval_graph()
+        config = {"approver_users": ["alice", "deleted-user"]}
+        node = ActivityNode("approval", "approval", config, name="Security Review")
+        alice_id = str(uuid4())
+
+        mock_execute = AsyncMock(return_value={"user_ids": [alice_id], "group_ids": []})
+        with patch("syntara.workflow_runtime.engines.temporal.approval_mixin.workflow.execute_activity", mock_execute):
+            args = await wf._prepare_approval_args(node, graph, config)
+
+        assert args[7] == [alice_id]
+        assert args[8] is None
+        assert args[_APPROVERS_CONFIGURED_ARG] is True
 
     @pytest.mark.asyncio
     async def test_next_step_approved_from_successor(self) -> None:

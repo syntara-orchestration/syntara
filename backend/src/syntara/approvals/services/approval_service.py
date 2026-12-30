@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 from syntara.approvals.audit.approval import ApprovalDecidedEvent, ApprovalDecisionDeniedEvent, ApprovalRequestedEvent
 from syntara.approvals.clients.workflow_client import WorkflowApiClient
 from syntara.approvals.exceptions import (
+    APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE,
     ApprovalAlreadyDecidedError,
     ApprovalAlreadyRequestedError,
     ApprovalNotAuthorizedError,
@@ -58,6 +59,7 @@ from syntara.approvals.models import (
     UserReference,
 )
 from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.core.exceptions import SafeValueError
 from syntara.core.models.user_reference import UserReferenceType
 from syntara.core.services import BaseService, GroupMembershipService
 from syntara.core.services.extensions import ConvertResourceMixin, EnrichQueryMixin
@@ -324,9 +326,9 @@ class ApprovalService(UserReferenceResolverMixin, BaseService):
         Authorization logic:
         1. Service principals (cert-authenticated S2S callers) are always authorized
         2. Check evaluator for the specified permission (project-scoped or system-level)
-        3. If no approvers configured, any user with the permission can act
-        4. If approver_users configured, current user's username must be in the list
-        5. If approver_groups configured, current user must be a member of at least one group
+        3. If resolved approver rows exist, the user must match a user or group entry
+        4. If approvers were authored but every resolved row is gone, deny (fail closed)
+        5. If no approvers were authored, any user with the permission can act (AC5)
 
         SECURITY: This method performs BOTH authz permission check AND approver list check.
         Used by batch_decide endpoint which doesn't have endpoint-level permission dependency
@@ -351,21 +353,35 @@ class ApprovalService(UserReferenceResolverMixin, BaseService):
         if not await self._has_permission(approval, action):
             return False
 
-        # SECURITY: When no specific approvers configured (both lists empty), allow if user
-        # has the requested permission (checked above via evaluator or at endpoint level).
-        # Empty lists = AC5 fallback (any user with the permission can act).
-        if not approval.approver_user_records and not approval.approver_group_records:
-            return True
+        # Resolved approver records always narrow access.
+        if approval.approver_user_records or approval.approver_group_records:
+            in_user_list = approval.approver_user_records and self.user.id in {
+                user.id for user in approval.approver_user_records
+            }
+            in_group = (
+                approval.approver_group_records
+                and await self.group_membership_service.is_user_in_any_group_by_ids(
+                    user_id=self.user.id,
+                    group_ids=[group.id for group in approval.approver_group_records],
+                )
+            )
+            return bool(in_user_list or in_group)
 
-        # Check if current user is in the approver lists (user or group membership)
-        in_user_list = approval.approver_user_records and self.user.id in {
-            user.id for user in approval.approver_user_records
-        }
-        in_group = approval.approver_group_records and await self.group_membership_service.is_user_in_any_group_by_ids(
-            user_id=self.user.id,
-            group_ids=[group.id for group in approval.approver_group_records],
-        )
-        return bool(in_user_list or in_group)
+        # Approvers were authored but every junction row is gone (e.g. cascade delete).
+        # Fail closed instead of falling back to the project decide permission.
+        if approval.approvers_configured:
+            logger.warning(
+                "Approval lost all configured approver records; refusing decision",
+                approval_id=approval.id,
+                execution_id=approval.execution_id,
+                approval_node_id=approval.approval_node_id,
+                project_id=approval.project_id,
+                user_id=self.user.id,
+            )
+            return False
+
+        # No approvers were authored: the permission check above is sufficient (AC5).
+        return True
 
     def _dispatch_authorization_denied(self, approval: ApprovalRequest, action: str) -> None:
         """Dispatch an authorization-denied audit event for an approval action."""
@@ -399,6 +415,18 @@ class ApprovalService(UserReferenceResolverMixin, BaseService):
             msg = f"project_id {project_id} does not match execution's project {execution.project_id}"
             raise ValueError(msg)
 
+    @staticmethod
+    def _reject_unresolved_configured_approvers(request: ApprovalCreateRequest) -> None:
+        """Reject create requests that authored approvers but resolved none."""
+        if request.approvers_configured and not request.approver_user_ids and not request.approver_group_ids:
+            logger.warning(
+                "Rejected approval creation because no configured approvers resolved",
+                execution_id=request.execution_id,
+                approval_node_id=request.approval_node_id,
+                project_id=request.project_id,
+            )
+            raise SafeValueError(APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE)
+
     async def create(
         self,
         request: ApprovalCreateRequest,
@@ -415,6 +443,7 @@ class ApprovalService(UserReferenceResolverMixin, BaseService):
             ExecutionNotFoundError: If the referenced execution does not exist
             ApprovalAlreadyRequestedError: If approval already exists for this
                 execution, canvas node, and loop_iteration_path
+            SafeValueError: If approvers were configured but none resolved to user or group IDs
 
         Transaction Boundaries:
             This operation is fully atomic - approval creation and all junction table inserts
@@ -423,6 +452,8 @@ class ApprovalService(UserReferenceResolverMixin, BaseService):
             approval records. The transaction commits only when all operations succeed.
 
         """
+        self._reject_unresolved_configured_approvers(request)
+
         # Check if an approval already exists for this execution, canvas node, and path
         existing_approval = await self._get_approval_request(
             request.execution_id,
@@ -465,6 +496,7 @@ class ApprovalService(UserReferenceResolverMixin, BaseService):
             workflow_context=workflow_context_dict,
             loop_iteration_path=request.loop_iteration_path or _EMPTY_LOOP_PATH,
             temporal_activity_id=request.temporal_activity_id or request.approval_node_id,
+            approvers_configured=request.approvers_configured,
         )
 
         self.session.add(approval)

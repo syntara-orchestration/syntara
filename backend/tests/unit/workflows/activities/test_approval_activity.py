@@ -136,6 +136,45 @@ async def test_create_approval_request_success(
     assert request_data["prompt"] is None
     assert request_data["loop_iteration_path"] == []
     assert request_data["temporal_activity_id"] == approval_node_id
+    assert request_data["approvers_configured"] is False
+
+
+@pytest.mark.asyncio
+async def test_create_approval_request_forwards_approvers_configured(
+    execution_id: str,
+    approval_node_id: str,
+    next_step_approved: dict[str, Any],
+    workflow_context: dict[str, Any],
+    mock_approval_response: dict[str, Any],
+    test_project_id: str,
+) -> None:
+    """Authored-approver flag is forwarded on the Approvals API create payload."""
+    mock_client = AsyncMock()
+    mock_client.create_approval = AsyncMock(return_value=mock_approval_response)
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+
+    with (
+        patch(
+            "syntara.workflow_runtime.engines.temporal.activities.approval_activity.ApprovalsApiClient",
+            return_value=mock_client,
+        ),
+        pytest.raises(CompleteAsyncError),
+    ):
+        await create_approval_request_activity(
+            execution_id=execution_id,
+            approval_node_id=approval_node_id,
+            name="Approve deployment",
+            next_step_approved=next_step_approved,
+            workflow_context=workflow_context,
+            project_id=test_project_id,
+            approver_user_ids=["11111111-1111-1111-1111-111111111111"],
+            approvers_configured=True,
+        )
+
+    request_data = mock_client.create_approval.call_args[0][0]
+    assert request_data["approvers_configured"] is True
+    assert request_data["approver_user_ids"] == ["11111111-1111-1111-1111-111111111111"]
 
 
 @pytest.mark.asyncio

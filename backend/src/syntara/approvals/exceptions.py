@@ -10,6 +10,10 @@ from syntara.approvals.models import ApprovalRequestStatus
 from syntara.core.exception_registry import fastapi_exception
 from syntara.core.exceptions import SyntaraError
 
+APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE = (
+    "This approval can't be completed because none of its configured approvers could be resolved."
+)
+
 
 class ApprovalError(SyntaraError):
     """Base exception for all approval errors."""
