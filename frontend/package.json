@@ -54,10 +54,10 @@
       "lodash-es": "^4.18.1"
     },
     "@istanbuljs/load-nyc-config": {
-      "js-yaml": "4.3.2"
+      "js-yaml": "4.3.3"
     },
     "@redocly/openapi-core": {
-      "js-yaml": "4.3.2"
+      "js-yaml": "4.3.3"
     },
     "chevrotain": {
       "lodash-es": "^4.18.1"
