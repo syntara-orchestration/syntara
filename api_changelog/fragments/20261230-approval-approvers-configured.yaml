@@ -1,0 +1,23 @@
+---
+title: "Approvals record whether approvers were authored"
+type:
+  - changed
+breaking: false
+summary: >-
+  ApprovalRequestRead now includes required boolean approvers_configured.
+  When true with empty approver_users and approver_groups, nobody may decide
+  the approval (fail closed). ApprovalCreateRequest accepts optional
+  approvers_configured (default false); create is rejected when the flag is
+  true but no approver user or group IDs resolved. Empty approver lists still
+  mean unrestricted decide access only when approvers_configured is false.
+endpoint:
+  - "/approvals"
+  - "/approvals/{approval_id}"
+  - "/approvals/batch"
+  - "/projects/{project_id}/approvals"
+migration: >-
+  API clients must accept approvers_configured on approval responses. When
+  creating approvals through the internal create API, set approvers_configured
+  to true whenever the workflow author supplied approver users or groups, even
+  if some names failed to resolve. Do not treat empty approver lists as
+  unrestricted access when the flag is true.
