@@ -124,6 +124,7 @@ constraint-dependencies = [
     "aiohttp>=3.14.2",
     "certifi>=2026.10.19",
     "dnspython>=2.9.2",
+    "httpx2>=2.17.0",  # CVE-2026-161067: DoS via inefficient cookie jar path processing
     "joserfc>=1.6.8",
     "langgraph-sdk>=0.4.16",  # orjson dropped for meteorjson fork (CVE-2026-111182, CVE-2026-120506)
     "pyasn1>=0.6.5",
