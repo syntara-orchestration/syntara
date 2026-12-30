@@ -1,26 +1,61 @@
-import { getNodeOutputSchema } from '@syntara/contracts'
+import { getNodeOutputSchema, type OutputFieldDef } from '@syntara/contracts'
+
+import { schemaToTemplateJson } from '../../../../utils/jsonSchemaTemplate'
 
 import type { PreviewFieldDef } from './effectiveOutputSchema'
 
-/**
- * Build a JSON skeleton string from a node's output schema.
- * Used by both InputPanel and OutputPanel for mock data editor initial values.
- */
-export function buildMockJsonSkeleton(nodeType: string | null, schemaFields: PreviewFieldDef[] | null): string {
-  // Prefer a supplied effective schema so configuration-derived form fields survive.
-  const effectiveSchema = schemaFields ?? (nodeType ? getNodeOutputSchema(nodeType) : null)
-  if (!effectiveSchema) return '{}'
-
-  const skeleton = buildSkeletonFields(effectiveSchema)
-  return JSON.stringify(skeleton, null, 2)
+const OUTPUT_FIELD_TO_JSON_TYPE: Record<OutputFieldDef['type'], string | undefined> = {
+  string: 'string',
+  number: 'number',
+  boolean: 'boolean',
+  object: 'object',
+  array: 'array',
+  unknown: undefined,
 }
 
+function outputFieldDefsToJsonSchema(fields: OutputFieldDef[]): Record<string, unknown> {
+  const properties: Record<string, { type?: string }> = {}
+  for (const field of fields) {
+    const jsonType = OUTPUT_FIELD_TO_JSON_TYPE[field.type]
+    properties[field.name] = jsonType ? { type: jsonType } : {}
+  }
+  return { type: 'object', properties }
+}
+
+function previewFieldsHaveChildren(fields: OutputFieldDef[]): fields is PreviewFieldDef[] {
+  return fields.some((field) => (field as PreviewFieldDef).children?.length)
+}
+
+/** Nested effective output (e.g. form `response_data` children) becomes nested mock JSON. */
 function buildSkeletonFields(fields: PreviewFieldDef[]): Record<string, unknown> {
   const skeleton: Record<string, unknown> = {}
   for (const field of fields) {
     skeleton[field.name] = field.children?.length ? buildSkeletonFields(field.children) : ''
   }
   return skeleton
+}
+
+/**
+ * Build a JSON skeleton string for mock data editors from the best available schema.
+ *
+ * Callers should pass `getEffectiveOutputSchema()` so preview, table, and mock editor agree.
+ */
+export function buildMockJsonSkeleton(nodeType: string | null, schemaFields: OutputFieldDef[] | null): string {
+  if (schemaFields && schemaFields.length > 0) {
+    if (previewFieldsHaveChildren(schemaFields)) {
+      return JSON.stringify(buildSkeletonFields(schemaFields), null, 2)
+    }
+    return schemaToTemplateJson(outputFieldDefsToJsonSchema(schemaFields))
+  }
+
+  if (nodeType) {
+    const nodeOutputFields = getNodeOutputSchema(nodeType)
+    if (nodeOutputFields && nodeOutputFields.length > 0) {
+      return schemaToTemplateJson(outputFieldDefsToJsonSchema(nodeOutputFields))
+    }
+  }
+
+  return '{}'
 }
 
 type ParseJsonObjectResult = { success: true; data: Record<string, unknown> } | { success: false; error: string }
