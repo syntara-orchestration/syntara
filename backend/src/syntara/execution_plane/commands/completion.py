@@ -305,14 +305,22 @@ class CompletionCommandHandler:
                 result=result,
                 **delivery_options,
             )
-        elif status is CompletionStatus.CANCELLED:
+        elif status is CompletionStatus.CANCELLED and not delivery_options:
             await temporal_service.report_cancellation_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
-                **delivery_options,
             )
         else:
             failure = self._failure_error(status, result)
+            if status is CompletionStatus.CANCELLED:
+                # EP can cancel work independently of Temporal, which only accepts
+                # a cancellation acknowledgement after it has requested one.
+                failure = ApplicationError(
+                    "Execution Plane cancelled HTTP work",
+                    result,
+                    type="ExecutionPlaneWorkCancelled",
+                    non_retryable=True,
+                )
             if status is CompletionStatus.FAILED and isinstance(parameters, APIExecutorParameters):
                 failure = project_http_error(
                     http_failure_error(

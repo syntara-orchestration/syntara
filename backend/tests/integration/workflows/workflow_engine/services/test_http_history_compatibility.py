@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
+from execution_plane_client.commands.control import CompletionStatus
 from temporalio import activity, workflow
 from temporalio.client import WorkflowFailureError
 from temporalio.common import RetryPolicy
@@ -19,7 +20,10 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Replayer, Worker
 
 with workflow.unsafe.imports_passed_through():
-    from syntara.workflow_core.models import ActivityName
+    from syntara.execution_plane.commands.completion import CompletionCommandHandler
+    from syntara.execution_plane.registry.models import ExecutionPlanePlugin
+    from syntara.execution_plane.registry.seeder import _load_manifest
+    from syntara.workflow_core.models import ActivityName, APIExecutorParameters, NodeType
     from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
     from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
     from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import HTTP_EP_CALLBACK_PATCH
@@ -134,16 +138,31 @@ async def test_http_callback_can_arrive_early_and_acknowledges_duplicate(
     queue = f"http-delivery-{uuid4()}"
     client = http_temporal_server.client
     temporal = TemporalExecutionService(client, queue)
-    result = {"output": {"status_code": 200}}
+    result = {"output": {"status_code": 200, "body": {}, "headers": {}, "elapsed": 0.1}}
+    plugin = ExecutionPlanePlugin(
+        name="http-request",
+        node_type=NodeType.HTTP_REQUEST,
+        image_reference="registry.example/http:fixture",
+        step_identity="syntara.http-request.http-request",
+        manifest=_load_manifest("http-request.yaml", "http-request"),
+    )
+    status = CompletionStatus(outcome)
+    callback_result = result if status is CompletionStatus.COMPLETED else {"error": "HTTP 401"}
+    if status is CompletionStatus.CANCELLED:
+        callback_result = {"cancelled": True}
 
     async def deliver(workflow_id: str, activity_id: str) -> None:
-        if outcome == "completed":
-            await temporal.complete_async_activity(workflow_id, activity_id, result, verify_terminal=True)
-        elif outcome == "failed":
-            failure = ApplicationError("HTTP 401", type="HttpRequestExecutionError", non_retryable=True)
-            await temporal.fail_async_activity(workflow_id, activity_id, failure, verify_terminal=True)
-        else:
-            await temporal.report_cancellation_async_activity(workflow_id, activity_id, verify_terminal=True)
+        await CompletionCommandHandler()._deliver_generic_outcome(
+            plugin=plugin,
+            temporal_service=temporal,
+            temporal_workflow_id=workflow_id,
+            activity_id=activity_id,
+            status=status,
+            result=callback_result,
+            parameters=APIExecutorParameters.model_validate({"method": "GET", "url": "https://example.com"}),
+            outputs=None,
+            runtime_context={"httpCallbackCompletion": True},
+        )
 
     async with Worker(client, task_queue=queue, workflows=[_CallbackHttpWorkflow], activities=[dispatch_http]):
         handle = await client.start_workflow(_CallbackHttpWorkflow.run, [{}, None], id=str(uuid4()), task_queue=queue)
@@ -157,8 +176,12 @@ async def test_http_callback_can_arrive_early_and_acknowledges_duplicate(
         if outcome == "completed":
             assert await asyncio.wait_for(handle.result(), 10) == result
         else:
-            with pytest.raises(WorkflowFailureError):
+            with pytest.raises(WorkflowFailureError) as failure:
                 await asyncio.wait_for(handle.result(), 10)
+            application_error = failure.value.cause.cause
+            assert isinstance(application_error, ApplicationError)
+            expected = "ExecutionPlaneWorkCancelled" if outcome == "cancelled" else "HttpRequestExecutionError"
+            assert application_error.type == expected
         await deliver(handle.id, ids[0])
         with pytest.raises(RPCError):
             await deliver(handle.id, "http:request:3")

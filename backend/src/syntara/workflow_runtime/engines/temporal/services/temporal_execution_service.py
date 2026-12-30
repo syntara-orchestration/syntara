@@ -448,15 +448,12 @@ class TemporalExecutionService:
         self,
         temporal_workflow_id: str,
         activity_id: str,
-        *,
-        verify_terminal: bool = False,
     ) -> None:
         """Report cancellation for an async-completion activity.
 
         Args:
             temporal_workflow_id: Temporal workflow ID.
             activity_id: Activity ID from workflow definition.
-            verify_terminal: Confirm the occurrence is terminal before acknowledging a missing activity.
 
         """
         try:
@@ -474,12 +471,7 @@ class TemporalExecutionService:
             )
 
         except RPCError as e:
-            already_closed = (
-                await self._is_terminal_activity_delivery(temporal_workflow_id, activity_id, e)
-                if verify_terminal
-                else _is_async_activity_already_closed(e)
-            )
-            if already_closed:
+            if _is_async_activity_already_closed(e):
                 logger.warning(
                     "Async activity already closed; cancellation report is a no-op",
                     activity_id=activity_id,
