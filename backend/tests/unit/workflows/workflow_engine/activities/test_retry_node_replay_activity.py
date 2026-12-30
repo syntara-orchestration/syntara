@@ -292,6 +292,33 @@ async def test_the_lookup_filters_by_temporal_id_in_the_query() -> None:
 
 
 @pytest.mark.asyncio
+async def test_http_replay_prefers_the_encoded_id_and_checks_legacy_ownership() -> None:
+    """Legacy HTTP aliases may match an unrelated authored node with the same ID."""
+    session = _mock_session([])
+
+    async def mock_get_db():  # noqa: ANN202
+        yield session
+
+    with patch(
+        "syntara.workflow_runtime.engines.temporal.activities.retry_node_replay_activity.get_db",
+        mock_get_db,
+    ):
+        assert await replay_retry_node_activity("src-1", "Display label", "http:request:2") is None
+
+    statement = session.exec.await_args.args[0]
+    sql = str(statement)
+    assert "activity_execution.activity_name =" in sql
+    assert "activity_execution.activity_name LIKE" in sql
+    assert "ORDER BY (activity_execution.temporal_activity_id IN" in sql
+    params = statement.compile().params
+    assert ["http:request:2"] in params.values()
+    assert ["request_iter_2", "request#iter-2"] in params.values()
+    assert "request" in params.values()
+    assert "request#iter-" in params.values()
+    assert "Display label" not in params.values()
+
+
+@pytest.mark.asyncio
 async def test_empty_request_short_circuits() -> None:
     """Nothing requested means no query and no result."""
     assert await _run([], None) is None
