@@ -45,8 +45,8 @@ class ApproverResolutionService:
         logger.warning(
             "Approver resolution filtered out non-existent %s: "
             "%d/%d %s resolved. "
-            "If all configured approvers are filtered, the approval step fails closed "
-            "instead of falling back to any user with approval:decide permission.",
+            "Partial resolution keeps remaining approvers; if every configured "
+            "approver is filtered, the approval step fails closed.",
             resource_type,
             resolved_count,
             requested_count,

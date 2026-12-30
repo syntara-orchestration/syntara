@@ -34,6 +34,9 @@ def upgrade() -> None:
 
     # CUSTOM: Preserve restriction for approvals that still have junction rows so a
     # later cascade delete of every approver fails closed instead of opening AC5.
+    # Pending approvals that already lost every junction row (or never resolved any)
+    # remain false and keep the pre-fix AC5 behavior; reconstructing authored intent
+    # would require reading workflow definitions, which this migration does not do.
     op.execute(
         """
         UPDATE approval_requests

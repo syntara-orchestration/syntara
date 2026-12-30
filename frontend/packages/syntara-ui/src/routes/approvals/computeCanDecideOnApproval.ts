@@ -6,10 +6,9 @@
  * for both per-row checks and bulk select-all operations.
  *
  * Authorization logic:
- * 1. If no approvers configured (both lists empty/absent) → allow
- * 2. If current user in approver_users list → allow
- * 3. If current user in any of the approver_groups → allow
- * 4. Otherwise → deny
+ * 1. If resolved approver rows exist, user must match a user or group entry
+ * 2. If approvers were authored but every resolved row is gone → deny
+ * 3. If no approvers were authored (both lists empty/absent) → allow (AC5)
  *
  * SECURITY NOTE: This is a UX-only check. The backend ALWAYS validates and returns 403.
  * See syntara/approvals/services/approval_service.py:_is_user_authorized_approver()
@@ -44,9 +43,9 @@ export function computeCanDecideOnApproval(
   const approverUsers = approval.approver_users
   const approverGroups = approval.approver_groups
 
-  // No approvers configured → allow (permission check happens via RBAC)
+  // Empty resolved lists: only unrestricted when approvers were never authored.
   if (!approverUsers?.length && !approverGroups?.length) {
-    return true
+    return !approval.approvers_configured
   }
 
   // Check if current user is in approver_users list

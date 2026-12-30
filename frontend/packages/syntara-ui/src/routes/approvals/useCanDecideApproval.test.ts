@@ -67,15 +67,28 @@ describe('useCanDecideApproval', () => {
     expect(result.current).toEqual({ canDecide: true, isLoading: false })
   })
 
-  it('returns true when approval has empty approver arrays', () => {
+  it('returns true when approval has empty approver arrays and approvers were not authored', () => {
     const approval = {
       approver_users: [],
       approver_groups: [],
+      approvers_configured: false,
     }
 
     const { result } = renderHook(() => useCanDecideApproval(approval), { wrapper: createWrapper() })
 
     expect(result.current).toEqual({ canDecide: true, isLoading: false })
+  })
+
+  it('returns false when approvers were authored but every resolved row is gone', () => {
+    const approval = {
+      approver_users: [],
+      approver_groups: [],
+      approvers_configured: true,
+    }
+
+    const { result } = renderHook(() => useCanDecideApproval(approval), { wrapper: createWrapper() })
+
+    expect(result.current).toEqual({ canDecide: false, isLoading: false })
   })
 
   it('returns true when current username is in approver_users list', () => {

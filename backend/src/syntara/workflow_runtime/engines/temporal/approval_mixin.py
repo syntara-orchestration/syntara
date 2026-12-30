@@ -52,6 +52,29 @@ _APPROVAL_APPROVERS_CONFIGURED_PATCH = "persist-approval-approvers-configured"
 _APPROVAL_PROMPT_MAX_LENGTH = FieldLimits.DESCRIPTION_MAX_LENGTH
 
 
+def _validate_approver_names(value: object, *, field_name: str) -> list[str]:
+    """Validate resolved approver values before passing them to the ID resolver.
+
+    Workflow definitions validate approver arrays as strings when saved, but template
+    substitution can replace a string entry with a non-string value at runtime. This keeps
+    malformed resolved values from reaching the resolver without changing authored names.
+    """
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        msg = f"Approval '{field_name}' must be a list of names"
+        raise SafeValueError(msg)
+
+    names: list[str] = []
+    for name in value:
+        if not isinstance(name, str):
+            msg = f"Approval '{field_name}' entries must be strings"
+            raise SafeValueError(msg)
+        names.append(name)
+
+    return names
+
+
 class WorkflowApprovalMixin:
     """Mixin encapsulating approval node orchestration logic.
 
@@ -306,8 +329,14 @@ class WorkflowApprovalMixin:
         authored_approver_users = node.parameters.get("approver_users")
         authored_approver_groups = node.parameters.get("approver_groups")
         approvers_configured = bool(authored_approver_users or authored_approver_groups)
-        approver_users = resolved_parameters.get("approver_users")
-        approver_groups = resolved_parameters.get("approver_groups")
+        approver_users = _validate_approver_names(
+            resolved_parameters.get("approver_users"),
+            field_name="approver_users",
+        )
+        approver_groups = _validate_approver_names(
+            resolved_parameters.get("approver_groups"),
+            field_name="approver_groups",
+        )
 
         # Resolve approver usernames/groups to UUIDs (skip if none configured)
         if approver_users or approver_groups:
@@ -322,7 +351,11 @@ class WorkflowApprovalMixin:
             approver_user_ids = None
             approver_group_ids = None
 
-        if approvers_configured and not approver_user_ids and not approver_group_ids:
+        # Fail-closed raise and the new activity arg share one patch marker so
+        # in-flight histories that already scheduled create_approval_request keep
+        # their old command sequence on replay.
+        persist_approvers_configured = workflow.patched(_APPROVAL_APPROVERS_CONFIGURED_PATCH)
+        if persist_approvers_configured and approvers_configured and not approver_user_ids and not approver_group_ids:
             workflow.logger.warning(
                 "Approval node failed because no configured approvers resolved",
                 extra={
@@ -361,7 +394,7 @@ class WorkflowApprovalMixin:
                 scrub_data=self._scrub_data,
             )
             args.append(prompt_text)
-        if workflow.patched(_APPROVAL_APPROVERS_CONFIGURED_PATCH):
+        if persist_approvers_configured:
             args.append(approvers_configured)
         return args
 
