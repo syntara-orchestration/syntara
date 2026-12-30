@@ -14,7 +14,7 @@ from execution_plane_client.commands.control import CompletionStatus
 from temporalio import activity, workflow
 from temporalio.client import WorkflowFailureError
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.service import RPCError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Replayer, Worker
@@ -138,7 +138,7 @@ async def test_http_callback_can_arrive_early_and_acknowledges_duplicate(
     queue = f"http-delivery-{uuid4()}"
     client = http_temporal_server.client
     temporal = TemporalExecutionService(client, queue)
-    result = {"output": {"status_code": 200, "body": {}, "headers": {}, "elapsed": 0.1}}
+    result: dict[str, Any] = {"output": {"status_code": 200, "body": {}, "headers": {}, "elapsed": 0.1}}
     plugin = ExecutionPlanePlugin(
         name="http-request",
         node_type=NodeType.HTTP_REQUEST,
@@ -147,7 +147,7 @@ async def test_http_callback_can_arrive_early_and_acknowledges_duplicate(
         manifest=_load_manifest("http-request.yaml", "http-request"),
     )
     status = CompletionStatus(outcome)
-    callback_result = result if status is CompletionStatus.COMPLETED else {"error": "HTTP 401"}
+    callback_result: dict[str, Any] = result if status is CompletionStatus.COMPLETED else {"error": "HTTP 401"}
     if status is CompletionStatus.CANCELLED:
         callback_result = {"cancelled": True}
 
@@ -178,7 +178,9 @@ async def test_http_callback_can_arrive_early_and_acknowledges_duplicate(
         else:
             with pytest.raises(WorkflowFailureError) as failure:
                 await asyncio.wait_for(handle.result(), 10)
-            application_error = failure.value.cause.cause
+            activity_error = failure.value.cause
+            assert isinstance(activity_error, ActivityError)
+            application_error = activity_error.cause
             assert isinstance(application_error, ApplicationError)
             expected = "ExecutionPlaneWorkCancelled" if outcome == "cancelled" else "HttpRequestExecutionError"
             assert application_error.type == expected
