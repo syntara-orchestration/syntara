@@ -15,6 +15,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.authz.models import Policy, Project, Role, RoleAssignment
 from syntara.core.models import User
+from syntara.credentials.models.credential import Credential
+from syntara.credentials.models.credential_type import CredentialType
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.models.responses import WorkflowStartResponse
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
@@ -245,12 +247,17 @@ async def _make_execution_user(
     user_factory: Callable[..., Awaitable[User]],
     *,
     workflow_update_project: str | None = None,
+    credential_use_project: str | None = None,
 ) -> User:
-    """Create a run-only user, optionally granting workflow update in one project."""
-    user = await user_factory(username=f"retry-runner-{uuid4().hex[:8]}")
+    """Create a run-only user, optionally granting workflow update / credential use."""
+    suffix = uuid4().hex[:8]
+    user = await user_factory(
+        username=f"retry-runner-{suffix}",
+        email=f"retry-runner-{suffix}@example.com",
+    )
     policy_name = f"retry-execution-run-{uuid4().hex[:8]}"
     role_name = f"retry-execution-runner-{uuid4().hex[:8]}"
-    statements = [{"effect": "allow", "actions": ["execution:run"], "scope": "any"}]
+    statements: list[dict[str, Any]] = [{"effect": "allow", "actions": ["execution:run"], "scope": "any"}]
     if workflow_update_project is not None:
         statements.append(
             {
@@ -258,6 +265,15 @@ async def _make_execution_user(
                 "actions": ["workflow:update"],
                 "scope": "project",
                 "project": workflow_update_project,
+            }
+        )
+    if credential_use_project is not None:
+        statements.append(
+            {
+                "effect": "allow",
+                "actions": ["credential:use"],
+                "scope": "project",
+                "project": credential_use_project,
             }
         )
     session.add(
@@ -272,6 +288,74 @@ async def _make_execution_user(
     session.add(RoleAssignment(principal_id=user.id, role_name=role_name))
     await session.commit()
     return user
+
+
+async def _create_project_credential(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    created_by: uuid.UUID,
+    name_prefix: str,
+) -> Credential:
+    """Create a credential type + credential in the given project."""
+    cred_type = CredentialType(
+        name=f"{name_prefix}-type-{uuid4().hex[:8]}",
+        description="test",
+        inputs={"fields": [], "required": []},
+        injectors={"extra_vars": {}, "env": {}, "file": {}},
+        managed=False,
+    )
+    session.add(cred_type)
+    await session.flush()
+    credential = Credential(
+        name=f"{name_prefix}-{uuid4().hex[:8]}",
+        credential_type_id=cred_type.id,
+        project_id=project_id,
+        created_by=created_by,
+        labels={},
+    )
+    session.add(credential)
+    await session.commit()
+    await session.refresh(credential)
+    return credential
+
+
+async def _eligible_http_execution(
+    session: AsyncSession,
+    workflow: Workflow,
+    user: User,
+    *,
+    credential_id: uuid.UUID,
+) -> Execution:
+    """FAILED execution whose retry target has a credential_id parameter key."""
+    nodes = [
+        {"id": "trigger_manual", "name": "Manual trigger", "type": "manual_trigger", "parameters": {}},
+        {
+            "id": "step_2",
+            "name": "http-step",
+            "type": "http_request",
+            "parameters": {
+                "method": "GET",
+                "url": "http://example.invalid/fail",
+                "credential_id": str(credential_id),
+            },
+        },
+    ]
+    edges = [{"from": "trigger_manual", "to": "step_2"}]
+    await _set_version_definition(session, workflow, nodes, edges)
+    execution = await _create_execution(session, workflow, user)
+    session.add(
+        ActivityExecution(
+            execution_id=execution.id,
+            activity_name="step_2",
+            node_type=NodeType.HTTP_REQUEST,
+            temporal_activity_id=f"temporal-activity-{uuid.uuid4()}",
+            status=ActivityStatus.FAILED,
+            error_details="boom",
+        )
+    )
+    await session.commit()
+    return execution
 
 
 @pytest.mark.asyncio
@@ -675,6 +759,76 @@ class TestRetryExecution:
             select(WorkflowVersion).where(WorkflowVersion.workflow_id == test_workflow.id)
         )
         assert len(versions.all()) == 1
+
+    async def test_retry_credential_override_requires_credential_use(
+        self,
+        auth_client: AsyncClient,
+        test_db_session: AsyncSession,
+        user_factory: Callable[..., Awaitable[User]],
+        auth_as: Callable[[User], None],
+        test_user: User,
+        test_workflow: Workflow,
+        mock_temporal_service: Mock,
+    ) -> None:
+        """Swapping credential_id on retry requires credential:use, same as saving a workflow."""
+        project_name = (
+            await test_db_session.exec(select(Project.name).where(Project.id == test_workflow.project_id))
+        ).one()
+        low = await _create_project_credential(
+            test_db_session,
+            project_id=test_workflow.project_id,
+            created_by=test_user.id,
+            name_prefix="low",
+        )
+        high = await _create_project_credential(
+            test_db_session,
+            project_id=test_workflow.project_id,
+            created_by=test_user.id,
+            name_prefix="high",
+        )
+        editor_without_use = await _make_execution_user(
+            test_db_session,
+            user_factory,
+            workflow_update_project=project_name,
+        )
+        execution = await _eligible_http_execution(
+            test_db_session, test_workflow, editor_without_use, credential_id=low.id
+        )
+        auth_as(editor_without_use)
+
+        denied = await auth_client.post(
+            f"/api/v1/executions/{execution.id}/retry_from_failure",
+            json={
+                "retry_point_ids": ["step_2"],
+                "input_parameter_overrides": {
+                    "step_2": {
+                        "credential_id": str(high.id),
+                        "url": "http://example.invalid/ok",
+                    }
+                },
+            },
+        )
+
+        assert denied.status_code == status.HTTP_403_FORBIDDEN
+        assert denied.json()["detail"] == "Not authorized to use one or more credentials in this workflow"
+        mock_temporal_service.start_workflow.assert_not_called()
+
+        editor_with_use = await _make_execution_user(
+            test_db_session,
+            user_factory,
+            workflow_update_project=project_name,
+            credential_use_project=project_name,
+        )
+        auth_as(editor_with_use)
+        allowed = await auth_client.post(
+            f"/api/v1/executions/{execution.id}/retry_from_failure",
+            json={
+                "retry_point_ids": ["step_2"],
+                "input_parameter_overrides": {"step_2": {"credential_id": str(high.id)}},
+            },
+        )
+        assert allowed.status_code == status.HTTP_201_CREATED
+        mock_temporal_service.start_workflow.assert_called_once()
 
     async def test_retry_uses_retained_version_not_current(
         self,
