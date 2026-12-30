@@ -215,15 +215,19 @@ export function useBuilderStepRoute(options: UseBuilderStepRouteOptions) {
     [navigate, workflowId]
   )
 
+  const prepareToLeaveStepRoute = useCallback(() => {
+    if (routeStepId) {
+      leavingStepRouteRef.current = true
+    }
+  }, [routeStepId])
+
   const closeStepEditorWithRoute = useCallback(() => {
     const flowNodeId = selectedNode?.id ?? (routeStepId ? resolveFlowNodeIdForStableStep(routeStepId, triggers) : null)
     if (flowNodeId) {
       lastCanvasFocusNodeIdRef.current = flowNodeId
     }
     const wasOnStepRoute = Boolean(routeStepId)
-    if (wasOnStepRoute) {
-      leavingStepRouteRef.current = true
-    }
+    prepareToLeaveStepRoute()
     onCloseStepEditor()
     if (!workflowId || isNew) {
       return
@@ -237,11 +241,16 @@ export function useBuilderStepRoute(options: UseBuilderStepRouteOptions) {
         focusWorkflowCanvasStep(flowNodeId)
       })
     }
-  }, [isNew, navigateToWorkflowCanvas, onCloseStepEditor, routeStepId, selectedNode, triggers, workflowId])
-
-  const dismissMissingStep = useCallback(() => {
-    navigateToWorkflowCanvas()
-  }, [navigateToWorkflowCanvas])
+  }, [
+    isNew,
+    navigateToWorkflowCanvas,
+    onCloseStepEditor,
+    prepareToLeaveStepRoute,
+    routeStepId,
+    selectedNode,
+    triggers,
+    workflowId,
+  ])
 
   useEffect(() => {
     if (routeStepId || !leavingStepRouteRef.current) {
@@ -352,6 +361,7 @@ export function useBuilderStepRoute(options: UseBuilderStepRouteOptions) {
   return {
     missingRouteStepId,
     closeStepEditorWithRoute,
-    dismissMissingStep,
+    dismissMissingStep: navigateToWorkflowCanvas,
+    prepareToLeaveStepRoute,
   }
 }

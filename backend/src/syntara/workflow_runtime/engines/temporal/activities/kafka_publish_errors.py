@@ -41,12 +41,33 @@ def known_publish_error_code(value: object) -> str | None:
     return value if isinstance(value, str) and value in _ERROR_MESSAGES else None
 
 
-def publish_failure(code: str, *, uncertain: bool = False, retryable: bool = False) -> ApplicationError:
-    """Expose a stable category without broker text, message data, or secrets."""
-    status = "unconfirmed" if uncertain else "not_sent"
+def failed_publish_output(output: dict[str, object] | None) -> dict[str, str] | None:
+    """Return only the platform's safe fields from a final failed Publish outcome."""
+    if not output or output.get("status") != "failed":
+        return None
+    code = known_publish_error_code(output.get("error_code"))
+    delivery_status = output.get("delivery_status")
+    if code is None or not isinstance(delivery_status, str) or delivery_status not in {"not_sent", "unconfirmed"}:
+        return None
+    return {
+        "status": "failed",
+        "error_code": code,
+        "error": _publish_error_message(code, uncertain=delivery_status == "unconfirmed"),
+        "delivery_status": delivery_status,
+    }
+
+
+def _publish_error_message(code: str, *, uncertain: bool) -> str:
     message = _ERROR_MESSAGES.get(code, "Kafka Publish failed.")
     if uncertain:
         message += " Delivery was not confirmed; the message may have been published."
+    return message
+
+
+def publish_failure(code: str, *, uncertain: bool = False, retryable: bool = False) -> ApplicationError:
+    """Expose a stable category without broker text, message data, or secrets."""
+    status = "unconfirmed" if uncertain else "not_sent"
+    message = _publish_error_message(code, uncertain=uncertain)
     return ApplicationError(
         message,
         {"output": {"error_code": code, "error": message, "delivery_status": status}},

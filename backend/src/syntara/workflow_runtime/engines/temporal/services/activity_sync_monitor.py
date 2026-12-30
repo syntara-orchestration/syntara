@@ -68,6 +68,7 @@ class ActivitySyncMonitorMixin:
     _extract_failed_activities_from_event: Any
     _extract_failed_activity_inputs_from_event: Any
     _extract_failed_activity_occurrences_from_event: Any
+    _extract_failed_publish_outputs_from_event: Any
     temporal_client: Any
     _initialize_monitoring: Any
     _process_activity_scheduled: Any
@@ -368,6 +369,7 @@ class ActivitySyncMonitorMixin:
                 fallback_failed_nodes=event_failed_node_map,
                 fallback_input_data=event_failed_node_inputs,
                 fallback_occurrence_ids=event_failed_node_occurrences,
+                fallback_publish_outputs=self._extract_failed_publish_outputs_from_event(event),
             )
             if failed_node_map is None:
                 failed_node_map = event_failed_node_map

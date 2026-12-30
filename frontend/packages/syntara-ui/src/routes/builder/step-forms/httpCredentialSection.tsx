@@ -103,7 +103,13 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
   return (
     <>
       <StackItem>
-        <SynFormField name="credential_id" label="Authentication credential" fieldId="action-credential" hideFooter>
+        <SynFormField
+          name="credential_id"
+          label="Authentication credential"
+          fieldId="action-credential"
+          hideFormGroupLabel
+          hideFooter
+        >
           {({ field }) => (
             <CredentialSelector
               value={typeof field.value === 'string' ? field.value : undefined}

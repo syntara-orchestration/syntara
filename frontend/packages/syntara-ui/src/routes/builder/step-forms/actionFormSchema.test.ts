@@ -12,6 +12,33 @@ const validScriptBase = {
 }
 
 describe('actionFormSchema', () => {
+  describe('permissive script code', () => {
+    it.each([ExecutorTypeEnum.SCRIPT_PYTHON, ExecutorTypeEnum.SCRIPT_BASH])(
+      'accepts empty code for %s (incomplete step scaffold)',
+      (executor) => {
+        const result = actionFormSchema.safeParse({
+          ...validScriptBase,
+          executor,
+          code: '',
+        })
+
+        expect(result.success).toBe(true)
+      }
+    )
+
+    it.each([ExecutorTypeEnum.SCRIPT_PYTHON, ExecutorTypeEnum.SCRIPT_BASH])(
+      'accepts omitted code for %s',
+      (executor) => {
+        const result = actionFormSchema.safeParse({
+          executor,
+          name: validScriptBase.name,
+        })
+
+        expect(result.success).toBe(true)
+      }
+    )
+  })
+
   describe('execution_target_id', () => {
     it('accepts a valid UUID when affinity is required_target', () => {
       const result = actionFormSchema.safeParse({

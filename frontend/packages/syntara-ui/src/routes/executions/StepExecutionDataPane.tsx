@@ -94,7 +94,7 @@ export function StepExecutionDataPane({
         return <InputTableView data={data} searchTerm={searchTerm} />
       case 'json':
         return (
-          <div style={isErrorState ? { color: 'var(--pf-t--global--color--status--danger--default)' } : undefined}>
+          <div className={isErrorState ? styles.errorCodeBlock : undefined}>
             <SynCodeBlock
               enableCopy
               enableExpand

@@ -68,7 +68,6 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
       _positionUndoVersion: 0,
       _temporalBatchPending: false,
       _preserveHistoryOnLayout: false,
-      _positionsUserModified: false,
       ...CLEAN_UNDO_STATE,
       validationErrorCount: 0,
 
@@ -80,7 +79,6 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
           projectId: projectId ?? null,
           workflowVersion: state.workflowVersion + 1,
           nodePositions: {},
-          _positionsUserModified: false,
           ...CLEAN_UNDO_STATE,
           validationErrorCount: 0,
         }))
@@ -94,7 +92,6 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
           workflowVersion: state.workflowVersion + 1,
           edges,
           nodePositions: nodePositions ?? {},
-          _positionsUserModified: nodePositions != null && Object.keys(nodePositions).length > 0,
           _preserveHistoryOnLayout: false,
           ...CLEAN_UNDO_STATE,
           validationErrorCount: 0,
@@ -108,7 +105,6 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
           workflowVersion: state.workflowVersion + 1,
           edges,
           nodePositions: nodePositions ?? {},
-          _positionsUserModified: nodePositions != null && Object.keys(nodePositions).length > 0,
           isDirty: true,
           _preserveHistoryOnLayout: true,
           validationErrorCount: 0,
@@ -548,7 +544,7 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
       },
 
       clearNodePositions: () => {
-        set(() => ({ nodePositions: {}, _positionsUserModified: false, isDirty: true }))
+        set(() => ({ nodePositions: {}, isDirty: true }))
       },
 
       updateNodePositions: (positions, { markDirty = true, skipTracking = false } = {}) => {
@@ -570,7 +566,7 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
         }
         set((state) => ({
           nodePositions: { ...state.nodePositions, ...positions },
-          ...(markDirty ? { isDirty: true, _positionsUserModified: true } : {}),
+          ...(markDirty ? { isDirty: true } : {}),
         }))
         if (shouldPause) {
           useWorkflowStore.temporal.getState().resume()

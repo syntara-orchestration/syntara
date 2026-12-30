@@ -9,7 +9,6 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.bash_script_executor_parameters_environment import BashScriptExecutorParametersEnvironment
-    from ..models.credential_binding import CredentialBinding
     from ..models.execution_target_profile import ExecutionTargetProfile
 
 
@@ -24,14 +23,11 @@ class BashScriptExecutorParameters:
         code (str): Script code to execute
         execution_profile (ExecutionTargetProfile | None | Unset): Execution Plane placement profile for this workload.
         environment (BashScriptExecutorParametersEnvironment | Unset): Environment variables
-        credential_bindings (list[CredentialBinding] | Unset): Host-side recipe-to-credential bindings for Execution
-            Plane dispatch.
     """
 
     code: str
     execution_profile: ExecutionTargetProfile | None | Unset = UNSET
     environment: BashScriptExecutorParametersEnvironment | Unset = UNSET
-    credential_bindings: list[CredentialBinding] | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.execution_target_profile import ExecutionTargetProfile
@@ -50,13 +46,6 @@ class BashScriptExecutorParameters:
         if not isinstance(self.environment, Unset):
             environment = self.environment.to_dict()
 
-        credential_bindings: list[dict[str, Any]] | Unset = UNSET
-        if not isinstance(self.credential_bindings, Unset):
-            credential_bindings = []
-            for credential_bindings_item_data in self.credential_bindings:
-                credential_bindings_item = credential_bindings_item_data.to_dict()
-                credential_bindings.append(credential_bindings_item)
-
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -68,15 +57,12 @@ class BashScriptExecutorParameters:
             field_dict["execution_profile"] = execution_profile
         if environment is not UNSET:
             field_dict["environment"] = environment
-        if credential_bindings is not UNSET:
-            field_dict["credential_bindings"] = credential_bindings
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.bash_script_executor_parameters_environment import BashScriptExecutorParametersEnvironment
-        from ..models.credential_binding import CredentialBinding
         from ..models.execution_target_profile import ExecutionTargetProfile
 
         d = dict(src_dict)
@@ -106,20 +92,10 @@ class BashScriptExecutorParameters:
         else:
             environment = BashScriptExecutorParametersEnvironment.from_dict(_environment)
 
-        _credential_bindings = d.pop("credential_bindings", UNSET)
-        credential_bindings: list[CredentialBinding] | Unset = UNSET
-        if _credential_bindings is not UNSET:
-            credential_bindings = []
-            for credential_bindings_item_data in _credential_bindings:
-                credential_bindings_item = CredentialBinding.from_dict(credential_bindings_item_data)
-
-                credential_bindings.append(credential_bindings_item)
-
         bash_script_executor_parameters = cls(
             code=code,
             execution_profile=execution_profile,
             environment=environment,
-            credential_bindings=credential_bindings,
         )
 
         return bash_script_executor_parameters

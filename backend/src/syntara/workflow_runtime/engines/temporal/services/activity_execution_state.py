@@ -212,6 +212,27 @@ class ActivityExecutionStateMixin:
             return {}
 
     @staticmethod
+    def _extract_failed_publish_outputs_from_event(event: HistoryEvent) -> dict[str, dict[str, object]]:
+        """Read delivery outcomes keyed by exact activity ID from the workflow result."""
+        if event.event_type != EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED:
+            return {}
+        completed_attrs = getattr(event, "workflow_execution_completed_event_attributes", None)
+        if not completed_attrs or not completed_attrs.result or not completed_attrs.result.payloads:
+            return {}
+        try:
+            result = json.loads(completed_attrs.result.payloads[0].data)
+            outputs = result.get("failed_publish_outputs") if isinstance(result, dict) else None
+            if isinstance(outputs, dict):
+                return {
+                    activity_id: output
+                    for activity_id, output in outputs.items()
+                    if isinstance(activity_id, str) and isinstance(output, dict)
+                }
+        except (json.JSONDecodeError, TypeError, UnicodeDecodeError):
+            logger.debug("Could not parse failed Publish outputs from workflow result", exc_info=True)
+        return {}
+
+    @staticmethod
     def _finalize_non_terminal_activities(
         execution: Execution,
         execution_id: UUID,

@@ -19,11 +19,14 @@ from syntara.workflows.models.validation_finding import ValidationResult
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
 from syntara.workflows.services.workflow_service import WorkflowService
 
+pytestmark = pytest.mark.usefixtures("ensure_runtime_settings")
+
 
 def _mock_validator_valid() -> MagicMock:
     """Return a MagicMock for workflow_validator with collect_findings returning valid."""
     mock = MagicMock()
     mock.collect_findings.return_value = ValidationResult(is_valid=True, error_count=0, warning_count=0, findings=[])
+    mock.collect_execution_target_findings = AsyncMock(return_value=[])
     return mock
 
 

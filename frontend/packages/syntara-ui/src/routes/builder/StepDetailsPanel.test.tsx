@@ -744,9 +744,9 @@ describe('StepDetailsPanel', () => {
     expect(screen.getByRole('button', { name: /Cancel step creation/i })).toBeInTheDocument()
   })
 
-  it('renders trigger form in add mode', () => {
+  it.each(['saved-workflow', null])('passes the workflow ID %s to the trigger form in add mode', (workflowId) => {
     const projectId = 'draft-workflow-project'
-    const formComponent = ({ projectId }: { projectId?: string }) => <div data-testid="trigger-form">{projectId}</div>
+    const formComponent = vi.fn(() => <div data-testid="trigger-form" />)
     mockStepRegistryGet.mockReturnValue({
       id: 'trigger',
       label: 'Trigger',
@@ -763,10 +763,12 @@ describe('StepDetailsPanel', () => {
         stepSubtypeId={null}
         onClose={mockOnClose}
         projectId={projectId}
+        workflowId={workflowId}
       />
     )
 
-    expect(screen.getByTestId('trigger-form')).toHaveTextContent(projectId)
+    expect(screen.getByTestId('trigger-form')).toBeInTheDocument()
+    expect(formComponent).toHaveBeenCalledWith(expect.objectContaining({ projectId, workflowId }), undefined)
   })
 
   it('does not render input panel when editing trigger', () => {

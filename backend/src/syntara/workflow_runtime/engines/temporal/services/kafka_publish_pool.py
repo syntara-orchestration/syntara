@@ -142,6 +142,7 @@ class KafkaPublishPool:
                     if self._janitor is None:
                         self._janitor = asyncio.create_task(self._expire_loop())
                     break
+                self._retire_idle_for_capacity()
                 await self._condition.wait()
             entry.users += 1
         try:
@@ -155,6 +156,18 @@ class KafkaPublishPool:
                 entry.users -= 1
                 entry.last_used = time.monotonic()
                 self._condition.notify_all()
+
+    def _retire_idle_for_capacity(self) -> None:
+        """Free one slot for a new key while keeping shutdown counted."""
+        if any(entry.cleanup is not None and not entry.cleanup.done() for entry in self._entries):
+            return
+        idle_entry = min(
+            (entry for entry in self._entries if not entry.retiring and entry.users == 0 and entry.pending == 0),
+            key=lambda entry: entry.last_used,
+            default=None,
+        )
+        if idle_entry is not None:
+            self._retire(idle_entry)
 
     async def _start(self, entry: ProducerEntry) -> None:
         try:

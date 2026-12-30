@@ -65,6 +65,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,15 @@ DEFAULT_SPEC_PATH = "backend/src/syntara/schemas/openapi.yaml"
 # ``approval-label-authorization`` workflow verifies who may change it; CI here
 # only checks for its presence.
 BREAKING_CHANGE_APPROVED_LABEL = "breaking-change-approved"
+
+# oasdiff configuration shared with the ansible/actions
+# oasdiff-detect-breaking-changes.yml workflow (consumed via the
+# api-contract-stable tag). Keep both in sync so this local gate, the
+# pre-commit hook, and the shared check agree on what counts as breaking:
+# fail on WARN and above, with the same per-check severity overrides
+# (see config/oasdiff-severity-levels.txt in ansible/actions).
+OASDIFF_FAIL_ON = "WARN"
+OASDIFF_SEVERITY_LEVELS = "response-property-enum-value-added info\nresponse-property-enum-value-removed warn\n"
 
 
 @dataclass(frozen=True)
@@ -194,22 +204,30 @@ def check_breaking_changes(base_spec: str, head_spec: str) -> tuple[bool, str]:
 
     # Run oasdiff breaking changes check. Without --fail-on, oasdiff exits 0 even
     # when it finds breaking changes, so we must request a failing exit code.
-    # With --fail-on ERR the exit code is:
-    #   0   -> no ERR-level breaking changes
-    #   1   -> at least one ERR-level breaking change
+    # With --fail-on WARN the exit code is:
+    #   0   -> no WARN- or ERR-level breaking changes
+    #   1   -> at least one WARN- or ERR-level breaking change
     #   >1  -> oasdiff error (e.g. spec failed to load), not a breaking change
-    result = run_command(
-        [
-            "oasdiff",
-            "breaking",
-            base_spec,
-            head_spec,
-            "--format",
-            "text",
-            "--fail-on",
-            "ERR",
-        ]
-    )
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as levels_file:
+        levels_file.write(OASDIFF_SEVERITY_LEVELS)
+        severity_levels_path = levels_file.name
+    try:
+        result = run_command(
+            [
+                "oasdiff",
+                "breaking",
+                base_spec,
+                head_spec,
+                "--format",
+                "text",
+                "--fail-on",
+                OASDIFF_FAIL_ON,
+                "--severity-levels",
+                severity_levels_path,
+            ]
+        )
+    finally:
+        Path(severity_levels_path).unlink(missing_ok=True)
     output = (result.stdout + result.stderr).strip()
 
     # Distinguish "breaking changes found" (exit 1) from a tool error (exit >1).

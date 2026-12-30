@@ -301,7 +301,6 @@ function UserDetailTabContent({
   validTabs,
   userData,
   userId,
-  currentUserId,
   identitiesData,
   isOwnProfile,
   isNestedRoute = false,
@@ -310,7 +309,6 @@ function UserDetailTabContent({
   validTabs: UserTab[]
   userData: User
   userId: string
-  currentUserId: string | undefined
   identitiesData: Pick<UserIdentity, 'provider_name' | 'identity_provider_id'>[]
   isOwnProfile: boolean
   isNestedRoute?: boolean
@@ -322,9 +320,7 @@ function UserDetailTabContent({
       {activeTab === 'identities' && validTabs.includes('identities') && (
         <UserIdentitiesPanel
           userId={userId}
-          currentUserId={currentUserId}
           isBuiltinUser={!!userData.is_builtin}
-          isLocalUser={userData.auth_type === AUTH_TYPE_LOCAL}
           hasPassword={userData.auth_type === AUTH_TYPE_LOCAL}
         />
       )}
@@ -347,7 +343,6 @@ type UserDetailTabContextValue = {
   validTabs: UserTab[]
   userData: User
   userId: string
-  currentUserId: string | undefined
   identitiesData: Pick<UserIdentity, 'provider_name' | 'identity_provider_id'>[]
   isOwnProfile: boolean
 }
@@ -445,12 +440,11 @@ export function UserDetail({ isMyProfile }: Readonly<UserDetailProps> = {}) {
             validTabs,
             userData,
             userId: userId ?? '',
-            currentUserId,
             identitiesData,
             isOwnProfile,
           }
         : null,
-    [activeTab, validTabs, userData, userId, currentUserId, identitiesData, isOwnProfile]
+    [activeTab, validTabs, userData, userId, identitiesData, isOwnProfile]
   )
 
   const earlyShell = renderUserDetailEarlyShell({
@@ -509,7 +503,6 @@ export function UserDetail({ isMyProfile }: Readonly<UserDetailProps> = {}) {
                 validTabs={validTabs}
                 userData={userData}
                 userId={userId ?? ''}
-                currentUserId={currentUserId}
                 identitiesData={identitiesData}
                 isOwnProfile={isOwnProfile}
               />

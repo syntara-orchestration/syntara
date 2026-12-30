@@ -117,12 +117,22 @@ export function buildExpressionModeActivity(
 
 /**
  * Validates that a job template ID is a valid positive integer.
+ *
+ * When no ID is provided but a job template name is, the ID is left undefined
+ * so the backend can resolve the template by name (e.g. after import or when the
+ * name is not in the loaded AAP list).
+ *
  * @param jobTemplateId - The ID to validate
- * @returns The validated ID
+ * @param jobTemplateName - Template name used when no ID is available
+ * @returns The validated ID, or undefined when resolving by name only
  * @throws Error if validation fails
  */
-export function validateJobTemplateId(jobTemplateId: number | undefined): number {
-  if (!jobTemplateId || !Number.isInteger(jobTemplateId) || jobTemplateId < 1) {
+export function validateJobTemplateId(jobTemplateId: number | undefined, jobTemplateName?: string): number | undefined {
+  if (jobTemplateId === undefined) {
+    if (jobTemplateName) return undefined
+    throw new Error('Job Template ID must be a valid positive integer')
+  }
+  if (!Number.isInteger(jobTemplateId) || jobTemplateId < 1) {
     throw new Error('Job Template ID must be a valid positive integer')
   }
   return jobTemplateId

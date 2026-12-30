@@ -146,6 +146,7 @@ class FakeProducer:
         """Create one broker-controlled delivery future."""
         self.future: asyncio.Future[RecordMetadata] = asyncio.get_running_loop().create_future()
         self.started = 0
+        self.stopping = asyncio.Event()
         self.stopped = False
 
     async def start(self) -> None:
@@ -155,11 +156,38 @@ class FakeProducer:
         return self.future
 
     async def stop(self) -> None:
+        self.stopping.set()
         await asyncio.shield(self.future)
         self.stopped = True
 
     def ack(self) -> None:
         self.future.set_result(RecordMetadata("outcomes", 0, TopicPartition("outcomes", 0), 9, 123, 0, 0))
+
+
+@pytest.mark.asyncio
+async def test_idle_producer_releases_slot_for_a_different_identity_after_shutdown() -> None:
+    first = FakeProducer()
+    second = FakeProducer()
+    pool = KafkaPublishPool(1)
+
+    async def acquire_second() -> None:
+        async with pool.acquire("second", "other", lambda: cast("AIOKafkaProducer", second)):
+            assert first.stopped
+
+    try:
+        async with pool.acquire("first", "original", lambda: cast("AIOKafkaProducer", first)):
+            pass
+        async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+            tasks.create_task(acquire_second())
+            await first.stopping.wait()
+            assert second.started == 0
+            first.ack()
+        assert second.started == 1
+    finally:
+        if not first.future.done():
+            first.ack()
+        second.ack()
+        await pool.close()
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,7 @@ from sqlmodel.sql._expression_select_cls import SelectOfScalar
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.auth.exceptions import GroupNotFoundError
+from syntara.auth.services.idp_group_sync import clear_provider_idp_groups_for_provider
 from syntara.auth.session import create_session_store
 from syntara.core.models import User, UserIdentity
 from syntara.core.models.group import Group, user_groups, user_idp_groups
@@ -346,6 +347,8 @@ class IdentityProviderService(UserReferenceResolverMixin, BaseService, SecretCon
 
         try:
             await self.session.flush()
+            if provider_patch.enabled is False:
+                await clear_provider_idp_groups_for_provider(self.session, provider.id)
             if patch_entries is not None:
                 await self._replace_group_mapping_entries(provider.id, patch_entries)
             await self.session.commit()
@@ -407,10 +410,24 @@ class IdentityProviderService(UserReferenceResolverMixin, BaseService, SecretCon
                     user_idp_groups.c.group_id == user_groups.c.group_id,
                     user_idp_groups.c.identity_provider_id == provider_id,
                 ),
-                ~exists().where(
-                    user_idp_groups.c.user_id == user_groups.c.user_id,
-                    user_idp_groups.c.group_id == user_groups.c.group_id,
-                    user_idp_groups.c.identity_provider_id != provider_id,
+                ~exists(
+                    select(1)
+                    .select_from(
+                        user_idp_groups.join(
+                            IdentityProvider,
+                            user_idp_groups.c.identity_provider_id == col(IdentityProvider.id),
+                        ).join(
+                            UserIdentity,
+                            (col(UserIdentity.identity_provider_id) == col(IdentityProvider.id))
+                            & (col(UserIdentity.user_id) == user_idp_groups.c.user_id),
+                        )
+                    )
+                    .where(
+                        user_idp_groups.c.user_id == user_groups.c.user_id,
+                        user_idp_groups.c.group_id == user_groups.c.group_id,
+                        user_idp_groups.c.identity_provider_id != provider_id,
+                        col(IdentityProvider.enabled).is_(True),
+                    )
                 ),
             )
         )

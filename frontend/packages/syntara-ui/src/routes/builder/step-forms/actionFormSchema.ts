@@ -8,7 +8,8 @@ import { stepSettingsSchema } from './shared/stepSettingsSchema'
 
 /**
  * Zod schema for the Action step form.
- * Uses discriminatedUnion on executor: script requires code, api requires url.
+ * Uses discriminatedUnion on executor. Script code may be empty at Create/Update;
+ * workflow save/verify surfaces missing script via the validation banner.
  */
 const httpMethodSchema = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -31,7 +32,7 @@ const keyValueEntrySchema = z.object({
 
 const scriptFormFields = {
   name: z.string(),
-  code: z.string().min(1, 'Script code is required'),
+  code: z.string().optional(),
   parameters: optionalJsonObjectSchema,
   affinity: z.enum([ScriptAffinityEnum.NONE, ScriptAffinityEnum.REQUIRED_TARGET]).default(ScriptAffinityEnum.NONE),
   execution_target_id: z.uuid('Select a valid execution target').optional(),

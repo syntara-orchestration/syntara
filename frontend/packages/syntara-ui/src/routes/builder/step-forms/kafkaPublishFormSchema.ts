@@ -9,11 +9,13 @@ import {
   isCloudEventsText,
   KAFKA_CLOUDEVENTS_HEADER_COUNT,
 } from './kafkaCloudEventsValidation'
+import { parseKafkaJson } from './kafkaJsonInput'
 import { stepSettingsSchema } from './shared/stepSettingsSchema'
 
 export const KAFKA_MAX_HEADERS = 128
 const fullTemplate = /^\$\{[\s\S]+\}$/
 const templateExpression = /\$\{[^}]+\}/
+const fullHeaderTemplate = /^\$\{[^}]+\}$/
 const resourceUuid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i
 const reference = z.string().regex(resourceUuid, 'Use a literal resource UUID')
 const encodedValue = z.strictObject({ encoding: z.enum(['utf-8', 'base64']), value: z.string() })
@@ -52,7 +54,7 @@ export function isKafkaPublishPayloadTemplate(text: string): boolean {
 function parseJsonOrTemplate(text: string): unknown {
   const trimmed = text.trim()
   if (isKafkaPublishPayloadTemplate(trimmed)) return trimmed
-  return JSON.parse(trimmed) as unknown
+  return parseKafkaJson(trimmed)
 }
 
 function parseDraftPayload(text: string): unknown {
@@ -62,10 +64,6 @@ function parseDraftPayload(text: string): unknown {
   } catch {
     return undefined
   }
-}
-
-function validJson(text: string): boolean {
-  return parseDraftPayload(text) !== undefined
 }
 
 function validBytes(value: z.infer<typeof byteFields>): boolean {
@@ -89,7 +87,20 @@ export const kafkaPublishFormSchema = z
       .max(249, 'Topic names can contain at most 249 characters')
       .regex(/^[a-zA-Z0-9._-]+$/, 'Enter one literal Kafka topic name')
       .refine((value) => value !== '.' && value !== '..', 'Enter one literal Kafka topic name'),
-    payload: z.string().min(1, 'Enter a JSON payload').refine(validJson, 'Enter valid JSON or a full-value template'),
+    payload: z
+      .string()
+      .min(1, 'Enter a JSON payload')
+      .superRefine((value, ctx) => {
+        if (!value) return
+        try {
+          parseJsonOrTemplate(value)
+        } catch (error) {
+          ctx.addIssue({
+            code: 'custom',
+            message: error instanceof RangeError ? error.message : 'Enter valid JSON or a full-value template',
+          })
+        }
+      }),
     key: byteFields,
     headers_mode: z.enum(['entries', 'template']),
     headers: z.array(z.object({ name: z.string(), ...byteFields.shape })),
@@ -125,7 +136,7 @@ export const kafkaPublishFormSchema = z
       ctx.addIssue({ code: 'custom', path: ['key', 'value'], message: 'Enter valid standard Base64 or a template' })
     }
     if (data.headers_mode === 'template') {
-      if (!fullTemplate.test(data.headers_template.trim())) {
+      if (!fullHeaderTemplate.test(data.headers_template.trim())) {
         ctx.addIssue({
           code: 'custom',
           path: ['headers_template'],

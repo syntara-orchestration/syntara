@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import Field, StrictBool, StrictStr, field_validator, model_validator
 from sqlmodel import SQLModel
 
+from syntara.workflow_core.utils.namespace_resolver import TEMPLATE_PATTERN
 from syntara.workflow_runtime.engines.models.kafka_cloudevents import (
     KafkaPublishCloudEventContext,
     cloudevents_validation_error,
@@ -108,7 +109,7 @@ class KafkaPublishParameters(SQLModel):
     @classmethod
     def header_template(cls, value: list[KafkaPublishHeader] | str) -> list[KafkaPublishHeader] | str:
         """Only a full-value template may stand in for the ordered header list."""
-        if isinstance(value, str) and not (value.startswith("${") and value.endswith("}")):
+        if isinstance(value, str) and TEMPLATE_PATTERN.fullmatch(value) is None:
             msg = "headers must be an ordered list or a full-value template"
             raise ValueError(msg)
         return value

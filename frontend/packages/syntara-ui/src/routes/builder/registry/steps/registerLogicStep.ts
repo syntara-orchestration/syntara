@@ -96,6 +96,7 @@ export default function registerLogicStep() {
             icon: RhUiConditionNodeIcon,
             description: 'Set parameters to branch the workflow.',
             formTitle: 'Configure Conditional Logic',
+            keywords: ['if', 'else', 'condition', 'branch', 'decision'],
             initialData: { logicType: ActivityTypeEnum.CONDITION },
           },
           {
@@ -104,6 +105,7 @@ export default function registerLogicStep() {
             icon: RhUiMergeNodesIcon,
             description: 'Wait for steps that run in parallel to finish before continuing.',
             formTitle: 'Configure Converge Logic',
+            keywords: ['converge', 'join', 'merge'],
             initialData: { logicType: ActivityTypeEnum.CONVERGE },
           },
           {
@@ -112,6 +114,7 @@ export default function registerLogicStep() {
             icon: RhUiLoopNodeIcon,
             description: 'Batch workflow to repeat specific actions.',
             formTitle: 'Configure Loop Logic',
+            keywords: ['loop', 'repeat', 'iterate'],
             initialData: { logicType: ActivityTypeEnum.LOOP },
           },
           {
@@ -120,6 +123,7 @@ export default function registerLogicStep() {
             icon: RhUiTreeViewIcon,
             description: 'Set multiple parameters to branch the workflow.',
             formTitle: 'Configure Switch Logic',
+            keywords: ['switch', 'case', 'branch'],
             initialData: { logicType: ActivityTypeEnum.SWITCH },
           },
           {
@@ -128,6 +132,7 @@ export default function registerLogicStep() {
             icon: RhUiClockIcon,
             description: 'Pause workflow execution for a specified duration.',
             formTitle: 'Configure Wait Duration',
+            keywords: ['wait', 'delay', 'pause', 'timer'],
             initialData: { logicType: ActivityTypeEnum.WAIT },
           },
         ],

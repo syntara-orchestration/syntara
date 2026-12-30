@@ -66,10 +66,14 @@ describe('generateTemplateFromSchema', () => {
     expect(result).toEqual({ host: 'localhost', port: 8080 })
   })
 
-  it('returns null for unknown property types', () => {
-    const schema = { type: 'object', properties: { unknown: {} } }
+  it('uses null for properties with no type and no default', () => {
+    const schema = {
+      type: 'object',
+      properties: { untyped: {}, typed: { type: 'string' } },
+      required: ['untyped', 'typed'],
+    }
     const result = JSON.parse(generateTemplateFromSchema(schema)) as Record<string, unknown>
-    expect(result).toEqual({ unknown: null })
+    expect(result).toEqual({ untyped: null, typed: '' })
   })
 
   it('generates template with multiple properties', () => {

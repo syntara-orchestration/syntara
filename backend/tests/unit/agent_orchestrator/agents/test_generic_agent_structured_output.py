@@ -175,6 +175,7 @@ class TestGenericAgentStructuredOutputNoTools:
             usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
         )
         mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+        mock_llm.ainvoke = mock_llm.bind_tools.return_value.ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -209,6 +210,7 @@ class TestGenericAgentStructuredOutputNoTools:
             usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
         )
         mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+        mock_llm.ainvoke = mock_llm.bind_tools.return_value.ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -498,6 +500,72 @@ class TestGenericAgentStructuredOutputNoTools:
         assert result_state["result"] is not None
         assert result_state["result"]["content"] == answer_payload
         assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    async def test_execute_structured_ignores_draft_json_inside_reasoning_preamble(
+        self, mock_llm: MagicMock, sample_state: AgentState, schema_without_required: dict[str, Any]
+    ) -> None:
+        """A draft answer written out loud inside a reasoning preamble must not win over the real one.
+
+        Reasoning models can format their output with the chain-of-thought left
+        inline in the answer text, wrapped in ``<think>`` tags, rather than in a
+        separate field. If a gateway doesn't split that out, a JSON-shaped draft
+        the model writes while thinking through the answer is schema-valid on
+        its own and would be recovered ahead of the real, final answer unless
+        the reasoning block is stripped first.
+        """
+        sample_state["response_schema"] = schema_without_required
+
+        final_answer = {"route": "auto_patch", "confidence": 0.95}
+        raw_message = AIMessage(
+            content=(
+                '<think>Maybe {"route": "manual_review"}? No — the CVE has a '
+                "remediation advisory, auto-patch fits better.</think>"
+                f"{json.dumps(final_answer)}"
+            ),
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == final_answer
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_execute_structured_rejects_draft_json_from_truncated_reasoning(
+        self, mock_llm: MagicMock, sample_state: AgentState, schema_without_required: dict[str, Any]
+    ) -> None:
+        """A truncated, unclosed reasoning block must not surface its draft as the answer.
+
+        If the output token budget runs out mid-reasoning, the ``<think>`` tag
+        is never closed and the real answer never arrives. A JSON-shaped draft
+        left inside that unterminated block is not the model's answer and must
+        not be returned — the step must fail rather than complete with stale
+        reasoning content.
+        """
+        sample_state["response_schema"] = schema_without_required
+
+        raw_message = AIMessage(
+            content='<think>Maybe {"route": "manual_review"}? Actually, thinking further',
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            with pytest.raises(AgentOrchestratorError, match="Structured output did not match the response schema"):
+                await agent.execute_as_node(sample_state)
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("fast_retry_settings")
@@ -867,6 +935,53 @@ class TestGenericAgentStructuredOutputWithTools:
 
         assert result_state["result"] is not None
         assert result_state["result"]["content"] == answer_payload
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    async def test_extraction_ignores_draft_json_inside_reasoning_preamble(
+        self, mock_llm: MagicMock, sample_state: AgentState, schema_without_required: dict[str, Any]
+    ) -> None:
+        """The tool loop's reasoning preamble must not outrank its own final answer.
+
+        A reasoning model can leave its chain-of-thought inline in the tool
+        loop's final answer text, wrapped in ``<think>`` tags. A JSON-shaped
+        draft inside that block is schema-valid on its own and would be
+        recovered ahead of the real answer unless it is stripped first.
+        """
+        sample_state["response_schema"] = schema_without_required
+
+        final_answer = {"route": "auto_patch", "confidence": 0.95}
+        standard_message = AIMessage(
+            content=(
+                '<think>Maybe {"route": "manual_review"}? No — auto-patch fits '
+                "better.</think>"
+                f"{json.dumps(final_answer)}"
+            ),
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        extraction_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": {}, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == final_answer
         assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
 
     @pytest.mark.asyncio
@@ -1348,6 +1463,40 @@ class TestJsonPayloadExtractionHelpers:
         schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
         assert GenericAgent._json_payload_matching_schema("no json here", schema) is None
         assert GenericAgent._json_payload_matching_schema('{"b": 1}', schema) is None
+
+    def test_json_payload_matching_schema_skips_draft_json_inside_think_block(self) -> None:
+        """A schema-valid draft written out loud mid-reasoning must not beat the real answer.
+
+        Some providers format reasoning-model output with the chain-of-thought
+        left inline in the answer text, wrapped in ``<think>`` tags. Without
+        stripping that block first, the balanced-object scan would return the
+        draft ahead of the real answer because it also validates on its own.
+        """
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
+        text = '<think>Maybe {"a": "draft"}? No, final answer below.</think>{"a": "final"}'
+        assert GenericAgent._json_payload_matching_schema(text, schema) == {"a": "final"}
+
+
+class TestStripReasoningPreamble:
+    """Inline ``<think>...</think>`` reasoning blocks are removed before JSON recovery."""
+
+    def test_removes_closed_think_block(self) -> None:
+        text = '<think>drafting an answer</think>{"a": "final"}'
+        assert GenericAgent._strip_reasoning_preamble(text) == '{"a": "final"}'
+
+    def test_removes_unclosed_think_block_to_end_of_text(self) -> None:
+        # The token budget ran out mid-thought: there is no closing tag and no
+        # real answer after it, so everything from the opening tag on is dropped.
+        text = '<think>drafting an answer, maybe {"a": "draft"}'
+        assert GenericAgent._strip_reasoning_preamble(text) == ""
+
+    def test_is_case_insensitive(self) -> None:
+        text = '<THINK>drafting</THINK>{"a": "final"}'
+        assert GenericAgent._strip_reasoning_preamble(text) == '{"a": "final"}'
+
+    def test_leaves_text_without_think_tags_unchanged(self) -> None:
+        text = '{"a": "final"}'
+        assert GenericAgent._strip_reasoning_preamble(text) == text
 
 
 class TestIsDegenerate:

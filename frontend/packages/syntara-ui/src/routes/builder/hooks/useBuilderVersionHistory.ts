@@ -30,7 +30,7 @@ type UseBuilderVersionHistoryParams = {
   showError: (options: AlertMessage) => void
   expandAllEvent?: EventTarget
   searchParams: URLSearchParams
-  setSearchParams: (params: URLSearchParams) => void
+  setSearchParams: (params: URLSearchParams, pathname?: string) => void
   onVersionUpdated?: (version: number) => void
 }
 
@@ -74,6 +74,11 @@ export function useBuilderVersionHistory({
   const { loadWorkflowWithEdges, markClean } = useWorkflowStore()
   const queryClient = useQueryClient()
   const restoreDialog = useDialogState<RestoreDialogItem>()
+  const clearVersionParam = useCallback(() => {
+    const params = new URLSearchParams(searchParams)
+    params.delete('version')
+    setSearchParams(params, workflowId ? `/workflow-builder/${workflowId}` : undefined)
+  }, [searchParams, setSearchParams, workflowId])
   const {
     filteredVersions,
     publishedVersionName,
@@ -94,10 +99,8 @@ export function useBuilderVersionHistory({
     isNew,
     onVersionUpdated: (version) => {
       if (viewingVersion !== null) {
+        clearVersionParam()
         dispatch({ type: 'EXIT_VERSION_VIEW' })
-        const params = new URLSearchParams(searchParams)
-        params.delete('version')
-        setSearchParams(params)
       }
       onVersionUpdated?.(version)
     },
@@ -126,16 +129,10 @@ export function useBuilderVersionHistory({
     expandAllEvent?.dispatchEvent(new Event('expandAll'))
   }, [isViewingVersion, viewedVersionQuery.data, loadWorkflowWithEdges, markClean, expandAllEvent])
 
-  const clearVersionParam = useCallback(() => {
-    const params = new URLSearchParams(searchParams)
-    params.delete('version')
-    setSearchParams(params)
-  }, [searchParams, setSearchParams])
-
   const handleExitVersionView = useCallback(() => {
+    clearVersionParam()
     dispatch({ type: 'EXIT_VERSION_VIEW' })
     dispatch({ type: 'SET_VERSION_HISTORY_OPEN', payload: false })
-    clearVersionParam()
     if (workflow?.version?.workflow_definition) {
       const def = workflow.version.workflow_definition as unknown as Record<string, unknown>
       loadDefinitionIntoStore(def, loadWorkflowWithEdges)
@@ -152,9 +149,9 @@ export function useBuilderVersionHistory({
       {
         onSuccess: (data) => {
           restoreDialog.close()
+          clearVersionParam()
           dispatch({ type: 'EXIT_VERSION_VIEW' })
           dispatch({ type: 'SET_VERSION_HISTORY_OPEN', payload: false })
-          clearVersionParam()
           if (data.version?.workflow_definition) {
             const def = data.version.workflow_definition as unknown as Record<string, unknown>
             loadDefinitionIntoStore(def, loadWorkflowWithEdges)

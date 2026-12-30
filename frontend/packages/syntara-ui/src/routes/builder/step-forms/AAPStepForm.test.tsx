@@ -108,6 +108,7 @@ import { submitForm } from '../../../test/submit-form'
 import { useAllCredentials } from '../components/useAllCredentials'
 
 import { AAPJobTemplateForm as AAPStepForm } from './AAPJobTemplateForm'
+import { AAP_CREDENTIAL_REQUIRED_HINT } from './shared/stepFieldHelpText'
 import { renderWithHeader } from './test-utils/renderWithHeader'
 
 // Mock useAAPBrowser hook to provide test data without real API calls
@@ -141,15 +142,17 @@ const defaultTemplateDetail: AAPJobTemplateDetail = {
 }
 
 // Base mock data shared across all tests (static data that doesn't change)
+const baseMockJobTemplates = [
+  { id: 10, name: 'Deploy App', description: 'Deploy the application', organization_name: 'Default' },
+  { id: 11, name: 'Backup DB', description: 'Backup the database', organization_name: 'Default' },
+]
+
 const baseMockAAPBrowserData = {
   organizations: [
     { id: 1, name: 'Default' },
     { id: 2, name: 'Engineering' },
   ],
-  jobTemplates: [
-    { id: 10, name: 'Deploy App', description: 'Deploy the application', organization_name: 'Default' },
-    { id: 11, name: 'Backup DB', description: 'Backup the database', organization_name: 'Default' },
-  ],
+  jobTemplates: baseMockJobTemplates,
   inventories: [{ id: 1, name: 'Demo Inventory', description: 'Demo hosts', organization_name: 'Default' }],
   executionEnvironments: [
     { id: 1, name: 'Default EE', description: 'Default execution environment' },
@@ -177,8 +180,10 @@ const baseMockAAPBrowserData = {
   loadingLabels: false,
   loadingTemplateDetail: false,
   templateDetail: undefined,
+  templateResolutionStatus: 'idle' as const,
   error: null,
   retryAll: mockRetryAll,
+  isActive: true,
   searchOrganizations: vi.fn(),
   searchJobTemplates: vi.fn(),
   searchInventories: vi.fn(),
@@ -190,9 +195,15 @@ const baseMockAAPBrowserData = {
 
 // Helper function to create mock return value with a specific template detail
 function createMockAAPBrowser(templateDetail: AAPJobTemplateDetail) {
-  return {
+  const merged = {
     ...baseMockAAPBrowserData,
     templateDetail,
+  }
+  // Keep the generic template list consistent with the job-specific list.
+  // Callers that need different values override via object spread afterwards.
+  return {
+    ...merged,
+    templates: merged.jobTemplates,
   }
 }
 
@@ -250,6 +261,18 @@ describe('AAPStepForm', () => {
     expect(templateInput).toBeInTheDocument()
   })
 
+  it('disables resource pickers until a credential is selected', () => {
+    mockUseAAPBrowser.mockReturnValue({ ...createMockAAPBrowser(defaultTemplateDetail), isActive: false })
+
+    renderWithHeader(
+      <AAPStepForm onSubmit={mockOnSubmit} onCancel={vi.fn()} initialData={{ integration_id: 'int-123' }} />
+    )
+
+    expect(screen.getByPlaceholderText(/Select an organization/i)).toBeDisabled()
+    expect(screen.getByPlaceholderText(/Select a job template/i)).toBeDisabled()
+    expect(screen.getAllByText(AAP_CREDENTIAL_REQUIRED_HINT)).toHaveLength(2)
+  })
+
   it('submits form even without organization selected (permissive schema)', async () => {
     const user = userEvent.setup()
     renderWithHeader(<AAPStepForm onSubmit={mockOnSubmit} onCancel={vi.fn()} />)
@@ -286,6 +309,223 @@ describe('AAPStepForm', () => {
     // Typeahead shows selected value in the input when closed
     expect(screen.getByDisplayValue('Default')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Deploy App')).toBeInTheDocument()
+  })
+
+  // Imported workflows only carry the portable organization_name/job_template_name
+  // pair (job_template_id is stripped so workflows remain portable across AAP environments).
+  // Once the job template list has loaded and contains a name match, the form should resolve
+  // job_template_id itself instead of waiting for the user to re-pick the same values.
+  it('resolves job_template_id from job_template_name when a workflow is imported without an id', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Existing Job',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          // job_template_id intentionally omitted, matching imported-workflow data
+        }}
+      />
+    )
+
+    // baseMockAAPBrowserData.jobTemplates already contains { id: 10, name: 'Deploy App' },
+    // so the form should resolve and select that id automatically to load the template
+    // detail (and thus the prompt-on-launch dynamic fields), without the user re-selecting it.
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).toHaveBeenCalledWith(10)
+    })
+    await waitFor(() => {
+      expect(screen.getByLabelText('Extra Variables')).toBeInTheDocument()
+      expect(screen.getByLabelText('Limit')).toBeInTheDocument()
+    })
+  })
+
+  it('passes templateName to useAAPBrowser when reopening with job template name but no id', () => {
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          integration_id: 'int-123',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          use_input_variables: false,
+        }}
+      />
+    )
+
+    expect(mockUseAAPBrowser).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        organization: 'Default',
+        templateName: 'Deploy App',
+      }),
+      undefined,
+      'int-123'
+    )
+    expect(screen.getByLabelText('Extra Variables')).toBeInTheDocument()
+  })
+
+  it('re-resolves job_template_id after editing the template name in expression mode', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    const user = userEvent.setup()
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Test Step',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          job_template_id: 10,
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('switch', { name: 'Use input variables' }))
+
+    const templateExpr = screen.getByPlaceholderText('template name or drag expression')
+    await user.clear(templateExpr)
+    await user.type(templateExpr, 'Backup DB')
+
+    await user.click(screen.getByRole('switch', { name: 'Use input variables' }))
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).toHaveBeenCalledWith(11)
+    })
+
+    await submitForm()
+
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          job_template_name: 'Backup DB',
+          job_template_id: 11,
+        })
+      )
+    })
+  })
+
+  it('keeps job_template_id while the job template list is still loading', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      jobTemplates: [],
+      loadingTemplates: true,
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Existing Job',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          job_template_id: 10,
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).not.toHaveBeenCalled()
+    })
+  })
+
+  it('preserves saved prompt-on-launch values after integration is selected on an imported step', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockImplementation(
+      (_credentialId?: string, _initial?: unknown, _templateType?: unknown, integrationId?: string) => {
+        if (!integrationId) {
+          return {
+            ...baseMockAAPBrowserData,
+            templateDetail: undefined,
+            jobTemplates: [],
+            templates: [],
+            loadingTemplates: false,
+            selectJobTemplate: mockSelectJobTemplate,
+          }
+        }
+        return {
+          ...createMockAAPBrowser({
+            ...defaultTemplateDetail,
+            limit: '5',
+            job_tags: 'deploy',
+            extra_vars: '{"fixture":"default"}',
+          }),
+          selectJobTemplate: mockSelectJobTemplate,
+        }
+      }
+    )
+
+    const user = userEvent.setup()
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Imported Job',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          limit: '4',
+          tags: 'savedtag',
+          extra_vars: '{"saved":"value"}',
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Integration' }))
+    await user.click(screen.getByRole('option', { name: /AAP Gateway/i }))
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).toHaveBeenCalledWith(10)
+    })
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Limit')).toHaveValue('4')
+      expect(screen.getByRole('textbox', { name: 'Extra Variables' })).toHaveValue('{"saved":"value"}')
+    })
+  })
+
+  it('does not clear job_template_id when the loaded list has no matching template name', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      jobTemplates: [],
+      templates: [],
+      loadingTemplates: false,
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Existing Job',
+          organization_name: 'Default',
+          job_template_name: 'Missing Template',
+          job_template_id: 10,
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).not.toHaveBeenCalled()
+    })
   })
 
   it('passes projectId to CredentialSelector', async () => {
@@ -416,6 +656,11 @@ describe('AAPStepForm', () => {
     // We can't easily verify the internal state, but the handler executed
     await waitFor(() => {
       expect(orgInput).toHaveValue('Engineering')
+    })
+
+    await waitFor(() => {
+      const browserArgs = mockUseAAPBrowser.mock.calls.at(-1)?.[1] as { templateName?: string } | undefined
+      expect(browserArgs?.templateName).toBe('')
     })
   })
 
@@ -671,6 +916,45 @@ describe('AAPStepForm', () => {
 
       expect(screen.getByRole('switch', { name: 'Use input variables' })).not.toBeChecked()
       expect(screen.queryByPlaceholderText('{"key": "value"} or drag expression')).not.toBeInTheDocument()
+    })
+
+    it('shows saved extra vars after reopening picker mode with template name only', async () => {
+      mockUseAAPBrowser.mockReturnValue(createMockAAPBrowser(defaultTemplateDetail))
+
+      const savedExtraVars = '{"key": "value"}'
+      const { unmount } = renderWithHeader(
+        <AAPStepForm
+          onSubmit={mockOnSubmit}
+          onCancel={vi.fn()}
+          initialData={{
+            name: 'Deploy with vars',
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            use_input_variables: true,
+            extra_vars: savedExtraVars,
+          }}
+        />
+      )
+
+      unmount()
+
+      renderWithHeader(
+        <AAPStepForm
+          onSubmit={mockOnSubmit}
+          onCancel={vi.fn()}
+          initialData={{
+            name: 'Deploy with vars',
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            use_input_variables: false,
+            extra_vars: savedExtraVars,
+          }}
+        />
+      )
+
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: 'Extra Variables' })).toHaveValue(savedExtraVars)
+      })
     })
   })
 })

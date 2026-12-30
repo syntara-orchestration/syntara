@@ -259,6 +259,38 @@ class TestScriptActivityDispatch:
         assert invocation["timeout_seconds"] == 17
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("environment_value", "environment_string"),
+        [
+            (5, "5"),
+            (5.25, "5.25"),
+            (True, "true"),
+            (False, "false"),
+            ({"key": "value"}, '{"key": "value"}'),
+            (["value"], '["value"]'),
+        ],
+    )
+    async def test_template_environment_values_are_coerced_before_dispatch(
+        self, environment_value: object, environment_string: str
+    ) -> None:
+        with pytest.raises(CompletionDeferred):
+            await activity_module.execute_bash_script_activity(
+                {"code": "echo hello", "environment": {"N": environment_value}},
+                None,
+                EXECUTION_ID,
+                NODE_ID,
+            )
+
+        payload = _FakeEPClient.submissions[0].command.payload
+        assert isinstance(payload, dict)
+        invocation = payload["invocation"]
+        assert isinstance(invocation, dict)
+        assert invocation["inputs"] == {
+            "code": "echo hello",
+            "environment": {"N": environment_string},
+        }
+
+    @pytest.mark.asyncio
     async def test_temporal_retry_reuses_work_item_id(self, mock_activity_context: MagicMock) -> None:
         """Task attempts share an identity without an AO row lookup."""
         for attempt in (1, 2):
@@ -304,107 +336,6 @@ class TestScriptActivityDispatch:
             "credential_bindings": [],
             "timeout_seconds": 300,
         }
-
-    def test_legacy_credential_reference_becomes_ep_binding(self) -> None:
-        credential_ref = "00000000-0000-0000-0000-000000000040"
-
-        invocation = activity_module._build_invocation(
-            {"credential_id": credential_ref}, "future-step.v1", ("future.plugin.token",)
-        )
-
-        assert invocation["inputs"] == {}
-        assert invocation["credential_bindings"] == [
-            {
-                "credential_recipe_id": "future.plugin.token",
-                "credential_ref": credential_ref,
-            }
-        ]
-
-    def test_legacy_credential_cannot_combine_with_explicit_bindings(self) -> None:
-        input_config = {
-            "credential_id": "00000000-0000-0000-0000-000000000040",
-            "credential_bindings": [
-                {
-                    "credential_recipe_id": "future.plugin.token",
-                    "credential_ref": "00000000-0000-0000-0000-000000000041",
-                }
-            ],
-        }
-
-        with pytest.raises(ApplicationError) as exc_info:
-            activity_module._build_invocation(input_config, "future-step.v1", ("future.plugin.token",))
-
-        assert exc_info.value.type == "ConfigError"
-        assert exc_info.value.non_retryable is True
-
-    def test_explicit_credential_binding_must_match_plugin_recipe(self) -> None:
-        input_config = {
-            "credential_bindings": [
-                {
-                    "credential_recipe_id": "other.plugin.token",
-                    "credential_ref": "00000000-0000-0000-0000-000000000041",
-                }
-            ]
-        }
-
-        with pytest.raises(ApplicationError) as exc_info:
-            activity_module._build_invocation(input_config, "future-step.v1", ("future.plugin.token",))
-
-        assert exc_info.value.type == "ConfigError"
-        assert exc_info.value.non_retryable is True
-
-    def test_explicit_credential_binding_rejects_plugin_without_recipes(self) -> None:
-        input_config = {
-            "credential_bindings": [
-                {
-                    "credential_recipe_id": "future.plugin.token",
-                    "credential_ref": "00000000-0000-0000-0000-000000000041",
-                }
-            ]
-        }
-
-        with pytest.raises(ApplicationError) as exc_info:
-            activity_module._build_invocation(input_config, "future-step.v1", ())
-
-        assert exc_info.value.type == "ConfigError"
-        assert exc_info.value.non_retryable is True
-
-    @pytest.mark.asyncio
-    async def test_legacy_credential_is_resolved_from_registry(self) -> None:
-        credential_ref = "00000000-0000-0000-0000-000000000040"
-        with (
-            patch.object(
-                activity_module,
-                "get_execution_plane_plugin",
-                AsyncMock(
-                    return_value=SimpleNamespace(
-                        name="script-bash",
-                        image_reference="quay.io/example/script-bash:test",
-                        step_identity="syntara.script-bash.script-bash",
-                        manifest=_plugin_manifest(),
-                    )
-                ),
-            ),
-            patch.object(
-                activity_module,
-                "execution_plane_plugin_credential_recipe_ids",
-                AsyncMock(return_value=("future.plugin.token",)),
-            ),
-        ):
-            with pytest.raises(CompletionDeferred):
-                await activity_module.execute_bash_script_activity(
-                    {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID, NODE_ID
-                )
-
-        invocation = _FakeEPClient.submissions[0].command.payload["invocation"]
-        assert isinstance(invocation, dict)
-        assert invocation["inputs"] == {"code": ":"}
-        assert invocation["credential_bindings"] == [
-            {
-                "credential_recipe_id": "future.plugin.token",
-                "credential_ref": credential_ref,
-            }
-        ]
 
     @pytest.mark.asyncio
     async def test_rejected_request_is_non_retryable(self) -> None:

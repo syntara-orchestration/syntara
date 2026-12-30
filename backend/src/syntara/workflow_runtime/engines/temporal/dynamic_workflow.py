@@ -18,6 +18,11 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.exceptions import TimeoutError as TemporalTimeoutError
 
+# Everything this package contributes to the workflow is passed through. The
+# sandbox reloads any module that is not, on every run and every replay, and
+# the reloaded copies are never freed: jsonschema, attrs and referencing come
+# in through the node models and the expression evaluator, so a worker that
+# replays completed executions to answer queries leaked about 2 MB per replay.
 with workflow.unsafe.imports_passed_through():
     from pydantic import ValidationError
 
@@ -25,11 +30,24 @@ with workflow.unsafe.imports_passed_through():
     from syntara.execution_plane.utils import execution_plane_supported_node_types
     from syntara.metrics.kafka import kafka_size_bucket
     from syntara.metrics.kafka_publish import record_publish_invocation
-    from syntara.workflow_core.models import ActivityName
+    from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
+    from syntara.workflow_core.models import (
+        BRANCH_SKIPPING_NODE_TYPES,
+        NODE_OUTPUT_MODELS,
+        PORT_ROUTED_NODE_TYPES,
+        ActivityName,
+        ConvergeStrategy,
+        DoWhileLoopState,
+        ForEachLoopState,
+        LoopState,
+        LoopType,
+        NodeType,
+    )
     from syntara.workflow_core.utils.credential_scrubber import (
         scrub_credential_values,
         scrub_credentials,
     )
+    from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
     from syntara.workflow_runtime.engines.models.kafka_publish import (
         KAFKA_PUBLISH_BUDGET_SECONDS,
         KAFKA_PUBLISH_HEARTBEAT_TIMEOUT_SECONDS,
@@ -46,8 +64,12 @@ with workflow.unsafe.imports_passed_through():
     )
     from syntara.workflow_runtime.engines.temporal.activities.integration_scope_activity import validate_node_references
     from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import prepare_kafka_publish
-    from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import fail_publish
+    from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import (
+        fail_publish,
+        failed_publish_output,
+    )
     from syntara.workflow_runtime.engines.temporal.activities.wait_activity import complete_wait
+    from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
     from syntara.workflow_runtime.engines.temporal.constants import (
         DEFAULT_ACTIVITY_TIMEOUT_SECONDS,
         ENGINE_MAX_OUTPUT_BYTES_KEY,
@@ -56,6 +78,8 @@ with workflow.unsafe.imports_passed_through():
         TEMPORAL_PAYLOAD_MAX_BYTES,
         is_converge_timeout_reason,
     )
+    from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
+    from syntara.workflow_runtime.engines.temporal.form_prompt_mixin import WorkflowFormPromptMixin
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
         resolve_continue_on_failure,
         resolve_decision_window,
@@ -65,38 +89,22 @@ with workflow.unsafe.imports_passed_through():
         resolve_retry_policy,
         resolve_timeout,
     )
+    from syntara.workflow_runtime.engines.temporal.retry_mixin import WorkflowRetryMixin
     from syntara.workflow_runtime.engines.temporal.services.kafka_publish_message import compile_publish_message
+    from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+        join_loop_iteration_id,
+        loop_body_temporal_activity_id,
+        loop_control_activity_id,
+        loop_index_chain,
+        retry_loop_record_node_id,
+        strip_loop_iteration_suffixes,
+    )
     from syntara.workflow_runtime.engines.temporal.utils.temporal_argument_size import temporal_argument_size
+    from syntara.workflow_runtime.engines.unified_eval import safe_eval_with_namespace
     from syntara.workflow_runtime.engines.utils.timeout_messages import build_timeout_error_message
     from syntara.workflows.models.activity_execution import ActivityStatus
     from syntara.workflows.models.workflow_definition import WorkflowDefinition
-from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
-from syntara.workflow_core.models import (
-    BRANCH_SKIPPING_NODE_TYPES,
-    NODE_OUTPUT_MODELS,
-    PORT_ROUTED_NODE_TYPES,
-    ConvergeStrategy,
-    DoWhileLoopState,
-    ForEachLoopState,
-    LoopState,
-    LoopType,
-    NodeType,
-)
-from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
-from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
-from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
-from syntara.workflow_runtime.engines.temporal.form_prompt_mixin import WorkflowFormPromptMixin
-from syntara.workflow_runtime.engines.temporal.retry_mixin import WorkflowRetryMixin
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
-    join_loop_iteration_id,
-    loop_body_temporal_activity_id,
-    loop_control_activity_id,
-    loop_index_chain,
-    retry_loop_record_node_id,
-    strip_loop_iteration_suffixes,
-)
-from syntara.workflow_runtime.engines.unified_eval import safe_eval_with_namespace
-from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
+    from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
 # Each entry must have a corresponding @activity.defn with a matching name.
@@ -628,6 +636,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         self._record_failure_state(node_id, error_message, namespace_entry, is_cancellation=is_cancellation)
         namespace_entry["error"] = error_message
+        if failed_node.type == NodeType.KAFKA_PUBLISH:
+            self._record_failed_publish_output(failed_node_temporal_ids[node_id], namespace_entry)
 
         self.resolver.set_namespace(node_id, namespace_entry)
         self._record_failure_history(node_id, namespace_entry, graph)
@@ -1008,6 +1018,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             task.cancel()
         self._timeout_tasks.clear()
 
+    def _record_failed_publish_output(self, activity_id: str, output: dict[str, Any]) -> None:
+        """Keep final delivery information available when closed-workflow queries fail."""
+        safe_output = failed_publish_output(output)
+        if safe_output is not None:
+            outputs = getattr(self, "_failed_publish_outputs", {})
+            outputs[activity_id] = safe_output
+            self._failed_publish_outputs = outputs
+
     def _build_result(self, execution_id: str, include_node_results: bool) -> dict[str, Any]:  # noqa: FBT001
         """Build the final workflow execution result."""
         node_outputs = self.resolver.get_all_namespaces()
@@ -1024,6 +1042,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             workflow_status = "completed_with_errors"
         else:
             workflow_status = "completed"
+        publish_outputs = getattr(self, "_failed_publish_outputs", {})
         return {
             "status": workflow_status,
             "execution_id": execution_id,
@@ -1043,6 +1062,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 for node_id, temporal_id in getattr(self, "failed_node_temporal_ids", {}).items()
                 if node_id in self.failed_nodes and temporal_id != node_id
             },
+            **({"failed_publish_outputs": publish_outputs} if publish_outputs else {}),
             "completed_activities": list(node_outputs.keys()),
             "failed_activities": self.failed_nodes,
         }

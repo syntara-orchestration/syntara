@@ -664,6 +664,7 @@ This section is the “how it really works” view of the builder. It’s here s
   - Or call `StepRegistry.register(...)` directly for simple registrations without helper wrappers.
 - **Categories**:
   - Categories are type-safe and provide UI metadata (ordering/grouping/search). See `routes/builder/registry/categories.ts`.
+- **Fuzzy search**: The Add step panel uses PatternFly `SearchInput` with `filterAddStepSearchItems` / `buildAddStepSearchItems` (not the shared `useFuse` hook). Matching covers displayed labels plus targeted registry keyword aliases (e.g. `http` → REST API). Short queries use strict token matching; longer terms keep Fuse typo tolerance, with exact step names ranked first. Nested matches group under a category heading with indented cards that show the step description (not a repeated breadcrumb). The query is local panel state only — it is not written to the URL.
 
 **Step registration system (code examples):**
 

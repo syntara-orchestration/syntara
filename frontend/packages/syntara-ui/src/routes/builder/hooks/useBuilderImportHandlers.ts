@@ -54,14 +54,20 @@ export function useBuilderImportHandlers(
     const importDescription = pendingImport.description || importName
     const activities = pendingImport.workflowDef.workflow.activities ?? []
     const triggers = pendingImport.workflowDef.triggers ?? []
-    const fullDefinition = buildWorkflowDefinition({
-      workflowName: importName,
-      workflowDescription: importDescription,
-      activities: activities,
-      triggers: triggers,
-      edges: pendingImport.edges,
-      nodePositions: pendingImport.nodePositions,
-    })
+    let fullDefinition: ReturnType<typeof buildWorkflowDefinition>
+    try {
+      fullDefinition = buildWorkflowDefinition({
+        workflowName: importName,
+        workflowDescription: importDescription,
+        activities: activities,
+        triggers: triggers,
+        edges: pendingImport.edges,
+        nodePositions: pendingImport.nodePositions,
+      })
+    } catch (error: unknown) {
+      showError({ title: 'Import failed', description: getErrorMessage(error) })
+      return
+    }
     createWorkflow(
       {
         body: {

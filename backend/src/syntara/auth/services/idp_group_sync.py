@@ -19,6 +19,7 @@ from syntara.authz.audit.group_membership import dispatch_membership_diff_events
 from syntara.core.lib.sanitization import escape_control_chars
 from syntara.core.models import Group, User, UserIdentity
 from syntara.core.models.group import user_groups, user_idp_groups
+from syntara.identity_providers.models.identity_provider import IdentityProvider
 from syntara.identity_providers.models.identity_provider_configuration import (
     OIDCConfiguration,
     OIDCIdpType,
@@ -220,9 +221,9 @@ async def _clear_and_deny(
 ) -> bool:
     """Clear this provider's stale IdP-managed groups and deny login.
 
-    Provider-scoped: only removes groups tracked by *provider_id*, leaving
-    other providers' memberships intact.  Returns ``False`` so callers can
-    ``return await _clear_and_deny(...)``.
+    Clears grants from *provider_id* and any disabled or unlinked provider,
+    while preserving grants from other enabled providers with linked identities.
+    Returns ``False`` so callers can ``return await _clear_and_deny(...)``.
 
     A DB failure during clearing is logged but does not propagate — the
     deny (``False``) still takes effect; stale groups simply remain until
@@ -250,15 +251,15 @@ async def sync_idp_groups(
 ) -> bool:
     """Sync Syntara group memberships based on IdP group mapping.
 
-    On **successful resolution**, session-scoped: clears all IdP-managed
-    group memberships from every provider and replaces them with groups
-    from the current login's token (last-login-wins).
+    On **successful resolution**, replaces this provider's IdP-managed groups
+    with groups from the current login's token, preserves grants from other
+    active linked providers, and clears stale grants from disabled or unlinked providers.
 
     On **deny paths** (extraction failure, AAP validation failure,
     soft no-match where extraction succeeds but maps to zero groups,
     no mapping entries without ``allow_all_authenticated``),
-    provider-scoped: clears only *this* provider's IdP-managed groups,
-    leaving other providers' memberships intact.
+    clears *this* provider's IdP-managed groups and stale grants from inactive
+    providers, leaving other active linked providers' memberships intact.
 
     Manually-assigned groups (those without ``user_idp_groups`` tracking
     rows) are never affected.
@@ -331,37 +332,41 @@ async def _clear_provider_idp_groups(
     *,
     username: str,
 ) -> None:
-    """Clear only this provider's IdP-managed groups (used on deny paths).
+    """Clear this provider's and other inactive providers' stale groups.
 
-    Unlike ``_apply_group_membership_diff`` (session-scoped, replaces groups
-    from *all* providers), this removes only the groups tracked by
-    *provider_id*.  Groups tracked by other providers are left intact so a
-    denied login at IdP B does not wipe IdP A's memberships.
+    Groups tracked by another enabled provider that still has a linked identity
+    are left intact. Tracking rows from disabled or unlinked providers are
+    removed because those providers can no longer reconcile their grants.
 
     A ``user_groups`` row is removed only when no *other* provider still
     tracks that group.  Manually-assigned groups (no tracking row) are
     never affected.
     """
-    provider_rows = await db.exec(
-        select(user_idp_groups.c.group_id).where(
+    tracking_rows_result = await db.exec(
+        select(user_idp_groups.c.group_id, user_idp_groups.c.identity_provider_id).where(
             user_idp_groups.c.user_id == user_id,
-            user_idp_groups.c.identity_provider_id == provider_id,
         )
     )
-    provider_group_ids: set[UUID] = set(provider_rows.all())
+    tracking_rows = list(tracking_rows_result)
+    provider_group_ids = {group_id for group_id, row_provider_id in tracking_rows if row_provider_id == provider_id}
+    active_other_provider_ids = await _get_active_other_provider_ids(db, user_id, provider_id)
+    active_other_group_ids = {
+        group_id for group_id, row_provider_id in tracking_rows if row_provider_id in active_other_provider_ids
+    }
+    inactive_provider_ids = {
+        row_provider_id
+        for _, row_provider_id in tracking_rows
+        if row_provider_id != provider_id and row_provider_id not in active_other_provider_ids
+    }
+    inactive_provider_group_ids = {
+        group_id for group_id, row_provider_id in tracking_rows if row_provider_id in inactive_provider_ids
+    }
+    groups_to_clear = provider_group_ids | inactive_provider_group_ids
 
-    if not provider_group_ids:
+    if not groups_to_clear:
         return
 
-    other_tracked = await db.exec(
-        select(user_idp_groups.c.group_id).where(
-            user_idp_groups.c.user_id == user_id,
-            user_idp_groups.c.identity_provider_id != provider_id,
-            user_idp_groups.c.group_id.in_(provider_group_ids),
-        )
-    )
-    shared_with_other: set[UUID] = set(other_tracked.all())
-    to_remove = provider_group_ids - shared_with_other
+    to_remove = groups_to_clear - active_other_group_ids
 
     if to_remove:
         await db.exec(
@@ -371,24 +376,27 @@ async def _clear_provider_idp_groups(
             )
         )
         logger.info(
-            "Provider-scoped IdP group clear on denied login",
+            "IdP group clear for inactive provider grants",
             user_id=str(user_id),
             provider_id=str(provider_id),
             removed=len(to_remove),
             removed_group_ids=[str(gid) for gid in to_remove],
         )
 
+    tracking_provider_ids = inactive_provider_ids | {provider_id}
     await db.exec(
         sa_delete(user_idp_groups).where(
             user_idp_groups.c.user_id == user_id,
-            user_idp_groups.c.identity_provider_id == provider_id,
+            user_idp_groups.c.identity_provider_id.in_(tracking_provider_ids),
         )
     )
     logger.info(
-        "Cleared IdP group tracking rows for provider",
+        "Cleared IdP group tracking rows for inactive providers",
         user_id=str(user_id),
         provider_id=str(provider_id),
-        tracking_rows_cleared=[str(gid) for gid in provider_group_ids],
+        tracking_rows_cleared=[
+            str(gid) for gid, row_provider_id in tracking_rows if row_provider_id in tracking_provider_ids
+        ],
     )
 
     await dispatch_membership_diff_events(
@@ -400,6 +408,41 @@ async def _clear_provider_idp_groups(
     )
 
 
+async def _get_active_other_provider_ids(db: AsyncSession, user_id: UUID, provider_id: UUID) -> set[UUID]:
+    """Return other providers that are enabled and still linked to this user."""
+    result = await db.exec(
+        select(UserIdentity.identity_provider_id)
+        .join(IdentityProvider, col(UserIdentity.identity_provider_id) == col(IdentityProvider.id))
+        .where(
+            col(UserIdentity.user_id) == user_id,
+            col(UserIdentity.identity_provider_id) != provider_id,
+            col(IdentityProvider.enabled).is_(True),
+        )
+        .distinct()
+    )
+    return set(result.all())
+
+
+async def clear_provider_idp_groups(db: AsyncSession, user_id: UUID, provider_id: UUID) -> None:
+    """Remove a provider's tracked groups after its last user identity is removed."""
+    user_result = await db.exec(select(User).where(col(User.id) == user_id).with_for_update())
+    user = user_result.one_or_none()
+    if user is not None:
+        await _clear_provider_idp_groups(db, user_id, provider_id, username=user.username)
+
+
+async def clear_provider_idp_groups_for_provider(db: AsyncSession, provider_id: UUID) -> None:
+    """Clear group grants for every user when an identity provider is disabled."""
+    result = await db.exec(
+        select(user_idp_groups.c.user_id)
+        .where(user_idp_groups.c.identity_provider_id == provider_id)
+        .distinct()
+        .order_by(user_idp_groups.c.user_id)
+    )
+    for user_id in result.all():
+        await clear_provider_idp_groups(db, user_id, provider_id)
+
+
 async def _apply_group_membership_diff(
     db: AsyncSession,
     user_id: UUID,
@@ -408,12 +451,11 @@ async def _apply_group_membership_diff(
     *,
     username: str,
 ) -> None:
-    """Diff desired groups against all IdP-managed groups and apply changes.
+    """Replace this provider's IdP-managed groups and preserve other sources.
 
-    Session-scoped: clears IdP-managed memberships from *every* provider,
-    then assigns only the groups resolved from the current login token.
-    Groups that exist only in ``user_groups`` (no ``user_idp_groups`` row)
-    are manually assigned and left untouched.
+    Stale groups are removed from ``user_groups`` only when no other provider
+    still grants the same group. Groups that exist only in ``user_groups`` (no
+    ``user_idp_groups`` row) are manually assigned and left untouched.
 
     Emits ``GroupMembershipEvent`` for each membership added or removed.
     """
@@ -423,11 +465,17 @@ async def _apply_group_membership_diff(
         )
     )
     rows = list(all_idp_rows)
-    all_idp_group_ids: set[UUID] = {row[0] for row in rows}
-    previous_provider_ids: set[UUID] = {row[1] for row in rows}
-
-    to_remove = all_idp_group_ids - desired_group_ids
-    displaced_provider_ids = {row[1] for row in rows if row[0] in to_remove} - {provider_id}
+    current_provider_group_ids = {row[0] for row in rows if row[1] == provider_id}
+    active_other_provider_ids = await _get_active_other_provider_ids(db, user_id, provider_id)
+    active_other_provider_group_ids = {row[0] for row in rows if row[1] in active_other_provider_ids}
+    inactive_provider_ids = {
+        row[1] for row in rows if row[1] != provider_id and row[1] not in active_other_provider_ids
+    }
+    inactive_provider_group_ids = {row[0] for row in rows if row[1] in inactive_provider_ids}
+    stale_provider_group_ids = current_provider_group_ids - desired_group_ids
+    to_remove = (
+        (stale_provider_group_ids | inactive_provider_group_ids) - active_other_provider_group_ids - desired_group_ids
+    )
     new_memberships: set[UUID] = set()
 
     if desired_group_ids:
@@ -456,6 +504,7 @@ async def _apply_group_membership_diff(
     await db.exec(
         sa_delete(user_idp_groups).where(
             user_idp_groups.c.user_id == user_id,
+            user_idp_groups.c.identity_provider_id.in_(inactive_provider_ids | {provider_id}),
         )
     )
     if desired_group_ids:
@@ -466,25 +515,16 @@ async def _apply_group_membership_diff(
             ],
         )
 
-    added = len(desired_group_ids - all_idp_group_ids)
+    added = len(new_memberships)
     removed = len(to_remove)
     if added or removed:
         logger.info(
-            "Session-scoped IdP group sync",
+            "Provider-scoped IdP group sync",
             user_id=str(user_id),
             provider_id=str(provider_id),
             added=added,
             removed=removed,
             removed_group_ids=[str(gid) for gid in to_remove] if to_remove else [],
-            previous_provider_ids=[str(pid) for pid in previous_provider_ids] if previous_provider_ids else [],
-        )
-    if displaced_provider_ids:
-        logger.warning(
-            "Cross-provider group displacement: groups from other providers removed",
-            user_id=str(user_id),
-            authenticating_provider_id=str(provider_id),
-            displaced_provider_ids=[str(pid) for pid in displaced_provider_ids],
-            groups_removed=removed,
         )
 
     await dispatch_membership_diff_events(

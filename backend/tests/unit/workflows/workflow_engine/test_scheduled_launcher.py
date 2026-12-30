@@ -44,6 +44,54 @@ def _make_mock_activity_info(
 class TestExecutionMetadata:
     """Tests for execution_metadata population."""
 
+    @pytest.mark.parametrize(
+        ("reserved_id", "message"),
+        [
+            ("step_iter_2", "reserved loop iteration suffix"),
+            ("__internal__prepare", "reserved internal activity prefix"),
+        ],
+    )
+    async def test_scheduled_execution_rejects_reserved_activity_ids(self, reserved_id: str, message: str) -> None:
+        """Scheduled runs of previously published invalid definitions are blocked."""
+        launcher = _make_launcher()
+        workflow_id = uuid4()
+        scheduled_at = datetime(2024, 1, 1, 9, 0, 0, tzinfo=UTC)
+        triggered_at = datetime(2024, 1, 1, 9, 0, 3, tzinfo=UTC)
+
+        mock_workflow = MagicMock()
+        mock_workflow.id = workflow_id
+        mock_workflow.name = "test-workflow"
+        mock_workflow.project_id = uuid4()
+        mock_workflow.created_by = uuid4()
+        mock_version = MagicMock()
+        mock_version.id = uuid4()
+        mock_version.version = 1
+        mock_version.workflow_definition = {
+            "schema_version": "2.1.0",
+            "triggers": [],
+            "nodes": [{"id": reserved_id, "type": "script_python"}],
+            "edges": [],
+        }
+
+        with (
+            patch.object(launcher, "_load_published_workflow", return_value=(mock_workflow, mock_version)),
+            patch("syntara.workflow_runtime.engines.temporal.scheduled_launcher.get_settings") as mock_get_settings,
+        ):
+            mock_get_settings.return_value.service_identity = "backend.ao.svc"
+            mock_get_settings.return_value.max_concurrent_workflows = 0
+
+            mock_session = AsyncMock()
+            launcher._session_factory = MagicMock()
+            launcher._session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            launcher._session_factory.return_value.__aexit__ = AsyncMock(return_value=False)
+
+            with pytest.raises(ApplicationError, match=message) as exc_info:
+                await launcher._create_execution(workflow_id, "trigger_1", scheduled_at, triggered_at)
+
+        assert exc_info.value.non_retryable is True
+        assert exc_info.value.type == "WorkflowDefinitionInvalid"
+        mock_session.add.assert_not_called()
+
     async def test_create_execution_sets_trigger_type(self) -> None:
         """Execution metadata should include trigger_type as ActivityName enum."""
         launcher = _make_launcher()

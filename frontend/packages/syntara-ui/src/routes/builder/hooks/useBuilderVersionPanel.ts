@@ -24,7 +24,7 @@ type UseBuilderVersionPanelParams = {
   expandAllEvent: EventTarget
   baseHandleToggleVersionHistory: () => void
   searchParams: URLSearchParams
-  setSearchParams: (params: URLSearchParams) => void
+  setSearchParams: (params: URLSearchParams, pathname?: string) => void
   onOpenRunHistory: (versionNumber: number) => void
   onClearExecutionFilters: () => void
   executedVersionNumbers: Map<number, string>

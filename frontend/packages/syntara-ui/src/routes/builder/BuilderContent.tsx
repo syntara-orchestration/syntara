@@ -570,6 +570,29 @@ function BuilderContentBody(props: BuilderContentProps) {
     setPendingDuplicateNavigation(null)
   }, [])
 
+  const triggers = currentWorkflow?.triggers ?? []
+  const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep, prepareToLeaveStepRoute } =
+    useBuilderStepRoute({
+      workflowId,
+      isNew,
+      routeStepId,
+      selectedNode,
+      stepEditorMode,
+      isStepEditorOpen,
+      addStepPanelOpen,
+      nodesInitialized,
+      triggers,
+      reactFlowInstance,
+      dispatch,
+      onCloseStepEditor: handleCloseStepEditor,
+    })
+  const setVersionSearchParams = useCallback(
+    (params: URLSearchParams, pathname?: string) => {
+      if (pathname) prepareToLeaveStepRoute()
+      setSearchParams(params, pathname)
+    },
+    [prepareToLeaveStepRoute, setSearchParams]
+  )
   const versionPanel = useBuilderVersionPanel({
     workflowId,
     isNew,
@@ -582,7 +605,7 @@ function BuilderContentBody(props: BuilderContentProps) {
     expandAllEvent,
     baseHandleToggleVersionHistory,
     searchParams,
-    setSearchParams,
+    setSearchParams: setVersionSearchParams,
     onOpenRunHistory: handleOpenRunHistory,
     onClearExecutionFilters: clearExecutionFilters,
     executedVersionNumbers: executionsByVersion,
@@ -631,21 +654,6 @@ function BuilderContentBody(props: BuilderContentProps) {
   // can_i also accepts UUID (backend resolves to project name).
   const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
   const builderPermissions = useBuilderPermissions(isNew, currentWorkflow?.is_builtin === true, builderProjectId)
-  const triggers = currentWorkflow?.triggers ?? []
-  const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep } = useBuilderStepRoute({
-    workflowId,
-    isNew,
-    routeStepId,
-    selectedNode,
-    stepEditorMode,
-    isStepEditorOpen,
-    addStepPanelOpen,
-    nodesInitialized,
-    triggers,
-    reactFlowInstance,
-    dispatch,
-    onCloseStepEditor: handleCloseStepEditor,
-  })
   const missingRouteStepNotifiedRef = useRef<string | null>(null)
   useEffect(() => {
     if (!missingRouteStepId) {

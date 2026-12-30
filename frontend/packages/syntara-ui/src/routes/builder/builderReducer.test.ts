@@ -690,10 +690,15 @@ describe('builderReducer', () => {
       expect(result.viewingVersion).toBe(3)
     })
 
-    it('EXIT_VERSION_VIEW resets viewingVersion to null', () => {
-      const stateViewing = { ...initialState, viewingVersion: 2 }
+    it('closes the selected historical step when leaving version history', () => {
+      const node = { id: 'wait', type: 'wait' } as Node<NodeType['data']>
+      const stateViewing = builderReducer(
+        { ...initialState, viewingVersion: 2 },
+        { type: 'NODE_CLICK', payload: { node, isGeneric: false } }
+      )
+      expect(stateViewing.selectedNode).toBe(node)
       const result = builderReducer(stateViewing, { type: 'EXIT_VERSION_VIEW' })
-      expect(result.viewingVersion).toBeNull()
+      expect(result).toMatchObject({ viewingVersion: null, selectedNode: null, stepEditorMode: null })
     })
   })
 

@@ -12,7 +12,7 @@
 
 import { type Page, test, expect, toAppUrl } from '../fixtures'
 import { createWorkflowViaApi, updateWorkflowViaApi, deleteWorkflowViaApi } from '../helpers/workflow-versions'
-import { buildUniqueName } from '../helpers/workflows'
+import { buildUniqueName, clickStep } from '../helpers/workflows'
 
 async function openVersionHistory(app: Page) {
   await app.getByRole('button', { name: 'Workflow actions' }).click()
@@ -129,9 +129,15 @@ test.describe('Version History Panel @pr-check', () => {
       await clickVersionRow(app, 1)
       await expect(app.getByText(/Viewing/i)).toBeVisible({ timeout: 10_000 })
 
+      await clickStep(app, 'Step 1')
+      await expect(app.getByRole('button', { name: 'Close step editor' })).toBeVisible()
+      await expect(app).toHaveURL(/\/steps\/step1\?/)
+
       await app.getByRole('button', { name: /Back to editor/i }).click()
 
       await expect(app.getByText(/Viewing/i)).not.toBeVisible({ timeout: 10_000 })
+      await expect(app).toHaveURL(toAppUrl(`/workflow-builder/${workflow.id}`))
+      await expect(app.getByRole('textbox', { name: 'Name', exact: true })).not.toBeVisible()
       await expect(app.getByPlaceholder('Workflow name')).toBeVisible()
     } finally {
       await deleteWorkflowViaApi(app, workflow.id)

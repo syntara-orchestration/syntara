@@ -474,7 +474,7 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
           }
     }
     case 'EXIT_VERSION_VIEW':
-      return { ...state, viewingVersion: null }
+      return { ...state, viewingVersion: null, ...clearEditorAndOtherPanels() }
     case 'NODE_CLICK':
       return handleNodeClick(state, action)
     case 'CLEAR_SELECTED_IF_DELETED':

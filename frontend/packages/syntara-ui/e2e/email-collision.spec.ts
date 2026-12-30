@@ -3,7 +3,7 @@
  *
  * Critical paths covered:
  * - OIDC callback returns auth_error=email_already_linked → error alert displayed
- * - Error message informs user about existing account and suggests identity linking
+ * - Error message informs user that account linking is deprecated and unsupported
  * - OIDC provider buttons remain accessible despite error
  * - auth_error query param is cleaned from URL after display
  *
@@ -30,7 +30,7 @@ test.describe('Email collision — sign-in error display (UI-35)', () => {
 
     await expect(page.getByText(/email is already associated with an existing account/i)).toBeVisible()
 
-    await expect(page.getByText(/link this identity provider via the Identities tab/i)).toBeVisible()
+    await expect(page.getByText(/Account identity linking is deprecated and unsupported/i)).toBeVisible()
   })
 
   test('OIDC provider buttons remain accessible despite email collision error', async ({ page }) => {

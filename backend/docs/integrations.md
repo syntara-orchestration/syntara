@@ -1,6 +1,6 @@
 # Integrations
 
-Integrations connect the application to external services — MCP servers, LLM providers, Ansible Automation Platform instances, Kafka clusters, and OpenShift clusters — providing the tools, models, automation endpoints, and event topics that workflows consume at execution time. The OpenShift integration records connection details and validates credentials; it does not yet run workloads.
+Integrations connect the application to external services — MCP servers, LLM providers, Ansible Automation Platform instances, Kafka clusters, and OpenShift clusters. An OpenShift integration records connection details and validates credentials. Workload placement is configured separately on an execution target.
 
 > For field-level details, see `Integration` in `models/integration.py` and per-type configuration classes in `models/integration_configuration.py`. This doc covers the architectural patterns and design decisions.
 
@@ -30,7 +30,7 @@ graph TD
 
 Key properties:
 
-- **Five integration types** — MCP servers provide tools, LLM providers provide models, AAP instances provide automation endpoints, Kafka clusters provide event topics, and OpenShift clusters provide a registered connection for future execution support
+- **Five integration types** — MCP servers provide tools, LLM providers provide models, AAP instances provide automation endpoints, Kafka clusters provide event topics, and OpenShift clusters provide a validated cluster connection used by execution targets
 - **Adapter protocol** — each type implements a common two-method protocol (`validate` + `discover`) via a registry-based factory
 - **Two credential roles** — management credentials for admin-controlled health checks and discovery; execution credentials for workflow-time operations
 - **Project scoping** — integrations are either globally visible or restricted to assigned projects
@@ -239,7 +239,7 @@ See [Kafka adapter](kafka.md) for Subscribe, Publish, reading positions, CloudEv
 
 ### OpenShift
 
-An OpenShift integration stores the Kubernetes API URL and the namespace intended for future execution workloads. Its management credential must be an existing Syntara **HTTP Bearer Token** credential. The token is resolved only when validating the connection; it is not stored in the integration configuration or returned by the integration API. A custom CA certificate is supported for clusters using a private CA.
+An OpenShift integration stores the Kubernetes API URL. Its management credential must be an existing Syntara **HTTP Bearer Token** credential. The token is resolved only when validating the connection; it is not stored in the integration configuration or returned by the integration API. A custom CA certificate is supported for clusters using a private CA.
 
 Create the integration through the existing `POST /integrations` API with a payload shaped like:
 
@@ -249,14 +249,15 @@ Create the integration through the existing `POST /integrations` API with a payl
   "integration_type": "openshift",
   "configuration": {
     "integration_type": "openshift",
-    "base_url": "https://api.example.com:6443",
-    "namespace": "ep-dev-workers"
+    "base_url": "https://api.example.com:6443"
   },
   "management_credential_id": "<existing HTTP Bearer Token credential UUID>"
 }
 ```
 
-The `validate` and unsaved `discover` actions ask the cluster to identify the bearer credential through Kubernetes `SelfSubjectReview`. That API returns identity information without persisting a resource. The adapter does not list, create, exec into, or delete pods, and it does not check permissions for future workload operations. Resource refresh is unsupported. Pod lifecycle and workflow routing remain separate follow-up work.
+The `validate` and unsaved `discover` actions ask the cluster to identify the bearer credential through Kubernetes `SelfSubjectReview`. That API returns identity information without persisting a resource. The adapter does not list, create, exec into, or delete pods, and it does not check permissions for workload operations. Resource refresh is unsupported.
+
+The integration does not select a workload namespace. Create an execution target through `POST /api/execution_plane/v1/execution_targets` and set `placement.namespace` there; script steps run through that execution target. See the [Execution Plane integration contract](execution-plane/integration.md) for target payload details.
 
 ## TLS and Security
 
