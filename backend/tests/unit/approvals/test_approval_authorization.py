@@ -122,6 +122,8 @@ class TestApprovalAuthorizationBase:
         approver_user_ids: list[UUID] | None = None,
         approver_group_ids: list[UUID] | None = None,
         project_id: UUID | None = None,
+        *,
+        approvers_configured: bool = False,
     ) -> ApprovalCreateRequest:
         """Create a typed approval request for testing."""
         workflow_context = WorkflowContext(
@@ -146,6 +148,7 @@ class TestApprovalAuthorizationBase:
             workflow_context=workflow_context,
             approver_user_ids=approver_user_ids,
             approver_group_ids=approver_group_ids,
+            approvers_configured=approvers_configured or bool(approver_user_ids or approver_group_ids),
             project_id=project_id or uuid4(),
         )
 
@@ -178,6 +181,35 @@ class TestApprovalServiceIsUserAuthorizedApprover(TestApprovalAuthorizationBase)
 
         is_authorized = await service._is_user_authorized_approver(approval)
         assert is_authorized is True
+
+    @pytest.mark.asyncio
+    async def test_approvers_configured_with_no_rows_denies_any_user(
+        self, test_db_session: AsyncSession, users: dict[str, User], executions_factory: ExecutionsFactory
+    ) -> None:
+        """Authored restrictions with no remaining junction rows fail closed."""
+        user = users["user_1"]
+        executions = await executions_factory.create_executions(count=1)
+        execution = executions[0]
+
+        request = self._create_approval_request(
+            execution_id=execution.id,
+            approver_user_ids=None,
+            approver_group_ids=None,
+            project_id=execution.project_id,
+            approvers_configured=False,
+        )
+
+        service = ApprovalService(test_db_session, user)
+        approval_read = await service.create(request)
+
+        approval = await self._get_approval_with_relationships(test_db_session, approval_read.id)
+        assert approval is not None
+        approval.approvers_configured = True
+        await test_db_session.commit()
+        await test_db_session.refresh(approval)
+
+        is_authorized = await service._is_user_authorized_approver(approval)
+        assert is_authorized is False
 
     @pytest.mark.asyncio
     async def test_user_in_approver_users_list(

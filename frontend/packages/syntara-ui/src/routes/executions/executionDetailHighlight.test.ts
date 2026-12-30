@@ -19,6 +19,7 @@ describe('resolveWaitingNodeHighlightId', () => {
     project_id: 'proj-1',
     name: 'Approve',
     status: 'pending',
+    approvers_configured: false,
     execution_id: 'exec-1',
     approval_node_id: 'approve_iter_0',
     created_at: '2026-01-01T00:00:00Z',

@@ -112,6 +112,7 @@ class TestApprovalRequestValidation:
 
         assert approval.status == ApprovalRequestStatus.PENDING
         assert approval.loop_iteration_path == []
+        assert approval.approvers_configured is False
 
     def test_create_request_rejects_negative_loop_iteration_path(self) -> None:
         """API create payload must not store a negative loop index."""

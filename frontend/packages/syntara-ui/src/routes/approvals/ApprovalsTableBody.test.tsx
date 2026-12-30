@@ -34,6 +34,7 @@ function makeApproval(overrides: Partial<ApprovalWithDetails> = {}): ApprovalWit
   return {
     id: 'approval-1',
     status: 'pending',
+    approvers_configured: false,
     created_at: '2026-07-01T10:00:00Z',
     decided_at: null,
     decided_by: null,

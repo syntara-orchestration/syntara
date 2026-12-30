@@ -41114,13 +41114,18 @@
             "$ref": "#/components/schemas/WorkflowContext",
             "description": "Workflow inputs and previous step output"
           },
+          "approvers_configured": {
+            "type": "boolean",
+            "title": "Approvers Configured",
+            "description": "Whether the workflow author supplied any approver users or groups. True with no resolved approver entries means nobody can decide."
+          },
           "approver_users": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ApproverUserSummary"
             },
             "title": "Approver Users",
-            "description": "Users who can approve this request (empty = any user with permission)"
+            "description": "Resolved users who can approve. Empty lists allow any user with decide permission only when approvers_configured is false."
           },
           "approver_groups": {
             "type": "array",
@@ -41128,7 +41133,7 @@
               "$ref": "#/components/schemas/ApproverGroupSummary"
             },
             "title": "Approver Groups",
-            "description": "Groups whose members can approve this request"
+            "description": "Resolved groups whose members can approve. Empty lists allow any user with decide permission only when approvers_configured is false."
           },
           "decided_by": {
             "anyOf": [
@@ -41187,7 +41192,8 @@
           "execution_id",
           "approval_node_id",
           "next_step_approved",
-          "workflow_context"
+          "workflow_context",
+          "approvers_configured"
         ],
         "type": "object",
         "title": "ApprovalRequestRead",
@@ -41351,7 +41357,7 @@
               }
             ],
             "title": "Approver User Ids",
-            "description": "User IDs who can approve (null = any user with approval:decide permission)"
+            "description": "Resolved user IDs who can approve. Empty or null allows any user with approval:decide permission only when approvers_configured is false."
           },
           "approver_group_ids": {
             "anyOf": [
@@ -41368,7 +41374,13 @@
               }
             ],
             "title": "Approver Group Ids",
-            "description": "Group IDs whose members can approve"
+            "description": "Resolved group IDs whose members can approve. Empty or null allows any user with approval:decide permission only when approvers_configured is false."
+          },
+          "approvers_configured": {
+            "type": "boolean",
+            "title": "Approvers Configured",
+            "default": false,
+            "description": "Whether the workflow author supplied any approver users or groups. True with no resolved approver IDs rejects approval creation."
           }
         }
       },

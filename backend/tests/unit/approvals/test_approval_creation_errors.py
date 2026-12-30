@@ -5,17 +5,21 @@ foreign key constraint violations during approval creation.
 """
 
 from collections.abc import Awaitable, Callable
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.approvals.exceptions import ApprovalAlreadyRequestedError
+from syntara.approvals.exceptions import (
+    APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE,
+    ApprovalAlreadyRequestedError,
+)
 from syntara.approvals.models import ActivitySummary, ApprovalCreateRequest, WorkflowContext
 from syntara.approvals.services.approval_service import ApprovalService
 from syntara.core.constants import FieldLimits
+from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 
 
@@ -25,6 +29,8 @@ def _create_test_approval_request(
     approver_user_ids: list[UUID] | None = None,
     approver_group_ids: list[UUID] | None = None,
     project_id: UUID | None = None,
+    *,
+    approvers_configured: bool | None = None,
 ) -> ApprovalCreateRequest:
     """Helper to create a valid ApprovalCreateRequest for testing."""
     workflow_context = WorkflowContext(
@@ -37,6 +43,8 @@ def _create_test_approval_request(
         name="Test Step",
         type="task",
     )
+    resolved_users = approver_user_ids or []
+    resolved_groups = approver_group_ids or []
     return ApprovalCreateRequest(
         execution_id=execution_id,
         approval_node_id=approval_node_id,
@@ -45,10 +53,35 @@ def _create_test_approval_request(
         next_step_approved=next_step_approved,
         next_step_rejected=None,
         workflow_context=workflow_context,
-        approver_user_ids=approver_user_ids or [],
-        approver_group_ids=approver_group_ids or [],
+        approver_user_ids=resolved_users,
+        approver_group_ids=resolved_groups,
+        approvers_configured=(
+            bool(resolved_users or resolved_groups) if approvers_configured is None else approvers_configured
+        ),
         project_id=project_id or uuid4(),
     )
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_configured_approvers_with_no_resolved_ids() -> None:
+    """Authored approvers that resolve to nobody are rejected before persistence."""
+    session = Mock(spec=AsyncSession)
+    session.add = Mock()
+    session.commit = AsyncMock()
+    user = Mock()
+    user.id = uuid4()
+    service = ApprovalService(session, user)
+    request = _create_test_approval_request(
+        uuid4(),
+        "test_node",
+        approvers_configured=True,
+    )
+
+    with pytest.raises(SafeValueError, match=APPROVAL_NO_RESOLVED_APPROVERS_MESSAGE):
+        await service.create(request)
+
+    session.add.assert_not_called()
+    session.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio

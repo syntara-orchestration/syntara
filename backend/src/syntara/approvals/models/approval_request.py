@@ -138,6 +138,18 @@ class BaseApprovalRequest(BaseResource, table=False):
         description="Notes provided with decision",
     )
 
+    # Snapshot of authored approver intent. The junction tables only store
+    # resolved IDs, so this distinguishes an unrestricted approval from a
+    # restriction whose names resolved to no approvers.
+    approvers_configured: bool = Field(
+        default=False,
+        description=(
+            "Whether the workflow author supplied any approver users or groups. "
+            "True with no resolved approver entries means nobody can decide."
+        ),
+        sa_column_kwargs={"server_default": text("false")},
+    )
+
 
 class ApprovalRequest(BaseApprovalRequest, table=True):
     """ApprovalRequest database model with UUID foreign key for decided_by.
@@ -243,14 +255,29 @@ class ApprovalRequestRead(UserReferenceFieldsMixin, BaseApprovalRequest, table=F
         description="Enclosing-loop indices, outermost first (empty when not inside a loop)",
     )
 
+    # The DB model has a default for existing rows; API responses always include this field.
+    approvers_configured: bool = Field(
+        ...,
+        description=(
+            "Whether the workflow author supplied any approver users or groups. "
+            "True with no resolved approver entries means nobody can decide."
+        ),
+    )
+
     # Approver configuration - API returns summary objects
     approver_users: list[ApproverUserSummary] = Field(
         default_factory=list,
-        description="Users who can approve this request (empty = any user with permission)",
+        description=(
+            "Resolved users who can approve. Empty lists allow any user with decide permission "
+            "only when approvers_configured is false."
+        ),
     )
     approver_groups: list[ApproverGroupSummary] = Field(
         default_factory=list,
-        description="Groups whose members can approve this request",
+        description=(
+            "Resolved groups whose members can approve. Empty lists allow any user with decide "
+            "permission only when approvers_configured is false."
+        ),
     )
 
     USER_REFERENCE_FIELDS: ClassVar[tuple[str, ...]] = ("decided_by",)

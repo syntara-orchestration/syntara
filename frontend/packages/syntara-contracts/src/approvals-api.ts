@@ -168,13 +168,18 @@ export interface components {
       /** @description Workflow inputs and previous step output */
       workflow_context: components['schemas']['WorkflowContext']
       /**
+       * Approvers Configured
+       * @description Whether the workflow author supplied any approver users or groups. True with no resolved approver entries means nobody can decide.
+       */
+      approvers_configured: boolean
+      /**
        * Approver Users
-       * @description Users who can approve this request (empty = any user with permission)
+       * @description Resolved users who can approve. Empty lists allow any user with decide permission only when approvers_configured is false.
        */
       approver_users?: components['schemas']['ApproverUserSummary'][]
       /**
        * Approver Groups
-       * @description Groups whose members can approve this request
+       * @description Resolved groups whose members can approve. Empty lists allow any user with decide permission only when approvers_configured is false.
        */
       approver_groups?: components['schemas']['ApproverGroupSummary'][]
       /** @description User who made the decision */
@@ -285,14 +290,20 @@ export interface components {
       workflow_context: components['schemas']['WorkflowContext']
       /**
        * Approver User Ids
-       * @description User IDs who can approve (null = any user with approval:decide permission)
+       * @description Resolved user IDs who can approve. Empty or null allows any user with approval:decide permission only when approvers_configured is false.
        */
       approver_user_ids?: string[] | null
       /**
        * Approver Group Ids
-       * @description Group IDs whose members can approve
+       * @description Resolved group IDs whose members can approve. Empty or null allows any user with approval:decide permission only when approvers_configured is false.
        */
       approver_group_ids?: string[] | null
+      /**
+       * Approvers Configured
+       * @description Whether the workflow author supplied any approver users or groups. True with no resolved approver IDs rejects approval creation.
+       * @default false
+       */
+      approvers_configured?: boolean
     }
     /**
      * WorkflowContext

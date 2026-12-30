@@ -184,12 +184,25 @@ class ApprovalCreateRequest(SQLModel):
     approver_user_ids: list[UUID] | None = Field(
         None,
         max_length=FieldLimits.APPROVER_LIST_MAX_LENGTH,
-        description="User IDs who can approve (null = any user with approval:decide permission)",
+        description=(
+            "Resolved user IDs who can approve. Empty or null allows any user with "
+            "approval:decide permission only when approvers_configured is false."
+        ),
     )
     approver_group_ids: list[UUID] | None = Field(
         None,
         max_length=FieldLimits.APPROVER_LIST_MAX_LENGTH,
-        description="Group IDs whose members can approve",
+        description=(
+            "Resolved group IDs whose members can approve. Empty or null allows any user with "
+            "approval:decide permission only when approvers_configured is false."
+        ),
+    )
+    approvers_configured: bool = Field(
+        default=False,
+        description=(
+            "Whether the workflow author supplied any approver users or groups. "
+            "True with no resolved approver IDs rejects approval creation."
+        ),
     )
 
     @field_validator("loop_iteration_path")

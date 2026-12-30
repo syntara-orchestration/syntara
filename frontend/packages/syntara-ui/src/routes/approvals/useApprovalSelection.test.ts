@@ -13,6 +13,7 @@ describe('useApprovalSelection', () => {
     approval_node_id: 'node-1',
     name: 'Test Approval 1',
     status: 'pending',
+    approvers_configured: false,
     created_at: '2024-01-01T00:00:00Z',
     next_step_approved: { id: 'step-1', name: 'Next Step', type: 'task' },
     workflow_context: {
@@ -32,6 +33,7 @@ describe('useApprovalSelection', () => {
     approval_node_id: 'node-2',
     name: 'Test Approval 2',
     status: 'approved',
+    approvers_configured: false,
     created_at: '2024-01-01T00:00:00Z',
     decided_at: '2024-01-01T01:00:00Z',
     next_step_approved: { id: 'step-2', name: 'Next Step', type: 'task' },
@@ -52,6 +54,7 @@ describe('useApprovalSelection', () => {
     approval_node_id: 'node-3',
     name: 'Test Approval 3',
     status: 'rejected',
+    approvers_configured: false,
     created_at: '2024-01-01T00:00:00Z',
     decided_at: '2024-01-01T01:00:00Z',
     next_step_approved: { id: 'step-3', name: 'Next Step', type: 'task' },
