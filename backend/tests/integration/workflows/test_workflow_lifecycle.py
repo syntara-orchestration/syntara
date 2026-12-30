@@ -22,6 +22,32 @@ from tests.helpers.workflow import (
 
 
 @pytest.mark.asyncio
+async def test_subscribe_draft_can_be_created_and_updated_without_parameters(
+    jwt_client: AsyncClient, test_project_id: UUID
+) -> None:
+    trigger = {"id": "incoming", "name": "Record", "type": "event_subscribe_trigger"}
+    definition = {
+        "schema_version": "2.0.0",
+        "name": "subscribe-draft",
+        "triggers": [trigger],
+        "nodes": [],
+        "edges": [],
+    }
+    created = await jwt_client.post(
+        "/api/v1/workflows",
+        json={"name": "subscribe-draft", "project_id": str(test_project_id), "workflow_definition": definition},
+    )
+    assert created.status_code == 201, created.text
+
+    trigger["name"] = "Updated record"
+    updated = await jwt_client.patch(
+        f"/api/v1/workflows/{created.json()['id']}", json={"workflow_definition": definition}
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["version"]["workflow_definition"]["triggers"] == [{**trigger, "parameters": {}}]
+
+
+@pytest.mark.asyncio
 @pytest.mark.usefixtures("ep_deletion_acknowledged")
 async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project_id: UUID) -> None:  # noqa: PLR0915
     """Test complete workflow lifecycle from creation to deletion.

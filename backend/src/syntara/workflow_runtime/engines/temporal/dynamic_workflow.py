@@ -64,7 +64,10 @@ with workflow.unsafe.imports_passed_through():
     )
     from syntara.workflow_runtime.engines.temporal.activities.integration_scope_activity import validate_node_references
     from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import prepare_kafka_publish
-    from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import fail_publish
+    from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import (
+        fail_publish,
+        failed_publish_output,
+    )
     from syntara.workflow_runtime.engines.temporal.activities.wait_activity import complete_wait
     from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
     from syntara.workflow_runtime.engines.temporal.constants import (
@@ -633,6 +636,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         self._record_failure_state(node_id, error_message, namespace_entry, is_cancellation=is_cancellation)
         namespace_entry["error"] = error_message
+        if failed_node.type == NodeType.KAFKA_PUBLISH:
+            self._record_failed_publish_output(failed_node_temporal_ids[node_id], namespace_entry)
 
         self.resolver.set_namespace(node_id, namespace_entry)
         self._record_failure_history(node_id, namespace_entry, graph)
@@ -1013,6 +1018,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             task.cancel()
         self._timeout_tasks.clear()
 
+    def _record_failed_publish_output(self, activity_id: str, output: dict[str, Any]) -> None:
+        """Keep final delivery information available when closed-workflow queries fail."""
+        safe_output = failed_publish_output(output)
+        if safe_output is not None:
+            outputs = getattr(self, "_failed_publish_outputs", {})
+            outputs[activity_id] = safe_output
+            self._failed_publish_outputs = outputs
+
     def _build_result(self, execution_id: str, include_node_results: bool) -> dict[str, Any]:  # noqa: FBT001
         """Build the final workflow execution result."""
         node_outputs = self.resolver.get_all_namespaces()
@@ -1029,6 +1042,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             workflow_status = "completed_with_errors"
         else:
             workflow_status = "completed"
+        publish_outputs = getattr(self, "_failed_publish_outputs", {})
         return {
             "status": workflow_status,
             "execution_id": execution_id,
@@ -1048,6 +1062,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 for node_id, temporal_id in getattr(self, "failed_node_temporal_ids", {}).items()
                 if node_id in self.failed_nodes and temporal_id != node_id
             },
+            **({"failed_publish_outputs": publish_outputs} if publish_outputs else {}),
             "completed_activities": list(node_outputs.keys()),
             "failed_activities": self.failed_nodes,
         }

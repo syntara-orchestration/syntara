@@ -13,12 +13,10 @@ const OUTCOME_TITLES = { match: 'Match', no_match: 'No match', evaluation_error:
 /** Remounted for every expression/sample change so in-flight responses cannot describe new input. */
 export function KafkaFilterTest({
   expression,
-  sample,
-  validateSample,
+  submitSample,
 }: Readonly<{
   expression: string
-  sample: string
-  validateSample: () => Promise<boolean>
+  submitSample: (send: (input: unknown) => void) => Promise<void>
 }>) {
   const { setError } = useFormContext<TriggerFormData>()
   const mutation = filteringClient.useMutation('post', '/filtering/test')
@@ -26,9 +24,8 @@ export function KafkaFilterTest({
   const configurationMessage = filterConfigurationError(error)
   const resultVariant = mutation.data?.outcome === 'match' ? 'success' : 'info'
 
-  const testFilter = async () => {
-    if (!(await validateSample()) || Array.from(expression).length > 16_384) return
-    const input: unknown = JSON.parse(sample)
+  const testFilter = (input: unknown) => {
+    if (Array.from(expression).length > 16_384) return
     mutation.mutate(
       { body: { expression, input } },
       {
@@ -78,7 +75,7 @@ export function KafkaFilterTest({
           variant="secondary"
           isDisabled={mutation.isPending || Array.from(expression).length > 16_384}
           isLoading={mutation.isPending}
-          onClick={() => detachPromise(testFilter())}
+          onClick={() => detachPromise(submitSample(testFilter))}
         >
           Test filter
         </Button>

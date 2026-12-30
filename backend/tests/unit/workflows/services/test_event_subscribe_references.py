@@ -86,6 +86,17 @@ def test_trigger_reference_extraction(definition: dict[str, Any]) -> None:
     assert WorkflowService._extract_credential_ids(definition) == {params["credential_id"]}
 
 
+async def test_draft_validation_accepts_omitted_subscribe_parameters(
+    service: WorkflowService, definition: dict[str, Any]
+) -> None:
+    trigger = definition["triggers"][0]
+    del trigger["parameters"]
+
+    await service._validate_credential_project_scope(definition, uuid4(), allow_incomplete_subscriptions=True)
+
+    assert trigger["parameters"] == {}
+
+
 @pytest.mark.parametrize("rows", [[], [(uuid4(), uuid4())]])
 async def test_missing_or_cross_project_credential_rejected(
     service: WorkflowService,

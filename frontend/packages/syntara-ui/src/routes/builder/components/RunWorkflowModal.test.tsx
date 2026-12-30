@@ -432,6 +432,56 @@ describe('RunWorkflowModal', () => {
     })
   }
 
+  describe('Subscribe event input', () => {
+    const triggerNodeId = 'incoming'
+    const editorName = 'Workflow data editor'
+    const runLabel = 'Run'
+    const inputSchema = {
+      type: 'object',
+      properties: { order_id: { type: 'string' } },
+      required: ['order_id'],
+    }
+
+    it('generates an envelope and validates the inner payload before submitting', async () => {
+      const user = userEvent.setup()
+      const { props } = renderModal({ isEventSubscribe: true, inputSchema, triggerNodeId })
+      expect(screen.getByRole('textbox', { name: editorName })).toHaveValue(
+        JSON.stringify({ payload: { order_id: '' } }, null, 2)
+      )
+
+      const run = screen.getByRole('button', { name: runLabel })
+      act(() => mockSetCode?.('{"order_id":"42"}'))
+      await user.click(run)
+      expect(mockShowError).toHaveBeenLastCalledWith({
+        title: 'Validation failed',
+        description: 'Include a payload field in the event JSON.',
+      })
+      act(() => mockSetCode?.('{"payload":{}}'))
+      await user.click(run)
+      expect(mockShowError).toHaveBeenLastCalledWith({
+        title: 'Validation failed',
+        description: 'Missing required field: "order_id"',
+      })
+      expect(props.onConfirm).not.toHaveBeenCalled()
+
+      act(() => mockSetCode?.('{"payload":{"order_id":"42"}}'))
+      await user.click(run)
+      expect(props.onConfirm).toHaveBeenCalledOnce()
+      expect(props.onConfirm).toHaveBeenCalledWith({ payload: { order_id: '42' } }, triggerNodeId)
+    })
+
+    it('submits the previously recorded envelope without wrapping it again', async () => {
+      const user = userEvent.setup()
+      const envelope = { payload: { order_id: '42' }, metadata: { topic: 'orders' } }
+      mockPreviousRunData(triggerNodeId, envelope)
+      const { props } = renderModal({ isEventSubscribe: true, inputSchema, triggerNodeId, workflowId: 'wf-abc' })
+
+      expect(screen.getByRole('textbox', { name: editorName })).toHaveValue(JSON.stringify(envelope, null, 2))
+      await user.click(screen.getByRole('button', { name: runLabel }))
+      expect(props.onConfirm).toHaveBeenCalledWith(envelope, triggerNodeId)
+    })
+  })
+
   describe('pre-population from previous run', () => {
     it('pre-populates editor with data from the latest successful run', () => {
       const previousData = { host: 'server1', port: 8080 }

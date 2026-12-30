@@ -11,6 +11,7 @@ import { ExpandableCodeEditor } from '../components/ExpandableCodeEditor'
 import { WorkflowValidationContext } from '../WorkflowValidationContext'
 
 import { KafkaFilterTest } from './KafkaFilterTest'
+import { parseKafkaJson } from './kafkaJsonInput'
 import { hasKafkaFilterExpression } from './kafkaSubscribeMapping'
 import { zodResolver } from './shared/formSchemaUtils'
 import type { TriggerFormData } from './triggerFormSchema'
@@ -19,14 +20,16 @@ const SAMPLE_HINT =
   'The sample is bound directly as input, without a wrapper or Kafka decoding. Edit this Kafka-shaped example to try different messages.'
 
 const sampleSchema = z.object({
-  sample: z.string().refine((value) => {
+  sample: z.string().superRefine((value, ctx) => {
     try {
-      JSON.parse(value)
-      return true
-    } catch {
-      return false
+      parseKafkaJson(value)
+    } catch (error) {
+      ctx.addIssue({
+        code: 'custom',
+        message: error instanceof RangeError ? error.message : 'Enter valid JSON before testing the filter',
+      })
     }
-  }, 'Enter valid JSON before testing the filter'),
+  }),
 })
 
 const EXAMPLE_INPUT = JSON.stringify(
@@ -164,8 +167,9 @@ export function KafkaSubscribeFilter({ isReadOnly }: Readonly<{ isReadOnly: bool
                   <KafkaFilterTest
                     key={JSON.stringify([expression, sample])}
                     expression={expression}
-                    sample={sample}
-                    validateSample={() => sampleForm.trigger('sample')}
+                    submitSample={(send) =>
+                      sampleForm.handleSubmit(({ sample: input }) => send(parseKafkaJson(input)))()
+                    }
                   />
                 </StackItem>
               </Stack>

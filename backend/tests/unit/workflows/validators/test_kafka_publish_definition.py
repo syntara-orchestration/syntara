@@ -63,6 +63,8 @@ def test_api_schema_resolves_encoded_key_and_header_definitions() -> None:
         {"topic": "${trigger.topic}"},
         {"integration_id": "${trigger.integration}"},
         {"credential_id": "${trigger.credential}"},
+        {"headers": "${trigger.a}${trigger.b}"},
+        {"headers": "${}"},
         {"acks": 1},
         {"partition": 0},
     ],

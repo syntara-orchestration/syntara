@@ -1,3 +1,4 @@
+import { TriggerTypeEnum } from '@syntara/contracts'
 import type { Dispatch, SetStateAction } from 'react'
 
 import type { DialogState } from '../../../hooks/useDialogState'
@@ -56,7 +57,8 @@ export function useBuilderDialogProps(params: BuilderDialogPropsParams) {
   const selectedTrigger = triggers[selectedTriggerIndex] ?? triggers[0]
   const selectedTriggerRecord = selectedTrigger as
     { id?: string; name?: string; type?: string; parameters?: Record<string, unknown> } | undefined
-  const formTrigger = isFormTriggerType(selectedTriggerRecord?.type)
+  const triggerType = selectedTriggerRecord?.type
+  const formTrigger = isFormTriggerType(triggerType)
     ? readFormTriggerPresentation(selectedTriggerRecord?.parameters)
     : undefined
 
@@ -76,6 +78,7 @@ export function useBuilderDialogProps(params: BuilderDialogPropsParams) {
     isDeleting,
     triggerName: selectedTriggerRecord?.name ?? 'Trigger',
     triggerNodeId: selectedTriggerRecord?.id,
+    isEventSubscribe: triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE,
     triggerInputSchema: (selectedTriggerRecord?.parameters?.input_schema ?? undefined) as
       Record<string, unknown> | undefined,
     formTrigger,

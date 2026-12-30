@@ -53,6 +53,7 @@ type BuilderDialogsProps = Readonly<{
   triggerName: string
   triggerNodeId?: string
   triggerInputSchema?: Record<string, unknown>
+  isEventSubscribe?: boolean
   formTrigger?: FormTriggerPresentation
   canRun: boolean
   runTooltip: string
@@ -157,6 +158,7 @@ export function BuilderDialogs({
   triggerName,
   triggerNodeId,
   triggerInputSchema,
+  isEventSubscribe,
   formTrigger,
   canRun,
   runTooltip,
@@ -183,7 +185,9 @@ export function BuilderDialogs({
   const showFormTriggerDialog = formTriggerRequiresInputCollection(formTrigger)
   const showJsonInputDialog =
     !showFormTriggerDialog &&
-    (hasNonEmptyInputSchema(triggerInputSchema) || activitiesReferenceTrigger(activities ?? [], triggerNodeIds))
+    (isEventSubscribe ||
+      hasNonEmptyInputSchema(triggerInputSchema) ||
+      activitiesReferenceTrigger(activities ?? [], triggerNodeIds))
   const showInputDialog = showFormTriggerDialog || showJsonInputDialog
   const { showConfirmStep, showInputStep, doNotShowAgain, setDoNotShowAgain, closeAll, handleConfirmRun } =
     useRunConfirmState({
@@ -233,6 +237,7 @@ export function BuilderDialogs({
         workflowName={workflowName}
         triggerName={triggerName}
         triggerInputSchema={triggerInputSchema}
+        isEventSubscribe={isEventSubscribe}
         canRun={canRun}
         runTooltip={runTooltip}
         onClose={closeAll}

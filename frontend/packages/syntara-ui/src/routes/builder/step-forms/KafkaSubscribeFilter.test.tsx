@@ -144,18 +144,24 @@ it.each([
   expect(post).toHaveBeenCalledWith('/filtering/test', { body: { expression: INITIAL_EXPRESSION, input: null } })
 })
 
-it('blocks malformed JSON before any request and associates the error with the sample', async () => {
+it.each([
+  ['invalid', 'Enter valid JSON before testing the filter'],
+  [
+    '{"orderId":9007199254740993}',
+    'Enter an integer between -9007199254740991 and 9007199254740991, or use a string if allowed',
+  ],
+])('blocks invalid filter sample %s before any request', async (input, message) => {
   const post = vi.spyOn(filteringFetchClient, 'POST')
   const user = userEvent.setup()
   renderFilter('true')
   await openFilterTest()
   const sample = screen.getByRole('textbox', { name: SAMPLE_LABEL })
   await user.clear(sample)
-  await user.type(sample, 'invalid')
+  await user.paste(input)
   await user.click(screen.getByRole('button', { name: TEST_LABEL }))
-  expect(await screen.findByText('Enter valid JSON before testing the filter')).toBeInTheDocument()
+  expect(await screen.findByText(message)).toBeInTheDocument()
   expect(screen.getByRole('group', { name: SAMPLE_LABEL })).toHaveAccessibleDescription(
-    /Enter valid JSON before testing the filter/
+    expect.stringContaining(message)
   )
   expect(post).not.toHaveBeenCalled()
 })

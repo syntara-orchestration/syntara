@@ -3501,6 +3501,12 @@ class TestSyncNodesToTerminalStatus:
         assert outcome.delivery_status == "not_sent"
         assert outcome.error_code == "kafka_invalid_message"
         assert dispatch.call_args.kwargs["session"] is session.sync_session
+        assert activity.output_data == {
+            **output,
+            "error": "The Publish message, encoding, or template result is invalid.",
+        }
+        assert activity.error_details == activity.output_data["error"]
+        session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("has_exact_output", [False, True])
@@ -3542,7 +3548,50 @@ class TestSyncNodesToTerminalStatus:
         assert outcome.activity_execution_id == new_activity.id
         assert outcome.delivery_status == ("not_sent" if has_exact_output else "unconfirmed")
         assert outcome.error_code == ("kafka_invalid_message" if has_exact_output else None)
+        if has_exact_output:
+            assert new_activity.output_data["error_code"] == "kafka_invalid_message"
+            assert new_activity.output_data["delivery_status"] == "not_sent"
+        else:
+            assert new_activity.output_data is None
         assert dispatch.call_args.kwargs["session"] is session.sync_session
+        session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_completion_preserves_each_unscheduled_publish_failure_when_queries_are_rejected(self) -> None:
+        first = self._create_mock_activity_execution("publish")
+        first.temporal_activity_id = "publish"
+        first.iteration = None
+        first.node_type = NodeType.KAFKA_PUBLISH
+        session = self._mock_session([first])
+        session.add = Mock()
+        session.exec.return_value.one_or_none.return_value = (uuid4(), uuid4())
+        metadata = self._create_metadata(activity_index_map={"publish": 0})
+        metadata.loop_body_activity_ids = {"publish"}
+        handle = AsyncMock()
+        handle.query.side_effect = WorkflowQueryRejectedError(WorkflowExecutionStatus.COMPLETED)
+
+        outputs: dict[str, dict[str, object]] = {
+            "publish_iter_1": {"status": "failed", "error_code": "kafka_timeout", "delivery_status": "unconfirmed"},
+            "publish_iter_0": {
+                "status": "failed",
+                "error_code": "kafka_invalid_message",
+                "delivery_status": "not_sent",
+            },
+        }
+        with patch.object(AuditEventDispatcher, "dispatch"):
+            await self.service._sync_failed_nodes(
+                metadata,
+                handle,
+                fallback_failed_nodes={"publish": "Publish timed out"},
+                fallback_occurrence_ids={"publish": "publish_iter_1"},
+                fallback_publish_outputs=outputs,
+            )
+
+        second = session.add.call_args.args[0]
+        assert first.temporal_activity_id == "publish_iter_0"
+        assert first.output_data["delivery_status"] == "not_sent"
+        assert second.temporal_activity_id == "publish_iter_1"
+        assert second.output_data["delivery_status"] == "unconfirmed"
         session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -4654,6 +4703,12 @@ class TestProcessHistoryEvent:
         fallback_map = {"node-X": "expression error"}
         fallback_inputs = {"node-X": {"method": "GET"}}
         fallback_occurrences = {"node-X": "node-X_iter_1"}
+        publish_outputs = {
+            "node-X_iter_1": {"status": "failed", "error_code": "kafka_invalid_message", "delivery_status": "not_sent"}
+        }
+        event.workflow_execution_completed_event_attributes.result.payloads = [
+            Mock(data=json.dumps({"failed_publish_outputs": publish_outputs}).encode())
+        ]
 
         with (
             patch.object(self.service, "_sync_failed_nodes", new_callable=AsyncMock, return_value=None) as mock_failed,
@@ -4690,6 +4745,7 @@ class TestProcessHistoryEvent:
             fallback_failed_nodes=fallback_map,
             fallback_input_data=fallback_inputs,
             fallback_occurrence_ids=fallback_occurrences,
+            fallback_publish_outputs=publish_outputs,
         )
         mock_update.assert_called_once()
         passed_failed_map = mock_update.call_args[0][2]

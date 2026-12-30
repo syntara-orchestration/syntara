@@ -124,7 +124,7 @@ describe('useBuilderVersionHistory', () => {
     renderHook(() => useBuilderVersionHistory({ ...params, onVersionUpdated }), { wrapper: makeWrapper(queryClient) })
     act(() => vi.mocked(useVersionHistory).mock.calls[0]?.[0].onVersionUpdated?.(3))
     expect(params.dispatch).toHaveBeenCalledWith({ type: 'EXIT_VERSION_VIEW' })
-    expect(params.setSearchParams).toHaveBeenCalledWith(new URLSearchParams())
+    expect(params.setSearchParams).toHaveBeenCalledWith(new URLSearchParams(), '/workflow-builder/wf-1')
     expect(onVersionUpdated).toHaveBeenCalledWith(3)
   })
 
@@ -228,6 +228,7 @@ describe('useBuilderVersionHistory', () => {
 
     it('reloads current workflow definition into store', () => {
       const params = createDefaultParams()
+      params.searchParams = new URLSearchParams('version=1&linkExecution=run-1')
       const { result } = renderHook(() => useBuilderVersionHistory(params), {
         wrapper: makeWrapper(queryClient),
       })
@@ -237,6 +238,10 @@ describe('useBuilderVersionHistory', () => {
       })
 
       expect(mockLoadWorkflowWithEdges).toHaveBeenCalled()
+      expect(params.setSearchParams).toHaveBeenCalledWith(
+        new URLSearchParams('linkExecution=run-1'),
+        '/workflow-builder/wf-1'
+      )
     })
 
     it('handles exit when workflow has no version definition', () => {

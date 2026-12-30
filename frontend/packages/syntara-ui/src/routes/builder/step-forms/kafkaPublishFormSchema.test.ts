@@ -227,6 +227,8 @@ describe('Kafka Publish form contract', () => {
     '[]',
     '[1,2]',
     '{"ok":true}',
+    '{"orderId":9007199254740991}',
+    '{"orderId":"9007199254740993"}',
     '${trigger.payload}',
     '"${trigger.payload}"',
   ])('accepts JSON or a full template: %s', (payload) => {
@@ -239,6 +241,28 @@ describe('Kafka Publish form contract', () => {
 
   it.each(['', 'not json', '1e400', '{"nested":1e400}'])('rejects invalid or non-finite JSON: %s', (payload) => {
     expect(kafkaPublishFormSchema.safeParse({ ...valid, payload }).success).toBe(false)
+  })
+
+  it.each(['{"orderId":9007199254740993}', '[-9007199254740992]', '9007199254740993e0'])(
+    'rejects unsafe integer payloads before saving: %s',
+    (payload) => {
+      const result = kafkaPublishFormSchema.safeParse({ ...valid, payload })
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(['payload'])
+        expect(result.error.issues[0]?.message).toContain('9007199254740991')
+      }
+    }
+  )
+
+  it('rejects adjacent expressions in a headers template', () => {
+    const result = kafkaPublishFormSchema.safeParse({
+      ...valid,
+      headers_mode: 'template',
+      headers_template: '${trigger.a}${trigger.b}',
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) expect(result.error.issues).toMatchObject([{ path: ['headers_template'] }])
   })
 
   it.each(['${trigger.topic}', '..', 'topic with spaces'])('rejects dynamic or invalid destinations: %s', (topic) => {
@@ -373,7 +397,7 @@ describe('Kafka Publish form contract', () => {
 })
 
 describe('Kafka Publish advisory drafts', () => {
-  it.each(['', '   ', '{"result":', '1e400'])(
+  it.each(['', '   ', '{"result":', '1e400', '{"orderId":9007199254740993}'])(
     'preserves unfinished payload text through serialization and reopening: %s',
     (payload) => {
       const data = { ...kafkaPublishFormSchema.parse(valid), integration_id: '', credential_id: '', topic: '', payload }

@@ -12,6 +12,7 @@ type BuilderRunInputStepProps = Readonly<{
   workflowName: string
   triggerName: string
   triggerInputSchema?: Record<string, unknown>
+  isEventSubscribe?: boolean
   canRun: boolean
   runTooltip: string
   onClose: () => void
@@ -27,6 +28,7 @@ export function BuilderRunInputStep({
   workflowName,
   triggerName,
   triggerInputSchema,
+  isEventSubscribe,
   canRun,
   runTooltip,
   onClose,
@@ -59,6 +61,7 @@ export function BuilderRunInputStep({
       triggerName={triggerName}
       triggerNodeId={triggerNodeId}
       inputSchema={triggerInputSchema}
+      isEventSubscribe={isEventSubscribe}
       workflowId={workflowId}
     />
   )

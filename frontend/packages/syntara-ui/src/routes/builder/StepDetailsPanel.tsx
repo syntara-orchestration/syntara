@@ -395,6 +395,7 @@ function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentPara
       sourceNodeId: params.sourceNodeId,
       replacementNodeId: params.replacementNodeId,
       projectId: params.projectId,
+      workflowId: params.workflowId,
       onConnect: params.onConnect,
       onClose: params.onClose,
       onStepAdded: params.onStepAdded,

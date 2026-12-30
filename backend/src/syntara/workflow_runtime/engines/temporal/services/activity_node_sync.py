@@ -12,6 +12,7 @@ from temporalio.client import WorkflowHandle
 
 from syntara.core.constants import FieldLimits
 from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import failed_publish_output
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     loop_iteration_path,
@@ -84,7 +85,6 @@ async def _stage_terminal_publish_outcomes(
     execution_id: UUID,
     updated_activities: list[tuple[ActivityExecution, dict[str, Any]]],
     new_iteration_activities: list[ActivityExecution],
-    publish_outputs: dict[str, dict[str, object]],
 ) -> None:
     publish_outcomes = [
         activity
@@ -108,8 +108,48 @@ async def _stage_terminal_publish_outcomes(
             activity,
             workflow_id=workflow_id,
             execution_principal_id=execution_principal_id,
-            output=publish_outputs.get(activity.temporal_activity_id or activity.activity_name, activity.output_data),
+            output=activity.output_data,
         )
+
+
+def _set_failed_publish_output(activity: ActivityExecution, outputs: dict[str, dict[str, object]]) -> bool:
+    """Persist the safe final result for this exact activity occurrence."""
+    if activity.node_type != NodeType.KAFKA_PUBLISH or activity.status != ActivityStatus.FAILED:
+        return False
+    activity_id = activity.temporal_activity_id or activity.activity_name
+    output = failed_publish_output(outputs.get(activity_id))
+    if output is None or activity.output_data == output:
+        return False
+    activity.output_data = output
+    activity.error_details = output["error"]
+    return True
+
+
+def _backfill_failed_activity(
+    activity: ActivityExecution,
+    input_data: dict[str, Any] | None,
+    publish_outputs: dict[str, dict[str, object]],
+    now: datetime,
+) -> dict[str, Any] | None:
+    if activity.status != ActivityStatus.FAILED:
+        return None
+    old_values = {
+        "status": activity.status,
+        "started_at": activity.started_at,
+        "completed_at": activity.completed_at,
+        "error_details": activity.error_details,
+        "output_data": activity.output_data,
+        "iteration": activity.iteration,
+        "input_data": activity.input_data,
+    }
+    updated = _set_failed_publish_output(activity, publish_outputs)
+    if not activity.input_data and input_data is not None:
+        activity.input_data = input_data
+        updated = True
+    if updated:
+        activity.updated_at = now
+        return old_values
+    return None
 
 
 class ActivityNodeSyncMixin:
@@ -342,6 +382,7 @@ class ActivityNodeSyncMixin:
         fallback_failed_nodes: dict[str, str] | None = None,
         fallback_input_data: dict[str, dict[str, Any]] | None = None,
         fallback_occurrence_ids: dict[str, str] | None = None,
+        fallback_publish_outputs: dict[str, dict[str, object]] | None = None,
     ) -> dict[str, str] | None:
         """Query workflow for failed nodes and update them in database.
 
@@ -374,6 +415,7 @@ class ActivityNodeSyncMixin:
                         error_map=fallback_failed_nodes,
                         input_data_map=fallback_input_data,
                         occurrence_id_map=fallback_occurrence_ids,
+                        publish_outputs=fallback_publish_outputs,
                     )
                 except Exception:
                     logger.exception(
@@ -405,6 +447,7 @@ class ActivityNodeSyncMixin:
             publish_outputs = await _query_failed_publish_outputs(
                 metadata, handle, node_ids, fallback_occurrence_ids or {}
             )
+            publish_outputs.update(fallback_publish_outputs or {})
             await self._sync_nodes_to_terminal_status(
                 metadata,
                 node_ids=node_ids,
@@ -423,46 +466,64 @@ class ActivityNodeSyncMixin:
         else:
             return failed_node_map
 
+    @staticmethod
+    def _failed_loop_occurrences(
+        node_ids: list[str],
+        occurrence_ids: dict[str, str],
+        publish_outputs: dict[str, dict[str, object]],
+    ) -> list[tuple[str, str]]:
+        occurrences = set(occurrence_ids.items())
+        occurrences.update(
+            (strip_loop_iteration_suffixes(activity_id), activity_id)
+            for activity_id, output in publish_outputs.items()
+            if failed_publish_output(output) is not None
+        )
+        return sorted(
+            (
+                (base_name, activity_id)
+                for base_name, activity_id in occurrences
+                if base_name in node_ids
+                and strip_loop_iteration_suffixes(activity_id) == base_name
+                and loop_iteration_path(activity_id)
+            ),
+            key=lambda occurrence: (occurrence[0], loop_iteration_path(occurrence[1])),
+        )
+
     def _create_missing_failed_loop_occurrences(
         self,
         session: AsyncSession,
         metadata: ExecutionMonitorMetadata,
         activities: list[ActivityExecution],
-        node_ids: list[str],
+        occurrences: list[tuple[str, str]],
         error_map: dict[str, str] | None,
         input_data_map: dict[str, dict[str, Any]] | None,
-        occurrence_id_map: dict[str, str] | None,
         now: datetime,
+        publish_outputs: dict[str, dict[str, object]],
     ) -> list[ActivityExecution]:
         """Create failed records for loop occurrences with no scheduled activity event."""
         created: list[ActivityExecution] = []
-        if not occurrence_id_map:
-            return created
-
-        for base_name, temporal_activity_id in occurrence_id_map.items():
-            if (
-                base_name not in node_ids
-                or strip_loop_iteration_suffixes(temporal_activity_id) != base_name
-                or not loop_iteration_path(temporal_activity_id)
-            ):
-                continue
-
+        latest_occurrence_ids = dict(occurrences)
+        for base_name, temporal_activity_id in occurrences:
             base_activities = [
                 activity
-                for activity in activities
+                for activity in [*activities, *created]
                 if activity.activity_name == base_name
                 or activity.activity_name.startswith(f"{base_name}{_COMPOSITE_ITER_SEP}")
             ]
             if any(activity.temporal_activity_id == temporal_activity_id for activity in base_activities):
                 continue
-            if not any(activity.status in TERMINAL_ACTIVITY_STATUSES for activity in base_activities):
-                continue
-
             original = next(
                 (activity for activity in base_activities if activity.activity_name == base_name),
                 base_activities[0] if base_activities else None,
             )
             if original is None:
+                continue
+            if original.node_type == NodeType.KAFKA_PUBLISH and temporal_activity_id in publish_outputs:
+                if original.status == ActivityStatus.PENDING and original.temporal_activity_id in {None, base_name}:
+                    # The upfront row belongs to the first recorded occurrence when nothing was scheduled.
+                    original.temporal_activity_id = temporal_activity_id
+                    continue
+            elif not any(activity.status in TERMINAL_ACTIVITY_STATUSES for activity in base_activities):
                 continue
             latest_iteration = max(
                 (
@@ -491,7 +552,12 @@ class ActivityNodeSyncMixin:
                 status=ActivityStatus.FAILED,
                 started_at=None,
                 completed_at=now,
-                input_data=_input_data_for_activity(input_data_map, base_name) or {},
+                input_data=(
+                    _input_data_for_activity(input_data_map, base_name)
+                    if temporal_activity_id == latest_occurrence_ids[base_name]
+                    else (input_data_map or {}).get(temporal_activity_id)
+                )
+                or {},
                 output_data=None,
                 error_details=(error_map or {}).get(base_name),
                 retry_count=0,
@@ -563,37 +629,41 @@ class ActivityNodeSyncMixin:
             activities = result.all()
             updated_activities: list[tuple[ActivityExecution, dict[str, Any]]] = []
             now = datetime.now(UTC)
+            exact_outputs = publish_outputs or {}
+            failed_loop_occurrences = self._failed_loop_occurrences(node_ids, occurrence_id_map or {}, exact_outputs)
             new_iteration_activities = (
                 self._create_missing_failed_loop_occurrences(
                     session,
                     metadata,
                     activities,
-                    node_ids,
+                    failed_loop_occurrences,
                     error_map,
                     input_data_map,
-                    occurrence_id_map,
                     now,
+                    exact_outputs,
                 )
                 if target_status == ActivityStatus.FAILED
                 else []
             )
 
+            for activity in new_iteration_activities:
+                _set_failed_publish_output(activity, exact_outputs)
+
+            latest_occurrence_ids = dict(failed_loop_occurrences)
             for activity in activities:
-                input_data = _input_data_for_activity(input_data_map, activity.activity_name)
+                base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
+                latest_occurrence_id = latest_occurrence_ids.get(base_name)
+                if (
+                    activity.node_type == NodeType.KAFKA_PUBLISH
+                    and latest_occurrence_id
+                    and (activity.temporal_activity_id != latest_occurrence_id)
+                ):
+                    input_data = (input_data_map or {}).get(activity.temporal_activity_id or activity.activity_name)
+                else:
+                    input_data = _input_data_for_activity(input_data_map, activity.activity_name)
                 if activity.status in TERMINAL_ACTIVITY_STATUSES:
-                    if activity.status == ActivityStatus.FAILED and not activity.input_data and input_data is not None:
-                        old_values = {
-                            "status": activity.status,
-                            "started_at": activity.started_at,
-                            "completed_at": activity.completed_at,
-                            "error_details": activity.error_details,
-                            "output_data": activity.output_data,
-                            "iteration": activity.iteration,
-                            "input_data": activity.input_data,
-                        }
-                        activity.input_data = input_data
-                        activity.updated_at = now
-                        updated_activities.append((activity, old_values))
+                    if (backfilled := _backfill_failed_activity(activity, input_data, exact_outputs, now)) is not None:
+                        updated_activities.append((activity, backfilled))
                     continue
                 old_values = {
                     "status": activity.status,
@@ -603,22 +673,20 @@ class ActivityNodeSyncMixin:
                     "output_data": activity.output_data,
                     "iteration": activity.iteration,
                 }
-                base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
                 activity.status = target_status
                 activity.completed_at = now
                 if error_map is not None:
                     activity.error_details = error_map.get(base_name)
                 if input_data is not None:
                     activity.input_data = input_data
+                _set_failed_publish_output(activity, exact_outputs)
                 activity.updated_at = now
                 updated_activities.append((activity, old_values))
 
             if not updated_activities and not new_iteration_activities:
                 return
 
-            await _stage_terminal_publish_outcomes(
-                session, execution_id, updated_activities, new_iteration_activities, publish_outputs or {}
-            )
+            await _stage_terminal_publish_outcomes(session, execution_id, updated_activities, new_iteration_activities)
 
             await session.commit()
 

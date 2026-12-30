@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.core.models.user_reference import UserReference, UserReferenceType
 from syntara.workflows.exceptions import (
     ScheduledTriggerSyncError,
@@ -71,6 +72,40 @@ async def _cancel_background_deletes() -> None:
         task.cancel()
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+async def test_inline_publish_preserves_unchanged_service_account_binding(
+    mock_service: WorkflowService, trigger_type: str
+) -> None:
+    workflow = MagicMock(project_id=uuid4())
+    trigger = {
+        "id": "trigger",
+        "type": trigger_type,
+        "parameters": {"authorized_service_account_ids": [str(uuid4())]},
+    }
+    previous = {"triggers": [trigger], "nodes": [{"id": "wait", "type": "wait", "parameters": {"duration": 1}}]}
+    definition = {**previous, "nodes": [{"id": "wait", "type": "wait", "parameters": {"duration": 7}}]}
+    changed = {
+        **definition,
+        "triggers": [{**trigger, "parameters": {"authorized_service_account_ids": [str(uuid4())]}}],
+    }
+
+    with patch(
+        "syntara.workflows.validators.workflow_integrations._eligible_new_accounts",
+        new_callable=AsyncMock,
+        return_value=set(),
+    ):
+        assert (
+            await mock_service._validate_publication_access(
+                workflow, definition, saved_version=False, previous_draft_definition=previous
+            )
+            == []
+        )
+        with pytest.raises(AuthorizationDeniedError):
+            await mock_service._validate_publication_access(
+                workflow, changed, saved_version=False, previous_draft_definition=previous
+            )
 
 
 class TestPublishEmptyWorkflow:

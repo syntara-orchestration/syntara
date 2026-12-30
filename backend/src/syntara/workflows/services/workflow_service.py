@@ -669,7 +669,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             for trigger in workflow_definition.get("triggers", [])
             if isinstance(trigger, dict) and trigger.get("type") == NodeType.EVENT_SUBSCRIBE_TRIGGER
         ]
-        configs = [validate_parameters(trigger["parameters"]) for trigger in subscribe_triggers]
+        configs = [validate_parameters(trigger.setdefault("parameters", {})) for trigger in subscribe_triggers]
         if not configs:
             return
         # Cert-authenticated service principals bypass OPA at the dependency layer
@@ -1735,7 +1735,12 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         return workflow, current_version, validation_result
 
     async def _validate_publication_access(
-        self, workflow: Workflow, definition: dict[str, Any], *, saved_version: bool
+        self,
+        workflow: Workflow,
+        definition: dict[str, Any],
+        *,
+        saved_version: bool,
+        previous_draft_definition: dict[str, Any] | None,
     ) -> list[ValidationFinding]:
         """Keep saved activation authorization separate from inline selection validation."""
         bindings = kafka_bindings(definition)
@@ -1757,7 +1762,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             if bindings
             else None
         )
-        previous_definition = previous.workflow_definition if previous is not None else None
+        previous_published_definition = previous.workflow_definition if previous is not None else None
         if saved_version:
             # Availability remains enforced during subscription projection. An
             # unchanged saved binding does not require renewed Integration visibility.
@@ -1765,14 +1770,14 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 definition,
                 workflow.project_id,
                 self._extract_credential_ids(definition),
-                previous_definition=previous_definition,
+                previous_definition=previous_published_definition,
             )
             return []
         await self._validate_credential_project_scope(
             definition,
             workflow.project_id,
-            {binding[-1] for binding in kafka_bindings(previous_definition or {})},
-            previous_definition=previous_definition,
+            {binding[-1] for binding in kafka_bindings(previous_published_definition or {})},
+            previous_definition=previous_published_definition,
         )
         await self._validate_credential_binding_recipes(definition)
         await self._validate_no_secret_url_conflicts(definition)
@@ -1783,7 +1788,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             allow_incomplete_subscriptions=True,
             user=self.user,
             evaluator=self.opa_client,
-            previous_definition=previous_definition,
+            previous_definition=previous_draft_definition,
         )
 
     async def _validate_publish_account_bindings(self, workflow: Workflow, target: WorkflowVersion) -> None:
@@ -1873,7 +1878,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise WorkflowPublishValidationError(result)
 
         stale_tool_findings = await self._validate_publication_access(
-            workflow, definition, saved_version=workflow_definition is None
+            workflow,
+            definition,
+            saved_version=workflow_definition is None,
+            previous_draft_definition=previous_definition,
         )
 
         await self._validate_execution_target_references(definition)
