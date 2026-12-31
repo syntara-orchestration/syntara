@@ -104,8 +104,8 @@ describe('useForkWorkflow', () => {
     expect(mockShowError).toHaveBeenCalledOnce()
     expect(mockShowError).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Fork failed',
-        description: 'Project ID is required to create a workflow',
+        title: 'Could not create a copy of this workflow',
+        description: 'Please select a project first, or navigate to the workflow from within a project.',
       })
     )
     expect(mockMutateAsync).not.toHaveBeenCalled()
