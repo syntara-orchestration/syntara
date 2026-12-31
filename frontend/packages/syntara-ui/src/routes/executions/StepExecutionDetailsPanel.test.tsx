@@ -579,7 +579,7 @@ describe('StepExecutionDetailsPanel', () => {
     expect(results!).toHaveNoViolations()
   })
 
-  it('shows error state when activity data fetch fails', () => {
+  it('shows error state when step details fetch fails', () => {
     const refetch = vi.fn()
     mockUseQuery.mockReturnValue({
       data: null,
@@ -590,7 +590,9 @@ describe('StepExecutionDetailsPanel', () => {
 
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
-    expect(screen.getByText('Error loading activity data')).toBeInTheDocument()
+    expect(screen.getByText('Error loading step details')).toBeInTheDocument()
+    expect(screen.getByText('If this continues, refresh the page or try again later.')).toBeInTheDocument()
+    expect(screen.queryByText('Network error')).not.toBeInTheDocument()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 

@@ -27,6 +27,7 @@ import { SynErrorState } from '../../components/states/SynErrorState'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { useElapsedTime } from '../../hooks/useElapsedTime'
 import { extractAAPJobUrl, isAAPNodeType } from '../../utils/aapJobUrl'
+import { isRetryableError } from '../../utils/apiErrors'
 import { capitalize } from '../../utils/capitalize'
 import { formatElapsedTime } from '../../utils/dateUtils'
 import { detachPromise } from '../../utils/detachPromise'
@@ -191,11 +192,18 @@ function StepContentArea({
 
   if (error) {
     return (
-      <SynErrorState title="Error loading activity data" message={error} onRetry={() => detachPromise(refetch())} />
+      <SynErrorState
+        title="Error loading step details"
+        message={{
+          detail: 'If this continues, refresh the page or try again later.',
+          retryable: isRetryableError(error),
+        }}
+        onRetry={() => detachPromise(refetch())}
+      />
     )
   }
   if (isLoading) {
-    return <Spinner aria-label="Loading activity data" />
+    return <Spinner aria-label="Loading step details" />
   }
   if (activeTab === 'agent-steps' && isAgenticStep) {
     return <AgentTraceView agentTrace={extractAgentTrace(outputData)} />
