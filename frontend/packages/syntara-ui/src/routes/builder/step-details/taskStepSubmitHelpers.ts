@@ -1,28 +1,30 @@
 import { ExecutorTypeEnum, type Activity, type TaskActivity } from '@syntara/contracts'
 
 import { generateUUID } from '../../../utils/generateUUID'
-import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../../../utils/jsonSafeParse'
+import { parseHttpRequestBody, safeJSONReviver } from '../../../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../../../utils/parseJsonEnvironment'
 import type { ActionFormData as RegistryActionFormData } from '../stepFormTypes'
+import { headersEntriesToRecord } from '../utils/httpRequestForm'
 import { buildScriptExecutionProfile, parseScriptExecutionFormFields } from '../utils/scriptExecutionProfile'
 
 export { safeJSONReviver }
 
-/**
- * Convert key-value entries from the form into a flat headers object.
- * Skips entries with empty keys and prototype pollution keys.
- */
-function headersEntriesToRecord(
-  entries: Array<{ key: string; value: string }> | undefined
-): Record<string, string> | undefined {
-  if (!entries?.length) return undefined
-
-  const result: Record<string, string> = {}
-  for (const { key, value } of entries) {
-    const trimmedKey = key.trim()
-    if (trimmedKey && !PROTOTYPE_POLLUTION_KEYS.has(trimmedKey)) result[trimmedKey] = value
-  }
-  return Object.keys(result).length > 0 ? result : undefined
+function genericHttpCredentialId(bindings: unknown): string | undefined {
+  if (!Array.isArray(bindings) || bindings.length !== 1) return undefined
+  const binding: unknown = bindings[0]
+  if (
+    typeof binding === 'object' &&
+    binding !== null &&
+    'credential_recipe_id' in binding &&
+    binding.credential_recipe_id === 'syntara.http.credential' &&
+    'credential_ref' in binding &&
+    typeof binding.credential_ref === 'string'
+  )
+    return binding.credential_ref
+  return undefined
+}
+function formatHttpBody(body: unknown): string | undefined {
+  return typeof body === 'string' ? body : JSON.stringify(body, null, 2)
 }
 
 export function buildRegistryActionInitialData(
@@ -37,8 +39,15 @@ export function buildRegistryActionInitialData(
     formExecutor = ExecutorTypeEnum.SCRIPT_BASH
   }
   const isScript = executor === ExecutorTypeEnum.SCRIPT_PYTHON || executor === ExecutorTypeEnum.SCRIPT_BASH
-  const executionFields = isScript ? parseScriptExecutionFormFields(parameters) : undefined
+  const executionFields = parseScriptExecutionFormFields(parameters)
   const credFields = parameters as { credentialId?: string; credential_id?: string }
+
+  const savedCredentialId = credFields.credentialId ?? credFields.credential_id
+  const hasBindings = Array.isArray(parameters.credential_bindings) && parameters.credential_bindings.length > 0
+  // A mixed node needs an explicit new selection before the builder can replace its binding.
+  let credentialId = savedCredentialId
+  if (hasBindings)
+    credentialId = savedCredentialId ? undefined : genericHttpCredentialId(parameters.credential_bindings)
 
   return {
     name: taskData.name,
@@ -49,7 +58,7 @@ export function buildRegistryActionInitialData(
         : undefined,
     method:
       executor === ExecutorTypeEnum.HTTP_REQUEST
-        ? (parameters.method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined)
+        ? (parameters.method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | undefined)
         : undefined,
     url: executor === ExecutorTypeEnum.HTTP_REQUEST ? (parameters.url as string | undefined) : undefined,
     headers:
@@ -60,17 +69,17 @@ export function buildRegistryActionInitialData(
             value: String(value),
           }))
         : undefined,
-    body: (() => {
-      if (executor !== ExecutorTypeEnum.HTTP_REQUEST || !parameters.body) {
-        return undefined
-      }
-      return typeof parameters.body === 'string' ? parameters.body : JSON.stringify(parameters.body, null, 2)
-    })(),
-    credential_id: credFields.credentialId ?? credFields.credential_id ?? undefined,
+    body: executor === ExecutorTypeEnum.HTTP_REQUEST ? formatHttpBody(parameters.body) : undefined,
+    credential_id: credentialId,
     parameters: isScript && parameters.environment ? JSON.stringify(parameters.environment, null, 2) : undefined,
     ...executionFields,
     settings: taskData.settings,
   }
+}
+
+function updatedHttpBody(saved: unknown, text: string | undefined): unknown {
+  if ((text ?? '') === (formatHttpBody(saved) ?? '')) return saved
+  return text ? parseHttpRequestBody(text) : undefined
 }
 
 function buildHttpRequestParameters(
@@ -80,7 +89,8 @@ function buildHttpRequestParameters(
   const parameters: Record<string, unknown> = existingParameters ? { ...existingParameters } : {}
 
   parameters.method = data.method
-  parameters.url = data.url ?? ''
+  if (data.url || !data.credential_id) parameters.url = data.url ?? ''
+  else delete parameters.url
 
   const apiHeaders = headersEntriesToRecord(data.headers)
   if (apiHeaders) {
@@ -89,16 +99,19 @@ function buildHttpRequestParameters(
     delete parameters.headers
   }
 
-  if (data.body) {
-    parameters.body = parseHttpBodyField(data.body)
-  } else {
-    delete parameters.body
-  }
+  const body = updatedHttpBody(existingParameters?.body, data.body)
+  if (body === undefined) delete parameters.body
+  else parameters.body = body
 
   if (data.credential_id) {
+    delete parameters.credential_bindings
     parameters.credential_id = data.credential_id
     delete parameters.credentialId
   } else {
+    const genericBinding = genericHttpCredentialId(parameters.credential_bindings)
+    // A mixed generic binding must stay invalid until the user explicitly selects a credential.
+    if (genericBinding && (parameters.credential_id || parameters.credentialId)) return parameters
+    if (genericBinding) delete parameters.credential_bindings
     delete parameters.credential_id
     delete parameters.credentialId
   }
@@ -107,42 +120,24 @@ function buildHttpRequestParameters(
 }
 
 export function buildRegistryActivityUpdate(taskData: TaskActivity, data: RegistryActionFormData): Activity {
-  const existingHttpConfig = taskData.type === ExecutorTypeEnum.HTTP_REQUEST ? taskData.parameters : undefined
-
-  const isPythonScript = data.executor === ExecutorTypeEnum.SCRIPT_PYTHON
-  const isBashScript = data.executor === ExecutorTypeEnum.SCRIPT_BASH
-  const isScript = isPythonScript || isBashScript
-  const scriptEnv = isScript ? parseJsonEnvironment(data.parameters) : undefined
-  const existingScriptConfig =
-    taskData.type === ExecutorTypeEnum.SCRIPT_PYTHON || taskData.type === ExecutorTypeEnum.SCRIPT_BASH
-      ? taskData.parameters
-      : undefined
-  const scriptParameters = { ...existingScriptConfig, code: data.code ?? '' }
-  const executionProfile = isScript ? buildScriptExecutionProfile(data.affinity, data.execution_target_id) : undefined
-  if (scriptEnv) {
-    scriptParameters.environment = scriptEnv
+  let parameters: Record<string, unknown>
+  if (data.executor === ExecutorTypeEnum.HTTP_REQUEST) {
+    const existing = taskData.type === ExecutorTypeEnum.HTTP_REQUEST ? taskData.parameters : undefined
+    parameters = buildHttpRequestParameters(existing, data)
   } else {
-    delete scriptParameters.environment
-  }
-  if (executionProfile) {
-    scriptParameters.execution_profile = executionProfile
-  } else {
-    delete scriptParameters.execution_profile
+    const existing =
+      taskData.type === ExecutorTypeEnum.SCRIPT_PYTHON || taskData.type === ExecutorTypeEnum.SCRIPT_BASH
+        ? taskData.parameters
+        : undefined
+    parameters = { ...existing, code: data.code ?? '' }
+    const environment = parseJsonEnvironment(data.parameters)
+    if (environment) parameters.environment = environment
+    else delete parameters.environment
   }
 
-  return {
-    ...taskData,
-    name: data.name,
-    type: data.executor,
-    settings: data.settings,
-    parameters: isScript ? scriptParameters : buildHttpRequestParameters(existingHttpConfig, data),
-  }
-}
+  const executionProfile = buildScriptExecutionProfile(data.affinity, data.execution_target_id)
+  if (executionProfile) parameters.execution_profile = executionProfile
+  else delete parameters.execution_profile
 
-function parseHttpBodyField(body: string): unknown {
-  try {
-    return JSON.parse(body, safeJSONReviver) as unknown
-  } catch {
-    return body
-  }
+  return { ...taskData, name: data.name, type: data.executor, settings: data.settings, parameters }
 }

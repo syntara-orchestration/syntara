@@ -44,7 +44,7 @@ export type { ActionFormData }
 export { HttpUrlField }
 export type { HttpUrlFieldProps } from './httpCredentialSection'
 export type ExecutorType = ActionFormData['executor']
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
 
 type ActionStepFormProps = {
   onSubmit: (data: RegistryActionFormData) => void
@@ -59,6 +59,8 @@ const HTTP_METHOD_OPTIONS: Array<{ label: HttpMethod; value: HttpMethod }> = [
   { label: 'PUT', value: 'PUT' },
   { label: 'PATCH', value: 'PATCH' },
   { label: 'DELETE', value: 'DELETE' },
+  { label: 'HEAD', value: 'HEAD' },
+  { label: 'OPTIONS', value: 'OPTIONS' },
 ]
 
 function HttpMethodSelect({
@@ -331,7 +333,7 @@ function ActionFormFields({
   )
 
   const isHttpRequest = executor === ExecutorTypeEnum.HTTP_REQUEST
-  const executionContent = isScriptExecutor ? <ScriptExecutionTab /> : undefined
+  const executionContent = isScriptExecutor ? <ScriptExecutionTab /> : <ScriptExecutionTab isHttp />
   // Script timeout defaults are shared by both runtime images in the settings API.
   const timeoutStepType = isHttpRequest ? ExecutorTypeEnum.HTTP_REQUEST : 'script'
   const settingsContent = <StepSettingsForm timeoutStepType={timeoutStepType} supportsRetryPolicy={isHttpRequest} />
@@ -359,11 +361,10 @@ export function ActionStepForm(props: Readonly<ActionStepFormProps>) {
 
   const handleSubmit = (data: ActionFormValues) => {
     // Clean up data based on executor type (schema type is assignable to registry type)
-    const settings = { ...data.settings }
+    const settings: NonNullable<RegistryActionFormData['settings']> = { ...data.settings }
     if (data.executor !== ExecutorTypeEnum.HTTP_REQUEST) {
       delete settings.retry_policy
     }
-
     const cleanedData: RegistryActionFormData = {
       name: data.name,
       executor: data.executor,
@@ -378,15 +379,8 @@ export function ActionStepForm(props: Readonly<ActionStepFormProps>) {
       parameters: data.parameters ?? undefined,
       requiresApproval: props.initialData?.requiresApproval,
       credential_id: data.executor === ExecutorTypeEnum.HTTP_REQUEST ? data.credential_id : undefined,
-      affinity:
-        data.executor === ExecutorTypeEnum.SCRIPT_PYTHON || data.executor === ExecutorTypeEnum.SCRIPT_BASH
-          ? data.affinity
-          : undefined,
-      execution_target_id:
-        (data.executor === ExecutorTypeEnum.SCRIPT_PYTHON || data.executor === ExecutorTypeEnum.SCRIPT_BASH) &&
-        data.affinity === ScriptAffinityEnum.REQUIRED_TARGET
-          ? data.execution_target_id
-          : undefined,
+      affinity: data.affinity,
+      execution_target_id: data.affinity === ScriptAffinityEnum.REQUIRED_TARGET ? data.execution_target_id : undefined,
       settings: Object.keys(settings).length > 0 ? settings : undefined,
     }
     props.onSubmit(cleanedData)

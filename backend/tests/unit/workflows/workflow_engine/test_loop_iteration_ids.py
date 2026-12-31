@@ -2,6 +2,8 @@
 
 from unittest.mock import patch
 
+import pytest
+
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     approval_temporal_activity_id,
     canonical_loop_iteration_id,
@@ -199,3 +201,59 @@ def test_matches_loop_iteration_id() -> None:
     assert not matches_loop_iteration_id("approval_iter_notanumber", "approval")
     assert not matches_loop_iteration_id("other_iter_1", "approval")
     assert not matches_loop_iteration_id("approval_iter_0", "approval_iter_1")
+
+
+@pytest.mark.parametrize(
+    ("activity_id", "canvas_id", "path"),
+    [
+        ("__internal__http_retry_2::http_iter_1_iter_3", "http", [1, 3]),
+        ("customer__http_retry_2", "customer__http_retry_2", []),
+    ],
+)
+def test_http_request_retry_namespace_preserves_loop_identity(activity_id, canvas_id, path):
+    from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+        loop_iteration_path,
+        strip_loop_iteration_suffixes,
+    )
+
+    assert strip_loop_iteration_suffixes(activity_id) == canvas_id
+    assert loop_iteration_path(activity_id) == path
+
+
+def test_http_authored_id_does_not_collide_with_loop_occurrences() -> None:
+    from uuid import uuid4
+
+    from syntara.execution_plane.commands.activity_resolution import _runtime_activity_identity
+    from syntara.execution_plane.utils import execution_plane_work_item_id
+    from syntara.workflow_core.utils.http_activity_ids import http_occurrence_id
+    from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+        canonical_loop_iteration_id,
+        loop_iteration_path,
+        strip_loop_iteration_suffixes,
+    )
+
+    execution_id = uuid4()
+    standalone = http_occurrence_id("request_iter_2", [])
+    looped = http_occurrence_id("request", [2, 0])
+    retry = f"__internal__http_retry_2::{looped}"
+    assert canonical_loop_iteration_id(retry) == looped
+    assert http_occurrence_id("request", []) == "request"
+    work_ids = set()
+    for activity_id, node, path in (
+        (standalone, "request_iter_2", []),
+        (looped, "request", [2, 0]),
+        (retry, "request", [2, 0]),
+    ):
+        work_id = execution_plane_work_item_id(execution_id, activity_id)
+        assert work_id not in work_ids
+        work_ids.add(work_id)
+        assert strip_loop_iteration_suffixes(activity_id) == node
+        assert loop_iteration_path(activity_id) == path
+        assert _runtime_activity_identity(
+            work_id,
+            {
+                "execution_id": str(execution_id),
+                "canvas_node_id": node,
+                "temporal_activity_id": activity_id,
+            },
+        )

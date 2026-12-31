@@ -20,10 +20,13 @@ from syntara.workflow_runtime.engines.temporal.constants import (
     is_converge_timeout_reason,
 )
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+    HTTP_EP_CALLBACK_PATCH,
     approval_temporal_activity_id,
+    http_temporal_activity_id,
     loop_body_temporal_activity_id,
     loop_control_activity_id,
     loop_index_chain,
+    loop_iteration_id_aliases,
     loop_iteration_path,
     retry_loop_record_activity_id,
     strip_loop_iteration_suffixes,
@@ -416,6 +419,13 @@ class WorkflowRetryMixin:
         node_control_data = getattr(self, "node_control_data", {})
         if node.type == NodeType.APPROVAL:
             return approval_temporal_activity_id(node.id, loop_body_map, node_control_data)
+        if (
+            node.type == NodeType.HTTP_REQUEST
+            and workflow.in_workflow()
+            and workflow.patched("http-ep-dispatch-v2")
+            and workflow.patched(HTTP_EP_CALLBACK_PATCH)
+        ):
+            return http_temporal_activity_id(node.id, loop_body_map, node_control_data)
         return loop_body_temporal_activity_id(node.id, loop_body_map, node_control_data)
 
     def _converge_predecessor_temporal_activity_id(self, node: ActivityNode) -> str:
@@ -671,6 +681,15 @@ class WorkflowRetryMixin:
         temporal_status = temporal_statuses.get(temporal_id)
         if temporal_status is not None:
             return temporal_status
+        if (
+            node.type == NodeType.HTTP_REQUEST
+            and workflow.in_workflow()
+            and workflow.patched("http-ep-dispatch-v2")
+            and workflow.patched(HTTP_EP_CALLBACK_PATCH)
+        ):
+            for alias in loop_iteration_id_aliases(temporal_id):
+                if alias in temporal_statuses:
+                    return temporal_statuses[alias]
         if loop_index_chain(node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})):
             return None
         # Outside loops the canonical Temporal ID is the canvas node ID. This

@@ -6,6 +6,7 @@ They assert observable execution state and outputs rather than workflow-engine i
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
         ProjectRoleFactory,
         UserFactory,
     )
-    from orchestrator_test_sdk.factories.credentials import CredentialFactory
     from syntara_api_client.api import SyntaraApiRegistry
     from syntara_api_client.models import ExecutionRead
     from syntara_api_client.models.activity_data import ActivityData
@@ -83,6 +83,8 @@ def _skip_if_http_unreachable(execution: ExecutionRead, activity_id: str) -> Non
         msg = f"HTTP request SSRF-blocked; allowlist missing httpbin: {error}"
         raise AssertionError(msg)
     if execution.status == ExecutionStatus.FAILED and not output.get("status_code"):
+        if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+            pytest.fail(f"Required HTTP execution {execution.id}, node {activity_id}, did not return a status code")
         pytest.skip("Backend could not reach httpbin — network connectivity issue in this environment")
 
 
@@ -1455,12 +1457,8 @@ def test_retry_resumes_do_while_at_failed_iteration(
 def test_retry_starts_at_sanitized_http_dependency(
     syntara_api: SyntaraApiRegistry,
     first_project_id: UUID,
-    create_credential: CredentialFactory,
 ) -> None:
-    """A redacted HTTP output is not reused; retry starts at that HTTP node and reruns the failed step."""
-    cred_id, *_ = create_credential(
-        api=syntara_api, project_id=first_project_id, name=unique_name("e2e-retry-http-sanitized")
-    )
+    """Recreate the stored marker from a historical sanitized response and exercise retry planning."""
     name = unique_name("e2e-retry-http-sanitized")
     definition = _workflow_definition(
         name,
@@ -1471,14 +1469,14 @@ def test_retry_starts_at_sanitized_http_dependency(
                 "type": "http_request",
                 "parameters": {
                     "method": "GET",
-                    "url": f"{HTTPBIN_URL}/bearer",
-                    "credential_id": str(cred_id),
+                    "url": f"{HTTPBIN_URL}/get",
+                    "query_params": {"token": "[REDACTED]"},
                 },
             },
             _script_node(
                 "consume",
                 "import os; print(os.environ['TOKEN']); raise SystemExit(1)",
-                environment={"TOKEN": "${fetch.body.token}"},
+                environment={"TOKEN": "${fetch.body.args.token}"},
             ),
         ],
         [

@@ -52,15 +52,33 @@ const AFFINITY_OPTIONS: Array<{ value: ScriptAffinity; label: string; descriptio
   },
 ]
 
+const HTTP_AFFINITY_OPTIONS = AFFINITY_OPTIONS.map((option) =>
+  option.value === ScriptAffinityEnum.NONE
+    ? {
+        ...option,
+        label: 'Default target',
+        description: 'Let the Execution Plane route the request to its configured default target.',
+      }
+    : option
+)
+
 type AffinityMenuToggleProps = Readonly<{
   toggleRef: React.Ref<MenuToggleElement>
   isOpen: boolean
   isDisabled?: boolean
   label: string
+  ariaLabel?: string
   onToggle: () => void
 }>
 
-function AffinityMenuToggle({ toggleRef, isOpen, isDisabled, label, onToggle }: AffinityMenuToggleProps) {
+function AffinityMenuToggle({
+  toggleRef,
+  isOpen,
+  isDisabled,
+  label,
+  ariaLabel = 'Affinity',
+  onToggle,
+}: AffinityMenuToggleProps) {
   return (
     <MenuToggle
       ref={toggleRef}
@@ -68,7 +86,7 @@ function AffinityMenuToggle({ toggleRef, isOpen, isDisabled, label, onToggle }: 
       isExpanded={isOpen}
       isFullWidth
       isDisabled={isDisabled}
-      aria-label="Affinity"
+      aria-label={ariaLabel}
     >
       {label}
     </MenuToggle>
@@ -83,6 +101,7 @@ function renderAffinityToggle(
 }
 
 type AffinitySelectProps = Readonly<{
+  isHttp?: boolean
   value: ScriptAffinity
   onChange: (value: ScriptAffinity) => void
   isDisabled?: boolean
@@ -92,6 +111,7 @@ type AffinitySelectProps = Readonly<{
 }>
 
 function AffinitySelect({
+  isHttp = false,
   value,
   onChange,
   isDisabled,
@@ -99,7 +119,8 @@ function AffinitySelect({
   requiredTargetAccessMessage,
 }: AffinitySelectProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const selectedLabel = AFFINITY_OPTIONS.find((option) => option.value === value)?.label ?? value
+  const options = isHttp ? HTTP_AFFINITY_OPTIONS : AFFINITY_OPTIONS
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? value
   const handleToggle = useCallback(() => setIsOpen((prev) => !prev), [])
   const renderToggle = useCallback(
     (toggleRef: React.Ref<MenuToggleElement>) =>
@@ -107,9 +128,10 @@ function AffinitySelect({
         isOpen,
         isDisabled,
         label: selectedLabel,
+        ariaLabel: isHttp ? 'Execution mode' : 'Affinity',
         onToggle: handleToggle,
       }),
-    [handleToggle, isDisabled, isOpen, selectedLabel]
+    [handleToggle, isDisabled, isOpen, selectedLabel, isHttp]
   )
 
   return (
@@ -125,7 +147,7 @@ function AffinitySelect({
       toggle={renderToggle}
     >
       <SelectList>
-        {AFFINITY_OPTIONS.map((option) => {
+        {options.map((option) => {
           const isRequiredTarget = option.value === ScriptAffinityEnum.REQUIRED_TARGET
           // Keep Required target disabled until read access is confirmed
           const isOptionDisabled = isRequiredTarget && !canSelectRequiredTarget
@@ -387,7 +409,7 @@ function toScriptAffinity(value: unknown): ScriptAffinity {
   return ScriptAffinityEnum.NONE
 }
 
-export function ScriptExecutionTab() {
+export function ScriptExecutionTab({ isHttp = false }: Readonly<{ isHttp?: boolean }>) {
   const { setValue } = useFormContext<ActionFormValues>()
   const isVersionView = useIsVersionView()
   const permissions: ExecutionTargetPermissions = useExecutionTargetPermissions()
@@ -411,19 +433,24 @@ export function ScriptExecutionTab() {
   return (
     <Stack hasGutter className={stepFormStyles.tabContentStack}>
       <StackItem>
-        <Content component="p">Choose where this step runs on the execution plane.</Content>
+        <Content component="p">
+          {isHttp
+            ? 'Choose the default execution target or pin a specific target.'
+            : 'Choose where this step runs on the execution plane.'}
+        </Content>
       </StackItem>
 
       <StackItem>
         <SynFormField
           name="affinity"
-          label="Affinity"
-          labelHelp={stepHelp.scriptAffinity}
+          label={isHttp ? 'Execution mode' : 'Affinity'}
+          labelHelp={isHttp ? undefined : stepHelp.scriptAffinity}
           isRequired
           fieldId="script-affinity"
         >
           {({ field }) => (
             <AffinitySelect
+              isHttp={isHttp}
               value={toScriptAffinity(field.value)}
               onChange={(nextAffinity) => {
                 field.onChange(nextAffinity)

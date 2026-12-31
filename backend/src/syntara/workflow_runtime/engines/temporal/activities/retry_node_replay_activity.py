@@ -14,9 +14,11 @@ path, which is what makes a replayed node indistinguishable from an executed one
 
 import hashlib
 import json
+from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
 
 import structlog
+from sqlalchemy import and_, false
 from sqlmodel import col, or_, select
 from temporalio import activity, workflow
 
@@ -30,6 +32,7 @@ with workflow.unsafe.imports_passed_through():
     from syntara.core.database.session import get_db
     from syntara.core.exceptions import SafeValueError
     from syntara.workflow_core.models import NodeType
+    from syntara.workflow_core.utils.http_activity_ids import http_occurrence_id, parse_http_occurrence_id
     from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
         canonical_loop_iteration_id,
         join_loop_iteration_id,
@@ -40,6 +43,24 @@ with workflow.unsafe.imports_passed_through():
     from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+def _occurrence_matches(temporal_ids: Collection[str]) -> "ColumnElement[bool]":
+    """Include completed HTTP retry attempts when restoring a logical occurrence."""
+    return or_(
+        col(ActivityExecution.temporal_activity_id).in_(temporal_ids),
+        and_(
+            col(ActivityExecution.node_type) == NodeType.HTTP_REQUEST,
+            col(ActivityExecution.temporal_activity_id).startswith("__internal__http_retry_", autoescape=True),
+            or_(
+                false(),
+                *[
+                    col(ActivityExecution.temporal_activity_id).endswith(f"::{temporal_id}", autoescape=True)
+                    for temporal_id in temporal_ids
+                ],
+            ),
+        ),
+    )
 
 
 def _result_digest(value: Any) -> str | None:  # noqa: ANN401
@@ -78,10 +99,12 @@ async def fetch_retry_converge_metadata_activity(
                     ActivityExecution.input_data,
                     ActivityExecution.output_data,
                     ActivityExecution.control_data,
-                ).where(
-                    ActivityExecution.execution_id == source_execution_id,
-                    col(ActivityExecution.temporal_activity_id).in_(temporal_ids),
                 )
+                .where(
+                    ActivityExecution.execution_id == source_execution_id,
+                    _occurrence_matches(temporal_ids),
+                )
+                .order_by(col(ActivityExecution.retry_count))
             )
         ).all()
         rows_by_temporal_id = {
@@ -89,6 +112,12 @@ async def fetch_retry_converge_metadata_activity(
             for temporal_id, status, input_data, output_data, control_data in rows
             if temporal_id
         }
+        for temporal_id in requested_temporal_ids:
+            if temporal_id not in rows_by_temporal_id:
+                for alias in loop_iteration_id_aliases(temporal_id):
+                    if (record := rows_by_temporal_id.get(canonical_loop_iteration_id(alias))) is not None:
+                        rows_by_temporal_id[temporal_id] = record
+                        break
 
     source_converge = rows_by_temporal_id.get(converge_temporal_activity_id)
     if source_converge is None:
@@ -189,8 +218,8 @@ async def replay_retry_node_activity(
 
     stored: dict[str, Any] | None = None
     async for session in get_db():
-        # The full Temporal activity ID uniquely selects this occurrence. The UI
-        # activity name is intentionally not a retry identity and is never queried.
+        # The full Temporal activity ID selects this occurrence independently of its stored label.
+        # Only a fallback to an older, ambiguous HTTP ID needs a node ownership check.
         #
         # Every restorable status is returned, not just COMPLETED. A retry has to
         # reproduce what the source run did: a node that was skipped stays skipped,
@@ -205,10 +234,25 @@ async def replay_retry_node_activity(
         #
         query = select(ActivityExecution).where(ActivityExecution.execution_id == source_execution_id)
         if wanted_activity_id is not None:
+            aliases = loop_iteration_id_aliases(wanted_activity_id)
+            match = _occurrence_matches(aliases)
+            if len(aliases) > 1 and (http_occurrence := parse_http_occurrence_id(wanted_activity_id)):
+                canvas_id, _ = http_occurrence
+                exact_match = _occurrence_matches(aliases[:1])
+                legacy_match = and_(
+                    _occurrence_matches(aliases[1:]),
+                    col(ActivityExecution.node_type) == NodeType.HTTP_REQUEST,
+                    or_(
+                        col(ActivityExecution.activity_name) == canvas_id,
+                        col(ActivityExecution.activity_name).startswith(f"{canvas_id}#iter-", autoescape=True),
+                    ),
+                )
+                match = or_(exact_match, legacy_match)
+                query = query.order_by(exact_match.desc())
             query = query.where(
-                col(ActivityExecution.temporal_activity_id).in_(loop_iteration_id_aliases(wanted_activity_id)),
+                match,
                 col(ActivityExecution.status).in_(RESTORABLE_SOURCE_STATUSES),
-            )
+            ).order_by(col(ActivityExecution.retry_count).desc(), col(ActivityExecution.created_at).desc())
         else:
             query = query.where(
                 ActivityExecution.activity_name == node_id,
@@ -291,7 +335,10 @@ async def fetch_retry_source_state_activity(source_execution_id: str) -> dict[st
                 select(ActivityExecution.status, ActivityExecution.temporal_activity_id)
                 .where(ActivityExecution.execution_id == source_execution_id)
                 .order_by(
-                    col(ActivityExecution.iteration), col(ActivityExecution.created_at), col(ActivityExecution.id)
+                    col(ActivityExecution.iteration),
+                    col(ActivityExecution.retry_count),
+                    col(ActivityExecution.created_at),
+                    col(ActivityExecution.id),
                 )
             )
         ).all()
@@ -394,7 +441,10 @@ async def probe_retry_loop_iteration(
         dict.fromkeys(
             alias
             for node_id in iterate_entry_node_ids
-            for alias in loop_iteration_id_aliases(join_loop_iteration_id(node_id, iteration_path))
+            for alias in (
+                *loop_iteration_id_aliases(join_loop_iteration_id(node_id, iteration_path)),
+                http_occurrence_id(node_id, iteration_path),
+            )
         )
     )
     child_loop_prefixes = list(
@@ -408,9 +458,7 @@ async def probe_retry_loop_iteration(
         )
     )
     async for session in get_db():
-        direct_conditions: list[ColumnElement[bool]] = [
-            col(ActivityExecution.temporal_activity_id).in_(exact_activity_ids)
-        ]
+        direct_conditions: list[ColumnElement[bool]] = [_occurrence_matches(exact_activity_ids)]
         direct_conditions.extend(
             col(ActivityExecution.temporal_activity_id).startswith(prefix, autoescape=True)
             for prefix in child_loop_prefixes

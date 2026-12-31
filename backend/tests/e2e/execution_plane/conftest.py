@@ -14,7 +14,7 @@ import ssl
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import httpx
 import pytest
@@ -44,13 +44,13 @@ def _optional_env(*names: str) -> str | None:
 class AoClient:
     """Talk to a live Automation Orchestrator API with a self-signed cert."""
 
-    def __init__(self, base_url: str, password: str) -> None:
+    def __init__(self, base_url: str, password: str, *, username: str | None = None) -> None:
         """Authenticate against AO and keep a shared HTTP client."""
         self.base_url = base_url.rstrip("/")
         self.api = f"{self.base_url}/api/v1"
         # Kind/Konflux AO serves a self-signed ingress certificate.
         self._client = httpx.Client(verify=False, timeout=30.0)  # noqa: S501
-        self._token = self._login(password)
+        self._token = self._login(username or os.environ.get("ADMIN_USERNAME", "admin"), password)
 
     def close(self) -> None:
         self._client.close()
@@ -65,8 +65,7 @@ class AoClient:
             return None
         return response.json()
 
-    def _login(self, password: str) -> str:
-        username = os.environ.get("ADMIN_USERNAME", "admin")
+    def _login(self, username: str, password: str) -> str:
         response = self._client.post(
             f"{self.api}/auth/login",
             json={"username": username, "password": password},
@@ -93,6 +92,18 @@ class AoClient:
             pytest.fail("no AO project found; the Kind stack must be seeded")
         return str(project_id)
 
+    def project_integration_count(self, project_id: str) -> int:
+        response = self._client.get(
+            f"{self.api}/integrations",
+            headers=self._headers(),
+            params={"project_id": project_id, "include_total": "true", "limit": 1},
+        )
+        body = self._json(response)
+        assert isinstance(body, dict)
+        total = body.get("total")
+        assert isinstance(total, int)
+        return total
+
     def create_workflow(self, body: dict[str, Any]) -> dict[str, Any]:
         created = self._json(
             self._client.post(
@@ -116,6 +127,12 @@ class AoClient:
         if not isinstance(created, dict) or not created.get("id"):
             pytest.fail(f"failed to create execution: {created!r}")
         return created
+
+    def cancel_execution(self, execution_id: str) -> None:
+        self._json(self._client.post(f"{self.api}/executions/{execution_id}/cancel", headers=self._headers()))
+
+    def delete_workflow(self, workflow_id: str) -> None:
+        self._json(self._client.delete(f"{self.api}/workflows/{workflow_id}", headers=self._headers()))
 
     def get_execution(self, execution_id: str) -> dict[str, Any]:
         body = self._json(
@@ -191,10 +208,21 @@ class EpClient:
             pytest.fail(f"unexpected work-item payload: {body!r}")
         return body
 
-    def list_work_items(self, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_work_items(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+        work_item_id: str | None = None,
+        execution_target_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         params: dict[str, str | int] = {"limit": limit, "sort": "-created_at"}
         if status:
             params["status"] = status
+        if work_item_id:
+            params["id"] = work_item_id
+        if execution_target_id:
+            params["execution_target_id"] = execution_target_id
         body = self._json(self._client.get(f"{self.api}/work-items", headers=self._headers(), params=params))
         resources = body.get("resources") if isinstance(body, dict) else None
         if not isinstance(resources, list):
@@ -232,11 +260,18 @@ def _mint_ep_service_token() -> str:
     return token
 
 
+def _missing_live_configuration(message: str) -> NoReturn:
+    """Required HTTP acceptance must never pass through optional fixture skips."""
+    if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+        pytest.fail(message)
+    pytest.skip(message)
+
+
 @pytest.fixture(scope="session")
 def ao_base_url() -> str:
     url = _optional_env("AO_API_BASE", "BASE", "APP_BASE_URL")
     if not url:
-        pytest.skip("AO_API_BASE, BASE, or APP_BASE_URL must be set for live e2e tests")
+        _missing_live_configuration("AO_API_BASE, BASE, or APP_BASE_URL must be set for live e2e tests")
     return url.rstrip("/")
 
 
@@ -248,7 +283,7 @@ def ao_admin_password() -> str:
     path = os.environ.get("APP_ADMIN_PASSWORD_PATH")
     if path and Path(path).is_file():
         return Path(path).read_text(encoding="utf-8").strip()
-    pytest.skip("ADMIN_PASSWORD or APP_ADMIN_PASSWORD_PATH must be set for live e2e tests")
+    _missing_live_configuration("ADMIN_PASSWORD or APP_ADMIN_PASSWORD_PATH must be set for live e2e tests")
 
 
 @pytest.fixture(scope="session")
@@ -261,10 +296,24 @@ def ao_client(ao_base_url: str, ao_admin_password: str) -> Iterator[AoClient]:
 
 
 @pytest.fixture(scope="session")
+def http_author_client(ao_base_url: str) -> Iterator[AoClient]:
+    username = _optional_env("E2E_HTTP_AUTHOR_USERNAME")
+    password_path = _optional_env("E2E_HTTP_AUTHOR_PASSWORD_PATH")
+    if not username or not password_path or not Path(password_path).is_file():
+        _missing_live_configuration("Set E2E_HTTP_AUTHOR_USERNAME and E2E_HTTP_AUTHOR_PASSWORD_PATH")
+    assert username != os.environ.get("ADMIN_USERNAME", "admin")
+    client = AoClient(ao_base_url, Path(password_path).read_text(encoding="utf-8").strip(), username=username)
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture(scope="session")
 def ep_base_url() -> str:
     url = _optional_env("EP_API_URL")
     if not url:
-        pytest.skip(
+        _missing_live_configuration(
             "EP_API_URL is not set; skipping the Execution Plane proof "
             "(set it, plus EP_API_CA_FILE / EP_SERVICE_TOKEN or EP_AO_JWT_PRIVATE_KEY_FILE, "
             "against a deployment with an Execution Plane to activate it)"

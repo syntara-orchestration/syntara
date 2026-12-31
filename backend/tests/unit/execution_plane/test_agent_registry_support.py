@@ -43,6 +43,17 @@ def test_plugin_revision_match_requires_exact_identity_and_revision() -> None:
     assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
 
 
+def test_http_action_reaches_one_project_recipe_and_prefers_explicit_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    action = seeder._load_manifest("http-request.yaml", "http-request")
+    integration = seeder._load_manifest("http-credential-type.yaml", "http", "IntegrationType")
+    recipe = seeder._load_manifest("http-credential.yaml", "http-credential", "CredentialRecipe")
+    assert action["spec"]["integrationType"] == integration["spec"]["id"]
+    assert integration["spec"]["credentialTypes"] == [recipe["spec"]["id"]] == ["syntara.http.credential"]
+    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", "operator-image")
+    monkeypatch.setenv("RELATED_IMAGE_AO_HTTP", "override-image")
+    assert seeder._resolve_image_reference("http-request", "RELATED_IMAGE_HTTP_REQUEST", "default") == "override-image"
+
+
 def test_aap_job_manifest_uses_seeded_integration_and_secrets() -> None:
     action = seeder._load_manifest("aap-job.yaml", "aap-job")
     integration = seeder._load_manifest("integration-aap.yaml", "aap", "IntegrationType")
@@ -137,6 +148,8 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         lambda: SimpleNamespace(agent_runtime_image="registry.example/agent@sha256:" + "a" * 64),
     )
     monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python@sha256:" + "b" * 64)
+    monkeypatch.delenv("RELATED_IMAGE_AO_HTTP", raising=False)
+    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", "registry.example/http:fixture")
     session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
 
     await seeder.seed_execution_plane_plugins(cast("AsyncSession", session))
@@ -147,10 +160,14 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     assert isinstance(integration_statement.rows, list)
     assert isinstance(recipe_statement.rows, list)
     assert isinstance(plugin_statement.rows, list)
-    assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap"]
-    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == ["syntara.aap.auth"]
+    assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap", "syntara.http"]
+    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == [
+        "syntara.aap.auth",
+        "syntara.http.credential",
+    ]
 
     assert {row["name"] for row in plugin_statement.rows} == {
+        "http-request",
         "script-python",
         "script-bash",
         "ao-task-agent",
@@ -159,6 +176,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     }
     by_name = {row["name"]: row for row in plugin_statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
+    assert by_name["http-request"]["image_reference"] == "registry.example/http:fixture"
     assert by_name["script-bash"]["resolved_execution"] is None
     assert by_name["ao-task-agent"]["image_reference"] == "registry.example/agent@sha256:" + "a" * 64
     assert by_name["ao-task-agent"]["resolved_execution"]["bindings"][0]["step_identity"] == (

@@ -1,6 +1,6 @@
 import { FormHelperText, HelperText, HelperTextItem, StackItem, TextInput } from '@patternfly/react-core'
 import type { CredentialsAPI } from '@syntara/contracts'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
 import { credentialsClient } from '../../../client'
@@ -26,8 +26,9 @@ export type HttpUrlFieldProps = Readonly<{
 
 // Exported for isolated accessibility testing (avoids PatternFly tab happy-dom issue in full-form tests)
 export function HttpUrlField({ isUrlManagedByCredential, isDisabled }: HttpUrlFieldProps) {
-  const { getValues, setValue } = useFormContext<ActionFormValues>()
-  const isFieldDisabled = isDisabled || isUrlManagedByCredential
+  const { control, getValues, setValue } = useFormContext<ActionFormValues>()
+  const url = useWatch({ control, name: 'url' })
+  const isFieldDisabled = isDisabled || (isUrlManagedByCredential && !url)
 
   return (
     <SynFormField
@@ -36,7 +37,6 @@ export function HttpUrlField({ isUrlManagedByCredential, isDisabled }: HttpUrlFi
       labelHelp={stepHelp.httpUrl}
       isRequired={!isUrlManagedByCredential}
       fieldId="action-url"
-      hideFooter={isUrlManagedByCredential}
     >
       {({ field, fieldState }) => (
         <>
@@ -100,6 +100,12 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
     return typesData?.resources?.find((t) => t.id === cred?.credential_type_id)?.name === CREDENTIAL_TYPE_URL
   }, [credentialId, credsData, typesData, isCredsPending, isTypesPending])
 
+  useEffect(() => {
+    if (!isCredsPending && !isTypesPending) {
+      setValue('credentialSuppliesUrl', isUrlManagedByCredential)
+    }
+  }, [isCredsPending, isTypesPending, isUrlManagedByCredential, setValue])
+
   return (
     <>
       <StackItem>
@@ -115,7 +121,7 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
                 const typeName = typesData?.resources?.find((t) => t.id === cred?.credential_type_id)?.name
                 if (typeName === CREDENTIAL_TYPE_URL) setValue('url', '')
               }}
-              compatibleTypeNames={['HTTP Bearer Token', 'HTTP Basic Auth', CREDENTIAL_TYPE_URL]}
+              compatibleTypeNames={['HTTP Bearer Token', 'HTTP Basic Auth', 'LLM Provider', CREDENTIAL_TYPE_URL]}
               label="Authentication credential"
               fieldId="action-credential"
               placeholder="Select credential"

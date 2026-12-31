@@ -81,6 +81,7 @@ from typing import TYPE_CHECKING, Any
 from sqlmodel import select
 
 from syntara.workflow_core.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.http_activity_ids import parse_http_occurrence_id
 from syntara.workflows.exceptions import ExecutionNotFoundError
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
@@ -279,6 +280,8 @@ _TEMPORAL_ITERATION_INDEX = re.compile(r"_iter_(\d+)")
 def _activity_iteration_path(activity: ActivityExecution) -> tuple[int, ...]:
     """Return the enclosing loop indices for one persisted activity occurrence."""
     temporal_id = activity.temporal_activity_id
+    if occurrence := parse_http_occurrence_id(temporal_id):
+        return tuple(occurrence[1])
     match = _TEMPORAL_ITERATION_CHAIN.search(temporal_id)
     if match is not None:
         return tuple(int(index) for index in _TEMPORAL_ITERATION_INDEX.findall(match.group()))

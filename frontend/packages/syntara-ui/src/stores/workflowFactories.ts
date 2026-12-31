@@ -7,8 +7,9 @@ import {
   type PythonScriptActivity,
 } from '@syntara/contracts'
 
+import { headersEntriesToRecord } from '../routes/builder/utils/httpRequestForm'
 import { buildScriptExecutionProfile, type ScriptAffinity } from '../routes/builder/utils/scriptExecutionProfile'
-import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../utils/jsonSafeParse'
+import { parseHttpRequestBody } from '../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../utils/parseJsonEnvironment'
 
 import type { ActivityWithMetadata } from './workflowStoreTypes'
@@ -89,42 +90,32 @@ export function createBashScriptActivity(options: CreateScriptActivityOptions): 
 export type CreateApiActivityOptions = {
   id: string
   name: string
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
   url?: string
   headers?: Array<{ id: string; key: string; value: string }>
   body?: string
-  inputs?: string
   credentialId?: string
+  affinity?: ScriptAffinity
+  executionTargetId?: string
   settings?: NodeSettings
-}
-
-function headersEntriesToRecord(entries: Array<{ key: string; value: string }> | undefined) {
-  if (!entries?.length) return undefined
-  const safe = entries.filter(({ key }) => key.trim() && !PROTOTYPE_POLLUTION_KEYS.has(key.trim()))
-  if (!safe.length) return undefined
-  return Object.fromEntries(safe.map(({ key, value }) => [key.trim(), value])) as Record<string, string>
 }
 
 /** Create an HTTP request node (v2). */
 export function createApiActivity(options: CreateApiActivityOptions): Activity {
-  const { id, name, method, url, headers, body, credentialId, settings } = options
+  const { id, name, method, url, headers, body, credentialId, affinity, executionTargetId, settings } = options
   const config: Record<string, unknown> = {
     ...(method !== undefined && { method }),
-    ...(url !== undefined && { url }),
+    ...(url !== undefined && (url || !credentialId) && { url }),
   }
 
+  const executionProfile = buildScriptExecutionProfile(affinity, executionTargetId)
   const headerRecord = headersEntriesToRecord(headers)
   if (headerRecord) {
     config.headers = headerRecord
   }
 
   if (body) {
-    try {
-      // SECURITY: Use reviver to strip prototype pollution keys
-      config.body = JSON.parse(body, safeJSONReviver) as unknown
-    } catch {
-      config.body = body
-    }
+    config.body = parseHttpRequestBody(body)
   }
 
   return {
@@ -134,6 +125,9 @@ export function createApiActivity(options: CreateApiActivityOptions): Activity {
     parameters: {
       ...config,
       ...(credentialId && { credential_id: credentialId }),
+      ...(executionProfile && {
+        execution_profile: executionProfile,
+      }),
     },
     ...(settings && { settings }),
   }

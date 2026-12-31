@@ -22,7 +22,7 @@ export type ActionFormData = {
   executor:
     typeof ExecutorTypeEnum.SCRIPT_PYTHON | typeof ExecutorTypeEnum.SCRIPT_BASH | typeof ExecutorTypeEnum.HTTP_REQUEST
   code?: string
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
   url?: string
   headers?: Array<{ id: string; key: string; value: string }>
   body?: string

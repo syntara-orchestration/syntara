@@ -69,7 +69,7 @@ class TestValidWorkflowDefinition:
             "url": "https://example.com",
             "credential_bindings": [
                 {
-                    "credential_recipe_id": "acme.echo.api-token",
+                    "credential_recipe_id": "syntara.http.credential",
                     "credential_ref": "00000000-0000-0000-0000-000000000001",
                 }
             ],
@@ -79,7 +79,10 @@ class TestValidWorkflowDefinition:
 
         assert result.error_count == 0
 
-    def test_http_request_template_credential_recipe_id_passes(self, validator: WorkflowValidator) -> None:
+    @pytest.mark.parametrize("recipe", ["${trigger.recipeId}", "acme.echo.api-token", "syntara.http.bearer"])
+    def test_http_request_rejects_unsupported_credential_recipe(
+        self, validator: WorkflowValidator, recipe: str
+    ) -> None:
         definition = _valid_definition()
         definition["nodes"][0]["type"] = "http_request"
         definition["nodes"][0]["parameters"] = {
@@ -87,7 +90,7 @@ class TestValidWorkflowDefinition:
             "url": "https://example.com",
             "credential_bindings": [
                 {
-                    "credential_recipe_id": "${trigger.recipeId}",
+                    "credential_recipe_id": recipe,
                     "credential_ref": "00000000-0000-0000-0000-000000000001",
                 }
             ],
@@ -95,7 +98,8 @@ class TestValidWorkflowDefinition:
 
         result = validator.collect_findings(definition)
 
-        assert result.error_count == 0
+        assert result.error_count == 1
+        assert any("syntara.http.credential" in finding.message for finding in result.findings)
 
     def test_minimal_valid_definition(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
@@ -149,7 +153,9 @@ class TestCredentialBindings:
             **parameters,
             "credential_bindings": [
                 {
-                    "credential_recipe_id": "acme.echo.api-token",
+                    "credential_recipe_id": "syntara.http.credential"
+                    if node_type == "http_request"
+                    else "acme.echo.api-token",
                     "credential_ref": "00000000-0000-0000-0000-000000000001",
                 }
             ],

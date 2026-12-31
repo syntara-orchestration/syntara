@@ -534,19 +534,22 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
             "edges": [],
             "triggers": [],
         }
-        await svc._validate_no_secret_url_conflicts(definition)
+        await svc._validate_http_credentials(definition)
 
     @pytest.mark.asyncio
     async def test_http_node_with_url_only_no_error(self) -> None:
         svc, _ = _make_service()
         definition = self._def_with_http_node(url="https://example.com/api")
-        await svc._validate_no_secret_url_conflicts(definition)
+        await svc._validate_http_credentials(definition)
 
     @pytest.mark.asyncio
     async def test_http_node_with_credential_only_no_error(self) -> None:
-        svc, _ = _make_service()
-        definition = self._def_with_http_node(credential_id=str(uuid4()))
-        await svc._validate_no_secret_url_conflicts(definition)
+        svc, session = _make_service()
+        credential = uuid4()
+        session.exec.return_value = MagicMock()
+        session.exec.return_value.all.return_value = [(credential, {"extra_vars": {"auth_type": "url"}})]
+        definition = self._def_with_http_node(credential_id=str(credential))
+        await svc._validate_http_credentials(definition)
 
     @pytest.mark.asyncio
     async def test_secret_url_credential_with_explicit_url_raises(self) -> None:
@@ -561,19 +564,30 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
             url="https://example.com/api", credential_id=str(cred_id), node_name="Send webhook"
         )
         with pytest.raises(SafeValueError, match="Send webhook"):
-            await svc._validate_no_secret_url_conflicts(definition)
+            await svc._validate_http_credentials(definition)
 
     @pytest.mark.asyncio
-    async def test_non_url_credential_with_explicit_url_no_error(self) -> None:
+    @pytest.mark.parametrize("auth_type", ["bearer", "{{auth_type}}"])
+    async def test_non_url_credential_with_explicit_url_no_error(self, auth_type: str) -> None:
         cred_id = uuid4()
         svc, session = _make_service()
 
         db_result = MagicMock()
-        db_result.all.return_value = [(cred_id, {"extra_vars": {"auth_type": "bearer", "bearer_token": "{{token}}"}})]
+        db_result.all.return_value = [(cred_id, {"extra_vars": {"auth_type": auth_type, "bearer_token": "{{token}}"}})]
         session.exec.return_value = db_result
 
         definition = self._def_with_http_node(url="https://example.com/api", credential_id=str(cred_id))
-        await svc._validate_no_secret_url_conflicts(definition)
+        await svc._validate_http_credentials(definition)
+
+    @pytest.mark.asyncio
+    async def test_incompatible_credential_with_explicit_url_is_rejected(self) -> None:
+        cred_id = uuid4()
+        svc, session = _make_service()
+        session.exec.return_value.all.return_value = [(cred_id, {"extra_vars": {"aap_oauth_token": "{{oauth_token}}"}})]
+
+        definition = self._def_with_http_node(url="https://example.com/api", credential_id=str(cred_id))
+        with pytest.raises(SafeValueError, match=r"my-http-node.*credential type supported by HTTP Request"):
+            await svc._validate_http_credentials(definition)
 
     @pytest.mark.asyncio
     async def test_multiple_nodes_only_conflicting_one_raises(self) -> None:
@@ -615,4 +629,4 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
             "triggers": [],
         }
         with pytest.raises(SafeValueError, match="Slack hook"):
-            await svc._validate_no_secret_url_conflicts(definition)
+            await svc._validate_http_credentials(definition)

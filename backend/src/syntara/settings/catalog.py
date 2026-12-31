@@ -15,6 +15,7 @@ from typing import Any
 
 from syntara.core.config.base import LogLevel
 from syntara.settings.models.runtime_setting import SettingCategory, SettingValueType
+from syntara.workflow_core.models import HTTP_MAX_TIMEOUT_SECONDS
 
 
 @dataclass
@@ -811,9 +812,9 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
             "workflow. If an HTTP request does not complete within this "
             "period, the activity is terminated and fails."
         ),
-        helper_text="Minimum 1 second. Default: 30 seconds.",
+        helper_text=f"1 to {HTTP_MAX_TIMEOUT_SECONDS} seconds. Default: 30 seconds.",
         group=WorkflowEngineGroup.EXECUTION,
-        validation_schema={"min": 1},
+        validation_schema={"min": 1, "max": HTTP_MAX_TIMEOUT_SECONDS},
     ),
     SettingDefinition(
         key="workflow_engine.converge_wait_duration_seconds",
