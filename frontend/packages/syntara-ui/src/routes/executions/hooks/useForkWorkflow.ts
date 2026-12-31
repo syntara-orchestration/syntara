@@ -17,7 +17,10 @@ export function useForkWorkflow({ workflowDefinition, workflowName, projectId }:
   const forkAsNewWorkflow = useCallback(async (): Promise<string | undefined> => {
     if (!workflowDefinition) return undefined
     if (!projectId) {
-      showError({ title: 'Fork failed', description: 'Project ID is required to create a workflow' })
+      showError({
+        title: 'Could not create a copy of this workflow',
+        description: 'Please select a project first, or navigate to the workflow from within a project.',
+      })
       return undefined
     }
     try {
